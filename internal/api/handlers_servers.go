@@ -1,0 +1,241 @@
+package api
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/url"
+	"strings"
+
+	"github.com/htzserv/MBot/internal/db"
+	"github.com/htzserv/MBot/internal/xui"
+)
+
+func (s *Server) handleListServers(w http.ResponseWriter, r *http.Request) {
+	list, err := s.store.ListServers(false)
+	if err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "servers": list})
+}
+
+// Step 1 of Smart 2-Step 3X-UI Wizard:
+// Enforces NO trailing slash, authenticates against 3x-ui, and fetches live inbounds.
+func (s *Server) handleServerWizardProbe(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		PanelURL  string `json:"panel_url"`
+		Username  string `json:"username"`
+		SecretAPI string `json:"secret_api"`
+		Name      string `json:"name"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	cleanURL, errMsg := xui.ValidatePanelURL(req.PanelURL)
+	if errMsg != "" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{
+			"ok":             false,
+			"error":          errMsg,
+			"trailing_slash": strings.HasSuffix(strings.TrimSpace(req.PanelURL), "/"),
+			"clean_url":      strings.TrimRight(strings.TrimSpace(req.PanelURL), "/"),
+		})
+		return
+	}
+	cli := xui.NewClient(cleanURL, req.Username, req.SecretAPI, req.SecretAPI, "")
+	inbounds, err := cli.ListInbounds()
+	probeOK := err == nil
+	msg := "Connected to 3X-UI and loaded live inbounds."
+	if err != nil {
+		msg = "Could not fetch live inbounds (" + err.Error() + "); paste a sample config in Step 2 to identify server & sub URL."
+	}
+	suggestedName := strings.TrimSpace(req.Name)
+	if suggestedName == "" {
+		if pu, perr := url.Parse(cleanURL); perr == nil && pu.Hostname() != "" {
+			suggestedName = pu.Hostname()
+		} else {
+			suggestedName = "3X-UI-1"
+		}
+	}
+	writeJSON(w, 200, map[string]any{
+		"ok":             true,
+		"probe_ok":       probeOK,
+		"message":        msg,
+		"panel_url":      cleanURL,
+		"suggested_name": suggestedName,
+		"live_inbounds":  inbounds,
+		"sub_hint":       cleanURL + "/sub",
+	})
+}
+
+// Step 2 of Smart 2-Step 3X-UI Wizard:
+// Parses a sample config URI or subscription URL, extracts sub_base_url, and auto-matches inbounds.
+func (s *Server) handleServerWizardAnalyze(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		SampleConfig string            `json:"sample_config"`
+		PanelURL     string            `json:"panel_url"`
+		LiveInbounds []xui.InboundInfo `json:"live_inbounds"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if strings.TrimSpace(req.SampleConfig) == "" {
+		fail(w, http.StatusBadRequest, "sample config or subscription link is required")
+		return
+	}
+	subURLs, configs := xui.ParseSampleBlock(req.SampleConfig)
+	subBase := ""
+	for _, su := range subURLs {
+		if subBase == "" {
+			subBase = xui.ExtractSubBaseURL(su)
+		}
+		body := xui.FetchSubscriptionBody(su, "")
+		if body != "" {
+			_, fetched := xui.ParseSampleBlock(body)
+			configs = append(configs, fetched...)
+		}
+	}
+	if subBase == "" && strings.TrimSpace(req.PanelURL) != "" {
+		subBase = strings.TrimRight(strings.TrimSpace(req.PanelURL), "/") + "/sub"
+	}
+
+	var resultInbounds []xui.InboundInfo
+	if len(req.LiveInbounds) > 0 {
+		resultInbounds = xui.MatchInbounds(req.LiveInbounds, configs)
+	} else {
+		// Synthesize selectable items from parsed configs if live probe failed
+		for i, c := range configs {
+			rem := c.Remark
+			if rem == "" {
+				rem = strings.ToUpper(c.Protocol)
+			}
+			resultInbounds = append(resultInbounds, xui.InboundInfo{
+				ID:       i + 1,
+				Tag:      rem,
+				Remark:   rem,
+				Protocol: c.Protocol,
+				Port:     c.Port,
+				Enable:   true,
+				Selected: true,
+			})
+		}
+	}
+
+	protosMap := map[string]bool{}
+	var protos []string
+	for _, c := range configs {
+		if c.Protocol != "" && !protosMap[c.Protocol] {
+			protosMap[c.Protocol] = true
+			protos = append(protos, c.Protocol)
+		}
+	}
+
+	writeJSON(w, 200, map[string]any{
+		"ok":           true,
+		"sub_base_url": strings.TrimRight(subBase, "/"),
+		"parsed_count": len(configs),
+		"protocols":    protos,
+		"inbounds":     resultInbounds,
+		"message":      "Config analyzed and matched against 3X-UI inbounds.",
+	})
+}
+
+func (s *Server) handleServerWizardSave(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Name       string            `json:"name"`
+		PanelURL   string            `json:"panel_url"`
+		SubBaseURL string            `json:"sub_base_url"`
+		Username   string            `json:"username"`
+		SecretAPI  string            `json:"secret_api"`
+		Inbounds   []xui.InboundInfo `json:"inbounds"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	cleanURL, errMsg := xui.ValidatePanelURL(req.PanelURL)
+	if errMsg != "" {
+		fail(w, http.StatusBadRequest, errMsg)
+		return
+	}
+	name := strings.TrimSpace(req.Name)
+	if name == "" {
+		name = "3X-UI"
+	}
+	var selected []xui.InboundInfo
+	for _, it := range req.Inbounds {
+		if it.Selected {
+			selected = append(selected, it)
+		}
+	}
+	if len(selected) == 0 && len(req.Inbounds) > 0 {
+		selected = req.Inbounds
+	}
+	inbBytes, _ := json.Marshal(selected)
+	subBase := strings.TrimRight(strings.TrimSpace(req.SubBaseURL), "/")
+	if subBase == "" {
+		subBase = cleanURL + "/sub"
+	}
+
+	srv := &db.Server3XUI{
+		Name:         name,
+		PanelURL:     cleanURL,
+		SubBaseURL:   subBase,
+		Username:     strings.TrimSpace(req.Username),
+		Password:     strings.TrimSpace(req.SecretAPI),
+		APIToken:     strings.TrimSpace(req.SecretAPI),
+		InboundsJSON: string(inbBytes),
+		Enabled:      true,
+		Status:       "online",
+	}
+	id, err := s.store.AddServer(srv)
+	if err != nil {
+		fail(w, http.StatusBadRequest, "failed to save server: "+err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "id": id, "message": "3X-UI server added and ready!"})
+}
+
+func (s *Server) handleToggleServer(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	en, err := s.store.ToggleServer(id)
+	if err != nil {
+		fail(w, 404, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "enabled": en})
+}
+
+func (s *Server) handleTestServer(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	srv, err := s.store.GetServer(id, true)
+	if err != nil {
+		fail(w, 404, "server not found")
+		return
+	}
+	cli := xui.NewClient(srv.PanelURL, srv.Username, srv.Password, srv.APIToken, "")
+	inbs, err := cli.ListInbounds()
+	if err != nil {
+		_ = s.store.UpdateServerStatus(id, "offline", err.Error())
+		fail(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	_ = s.store.UpdateServerStatus(id, "online", "")
+	writeJSON(w, 200, map[string]any{"ok": true, "inbounds_count": len(inbs), "inbounds": inbs})
+}
+
+func (s *Server) handleDeleteServer(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	if err := s.store.DeleteServer(id); err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true})
+}

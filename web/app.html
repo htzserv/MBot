@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" id="wa-tc" content="#070c18">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="/manifest.json">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/rastikerdar/iransansx@master/dist/font-face.css">
+<title>MBot — Web App</title>
+<style>
+:root {
+  --ac: #38bdf8; --ac2: #6366f1; --bg: #070c18; --bg2: #0c1426;
+  --sf: #111b32; --sf2: #172442; --bd: rgba(148,163,184,.17); --bd-hi: rgba(56,189,248,.45);
+  --tx: #eef4ff; --mut: #8ea1c0; --ok: #10b981; --warn: #f59e0b; --bad: #f43f5e;
+  --glass: rgba(12,20,38,.86); --sh: 0 14px 36px -12px rgba(0,0,0,.65);
+  --ff: "IRANSansX", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --top: 58px; --bot: 66px;
+}
+body.light {
+  --ac: #0284c7; --ac2: #4f46e5; --bg: #f3f6fb; --bg2: #e9eff8;
+  --sf: #ffffff; --sf2: #f4f7fc; --bd: rgba(15,23,42,.11); --bd-hi: rgba(2,132,199,.45);
+  --tx: #0f172a; --mut: #566782; --ok: #059669; --warn: #d97706; --bad: #e11d48;
+  --glass: rgba(255,255,255,.90); --sh: 0 10px 28px -12px rgba(15,23,42,.14);
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body {
+  margin: 0; padding: 0; min-height: 100dvh; color: var(--tx); font-family: var(--ff); font-size: 14px;
+  background: radial-gradient(circle at 86% 6%, color-mix(in srgb, var(--ac) 15%, transparent), transparent 42%), var(--bg);
+}
+.mono { font-family: var(--mono); direction: ltr; unicode-bidi: isolate; }
+.hidden { display: none !important; }
+button, input, select, textarea { font-family: inherit; color: inherit; }
+
+.wa-top {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 900; direction: ltr;
+  height: calc(var(--top) + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 14px 0;
+  display: flex; align-items: center; justify-content: space-between;
+  background: var(--glass); backdrop-filter: blur(18px); border-bottom: 1px solid var(--bd);
+}
+.wa-brand { display: flex; align-items: center; gap: 10px; }
+.wa-logo { width: 35px; height: 35px; border-radius: 11px; background: linear-gradient(135deg, var(--ac), var(--ac2)); display: grid; place-items: center; color: #fff; font-weight: 800; }
+.wa-ibtn { width: 36px; height: 36px; border-radius: 11px; border: 1px solid var(--bd); background: var(--sf); color: var(--tx); display: grid; place-items: center; cursor: pointer; }
+.wa-ibtn.pri { border-color: var(--bd-hi); color: var(--ac); background: color-mix(in srgb, var(--ac) 14%, var(--sf)); }
+
+.wa-main { max-width: 680px; margin: 0 auto; padding: calc(var(--top) + env(safe-area-inset-top) + 14px) 14px calc(var(--bot) + env(safe-area-inset-bottom) + 18px); }
+.wa-view { display: none; } .wa-view.active { display: block; }
+.wa-card { background: var(--sf); border: 1px solid var(--bd); border-radius: 18px; padding: 15px; margin-bottom: 12px; box-shadow: var(--sh); }
+.wa-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.wa-kpi { background: var(--sf); border: 1px solid var(--bd); border-radius: 14px; padding: 13px; }
+.wa-kpi-l { font-size: 11.5px; color: var(--mut); font-weight: 700; }
+.wa-kpi-v { font-size: 20px; font-weight: 800; margin-top: 4px; }
+.wa-row { background: var(--sf2); border: 1px solid var(--bd); border-radius: 13px; padding: 12px; margin-bottom: 9px; }
+.wa-between { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.wa-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 38px; padding: 0 13px; border-radius: 11px; border: 1px solid var(--bd);
+  background: var(--sf2); color: var(--tx); font-size: 12.5px; font-weight: 700; cursor: pointer;
+}
+.wa-btn.pri { background: linear-gradient(135deg, var(--ac), var(--ac2)); border: 0; color: #fff; }
+.wa-btn.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); }
+.wa-btn.bad { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 40%, transparent); }
+.wa-btn.sm { height: 32px; padding: 0 10px; font-size: 11.5px; border-radius: 9px; }
+.wa-pill { padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; border: 1px solid var(--bd); background: var(--sf2); color: var(--mut); }
+.wa-pill.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 35%, transparent); }
+.wa-pill.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 35%, transparent); }
+.wa-pill.bad { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 35%, transparent); }
+.wa-field { margin-bottom: 11px; }
+.wa-field label { display: block; font-size: 12px; font-weight: 700; color: var(--mut); margin-bottom: 5px; }
+.wa-inp, .wa-ta { width: 100%; background: var(--sf2); border: 1px solid var(--bd); border-radius: 11px; padding: 10px 12px; font-size: 13.5px; color: var(--tx); outline: none; }
+.wa-ta { min-height: 82px; resize: vertical; }
+
+.wa-bot {
+  position: fixed; bottom: 0; left: 0; right: 0; z-index: 900;
+  height: calc(var(--bot) + env(safe-area-inset-bottom)); padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+  background: var(--glass); backdrop-filter: blur(18px); border-top: 1px solid var(--bd);
+  display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px;
+}
+.wa-bnav { border: 0; background: transparent; color: var(--mut); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border-radius: 12px; font-size: 10.5px; font-weight: 700; cursor: pointer; }
+.wa-bnav.active { color: var(--ac); background: color-mix(in srgb, var(--ac) 13%, transparent); }
+
+.wa-veil { position: fixed; inset: 0; z-index: 1050; background: rgba(0,0,0,.64); backdrop-filter: blur(6px); display: none; align-items: flex-end; justify-content: center; }
+.wa-veil.open { display: flex; }
+.wa-sheet { width: min(560px, 100%); max-height: 92dvh; overflow-y: auto; background: var(--sf); border: 1px solid var(--bd-hi); border-radius: 22px 22px 0 0; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); }
+.wa-drawer { position: fixed; top: 0; bottom: 0; right: 0; width: min(300px, 85vw); z-index: 1060; background: var(--bg2); border-left: 1px solid var(--bd); padding: 18px 14px; display: none; flex-direction: column; gap: 8px; }
+.wa-drawer.open { display: flex; }
+.wa-dr-item { width: 100%; padding: 11px 12px; border-radius: 12px; background: var(--sf); border: 1px solid var(--bd); color: var(--tx); text-decoration: none; font-weight: 700; font-size: 13px; text-align: start; cursor: pointer; }
+.wa-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.wa-chip { display: inline-flex; align-items: center; gap: 5px; padding: 6px 9px; border-radius: 9px; border: 1px solid var(--bd); background: var(--sf2); font-size: 11.5px; }
+.wa-chip.on { border-color: var(--ac); background: color-mix(in srgb, var(--ac) 15%, var(--sf2)); }
+.wa-slash { display: none; margin-top: 6px; padding: 8px 10px; border-radius: 9px; background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); font-size: 11.5px; font-weight: 700; justify-content: space-between; align-items: center; }
+.wa-slash.show { display: flex; }
+#wa-toast { position: fixed; top: calc(var(--top) + 10px); left: 50%; transform: translateX(-50%); z-index: 1500; padding: 9px 16px; border-radius: 11px; background: var(--sf); border: 1px solid var(--bd-hi); font-size: 12.5px; font-weight: 700; display: none; }
+#wa-toast.show { display: block; }
+</style>
+</head>
+<body>
+<div id="wa-toast"></div>
+
+<header class="wa-top">
+  <div class="wa-brand">
+    <div class="wa-logo">M</div>
+    <div>
+      <div style="font-weight:800;font-size:14px;">MBot Web App</div>
+      <div class="mono" style="font-size:11px;color:var(--mut);" id="wa-ver">v0.1.0 · Go</div>
+    </div>
+  </div>
+  <div style="display:flex;gap:7px;">
+    <button class="wa-ibtn pri" onclick="waOpenWiz()" title="افزودن سرور">+</button>
+    <button class="wa-ibtn" onclick="waTogTheme()" title="تم">◐</button>
+    <button class="wa-ibtn" onclick="waDrawer(true)" title="منو">≡</button>
+  </div>
+</header>
+
+<main class="wa-main">
+  <section id="v-home" class="wa-view active">
+    <div id="wa-onb" class="wa-card hidden" style="border-color:var(--ac);">
+      <div style="font-weight:800;color:var(--ac);margin-bottom:5px;">افزودن اولین سرور 3X-UI</div>
+      <p style="margin:0 0 10px;font-size:12.5px;color:var(--mut);">آدرس پنل (بدون /)، یوزرنیم و Secret API را بزنید و سپس یک کانفیگ نمونه بدهید تا سرور، ساب و اینباندها خودکار شناسایی شوند.</p>
+      <button class="wa-btn pri" style="width:100%;" onclick="waOpenWiz()">شروع ویزارد ۲ مرحله‌ای</button>
+    </div>
+    <div class="wa-grid2" style="margin-bottom:12px;">
+      <div class="wa-kpi"><div class="wa-kpi-l">سرورهای 3X-UI</div><div class="wa-kpi-v mono" id="wk-s">0/0</div></div>
+      <div class="wa-kpi"><div class="wa-kpi-l">کاربران</div><div class="wa-kpi-v mono" id="wk-u">0</div></div>
+      <div class="wa-kpi"><div class="wa-kpi-l">در انتظار تایید</div><div class="wa-kpi-v mono" id="wk-w">0</div></div>
+      <div class="wa-kpi"><div class="wa-kpi-l">فروش کل (تومان)</div><div class="wa-kpi-v mono" id="wk-r">0</div></div>
+    </div>
+    <div class="wa-card">
+      <div class="wa-grid2">
+        <button class="wa-btn pri" onclick="waOpenWiz()">+ افزودن سرور 3X-UI</button>
+        <button class="wa-btn" onclick="waGo('updater')">آپدیتر سیستم</button>
+        <button class="wa-btn" onclick="waGo('pays')">تایید تراکنش‌ها</button>
+        <a href="/" class="wa-btn" style="text-decoration:none;">داشبورد دسکتاپ</a>
+      </div>
+    </div>
+  </section>
+
+  <section id="v-servers" class="wa-view">
+    <div class="wa-card">
+      <div class="wa-between" style="margin-bottom:10px;"><b>سرورهای 3X-UI</b><button class="wa-btn pri sm" onclick="waOpenWiz()">+ افزودن</button></div>
+      <div id="wa-srvs"></div>
+    </div>
+  </section>
+
+  <section id="v-pays" class="wa-view">
+    <div class="wa-card">
+      <div class="wa-between" style="margin-bottom:10px;"><b>تراکنش‌ها (کارت‌به‌کارت و ارزی)</b><button class="wa-btn sm" onclick="waLoadPays()">↻</button></div>
+      <div id="wa-pays"></div>
+    </div>
+  </section>
+
+  <section id="v-updater" class="wa-view">
+    <div class="wa-card">
+      <b style="display:block;margin-bottom:10px;">آپدیت مستقیم از گیت‌هاب</b>
+      <div style="display:flex;gap:8px;margin-bottom:10px;">
+        <button class="wa-btn pri" onclick="waChkGH()">بررسی آخرین ریلیز</button>
+        <button class="wa-btn ok hidden" id="wa-gh-btn" onclick="waInstGH()">نصب آپدیت</button>
+      </div>
+      <div id="wa-gh-txt" style="font-size:12px;color:var(--mut);white-space:pre-line;"></div>
+    </div>
+    <div class="wa-card">
+      <b style="display:block;margin-bottom:10px;">آپلود فایل ZIP یا باینری</b>
+      <input type="file" id="wa-up-f" class="wa-inp" style="margin-bottom:10px;">
+      <button class="wa-btn pri" style="width:100%;" onclick="waUpFile()">آپلود و نصب</button>
+    </div>
+  </section>
+</main>
+
+<nav class="wa-bot">
+  <button class="wa-bnav active" data-v="home" onclick="waGo('home')"><span>▪</span><span>خانه</span></button>
+  <button class="wa-bnav" data-v="servers" onclick="waGo('servers')"><span>◆</span><span>سرورها</span></button>
+  <button class="wa-bnav" data-v="pays" onclick="waGo('pays')"><span>◈</span><span>مالی</span></button>
+  <button class="wa-bnav" data-v="updater" onclick="waGo('updater')"><span>↻</span><span>آپدیت</span></button>
+  <button class="wa-bnav" data-v="more" onclick="waDrawer(true)"><span>≡</span><span>منو</span></button>
+</nav>
+
+<div class="wa-veil" id="wa-dr-v" onclick="waDrawer(false)"></div>
+<aside class="wa-drawer" id="wa-dr">
+  <div class="wa-between" style="margin-bottom:6px;"><b>MBot Control</b><button class="wa-ibtn" onclick="waDrawer(false)">×</button></div>
+  <button class="wa-dr-item" onclick="waDrawer(false);waOpenWiz()">+ ویزارد هوشمند سرور 3X-UI</button>
+  <button class="wa-dr-item" onclick="waDrawer(false);waGo('updater')">آپدیتر گیت‌هاب و ZIP</button>
+  <a class="wa-dr-item" href="/">داشبورد کامل دسکتاپ (MLicense NOC)</a>
+  <button class="wa-dr-item" onclick="waTogTheme()">تغییر تم روشن / تیره</button>
+  <button class="wa-dr-item" style="color:var(--bad);" onclick="localStorage.removeItem('mb_token');location.href='/'">خروج</button>
+</aside>
+
+<!-- Smart 2-Step 3X-UI Wizard Sheet -->
+<div class="wa-veil" id="wa-wiz-v">
+  <div class="wa-sheet">
+    <div class="wa-between" style="margin-bottom:12px;"><b>ویزارد هوشمند سرور 3X-UI</b><button class="wa-ibtn" onclick="waCloseWiz()">×</button></div>
+    <div id="aw-1">
+      <div class="wa-field">
+        <label>۱. آدرس پنل 3X-UI (نباید / آخرش باشد)</label>
+        <input id="aw-url" class="wa-inp mono" placeholder="https://panel.domain.com:2053" oninput="awSlash()">
+        <div class="wa-slash" id="aw-sw"><span>اسلش آخر آدرس را حذف کنید!</span><button class="wa-btn sm" onclick="$('aw-url').value=$('aw-url').value.trim().replace(/\/+$/,'');awSlash()">حذف /</button></div>
+      </div>
+      <div class="wa-field"><label>۲. یوزرنیم</label><input id="aw-user" class="wa-inp mono" placeholder="admin"></div>
+      <div class="wa-field"><label>۳. رمز عبور / Secret API</label><input id="aw-sec" type="password" class="wa-inp mono" placeholder="Password / Secret"></div>
+      <div class="wa-field"><label>نام سرور (اختیاری)</label><input id="aw-name" class="wa-inp" placeholder="آلمان ۱"></div>
+      <button class="wa-btn pri" style="width:100%;" id="aw-next" onclick="awProbe()">تست و مرحله بعد</button>
+    </div>
+    <div id="aw-2" class="hidden">
+      <div id="aw-msg" class="wa-pill ok" style="display:block;text-align:center;margin-bottom:10px;"></div>
+      <div class="wa-field">
+        <label>یک کانفیگ نمونه یا لینک ساب بدهید تا اینباندها و ساب خودکار شناسایی شوند:</label>
+        <textarea id="aw-cfg" class="wa-ta mono" placeholder="https://sub.domain.com/sub/xyz OR vless://..."></textarea>
+        <button class="wa-btn pri sm" style="width:100%;margin-top:8px;" onclick="awAnalyze()">تحلیل خودکار کانفیگ و ساب</button>
+      </div>
+      <div class="wa-field"><label>آدرس پایه ساب</label><input id="aw-sub" class="wa-inp mono"></div>
+      <div class="wa-field"><label>اینباندهای شناسایی‌شده</label><div id="aw-inbs" class="wa-chips"></div></div>
+      <div style="display:flex;gap:8px;margin-top:12px;">
+        <button class="wa-btn" style="flex:1;" onclick="$('aw-1').classList.remove('hidden');$('aw-2').classList.add('hidden')">قبلی</button>
+        <button class="wa-btn pri" style="flex:2;" onclick="awSave()">ذخیره سرور</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const TOKEN = localStorage.getItem('mb_token') || '';
+let AW_LIVE = [], AW_INBS = [], WA_REL = null, AUTO_DONE = false;
+
+if (!TOKEN) location.href = '/';
+if (localStorage.getItem('mb_theme') === 'light') document.body.classList.add('light');
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(()=>{});
+
+function waTogTheme() {
+  const l = document.body.classList.toggle('light');
+  localStorage.setItem('mb_theme', l ? 'light' : 'dark');
+  $('wa-tc').content = l ? '#f3f6fb' : '#070c18';
+}
+function waToast(m) { const t = $('wa-toast'); t.textContent = m; t.className = 'show'; clearTimeout(t._t); t._t = setTimeout(() => t.className = '', 3200); }
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function fmt(n) { return Number(n || 0).toLocaleString(); }
+function waDrawer(o) { $('wa-dr-v').classList.toggle('open', o); $('wa-dr').classList.toggle('open', o); }
+
+async function api(url, method = 'GET', body = null) {
+  const h = { 'Authorization': 'Bearer ' + TOKEN };
+  const opts = { method, headers: h };
+  if (body instanceof FormData) opts.body = body;
+  else if (body !== null) { h['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
+  const r = await fetch(url, opts);
+  if (r.status === 401) { localStorage.removeItem('mb_token'); location.href = '/'; return { ok: false }; }
+  return r.json().catch(() => ({ ok: false }));
+}
+
+function waGo(v) {
+  document.querySelectorAll('.wa-view').forEach(e => e.classList.remove('active'));
+  $('v-' + v).classList.add('active');
+  document.querySelectorAll('.wa-bnav').forEach(b => b.classList.toggle('active', b.dataset.v === v));
+  if (v === 'home') waLoadHome();
+  if (v === 'servers') waLoadSrvs();
+  if (v === 'pays') waLoadPays();
+}
+
+async function waLoadHome() {
+  const r = await api('/api/overview');
+  if (!r.ok) return;
+  $('wa-ver').textContent = 'v' + (r.version || '0.1.0') + ' · Go';
+  const s = r.stats || {};
+  $('wk-s').textContent = (s.servers_online || 0) + '/' + (s.servers_total || 0);
+  $('wk-u').textContent = fmt(s.users_total);
+  $('wk-w').textContent = fmt(s.payments_wait);
+  $('wk-r').textContent = fmt(s.revenue_irr);
+  $('wa-onb').classList.toggle('hidden', !r.needs_first_server);
+  if (r.needs_first_server && !AUTO_DONE) { AUTO_DONE = true; waOpenWiz(); }
+}
+
+async function waLoadSrvs() {
+  const r = await api('/api/servers');
+  const list = (r && r.servers) || [];
+  $('wa-srvs').innerHTML = list.length ? list.map(s => `
+    <div class="wa-row">
+      <div class="wa-between"><b>${esc(s.name)}</b><span class="wa-pill ${s.enabled && s.status === 'online' ? 'ok' : 'bad'}">${s.enabled ? esc(s.status) : 'off'}</span></div>
+      <div class="mono" style="font-size:11.5px;color:var(--mut);margin-top:4px;word-break:break-all;">${esc(s.panel_url)}</div>
+      <div style="display:flex;gap:7px;margin-top:8px;">
+        <button class="wa-btn sm" onclick="api('/api/servers/${s.id}/test','POST').then(x=>{waToast(x.ok?'متصل شد':'خطای اتصال');waLoadSrvs();})">تست</button>
+        <button class="wa-btn sm bad" onclick="if(confirm('حذف شود؟'))api('/api/servers/${s.id}','DELETE').then(waLoadSrvs)">حذف</button>
+      </div>
+    </div>`).join('') : '<div style="text-align:center;color:var(--mut);padding:18px;">سروری ثبت نشده است</div>';
+}
+
+async function waLoadPays() {
+  const r = await api('/api/payments');
+  const list = (r && r.payments) || [];
+  $('wa-pays').innerHTML = list.length ? list.map(p => `
+    <div class="wa-row">
+      <div class="wa-between"><b class="mono">${fmt(p.amount_irr)} T</b><span class="wa-pill ${p.status === 'paid' ? 'ok' : (p.status === 'waiting' ? 'warn' : 'bad')}">${esc(p.status)}</span></div>
+      <div class="mono" style="font-size:11px;color:var(--mut);margin-top:4px;">${esc(p.ref_code)} · User ${p.user_id} · ${esc(p.method)}</div>
+      ${p.status === 'waiting' ? `<div style="display:flex;gap:7px;margin-top:8px;">
+        <button class="wa-btn sm ok" onclick="api('/api/payments/${p.id}/approve','POST').then(x=>{waToast(x.ok?'تایید شد':x.error);waLoadPays();})">تایید</button>
+        <button class="wa-btn sm bad" onclick="api('/api/payments/${p.id}/reject','POST',{}).then(()=>{waToast('رد شد');waLoadPays();})">رد</button>
+      </div>` : ''}
+    </div>`).join('') : '<div style="text-align:center;color:var(--mut);padding:18px;">تراکنشی ثبت نشده است</div>';
+}
+
+/* Wizard */
+function waOpenWiz() { $('aw-1').classList.remove('hidden'); $('aw-2').classList.add('hidden'); $('wa-wiz-v').classList.add('open'); }
+function waCloseWiz() { $('wa-wiz-v').classList.remove('open'); }
+function awSlash() { $('aw-sw').classList.toggle('show', $('aw-url').value.trim().endsWith('/')); }
+function awRenderInbs(l) {
+  AW_INBS = l || [];
+  $('aw-inbs').innerHTML = AW_INBS.map((it, i) => `<label class="wa-chip ${it.selected !== false ? 'on' : ''}"><input type="checkbox" ${it.selected !== false ? 'checked' : ''} onchange="AW_INBS[${i}].selected=this.checked;this.closest('.wa-chip').classList.toggle('on',this.checked)"><span>${esc(it.remark || it.tag || ('#' + it.id))}</span></label>`).join('');
+}
+async function awProbe() {
+  const u = $('aw-url').value.trim();
+  if (!u || u.endsWith('/')) { awSlash(); return waToast('آدرس بدون / وارد کنید'); }
+  const r = await api('/api/servers/wizard/probe', 'POST', { panel_url: u, username: $('aw-user').value.trim(), secret_api: $('aw-sec').value.trim(), name: $('aw-name').value.trim() });
+  if (!r.ok) return waToast(r.error || 'خطا');
+  if (!$('aw-name').value.trim() && r.suggested_name) $('aw-name').value = r.suggested_name;
+  AW_LIVE = r.live_inbounds || [];
+  $('aw-sub').value = r.sub_hint || (u + '/sub');
+  $('aw-msg').textContent = r.message || '';
+  awRenderInbs(AW_LIVE);
+  $('aw-1').classList.add('hidden'); $('aw-2').classList.remove('hidden');
+}
+async function awAnalyze() {
+  const r = await api('/api/servers/wizard/analyze', 'POST', { sample_config: $('aw-cfg').value.trim(), panel_url: $('aw-url').value.trim(), live_inbounds: AW_LIVE });
+  if (!r.ok) return waToast(r.error || 'خطا');
+  if (r.sub_base_url) $('aw-sub').value = r.sub_base_url;
+  awRenderInbs(r.inbounds || []);
+  waToast('شناسایی شد (' + (r.parsed_count || 0) + ' کانفیگ)');
+}
+async function awSave() {
+  const r = await api('/api/servers/wizard/save', 'POST', {
+    name: $('aw-name').value.trim() || '3X-UI', panel_url: $('aw-url').value.trim().replace(/\/+$/, ''),
+    sub_base_url: $('aw-sub').value.trim().replace(/\/+$/, ''), username: $('aw-user').value.trim(),
+    secret_api: $('aw-sec').value.trim(), inbounds: AW_INBS
+  });
+  if (!r.ok) return waToast(r.error || 'خطا');
+  waToast('سرور اضافه شد!'); waCloseWiz(); waLoadHome(); waLoadSrvs();
+}
+
+/* Updater */
+async function waChkGH() {
+  $('wa-gh-txt').textContent = 'در حال بررسی...';
+  const r = await api('/api/updater/check');
+  const rel = (r && r.release) || {};
+  if (rel.error) { $('wa-gh-txt').textContent = rel.error; return; }
+  WA_REL = rel;
+  $('wa-gh-txt').textContent = `نسخه فعلی: v${rel.current_version} (${rel.arch})\nآخرین نسخه: ${rel.latest_tag}`;
+  if (rel.download_url) $('wa-gh-btn').classList.remove('hidden');
+}
+async function waInstGH() {
+  if (!WA_REL || !confirm('آپدیت از گیت‌هاب نصب شود؟')) return;
+  const r = await api('/api/updater/github', 'POST', { download_url: WA_REL.download_url, sha256_url: WA_REL.sha256_url });
+  waToast(r.message || r.error || 'Done');
+  if (r.ok) setTimeout(() => location.reload(), 4000);
+}
+async function waUpFile() {
+  const inp = $('wa-up-f');
+  if (!inp.files || !inp.files[0]) return waToast('فایل انتخاب کنید');
+  const fd = new FormData(); fd.append('file', inp.files[0]);
+  const r = await api('/api/updater/upload', 'POST', fd);
+  waToast(r.message || r.error || 'Done');
+  if (r.ok) setTimeout(() => location.reload(), 4000);
+}
+
+waLoadHome();
+</script>
+</body>
+</html>

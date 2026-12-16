@@ -1,0 +1,148 @@
+package api
+
+import (
+	"net/http"
+	"strings"
+
+	"github.com/htzserv/MBot/internal/db"
+)
+
+func (s *Server) handleListCategories(w http.ResponseWriter, r *http.Request) {
+	list, err := s.store.ListCategories(false)
+	if err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "categories": list})
+}
+
+func (s *Server) handleCreateCategory(w http.ResponseWriter, r *http.Request) {
+	var c db.Category
+	if !readJSON(w, r, &c) {
+		return
+	}
+	c.Name = strings.TrimSpace(c.Name)
+	if c.Name == "" {
+		fail(w, 400, "category name is required")
+		return
+	}
+	c.Enabled = true
+	id, err := s.store.AddCategory(&c)
+	if err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "id": id})
+}
+
+func (s *Server) handleDeleteCategory(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	_ = s.store.DeleteCategory(id)
+	writeJSON(w, 200, map[string]any{"ok": true})
+}
+
+func (s *Server) handleListProducts(w http.ResponseWriter, r *http.Request) {
+	list, err := s.store.ListProducts(0, false)
+	if err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "products": list})
+}
+
+func (s *Server) handleCreateProduct(w http.ResponseWriter, r *http.Request) {
+	var p db.Product
+	if !readJSON(w, r, &p) {
+		return
+	}
+	p.Name = strings.TrimSpace(p.Name)
+	if p.Name == "" {
+		fail(w, 400, "product name is required")
+		return
+	}
+	if p.Kind != "vpn_3xui" && p.Kind != "digital_stock" && p.Kind != "manual_service" {
+		p.Kind = "vpn_3xui"
+	}
+	if p.PriceUSD == "" {
+		p.PriceUSD = "0"
+	}
+	p.Enabled = true
+	id, err := s.store.AddProduct(&p)
+	if err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "id": id})
+}
+
+func (s *Server) handleUpdateProduct(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var p db.Product
+	if !readJSON(w, r, &p) {
+		return
+	}
+	p.ID = id
+	if err := s.store.UpdateProduct(&p); err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true})
+}
+
+func (s *Server) handleDeleteProduct(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	_ = s.store.DeleteProduct(id)
+	writeJSON(w, 200, map[string]any{"ok": true})
+}
+
+func (s *Server) handleListStock(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	items, err := s.store.ListStockItems(id)
+	if err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "items": items})
+}
+
+func (s *Server) handleAddStock(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		RawLines string `json:"raw_lines"`
+		Note     string `json:"note"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	lines := strings.Split(req.RawLines, "\n")
+	added, err := s.store.AddStockItemsBulk(id, lines, strings.TrimSpace(req.Note))
+	if err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "added": added})
+}
+
+func (s *Server) handleDeleteStock(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	_ = s.store.DeleteStockItem(id)
+	writeJSON(w, 200, map[string]any{"ok": true})
+}

@@ -1,0 +1,10 @@
+{
+  "name": "MBot Control — Web App",
+  "short_name": "MBot",
+  "start_url": "/app",
+  "display": "standalone",
+  "background_color": "#070c18",
+  "theme_color": "#070c18",
+  "dir": "rtl",
+  "lang": "fa"
+}

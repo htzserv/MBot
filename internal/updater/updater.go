@@ -1,0 +1,297 @@
+package updater
+
+import (
+	"archive/zip"
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/htzserv/MBot/internal/netutil"
+	"github.com/htzserv/MBot/internal/version"
+)
+
+type ReleaseInfo struct {
+	CurrentVersion string `json:"current_version"`
+	Arch           string `json:"arch"`
+	Repo           string `json:"repo"`
+	Available      bool   `json:"available"`
+	LatestTag      string `json:"latest_tag"`
+	LatestVersion  string `json:"latest_version"`
+	PublishedAt    string `json:"published_at"`
+	Notes          string `json:"notes"`
+	DownloadURL    string `json:"download_url"`
+	SHA256URL      string `json:"sha256_url"`
+	Error          string `json:"error,omitempty"`
+}
+
+func hostArch() string {
+	if runtime.GOARCH == "arm64" {
+		return "arm64"
+	}
+	return "amd64"
+}
+
+func wantELFMachine() [2]byte {
+	if runtime.GOARCH == "arm64" {
+		return [2]byte{0xb7, 0x00} // EM_AARCH64 (183)
+	}
+	return [2]byte{0x3e, 0x00} // EM_X86_64 (62)
+}
+
+func ValidateELFForHost(path string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	var hdr [20]byte
+	if _, err := io.ReadFull(f, hdr[:]); err != nil {
+		return errors.New("binary file too small or unreadable")
+	}
+	if !bytes.Equal(hdr[0:4], []byte{0x7f, 'E', 'L', 'F'}) {
+		return errors.New("file is not a valid Linux ELF executable")
+	}
+	want := wantELFMachine()
+	if hdr[18] != want[0] || hdr[19] != want[1] {
+		return fmt.Errorf("CPU architecture mismatch: this server requires linux/%s binary", hostArch())
+	}
+	return nil
+}
+
+func compareSemver(a, b string) int {
+	pa := strings.Split(strings.TrimLeft(strings.TrimSpace(a), "vV"), ".")
+	pb := strings.Split(strings.TrimLeft(strings.TrimSpace(b), "vV"), ".")
+	n := len(pa)
+	if len(pb) > n {
+		n = len(pb)
+	}
+	for i := 0; i < n; i++ {
+		va, vb := 0, 0
+		if i < len(pa) {
+			va, _ = strconv.Atoi(strings.SplitN(pa[i], "-", 2)[0])
+		}
+		if i < len(pb) {
+			vb, _ = strconv.Atoi(strings.SplitN(pb[i], "-", 2)[0])
+		}
+		if va > vb {
+			return 1
+		}
+		if va < vb {
+			return -1
+		}
+	}
+	return 0
+}
+
+// CheckGitHub queries the latest GitHub Release for owner/repo and finds the matching amd64/arm64 asset.
+func CheckGitHub(repo, ghToken, socksProxy string) ReleaseInfo {
+	info := ReleaseInfo{
+		CurrentVersion: version.Current,
+		Arch:           hostArch(),
+		Repo:           repo,
+	}
+	repo = strings.TrimSpace(repo)
+	if repo == "" || !strings.Contains(repo, "/") {
+		info.Error = "invalid GitHub repo (expected owner/repo)"
+		return info
+	}
+	hc := netutil.MakeHTTPClient(15*time.Second, socksProxy, false)
+	fetch := func(u string) ([]byte, int, error) {
+		req, err := http.NewRequest("GET", u, nil)
+		if err != nil {
+			return nil, 0, err
+		}
+		req.Header.Set("User-Agent", "MBot-Updater/"+version.Current)
+		req.Header.Set("Accept", "application/vnd.github+json")
+		if strings.TrimSpace(ghToken) != "" {
+			req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(ghToken))
+		}
+		resp, err := hc.Do(req)
+		if err != nil {
+			return nil, 0, err
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+		return b, resp.StatusCode, nil
+	}
+
+	raw, code, err := fetch("https://api.github.com/repos/" + repo + "/releases/latest")
+	if err != nil {
+		info.Error = err.Error()
+		return info
+	}
+	if code != 200 {
+		raw, code, err = fetch("https://api.github.com/repos/" + repo + "/releases?per_page=1")
+		if err != nil || code != 200 {
+			info.Error = fmt.Sprintf("GitHub release check failed (HTTP %d)", code)
+			return info
+		}
+		var arr []json.RawMessage
+		if json.Unmarshal(raw, &arr) == nil && len(arr) > 0 {
+			raw = arr[0]
+		}
+	}
+	var rel struct {
+		TagName     string `json:"tag_name"`
+		PublishedAt string `json:"published_at"`
+		Body        string `json:"body"`
+		Assets      []struct {
+			Name               string `json:"name"`
+			BrowserDownloadURL string `json:"browser_download_url"`
+		} `json:"assets"`
+	}
+	if err := json.Unmarshal(raw, &rel); err != nil || rel.TagName == "" {
+		info.Error = "no published GitHub releases found yet"
+		return info
+	}
+
+	wantBin := "mbot-linux-" + hostArch()
+	for _, a := range rel.Assets {
+		low := strings.ToLower(a.Name)
+		if low == wantBin || low == wantBin+".zip" {
+			info.DownloadURL = a.BrowserDownloadURL
+		}
+		if low == wantBin+".sha256" {
+			info.SHA256URL = a.BrowserDownloadURL
+		}
+	}
+	info.LatestTag = rel.TagName
+	info.LatestVersion = strings.TrimLeft(rel.TagName, "vV")
+	info.PublishedAt = rel.PublishedAt
+	if len(rel.Body) > 1000 {
+		info.Notes = rel.Body[:1000] + "..."
+	} else {
+		info.Notes = rel.Body
+	}
+	info.Available = compareSemver(info.LatestVersion, version.Current) > 0
+	return info
+}
+
+// InstallFromGitHub downloads the release binary (verifying SHA256 if available + ELF arch) and atomically replaces the current executable.
+func InstallFromGitHub(dlURL, shaURL, ghToken, socksProxy string) error {
+	pu, err := url.Parse(strings.TrimSpace(dlURL))
+	if err != nil {
+		return errors.New("invalid download URL")
+	}
+	host := strings.ToLower(pu.Hostname())
+	if host != "github.com" && host != "objects.githubusercontent.com" && host != "release-assets.githubusercontent.com" && host != "api.github.com" {
+		return errors.New("download URL must be hosted on GitHub")
+	}
+	hc := netutil.MakeHTTPClient(120*time.Second, socksProxy, false)
+	dlTo := func(u string) ([]byte, error) {
+		req, err := http.NewRequest("GET", u, nil)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("User-Agent", "MBot-Updater/"+version.Current)
+		if strings.TrimSpace(ghToken) != "" && (host == "github.com" || host == "api.github.com") {
+			req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(ghToken))
+		}
+		resp, err := hc.Do(req)
+		if err != nil {
+			return nil, err
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+			return nil, fmt.Errorf("download HTTP %d", resp.StatusCode)
+		}
+		return io.ReadAll(io.LimitReader(resp.Body, 120<<20))
+	}
+
+	data, err := dlTo(dlURL)
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(shaURL) != "" {
+		if sb, serr := dlTo(shaURL); serr == nil {
+			fields := strings.Fields(string(sb))
+			if len(fields) > 0 && len(fields[0]) == 64 {
+				sum := sha256.Sum256(data)
+				if !strings.EqualFold(hex.EncodeToString(sum[:]), fields[0]) {
+					return errors.New("SHA-256 verification failed")
+				}
+			}
+		}
+	}
+	return ApplyUploadedBytes(data)
+}
+
+// ApplyUploadedBytes accepts either a raw Linux ELF binary OR a .zip archive containing the mbot binary.
+func ApplyUploadedBytes(data []byte) error {
+	if len(data) < 1024 {
+		return errors.New("uploaded package is too small")
+	}
+	binBytes := data
+	// If ZIP archive, extract the matching ELF binary
+	if bytes.HasPrefix(data, []byte{'P', 'K', 0x03, 0x04}) {
+		zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+		if err != nil {
+			return fmt.Errorf("invalid ZIP archive: %w", err)
+		}
+		wantName := "mbot-linux-" + hostArch()
+		var picked *zip.File
+		for _, f := range zr.File {
+			if f.FileInfo().IsDir() {
+				continue
+			}
+			base := strings.ToLower(filepath.Base(f.Name))
+			if base == wantName {
+				picked = f
+				break
+			}
+			if base == "mbot" && picked == nil {
+				picked = f
+			}
+		}
+		if picked == nil {
+			return fmt.Errorf("ZIP archive does not contain %s or mbot binary", wantName)
+		}
+		rc, err := picked.Open()
+		if err != nil {
+			return err
+		}
+		binBytes, err = io.ReadAll(io.LimitReader(rc, 120<<20))
+		rc.Close()
+		if err != nil {
+			return err
+		}
+	}
+
+	exePath, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	if realExe, rerr := filepath.EvalSymlinks(exePath); rerr == nil {
+		exePath = realExe
+	}
+	dir := filepath.Dir(exePath)
+	tmpPath := filepath.Join(dir, fmt.Sprintf(".mbot-update-%d.tmp", time.Now().UnixNano()))
+	if err := os.WriteFile(tmpPath, binBytes, 0755); err != nil {
+		return fmt.Errorf("cannot write update temp file: %w", err)
+	}
+	if err := ValidateELFForHost(tmpPath); err != nil {
+		_ = os.Remove(tmpPath)
+		return err
+	}
+	if err := os.Chmod(tmpPath, 0755); err != nil {
+		_ = os.Remove(tmpPath)
+		return err
+	}
+	if err := os.Rename(tmpPath, exePath); err != nil {
+		_ = os.Remove(tmpPath)
+		return fmt.Errorf("atomic binary replace failed: %w", err)
+	}
+	return nil
+}
