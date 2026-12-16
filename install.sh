@@ -45,7 +45,8 @@ WantedBy=multi-user.target
 EOF
 
 systemctl daemon-reload
-systemctl enable --now mbot.service
+systemctl enable mbot.service
+systemctl restart mbot.service
 IP=$(curl -fsSL -4 --max-time 4 https://api.ipify.org 2>/dev/null || hostname -I | awk '{print $1}')
 echo ""
 echo "[MBot] Installed & running!"

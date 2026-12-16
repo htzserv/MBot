@@ -20,24 +20,28 @@ import (
 )
 
 type Server struct {
-	store     *db.Store
-	bot       *bot.Bot
-	fulfiller *fulfill.Service
-	webFS     embed.FS
-	onRestart func()
+	store      *db.Store
+	bot        *bot.Bot
+	fulfiller  *fulfill.Service
+	webFS      embed.FS
+	listenPort string
+	useTLS     bool
+	onRestart  func()
 
 	rlMu sync.Mutex
 	rl   map[string][]time.Time
 }
 
-func NewServer(store *db.Store, tgBot *bot.Bot, fulfiller *fulfill.Service, webFS embed.FS, onRestart func()) *Server {
+func NewServer(store *db.Store, tgBot *bot.Bot, fulfiller *fulfill.Service, webFS embed.FS, listenPort string, useTLS bool, onRestart func()) *Server {
 	return &Server{
-		store:     store,
-		bot:       tgBot,
-		fulfiller: fulfiller,
-		webFS:     webFS,
-		onRestart: onRestart,
-		rl:        map[string][]time.Time{},
+		store:      store,
+		bot:        tgBot,
+		fulfiller:  fulfiller,
+		webFS:      webFS,
+		listenPort: listenPort,
+		useTLS:     useTLS,
+		onRestart:  onRestart,
+		rl:         map[string][]time.Time{},
 	}
 }
 
@@ -111,6 +115,14 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/updater/github", s.authSuper(s.handleUpdaterGitHub))
 	mux.HandleFunc("POST /api/updater/upload", s.authSuper(s.handleUpdaterUpload))
 	mux.HandleFunc("GET /api/backup/db", s.authSuper(s.handleDownloadBackup))
+
+	// Domain & SSL (Let's Encrypt ACME, Custom PEM, Self-Signed, Download & Disable)
+	mux.HandleFunc("GET /api/ssl/status", s.authSuper(s.handleSSLStatus))
+	mux.HandleFunc("POST /api/ssl/acme", s.authSuper(s.handleSSLACME))
+	mux.HandleFunc("POST /api/ssl/custom", s.authSuper(s.handleSSLCustom))
+	mux.HandleFunc("POST /api/ssl/renew", s.authSuper(s.handleSSLRenew))
+	mux.HandleFunc("DELETE /api/ssl", s.authSuper(s.handleSSLDisable))
+	mux.HandleFunc("GET /api/ssl/download", s.authSuper(s.handleSSLDownload))
 
 	// Embedded Web Dashboard (MLicense NOC) & Mobile Web App (PWA)
 	subFS, _ := fs.Sub(s.webFS, "web")

@@ -370,14 +370,42 @@ tr:last-child td { border-bottom: 0; }
     </div>
 
     <div class="rail-grp">
-      <div class="rail-h">تنظیمات و سیستم</div>
-      <button class="nav-btn" data-t="settings" onclick="goTab('settings')">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
-        <span>تنظیمات (تب‌بندی)</span>
+      <div class="rail-h">تنظیمات</div>
+      <button class="nav-btn" data-t="set:bot" onclick="goSettingsTab('bot')">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+        <span>ربات و عمومی</span>
       </button>
+      <button class="nav-btn" data-t="set:admins" onclick="goSettingsTab('admins')">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
+        <span>ادمین‌ها و دسترسی‌ها</span>
+      </button>
+      <button class="nav-btn" data-t="set:card" onclick="goSettingsTab('card')">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+        <span>کارت‌به‌کارت و پیامک</span>
+      </button>
+      <button class="nav-btn" data-t="set:crypto" onclick="goSettingsTab('crypto')">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M9 8h4.5a2 2 0 0 1 0 4H9v4h5a2 2 0 0 0 0-4"/></svg>
+        <span>درگاه ارزی (Crypto)</span>
+      </button>
+      <button class="nav-btn" data-t="set:ssl" onclick="goSettingsTab('ssl')">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        <span>دامنه و گواهی SSL</span>
+      </button>
+      <button class="nav-btn" data-t="set:mcontrol" onclick="goSettingsTab('mcontrol')">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><line x1="3" y1="12" x2="21" y2="12"/><path d="M12 3a14 14 0 0 1 0 18 14 14 0 0 1 0-18z"/></svg>
+        <span>اکوسیستم MControl</span>
+      </button>
+      <button class="nav-btn" data-t="set:security" onclick="goSettingsTab('security')">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        <span>امنیت و بکاپ</span>
+      </button>
+    </div>
+
+    <div class="rail-grp">
+      <div class="rail-h">سیستم</div>
       <button class="nav-btn" data-t="updater" onclick="openUpdateModal()">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-        <span>آپدیتر (GitHub و ZIP)</span>
+        <span>مرکز بروزرسانی</span>
       </button>
       <button class="nav-btn" style="color:var(--bad);" onclick="logout()">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
@@ -401,7 +429,7 @@ tr:last-child td { border-bottom: 0; }
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
           </span>
           <span class="ver-dot" id="nav-ver-dot"></span>
-          <span class="mono" id="nav-ver-lbl">v0.1.2</span>
+          <span class="mono" id="nav-ver-lbl">v0.1.3</span>
           <span class="ver-upd-drawer" id="nav-ver-drawer">
             <span style="opacity:.65">•</span>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
@@ -537,34 +565,8 @@ tr:last-child td { border-bottom: 0; }
         </div>
       </section>
 
-      <!-- 5. TABBED SETTINGS (Each section has its own dedicated clean tab) -->
+      <!-- 5. SETTINGS PANES (Driven vertically from the main sidebar) -->
       <section id="tab-settings" class="hidden">
-        <div class="st-tabs" role="tablist">
-          <button type="button" class="st-tab active" data-st="bot" onclick="goSettingsTab('bot')">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
-            <span>ربات و عمومی</span>
-          </button>
-          <button type="button" class="st-tab" data-st="admins" onclick="goSettingsTab('admins')">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
-            <span>ادمین‌ها و دسترسی‌ها</span>
-          </button>
-          <button type="button" class="st-tab" data-st="card" onclick="goSettingsTab('card')">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
-            <span>کارت‌به‌کارت و پیامک</span>
-          </button>
-          <button type="button" class="st-tab" data-st="crypto" onclick="goSettingsTab('crypto')">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><path d="M9 8h4.5a2 2 0 0 1 0 4H9v4h5a2 2 0 0 0 0-4"/></svg>
-            <span>درگاه ارزی (Crypto)</span>
-          </button>
-          <button type="button" class="st-tab" data-st="mcontrol" onclick="goSettingsTab('mcontrol')">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><line x1="3" y1="12" x2="21" y2="12"/><path d="M12 3a14 14 0 0 1 0 18 14 14 0 0 1 0-18z"/></svg>
-            <span>اکوسیستم MControl</span>
-          </button>
-          <button type="button" class="st-tab" data-st="security" onclick="goSettingsTab('security')">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-            <span>امنیت و بکاپ</span>
-          </button>
-        </div>
 
         <!-- Settings Tab 1: Bot & General -->
         <div id="st-pane-bot" class="st-pane active">
@@ -723,6 +725,60 @@ tr:last-child td { border-bottom: 0; }
                 <div class="field"><label>آدرس کیف پول (Wallet Address)</label><input id="st-mcry-w" class="inp mono" placeholder="T..."></div>
                 <div class="field"><label>شبکه انتقال (Network)</label><input id="st-mcry-n" class="inp mono" placeholder="TRC20 / TON / BEP20"></div>
                 <button type="button" class="btn pri" onclick="saveSettings()">ذخیره ولت دستی</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+
+        <!-- Settings Pane: Domain & SSL (HTTPS) -->
+        <div id="st-pane-ssl" class="st-pane">
+          <div class="card">
+            <div class="card-h">
+              <div class="card-t">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                <span>وضعیت فعلی گواهی SSL و HTTPS ربات</span>
+              </div>
+              <span class="pill mono" id="ssl-st-pill">HTTP (بدون SSL)</span>
+            </div>
+            <div class="card-b">
+              <div class="grid3" style="margin-bottom:12px;">
+                <div class="upd-kv" style="margin:0;"><span>دامنه فعال</span><b id="ssl-cur-dom" class="mono">—</b></div>
+                <div class="upd-kv" style="margin:0;"><span>صادرکننده</span><b id="ssl-cur-iss" class="mono">—</b></div>
+                <div class="upd-kv" style="margin:0;"><span>اعتبار باقی‌مانده</span><b id="ssl-cur-exp" class="mono">—</b></div>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                <button type="button" class="btn sm ok hidden" id="btn-ssl-renew" onclick="renewSSL()">تمدید خودکار گواهی</button>
+                <button type="button" class="btn sm hidden" id="btn-ssl-dl" onclick="downloadSSLZip()">دانلود فایل‌های گواهی (.zip)</button>
+                <button type="button" class="btn sm bad hidden" id="btn-ssl-del" onclick="disableSSL()">حذف SSL و بازگشت به HTTP</button>
+                <span class="mono" style="font-size:11.5px;color:var(--mut);" id="ssl-url-hint"></span>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid2">
+            <!-- 1. Automatic Let's Encrypt SSL -->
+            <div class="card">
+              <div class="card-h"><div class="card-t">صدور خودکار SSL رایگان (Let's Encrypt)</div></div>
+              <div class="card-b">
+                <p style="font-size:12px;color:var(--mut);margin-bottom:12px;">قبل از صدور، رکورد <code>A</code> دامنه را به IP این سرور متصل کنید و مطمئن شوید پورت <code>80</code> آزاد است. پس از صدور، پنل و وب‌هوک‌های ربات خودکار روی HTTPS فعال می‌شوند.</p>
+                <div class="field"><label>دامنه ربات / پنل (بدون https://)</label><input id="ssl-dom" class="inp mono" placeholder="bot.example.com"></div>
+                <div class="field"><label>ایمیل (اختیاری — برای Let's Encrypt)</label><input id="ssl-mail" class="inp mono" placeholder="admin@example.com"></div>
+                <button type="button" class="btn pri" id="btn-ssl-acme" onclick="issueACME()">صدور و فعال‌سازی خودکار SSL</button>
+                <pre id="ssl-out" class="upd-term hidden" style="margin-top:12px;"></pre>
+              </div>
+            </div>
+
+            <!-- 2. Custom PEM / Self-Signed -->
+            <div class="card">
+              <div class="card-h"><div class="card-t">نصب گواهی دستی (PEM) یا Self-Signed</div></div>
+              <div class="card-b">
+                <div class="field"><label>Certificate / Fullchain (PEM)</label><textarea id="ssl-pem-crt" class="ta mono" style="min-height:76px;" placeholder="-----BEGIN CERTIFICATE-----"></textarea></div>
+                <div class="field"><label>Private Key (PEM)</label><textarea id="ssl-pem-key" class="ta mono" style="min-height:76px;" placeholder="-----BEGIN PRIVATE KEY-----"></textarea></div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <button type="button" class="btn pri sm" onclick="installCustomSSL('custom')">نصب گواهی دستی (PEM)</button>
+                  <button type="button" class="btn sm" onclick="installCustomSSL('selfsigned')">ساخت گواهی Self-Signed (۱۰ ساله)</button>
+                </div>
               </div>
             </div>
           </div>
@@ -1030,10 +1086,10 @@ function goSetupStep(n) {
 
 async function boot() {
   const meta = await fetch('/api/meta').then(r => r.json()).catch(() => ({}));
-  $('auth-ver').textContent = 'v' + (meta.version || '0.1.2') + ' · Go Edition';
-  $('nav-ver').textContent = 'v' + (meta.version || '0.1.2');
-  if ($('nav-ver-lbl')) $('nav-ver-lbl').textContent = 'v' + (meta.version || '0.1.2');
-  $('upd-cur-ver').textContent = 'v' + (meta.version || '0.1.2');
+  $('auth-ver').textContent = 'v' + (meta.version || '0.1.3') + ' · Go Edition';
+  $('nav-ver').textContent = 'v' + (meta.version || '0.1.3');
+  if ($('nav-ver-lbl')) $('nav-ver-lbl').textContent = 'v' + (meta.version || '0.1.3');
+  $('upd-cur-ver').textContent = 'v' + (meta.version || '0.1.3');
   if (meta.brand_name) { $('auth-brand').textContent = meta.brand_name; $('nav-brand').textContent = meta.brand_name; }
   SETUP_MODE = !meta.setup_done;
   if (SETUP_MODE || !TOKEN) {
@@ -1102,9 +1158,24 @@ function goTab(name) {
 }
 
 function goSettingsTab(sub) {
-  document.querySelectorAll('.st-tab').forEach(b => b.classList.toggle('active', b.dataset.st === sub));
+  toggleRail(false);
+  document.querySelectorAll('main > section').forEach(s => s.classList.add('hidden'));
+  $('tab-settings').classList.remove('hidden');
+  document.querySelectorAll('.nav-btn[data-t]').forEach(b => b.classList.toggle('active', b.dataset.t === ('set:' + sub)));
   document.querySelectorAll('.st-pane').forEach(p => p.classList.toggle('active', p.id === 'st-pane-' + sub));
+  const subTitles = {
+    bot: 'تنظیمات ربات و عمومی',
+    admins: 'ادمین‌ها و دسترسی‌ها',
+    card: 'کارت‌به‌کارت و وب‌هوک پیامک',
+    crypto: 'درگاه ارزی (Crypto)',
+    ssl: 'دامنه و گواهی SSL',
+    mcontrol: 'اکوسیستم MControl',
+    security: 'امنیت و بکاپ'
+  };
+  $('page-title').textContent = subTitles[sub] || 'تنظیمات';
+  loadSettings();
   if (sub === 'admins') loadAdmins();
+  if (sub === 'ssl') loadSSLStatus();
 }
 
 async function loadOverview() {
@@ -1629,12 +1700,12 @@ async function checkUpdatesModal(notify = false) {
     // Update topbar MControl-style floating bubble
     const vb = $('nav-ver-bubble'), vLbl = $('nav-ver-lbl');
     if (vb && vLbl) {
-      vLbl.textContent = 'v' + (rel.current_version || '0.1.2');
+      vLbl.textContent = 'v' + (rel.current_version || '0.1.3');
       vb.classList.toggle('has-upd', !!rel.available);
       vb.title = rel.available ? ('نسخه جدید ' + rel.latest_tag + ' آماده نصب است') : ('MBot v' + rel.current_version);
     }
-    if ($('nav-ver')) $('nav-ver').textContent = 'v' + (rel.current_version || '0.1.2');
-    if ($('upd-cur-ver')) $('upd-cur-ver').textContent = 'v' + (rel.current_version || '0.1.2');
+    if ($('nav-ver')) $('nav-ver').textContent = 'v' + (rel.current_version || '0.1.3');
+    if ($('upd-cur-ver')) $('upd-cur-ver').textContent = 'v' + (rel.current_version || '0.1.3');
 
     // Populate modal KV rows
     if ($('updm-cur')) {
@@ -1747,6 +1818,77 @@ async function uploadModalUpdateFile() {
     setUpdateProgress(100, 'خطا', e.message);
     $('updm-btn-up').disabled = false;
   }
+}
+
+
+/* ── Domain & SSL Management ── */
+async function loadSSLStatus() {
+  const r = await api('/api/ssl/status');
+  if (!r || !r.ok) return;
+  const c = r.cert || {};
+  const pill = $('ssl-st-pill');
+  if (pill) {
+    pill.textContent = r.serving_tls ? 'HTTPS فعال (TLS)' : (r.enabled ? 'گواهی آماده (نیاز به ریستارت)' : 'HTTP (بدون SSL)');
+    pill.className = 'pill mono ' + (r.serving_tls ? 'ok' : (r.enabled ? 'warn' : ''));
+  }
+  if ($('ssl-cur-dom')) $('ssl-cur-dom').textContent = r.domain || c.domain || '—';
+  if ($('ssl-cur-iss')) $('ssl-cur-iss').textContent = c.issuer || '—';
+  if ($('ssl-cur-exp')) $('ssl-cur-exp').textContent = c.has_cert ? (c.not_after + ' (' + c.days_left + ' روز)') : '—';
+  if ($('ssl-dom') && !$('ssl-dom').value && r.domain) $('ssl-dom').value = r.domain;
+  if ($('ssl-mail') && !$('ssl-mail').value && r.email) $('ssl-mail').value = r.email;
+  if ($('ssl-url-hint')) $('ssl-url-hint').textContent = r.https_url ? ('HTTPS: ' + r.https_url) : '';
+  ['btn-ssl-renew', 'btn-ssl-dl', 'btn-ssl-del'].forEach(id => {
+    if ($(id)) $(id).classList.toggle('hidden', !r.enabled);
+  });
+}
+
+async function issueACME() {
+  const dom = $('ssl-dom').value.trim();
+  if (!dom) return toast('دامنه را وارد کنید (مثلاً bot.example.com)', 'bad');
+  const btn = $('btn-ssl-acme'), out = $('ssl-out');
+  btn.disabled = true;
+  out.classList.remove('hidden');
+  out.textContent = 'در حال اجرای Let\'s Encrypt (HTTP-01 روی پورت 80)... لطفاً تا ۶۰ ثانیه صبر کنید...';
+  try {
+    const r = await api('/api/ssl/acme', 'POST', { domain: dom, email: $('ssl-mail').value.trim() });
+    out.textContent = r.output || r.message || r.error || '';
+    toast(r.message || r.error || 'Done', r.ok ? 'ok' : 'bad');
+    if (r.ok && r.https_url) {
+      setTimeout(() => { location.href = r.https_url; }, 3500);
+    }
+  } finally { btn.disabled = false; }
+}
+
+async function renewSSL() {
+  if (!confirm('گواهی SSL دامنه فعلی تمدید و سرویس ریستارت شود؟')) return;
+  const r = await api('/api/ssl/renew', 'POST', {});
+  if ($('ssl-out')) { $('ssl-out').classList.remove('hidden'); $('ssl-out').textContent = r.output || r.message || r.error || ''; }
+  toast(r.message || r.error || 'Done', r.ok ? 'ok' : 'bad');
+  if (r.ok) setTimeout(() => location.reload(), 3500);
+}
+
+async function installCustomSSL(mode) {
+  const payload = { mode, domain: $('ssl-dom').value.trim(), cert: $('ssl-pem-crt').value.trim(), key: $('ssl-pem-key').value.trim() };
+  if (mode === 'custom' && (!payload.cert || !payload.key)) return toast('متن Certificate و Private Key را وارد کنید', 'bad');
+  const r = await api('/api/ssl/custom', 'POST', payload);
+  toast(r.message || r.error || 'Done', r.ok ? 'ok' : 'bad');
+  if (r.ok) {
+    const target = r.https_url || location.href.replace(/^http:/, 'https:');
+    setTimeout(() => { location.href = target; }, 3200);
+  }
+}
+
+async function disableSSL() {
+  if (!confirm('گواهی SSL حذف شده و پنل به HTTP برگردد؟')) return;
+  const r = await api('/api/ssl', 'DELETE');
+  toast(r.message || r.error || 'Done', r.ok ? 'ok' : 'bad');
+  if (r.ok) {
+    setTimeout(() => { location.href = location.href.replace(/^https:/, 'http:'); }, 3000);
+  }
+}
+
+function downloadSSLZip() {
+  location.href = '/api/ssl/download?token=' + encodeURIComponent(TOKEN);
 }
 
 boot();

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"embed"
 	"flag"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -23,8 +25,8 @@ import (
 var webFS embed.FS
 
 func main() {
-	port := flag.String("port", "2083", "HTTP listen port")
-	dataDir := flag.String("data", "/var/lib/mbot", "Data directory for SQLite DB & secret key")
+	port := flag.String("port", "2083", "HTTP/HTTPS listen port")
+	dataDir := flag.String("data", "/var/lib/mbot", "Data directory for SQLite DB, TLS certs & secret key")
 	showVer := flag.Bool("version", false, "Print version and exit")
 	flag.Parse()
 
@@ -59,7 +61,20 @@ func main() {
 		}
 	}
 
-	apiSrv := api.NewServer(store, tgBot, fulfiller, webFS, triggerShutdown)
+	certPath := filepath.Join(*dataDir, "tls.crt")
+	keyPath := filepath.Join(*dataDir, "tls.key")
+	useTLS := false
+	if _, e1 := os.Stat(certPath); e1 == nil {
+		if _, e2 := os.Stat(keyPath); e2 == nil {
+			if _, kerr := tls.LoadX509KeyPair(certPath, keyPath); kerr == nil {
+				useTLS = true
+			} else {
+				log.Printf("[mbot] WARNING: tls.crt/tls.key invalid (%v); falling back to HTTP", kerr)
+			}
+		}
+	}
+
+	apiSrv := api.NewServer(store, tgBot, fulfiller, webFS, *port, useTLS, triggerShutdown)
 	httpSrv := &http.Server{
 		Addr:              ":" + *port,
 		Handler:           apiSrv.Routes(),
@@ -67,9 +82,19 @@ func main() {
 	}
 
 	go func() {
-		log.Printf("[mbot] v%s listening on http://0.0.0.0:%s (Desktop: / | Web App: /app)", version.Current, *port)
-		if err := httpSrv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			log.Fatalf("[mbot] http server error: %v", err)
+		scheme := "http"
+		if useTLS {
+			scheme = "https"
+		}
+		log.Printf("[mbot] v%s listening on %s://0.0.0.0:%s (Desktop: / | Web App: /app)", version.Current, scheme, *port)
+		var lerr error
+		if useTLS {
+			lerr = httpSrv.ListenAndServeTLS(certPath, keyPath)
+		} else {
+			lerr = httpSrv.ListenAndServe()
+		}
+		if lerr != nil && lerr != http.ErrServerClosed {
+			log.Fatalf("[mbot] server error: %v", lerr)
 		}
 	}()
 
@@ -79,7 +104,7 @@ func main() {
 	case <-sigCh:
 		log.Println("[mbot] signal received, shutting down...")
 	case <-shutdownCh:
-		log.Println("[mbot] restart requested after update, exiting cleanly for systemd...")
+		log.Println("[mbot] restart requested, exiting cleanly for systemd...")
 	}
 
 	tgBot.Stop()
