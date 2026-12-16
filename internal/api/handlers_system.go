@@ -3,6 +3,7 @@ package api
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -166,7 +167,7 @@ func (s *Server) handleBotTest(w http.ResponseWriter, r *http.Request) {
 		BotToken     string `json:"bot_token"`
 		TargetChatID int64  `json:"target_chat_id"`
 	}
-	_ = readJSON(w, r, &req)
+	_ = json.NewDecoder(r.Body).Decode(&req)
 	tok := strings.TrimSpace(req.BotToken)
 	if tok == "" {
 		tok = strings.TrimSpace(s.store.GetSettings().BotToken)

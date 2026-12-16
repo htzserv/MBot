@@ -304,8 +304,7 @@ func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) {
 	}
 	if idsRaw := strings.TrimSpace(req.AdminTGIDs); idsRaw != "" {
 		st.AdminIDs = idsRaw
-		for _, part := range strings.FieldsFunc(idsRaw, func(r rune) bool { return r == ',' || r == ' ' || r == '
-' || r == ';' }) {
+		for _, part := range strings.FieldsFunc(idsRaw, func(r rune) bool { return r == ',' || r == ' ' || r == '\n' || r == ';' }) {
 			if tid, err := strconv.ParseInt(strings.TrimSpace(part), 10, 64); err == nil && tid > 0 {
 				_ = s.store.UpsertTGAdmin(db.TGAdmin{
 					TelegramID: tid, Name: "SuperAdmin", SuperAdmin: true,
