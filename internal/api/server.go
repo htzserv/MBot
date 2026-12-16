@@ -88,14 +88,28 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/payments/{id}/approve", s.auth(s.handleApprovePayment))
 	mux.HandleFunc("POST /api/payments/{id}/reject", s.auth(s.handleRejectPayment))
 
+	// Bot Live Test & Broadcast
+	mux.HandleFunc("POST /api/bot/test", s.auth(s.handleBotTest))
+	mux.HandleFunc("POST /api/bot/broadcast", s.authSuper(s.handleBotBroadcast))
+
+	// Web Admins & Telegram Admins Management (Superadmin only)
+	mux.HandleFunc("GET /api/admins/web", s.authSuper(s.handleListWebAdmins))
+	mux.HandleFunc("POST /api/admins/web", s.authSuper(s.handleCreateWebAdmin))
+	mux.HandleFunc("PUT /api/admins/web/{id}", s.authSuper(s.handleUpdateWebAdmin))
+	mux.HandleFunc("DELETE /api/admins/web/{id}", s.authSuper(s.handleDeleteWebAdmin))
+	mux.HandleFunc("GET /api/admins/telegram", s.authSuper(s.handleListTGAdmins))
+	mux.HandleFunc("POST /api/admins/telegram", s.authSuper(s.handleSaveTGAdmin))
+	mux.HandleFunc("DELETE /api/admins/telegram/{id}", s.authSuper(s.handleDeleteTGAdmin))
+
 	// Settings, MControl Ecosystem, Updater (GitHub + Upload) & Backup
 	mux.HandleFunc("GET /api/settings", s.auth(s.handleGetSettings))
-	mux.HandleFunc("POST /api/settings", s.auth(s.handleSaveSettings))
+	mux.HandleFunc("POST /api/settings", s.authSuper(s.handleSaveSettings))
+	mux.HandleFunc("POST /api/settings/regen-sms-key", s.authSuper(s.handleRegenSMSKey))
 	mux.HandleFunc("POST /api/password", s.auth(s.handleChangePassword))
-	mux.HandleFunc("GET /api/updater/check", s.auth(s.handleUpdaterCheck))
-	mux.HandleFunc("POST /api/updater/github", s.auth(s.handleUpdaterGitHub))
-	mux.HandleFunc("POST /api/updater/upload", s.auth(s.handleUpdaterUpload))
-	mux.HandleFunc("GET /api/backup/db", s.auth(s.handleDownloadBackup))
+	mux.HandleFunc("GET /api/updater/check", s.authSuper(s.handleUpdaterCheck))
+	mux.HandleFunc("POST /api/updater/github", s.authSuper(s.handleUpdaterGitHub))
+	mux.HandleFunc("POST /api/updater/upload", s.authSuper(s.handleUpdaterUpload))
+	mux.HandleFunc("GET /api/backup/db", s.authSuper(s.handleDownloadBackup))
 
 	// Embedded Web Dashboard (MLicense NOC) & Mobile Web App (PWA)
 	subFS, _ := fs.Sub(s.webFS, "web")
@@ -130,42 +144,43 @@ func (s *Server) Routes() http.Handler {
 
 type authClaims struct {
 	U string `json:"u"`
+	R string `json:"r"`
 	V int    `json:"v"`
 	E int64  `json:"e"`
 }
 
-func (s *Server) signToken(user string, ver int) string {
-	b, _ := json.Marshal(authClaims{U: user, V: ver, E: time.Now().Add(7 * 24 * time.Hour).Unix()})
+func (s *Server) signToken(user, role string, ver int) string {
+	b, _ := json.Marshal(authClaims{U: user, R: role, V: ver, E: time.Now().Add(7 * 24 * time.Hour).Unix()})
 	p := base64.RawURLEncoding.EncodeToString(b)
 	mac := hmac.New(sha256.New, s.store.SignKey())
 	mac.Write([]byte(p))
 	return p + "." + base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 }
 
-func (s *Server) verifyToken(tok string) (string, bool) {
+func (s *Server) verifyToken(tok string) (string, string, bool) {
 	parts := strings.Split(tok, ".")
 	if len(parts) != 2 {
-		return "", false
+		return "", "", false
 	}
 	mac := hmac.New(sha256.New, s.store.SignKey())
 	mac.Write([]byte(parts[0]))
 	want := base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 	if !hmac.Equal([]byte(want), []byte(parts[1])) {
-		return "", false
+		return "", "", false
 	}
 	raw, err := base64.RawURLEncoding.DecodeString(parts[0])
 	if err != nil {
-		return "", false
+		return "", "", false
 	}
 	var c authClaims
 	if json.Unmarshal(raw, &c) != nil || c.E < time.Now().Unix() {
-		return "", false
+		return "", "", false
 	}
-	ver, ok := s.store.AdminTokenVersion(c.U)
+	ver, role, ok := s.store.AdminTokenInfo(c.U)
 	if !ok || ver != c.V {
-		return "", false
+		return "", "", false
 	}
-	return c.U, true
+	return c.U, role, true
 }
 
 func (s *Server) auth(next http.HandlerFunc) http.HandlerFunc {
@@ -174,14 +189,25 @@ func (s *Server) auth(next http.HandlerFunc) http.HandlerFunc {
 		if tok == "" {
 			tok = r.URL.Query().Get("token")
 		}
-		user, ok := s.verifyToken(tok)
+		user, role, ok := s.verifyToken(tok)
 		if !ok {
 			writeJSON(w, http.StatusUnauthorized, map[string]any{"ok": false, "error": "unauthorized"})
 			return
 		}
 		r.Header.Set("X-MB-User", user)
+		r.Header.Set("X-MB-Role", role)
 		next(w, r)
 	}
+}
+
+func (s *Server) authSuper(next http.HandlerFunc) http.HandlerFunc {
+	return s.auth(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-MB-Role") != "superadmin" {
+			fail(w, http.StatusForbidden, "superadmin privileges required")
+			return
+		}
+		next(w, r)
+	})
 }
 
 func (s *Server) checkRateLimit(ip string) bool {
@@ -247,24 +273,53 @@ func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Username  string `json:"username"`
-		Password  string `json:"password"`
-		BrandName string `json:"brand_name"`
+		Username    string `json:"username"`
+		Password    string `json:"password"`
+		BrandName   string `json:"brand_name"`
+		BotToken    string `json:"bot_token"`
+		AdminTGIDs  string `json:"admin_tg_ids"`
+		SocksProxy  string `json:"socks_proxy"`
+		SupportUser string `json:"support_user"`
 	}
 	if !readJSON(w, r, &req) {
 		return
 	}
-	if err := s.store.CreateAdmin(req.Username, req.Password); err != nil {
+	if err := s.store.CreateAdminWithRole(req.Username, req.Password, "superadmin"); err != nil {
 		fail(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	st := s.store.GetSettings()
 	if strings.TrimSpace(req.BrandName) != "" {
-		st := s.store.GetSettings()
 		st.BrandName = strings.TrimSpace(req.BrandName)
-		_ = s.store.SaveSettings(st)
 	}
-	tok := s.signToken(strings.TrimSpace(req.Username), 1)
-	writeJSON(w, 200, map[string]any{"ok": true, "token": tok, "username": strings.TrimSpace(req.Username)})
+	if strings.TrimSpace(req.SocksProxy) != "" {
+		st.SocksProxy = strings.TrimSpace(req.SocksProxy)
+	}
+	if strings.TrimSpace(req.SupportUser) != "" {
+		st.SupportUser = strings.TrimSpace(req.SupportUser)
+	}
+	if tokStr := strings.TrimSpace(req.BotToken); tokStr != "" {
+		st.BotToken = tokStr
+		st.BotEnabled = true
+	}
+	if idsRaw := strings.TrimSpace(req.AdminTGIDs); idsRaw != "" {
+		st.AdminIDs = idsRaw
+		for _, part := range strings.FieldsFunc(idsRaw, func(r rune) bool { return r == ',' || r == ' ' || r == '
+' || r == ';' }) {
+			if tid, err := strconv.ParseInt(strings.TrimSpace(part), 10, 64); err == nil && tid > 0 {
+				_ = s.store.UpsertTGAdmin(db.TGAdmin{
+					TelegramID: tid, Name: "SuperAdmin", SuperAdmin: true,
+					CanPayments: true, CanOrders: true, CanUsers: true, CanBroadcast: true, Enabled: true,
+				})
+			}
+		}
+	}
+	_ = s.store.SaveSettings(st)
+	if st.BotEnabled && st.BotToken != "" {
+		s.bot.Reload()
+	}
+	tok := s.signToken(strings.TrimSpace(req.Username), "superadmin", 1)
+	writeJSON(w, 200, map[string]any{"ok": true, "token": tok, "username": strings.TrimSpace(req.Username), "role": "superadmin"})
 }
 
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
@@ -279,13 +334,13 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &req) {
 		return
 	}
-	ver, ok := s.store.VerifyAdmin(req.Username, req.Password)
+	ver, role, ok := s.store.VerifyAdmin(req.Username, req.Password)
 	if !ok {
 		fail(w, http.StatusUnauthorized, "invalid username or password")
 		return
 	}
-	tok := s.signToken(strings.TrimSpace(req.Username), ver)
-	writeJSON(w, 200, map[string]any{"ok": true, "token": tok, "username": strings.TrimSpace(req.Username)})
+	tok := s.signToken(strings.TrimSpace(req.Username), role, ver)
+	writeJSON(w, 200, map[string]any{"ok": true, "token": tok, "username": strings.TrimSpace(req.Username), "role": role})
 }
 
 func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
@@ -296,6 +351,8 @@ func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{
 		"ok":                 true,
 		"version":            version.Current,
+		"current_user":       r.Header.Get("X-MB-User"),
+		"current_role":       r.Header.Get("X-MB-Role"),
 		"needs_first_server": stats.ServersTotal == 0,
 		"stats":              stats,
 		"bot":                s.bot.Status(),

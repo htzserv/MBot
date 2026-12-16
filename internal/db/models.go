@@ -153,3 +153,22 @@ type Settings struct {
 	UpdaterToken string `json:"updater_token"`
 	PublicURL    string `json:"public_url"` // e.g. https://shop.domain.com (for NOWPayments IPN callback)
 }
+
+type WebAdmin struct {
+	ID        int64  `json:"id"`
+	Username  string `json:"username"`
+	Role      string `json:"role"` // superadmin | operator | support
+	CreatedAt int64  `json:"created_at"`
+}
+
+type TGAdmin struct {
+	TelegramID   int64  `json:"telegram_id"`
+	Name         string `json:"name"`
+	SuperAdmin   bool   `json:"super_admin"`
+	CanPayments  bool   `json:"can_payments"`
+	CanOrders    bool   `json:"can_orders"`
+	CanUsers     bool   `json:"can_users"`
+	CanBroadcast bool   `json:"can_broadcast"`
+	Enabled      bool   `json:"enabled"`
+	CreatedAt    int64  `json:"created_at"`
+}

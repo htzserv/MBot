@@ -96,6 +96,7 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
 .wa-slash.show { display: flex; }
 #wa-toast { position: fixed; top: calc(var(--top) + 10px); left: 50%; transform: translateX(-50%); z-index: 1500; padding: 9px 16px; border-radius: 11px; background: var(--sf); border: 1px solid var(--bd-hi); font-size: 12.5px; font-weight: 700; display: none; }
 #wa-toast.show { display: block; }
+.wa-stabs{display:flex;gap:5px;overflow-x:auto;padding:4px;background:var(--sf);border:1px solid var(--bd);border-radius:13px;margin-bottom:12px;scrollbar-width:none}.wa-stabs::-webkit-scrollbar{display:none}.wa-stab{flex:1;min-width:74px;padding:8px 10px;border:0;border-radius:9px;background:transparent;color:var(--mut);font-size:11.5px;font-weight:700;cursor:pointer;white-space:nowrap}.wa-stab.active{background:color-mix(in srgb,var(--ac) 16%,var(--sf2));color:var(--ac)}
 </style>
 </head>
 <body>
@@ -168,6 +169,55 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
       <button class="wa-btn pri" style="width:100%;" onclick="waUpFile()">آپلود و نصب</button>
     </div>
   </section>
+
+  <section id="v-settings" class="wa-view">
+    <div class="wa-stabs">
+      <button type="button" class="wa-stab active" data-ws="bot" onclick="waSTab('bot')">ربات</button>
+      <button type="button" class="wa-stab" data-ws="admins" onclick="waSTab('admins')">ادمین‌ها</button>
+      <button type="button" class="wa-stab" data-ws="card" onclick="waSTab('card')">کارت‌به‌کارت</button>
+      <button type="button" class="wa-stab" data-ws="crypto" onclick="waSTab('crypto')">ارزی</button>
+    </div>
+
+    <div id="ws-bot" class="wa-card">
+      <div class="wa-between" style="margin-bottom:10px;"><b>ربات تلگرام</b><span class="wa-pill mono" id="ws-bot-st">OFF</span></div>
+      <div class="wa-field"><label>نام فروشگاه</label><input id="ws-brand" class="wa-inp"></div>
+      <div class="wa-field"><label>Bot Token</label><input id="ws-tok" type="password" class="wa-inp mono"></div>
+      <div class="wa-field"><label>پروکسی SOCKS5 (اوتباند MControl)</label><input id="ws-px" class="wa-inp mono" placeholder="127.0.0.1:10808"></div>
+      <label class="wa-between wa-row" style="cursor:pointer;"><span>فعال‌سازی ربات</span><input type="checkbox" id="ws-en"></label>
+      <div style="display:flex;gap:8px;margin-top:8px;">
+        <button class="wa-btn pri" style="flex:1;" onclick="waSaveSt()">ذخیره</button>
+        <button class="wa-btn ok" onclick="api('/api/bot/test','POST',{bot_token:$('ws-tok').value.trim()}).then(r=>waToast(r.ok?('@'+r.bot_username):(r.error||'خطا')))">تست اتصال</button>
+      </div>
+    </div>
+
+    <div id="ws-admins" class="wa-card hidden">
+      <b style="display:block;margin-bottom:10px;">افزودن ادمین تلگرام</b>
+      <div class="wa-grid2">
+        <div class="wa-field"><label>آیدی عددی</label><input id="wsa-id" type="number" class="wa-inp mono" placeholder="123456789"></div>
+        <div class="wa-field"><label>نام</label><input id="wsa-nm" class="wa-inp" placeholder="ادمین"></div>
+      </div>
+      <label class="wa-between wa-row" style="cursor:pointer;"><span>مدیر کل (همه دسترسی‌ها)</span><input type="checkbox" id="wsa-sa" checked></label>
+      <button class="wa-btn pri" style="width:100%;margin-bottom:12px;" onclick="waAddTGAdm()">ذخیره ادمین تلگرام</button>
+      <div id="ws-adm-list"></div>
+    </div>
+
+    <div id="ws-card" class="wa-card hidden">
+      <b style="display:block;margin-bottom:10px;">کارت‌به‌کارت</b>
+      <label class="wa-between wa-row" style="cursor:pointer;"><span>فعال‌سازی کارت‌به‌کارت</span><input type="checkbox" id="ws-cen"></label>
+      <div class="wa-field"><label>شماره کارت</label><input id="ws-cnum" class="wa-inp mono"></div>
+      <div class="wa-field"><label>صاحب کارت</label><input id="ws-ch" class="wa-inp"></div>
+      <div class="wa-field"><label>نام بانک</label><input id="ws-cb" class="wa-inp"></div>
+      <button class="wa-btn pri" style="width:100%;" onclick="waSaveSt()">ذخیره</button>
+    </div>
+
+    <div id="ws-crypto" class="wa-card hidden">
+      <b style="display:block;margin-bottom:10px;">درگاه ارزی</b>
+      <label class="wa-between wa-row" style="cursor:pointer;"><span>فعال‌سازی پرداخت ارزی</span><input type="checkbox" id="ws-cry-en"></label>
+      <div class="wa-field"><label>NOWPayments API Key</label><input id="ws-np" type="password" class="wa-inp mono"></div>
+      <div class="wa-field"><label>ولت دستی USDT</label><input id="ws-mw" class="wa-inp mono"></div>
+      <button class="wa-btn pri" style="width:100%;" onclick="waSaveSt()">ذخیره</button>
+    </div>
+  </section>
 </main>
 
 <nav class="wa-bot">
@@ -182,6 +232,7 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
 <aside class="wa-drawer" id="wa-dr">
   <div class="wa-between" style="margin-bottom:6px;"><b>MBot Control</b><button class="wa-ibtn" onclick="waDrawer(false)">×</button></div>
   <button class="wa-dr-item" onclick="waDrawer(false);waOpenWiz()">+ ویزارد هوشمند سرور 3X-UI</button>
+  <button class="wa-dr-item" onclick="waDrawer(false);waGo('settings')">تنظیمات ربات، ادمین‌ها و پرداخت (تب‌بندی)</button>
   <button class="wa-dr-item" onclick="waDrawer(false);waGo('updater')">آپدیتر گیت‌هاب و ZIP</button>
   <a class="wa-dr-item" href="/">داشبورد کامل دسکتاپ (MLicense NOC)</a>
   <button class="wa-dr-item" onclick="waTogTheme()">تغییر تم روشن / تیره</button>
@@ -253,9 +304,74 @@ function waGo(v) {
   document.querySelectorAll('.wa-view').forEach(e => e.classList.remove('active'));
   $('v-' + v).classList.add('active');
   document.querySelectorAll('.wa-bnav').forEach(b => b.classList.toggle('active', b.dataset.v === v));
-  if (v === 'home') waLoadHome();
+  if (v === 'home') 
+let _waCurSettings = {};
+function waSTab(k) {
+  document.querySelectorAll('.wa-stab').forEach(b => b.classList.toggle('active', b.dataset.ws === k));
+  ['bot','admins','card','crypto'].forEach(p => $('ws-' + p).classList.toggle('hidden', p !== k));
+  if (k === 'admins') waLoadTGAdms();
+}
+async function waLoadSettings() {
+  const r = await api('/api/settings');
+  if (!r.ok) return;
+  const s = r.settings || {};
+  _waCurSettings = s;
+  $('ws-brand').value = s.brand_name || '';
+  $('ws-tok').value = s.bot_token || '';
+  $('ws-px').value = s.socks_proxy || '';
+  $('ws-en').checked = !!s.bot_enabled;
+  $('ws-cen').checked = !!s.card_enabled;
+  $('ws-cnum').value = s.card_number || '';
+  $('ws-ch').value = s.card_holder || '';
+  $('ws-cb').value = s.card_bank || '';
+  $('ws-cry-en').checked = !!s.crypto_enabled;
+  $('ws-np').value = s.nowpayments_api_key || '';
+  $('ws-mw').value = s.manual_crypto_wallet || '';
+  const b = r.bot || {};
+  $('ws-bot-st').textContent = b.connected ? ('@' + b.bot_username) : 'OFF';
+  $('ws-bot-st').className = 'wa-pill mono ' + (b.connected ? 'ok' : 'bad');
+  waLoadTGAdms();
+}
+async function waSaveSt() {
+  const s = Object.assign({}, _waCurSettings, {
+    brand_name: $('ws-brand').value.trim(),
+    bot_token: $('ws-tok').value.trim(),
+    socks_proxy: $('ws-px').value.trim(),
+    bot_enabled: $('ws-en').checked,
+    card_enabled: $('ws-cen').checked,
+    card_number: $('ws-cnum').value.trim(),
+    card_holder: $('ws-ch').value.trim(),
+    card_bank: $('ws-cb').value.trim(),
+    crypto_enabled: $('ws-cry-en').checked,
+    nowpayments_api_key: $('ws-np').value.trim(),
+    manual_crypto_wallet: $('ws-mw').value.trim()
+  });
+  const r = await api('/api/settings', 'POST', s);
+  waToast(r.ok ? 'تنظیمات ذخیره شد' : (r.error || 'خطا'));
+  waLoadSettings();
+}
+async function waLoadTGAdms() {
+  const r = await api('/api/admins/telegram');
+  const list = (r && r.admins) || [];
+  $('ws-adm-list').innerHTML = list.map(a => `
+    <div class="wa-row wa-between">
+      <div><b>${esc(a.name || 'Admin')}</b><div class="mono" style="font-size:11px;color:var(--mut);">${a.telegram_id} · ${a.super_admin ? 'SuperAdmin' : 'Staff'}</div></div>
+      <button class="wa-btn sm bad" onclick="api('/api/admins/telegram/${a.telegram_id}','DELETE').then(waLoadTGAdms)">حذف</button>
+    </div>`).join('') || '<div style="text-align:center;color:var(--mut);font-size:12px;">ادمینی ثبت نشده</div>';
+}
+async function waAddTGAdm() {
+  const id = parseInt($('wsa-id').value || '0', 10);
+  if (!id) return waToast('آیدی عددی وارد کنید');
+  const sa = $('wsa-sa').checked;
+  const r = await api('/api/admins/telegram', 'POST', { telegram_id: id, name: $('wsa-nm').value.trim() || 'Admin', super_admin: sa, can_payments: true, can_orders: true, enabled: true });
+  waToast(r.ok ? 'ادمین ذخیره شد' : (r.error || 'خطا'));
+  if (r.ok) { $('wsa-id').value = ''; $('wsa-nm').value = ''; waLoadTGAdms(); }
+}
+
+waLoadHome();
   if (v === 'servers') waLoadSrvs();
   if (v === 'pays') waLoadPays();
+  if (v === 'settings') waLoadSettings();
 }
 
 async function waLoadHome() {

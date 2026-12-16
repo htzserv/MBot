@@ -39,9 +39,9 @@ a { color: inherit; text-decoration: none; }
 .mono { font-family: var(--mono); direction: ltr; unicode-bidi: isolate; }
 .hidden { display: none !important; }
 
-/* Auth Shell */
+/* Auth & 2-Step Initial Setup */
 .auth-wrap { min-height: 100vh; display: grid; place-items: center; padding: 20px; background: radial-gradient(circle at 80% 10%, var(--ac-s), transparent 45%), var(--bg); }
-.auth-card { width: min(410px, 100%); background: var(--sf); border: 1px solid var(--bd); border-radius: 18px; padding: 28px; box-shadow: var(--sh); }
+.auth-card { width: min(460px, 100%); background: var(--sf); border: 1px solid var(--bd); border-radius: 18px; padding: 28px; box-shadow: var(--sh); }
 .brand-row { display: flex; align-items: center; gap: 11px; margin-bottom: 18px; }
 .brand-ic { width: 40px; height: 40px; border-radius: 12px; background: linear-gradient(135deg, var(--ac), var(--ac2)); display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 17px; flex-shrink: 0; }
 
@@ -71,6 +71,28 @@ a { color: inherit; text-decoration: none; }
 }
 .top-l, .top-r { display: flex; align-items: center; gap: 8px; }
 .content { padding: 20px; max-width: 1380px; width: 100%; }
+
+/* Tabbed Settings Navigation Bar */
+.st-tabs {
+  display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; overflow-x: auto;
+  padding: 6px; margin-bottom: 16px;
+  background: var(--sf); border: 1px solid var(--bd); border-radius: 14px; box-shadow: var(--sh);
+  scrollbar-width: none;
+}
+.st-tabs::-webkit-scrollbar { display: none; }
+.st-tab {
+  display: inline-flex; align-items: center; gap: 7px; padding: 9px 14px;
+  border-radius: 10px; border: 1px solid transparent; background: transparent;
+  color: var(--mut); font-size: 12.5px; font-weight: 700; cursor: pointer; white-space: nowrap; flex-shrink: 0;
+  transition: all .15s ease;
+}
+.st-tab:hover { background: var(--sf2); color: var(--tx); }
+.st-tab.active {
+  background: var(--ac-s); color: var(--ac); border-color: var(--bd-hi);
+}
+.st-pane { display: none; animation: stFade .18s ease; }
+.st-pane.active { display: block; }
+@keyframes stFade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
 
 /* Components */
 .card { background: var(--sf); border: 1px solid var(--bd); border-radius: var(--r); box-shadow: var(--sh); margin-bottom: 16px; overflow: hidden; }
@@ -119,6 +141,7 @@ a { color: inherit; text-decoration: none; }
 .ta { min-height: 88px; resize: vertical; }
 .chk { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 12px; border-radius: 10px; background: var(--sf3); border: 1px solid var(--bd); margin-bottom: 8px; cursor: pointer; font-size: 12.5px; font-weight: 600; }
 .chk input { accent-color: var(--ac); width: 16px; height: 16px; }
+.perm-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 7px; margin-bottom: 12px; }
 
 .tbl-wrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; font-size: 12.8px; }
@@ -168,7 +191,7 @@ tr:last-child td { border-bottom: 0; }
 <body>
 <div id="toast"></div>
 
-<!-- Auth / First-Run Setup View -->
+<!-- Auth & 2-Step Initial Setup Wizard -->
 <div id="view-auth" class="auth-wrap hidden">
   <div class="auth-card">
     <div class="brand-row">
@@ -178,23 +201,66 @@ tr:last-child td { border-bottom: 0; }
         <div class="mono" style="font-size:11px;color:var(--mut);" id="auth-ver">v0.1.0 · Go Edition</div>
       </div>
     </div>
+
+    <!-- Setup Step Indicator -->
+    <div id="setup-steps-bar" class="steps hidden">
+      <div class="step active" id="su-ind-1">1. اکانت مدیر وب</div>
+      <div class="step" id="su-ind-2">2. ربات و ادمین تلگرام</div>
+    </div>
+
     <h2 style="font-size:16px;margin-bottom:4px;" id="auth-h">ورود به پنل مدیریت</h2>
     <p style="font-size:12px;color:var(--mut);margin-bottom:16px;" id="auth-sub">اطلاعات حساب مدیر را وارد کنید.</p>
-    <div id="setup-extra" class="field hidden">
-      <label>نام فروشگاه (Brand Name)</label>
-      <input id="au-brand" class="inp" value="MBot Store">
+
+    <!-- Login / Setup Step 1 -->
+    <div id="auth-step-1">
+      <div id="setup-extra" class="field hidden">
+        <label>نام فروشگاه (Brand Name)</label>
+        <input id="au-brand" class="inp" value="MBot Store">
+      </div>
+      <div class="field">
+        <label>نام کاربری (Username)</label>
+        <input id="au-user" class="inp mono" value="admin" autocomplete="username">
+      </div>
+      <div class="field">
+        <label>رمز عبور (حداقل ۶ کاراکتر)</label>
+        <input id="au-pass" type="password" class="inp mono" placeholder="••••••••" autocomplete="current-password" onkeydown="if(event.key==='Enter'){if(SETUP_MODE)goSetupStep(2);else submitAuth(false);}">
+      </div>
+      <div style="display:flex;gap:8px;margin-top:14px;" id="login-btns">
+        <button type="button" class="btn pri" style="flex:1;" id="btn-auth-go" onclick="submitAuth(false)">ورود به داشبورد</button>
+        <button type="button" class="btn" style="flex:1;" id="btn-auth-app" onclick="submitAuth(true)">ورود به وب‌اپ</button>
+      </div>
+      <div style="margin-top:14px;" id="setup-next-wrap" class="hidden">
+        <button type="button" class="btn pri" style="width:100%;" onclick="goSetupStep(2)">مرحله بعد: تنظیم ربات و ادمین‌ها</button>
+      </div>
     </div>
-    <div class="field">
-      <label>نام کاربری (Username)</label>
-      <input id="au-user" class="inp mono" value="admin" autocomplete="username">
-    </div>
-    <div class="field">
-      <label>رمز عبور (Password)</label>
-      <input id="au-pass" type="password" class="inp mono" placeholder="••••••••" autocomplete="current-password" onkeydown="if(event.key==='Enter')submitAuth()">
-    </div>
-    <div style="display:flex;gap:8px;margin-top:14px;">
-      <button type="button" class="btn pri" style="flex:1;" id="btn-auth-go" onclick="submitAuth(false)">ورود به داشبورد</button>
-      <button type="button" class="btn" style="flex:1;" id="btn-auth-app" onclick="submitAuth(true)">ورود به وب‌اپ</button>
+
+    <!-- Setup Step 2: Telegram Bot Token + Primary Admin ID + SOCKS5 -->
+    <div id="auth-step-2" class="hidden">
+      <div class="field">
+        <label>توکن ربات تلگرام (از @BotFather)</label>
+        <input id="su-tok" class="inp mono" placeholder="123456789:AAH...">
+      </div>
+      <div class="field">
+        <label>آیدی عددی ادمین اصلی تلگرام (قابل چندتایی با کاما)</label>
+        <input id="su-adms" class="inp mono" placeholder="123456789">
+      </div>
+      <div class="grid2">
+        <div class="field">
+          <label>یوزرنیم پشتیبانی (اختیاری)</label>
+          <input id="su-sup" class="inp mono" placeholder="@support">
+        </div>
+        <div class="field">
+          <label>پروکسی SOCKS5 (اوتباند MControl)</label>
+          <input id="su-px" class="inp mono" value="127.0.0.1:10808">
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:12px;">
+        <button type="button" class="btn" onclick="goSetupStep(1)">قبلی</button>
+        <button type="button" class="btn pri" style="flex:1;" onclick="submitAuth(false)">تکمیل نصب و راه‌اندازی ربات</button>
+      </div>
+      <div style="text-align:center;margin-top:10px;">
+        <button type="button" class="btn sm" style="border:0;background:transparent;color:var(--mut);" onclick="$('su-tok').value='';submitAuth(false)">رد کردن این مرحله و تنظیم ربات از داخل پنل</button>
+      </div>
     </div>
   </div>
 </div>
@@ -240,10 +306,10 @@ tr:last-child td { border-bottom: 0; }
     </div>
 
     <div class="rail-grp">
-      <div class="rail-h">سیستم و اکوسیستم</div>
+      <div class="rail-h">تنظیمات و سیستم</div>
       <button class="nav-btn" data-t="settings" onclick="goTab('settings')">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
-        <span>تنظیمات ربات، پرداخت و MControl</span>
+        <span>تنظیمات (تب‌بندی)</span>
       </button>
       <button class="nav-btn" data-t="updater" onclick="goTab('updater')">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
@@ -322,7 +388,7 @@ tr:last-child td { border-bottom: 0; }
         </div>
       </section>
 
-      <!-- 3. CATALOG (Categories, Multi-Type Products & Digital Stock) -->
+      <!-- 3. CATALOG -->
       <section id="tab-catalog" class="hidden">
         <div class="grid2">
           <div class="card">
@@ -379,7 +445,7 @@ tr:last-child td { border-bottom: 0; }
         </div>
       </section>
 
-      <!-- 4. COMMERCE (Users, Orders, Payments) -->
+      <!-- 4. COMMERCE -->
       <section id="tab-commerce" class="hidden">
         <div class="card">
           <div class="card-h"><div class="card-t">تراکنش‌ها (کارت‌به‌کارت و ارزی)</div><button class="btn sm" onclick="loadCommerce()">بروزرسانی</button></div>
@@ -395,68 +461,246 @@ tr:last-child td { border-bottom: 0; }
         </div>
       </section>
 
-      <!-- 5. SETTINGS (Bot + Card/SMS + Crypto + MControl Ecosystem) -->
+      <!-- 5. TABBED SETTINGS (Each section has its own dedicated clean tab) -->
       <section id="tab-settings" class="hidden">
-        <div class="grid2">
-          <div class="card">
-            <div class="card-h"><div class="card-t">ربات تلگرام و برند</div><span class="pill" id="st-bot-st">OFF</span></div>
-            <div class="card-b">
-              <label class="chk"><span>فعال‌سازی ربات تلگرام</span><input type="checkbox" id="st-bot-en"></label>
-              <div class="field"><label>نام فروشگاه</label><input id="st-brand" class="inp"></div>
-              <div class="field"><label>Bot Token (@BotFather)</label><input id="st-tok" type="password" class="inp mono"></div>
-              <div class="field"><label>آیدی عددی ادمین‌ها (کاما)</label><input id="st-adms" class="inp mono" placeholder="123456789"></div>
-              <div class="field"><label>یوزرنیم پشتیبانی</label><input id="st-sup" class="inp mono" placeholder="@support"></div>
-              <div class="field"><label>آدرس عمومی پنل (برای وب‌هوک IPN)</label><input id="st-pub" class="inp mono" placeholder="https://shop.domain.com"></div>
-            </div>
-          </div>
+        <div class="st-tabs" role="tablist">
+          <button type="button" class="st-tab active" data-st="bot" onclick="goSettingsTab('bot')">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+            <span>ربات و عمومی</span>
+          </button>
+          <button type="button" class="st-tab" data-st="admins" onclick="goSettingsTab('admins')">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
+            <span>ادمین‌ها و دسترسی‌ها</span>
+          </button>
+          <button type="button" class="st-tab" data-st="card" onclick="goSettingsTab('card')">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+            <span>کارت‌به‌کارت و پیامک</span>
+          </button>
+          <button type="button" class="st-tab" data-st="crypto" onclick="goSettingsTab('crypto')">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><path d="M9 8h4.5a2 2 0 0 1 0 4H9v4h5a2 2 0 0 0 0-4"/></svg>
+            <span>درگاه ارزی (Crypto)</span>
+          </button>
+          <button type="button" class="st-tab" data-st="mcontrol" onclick="goSettingsTab('mcontrol')">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><line x1="3" y1="12" x2="21" y2="12"/><path d="M12 3a14 14 0 0 1 0 18 14 14 0 0 1 0-18z"/></svg>
+            <span>اکوسیستم MControl</span>
+          </button>
+          <button type="button" class="st-tab" data-st="security" onclick="goSettingsTab('security')">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            <span>امنیت و بکاپ</span>
+          </button>
+        </div>
 
-          <div class="card">
-            <div class="card-h"><div class="card-t">اکوسیستم MControl و پروکسی Outbound</div><span class="pill" id="st-px-st">Direct</span></div>
-            <div class="card-b">
-              <div class="field"><label>پروکسی SOCKS5 (اوتباند MControl)</label><input id="st-px" class="inp mono" placeholder="127.0.0.1:10808"></div>
-              <label class="chk"><span>عبور ترافیک ربات تلگرام و کریپتو از SOCKS5</span><input type="checkbox" id="st-px-tg"></label>
-              <label class="chk"><span>عبور آپدیتر گیت‌هاب از SOCKS5</span><input type="checkbox" id="st-px-gh"></label>
-              <div class="field"><label>آدرس پنل مستر MControl (اختیاری)</label><input id="st-mc-url" class="inp mono" placeholder="https://master.domain.com:2053"></div>
-              <div class="field"><label>توکن API پنل MControl (اختیاری)</label><input id="st-mc-tok" type="password" class="inp mono"></div>
-            </div>
-          </div>
-
-          <div class="card">
-            <div class="card-h"><div class="card-t">پرداخت کارت‌به‌کارت + وب‌هوک پیامک بانکی</div></div>
-            <div class="card-b">
-              <label class="chk"><span>فعال‌سازی کارت‌به‌کارت</span><input type="checkbox" id="st-card-en"></label>
-              <div class="field"><label>شماره کارت</label><input id="st-card-num" class="inp mono" placeholder="6037-xxxx-xxxx-xxxx"></div>
-              <div class="grid2">
-                <div class="field"><label>نام صاحب کارت</label><input id="st-card-h" class="inp"></div>
-                <div class="field"><label>نام بانک</label><input id="st-card-b" class="inp"></div>
+        <!-- Settings Tab 1: Bot & General -->
+        <div id="st-pane-bot" class="st-pane active">
+          <div class="grid2">
+            <div class="card">
+              <div class="card-h">
+                <div class="card-t">اتصال ربات تلگرام و تنظیمات عمومی</div>
+                <span class="pill" id="st-bot-st">OFF</span>
               </div>
-              <label class="chk"><span>تایید خودکار واریز با وب‌هوک پیامک بانکی</span><input type="checkbox" id="st-sms-en"></label>
-              <div class="field"><label>کلید وب‌هوک پیامک (Header: X-SMS-Key)</label><input id="st-sms-key" class="inp mono" readonly></div>
-              <div style="font-size:11.5px;color:var(--mut);">Endpoint: <code class="mono">POST /api/payments/sms-webhook</code> — Body: <code class="mono">{"text":"واریز ... ریال"}</code></div>
-            </div>
-          </div>
-
-          <div class="card">
-            <div class="card-h"><div class="card-t">درگاه ارزی (NOWPayments + USDT دستی)</div></div>
-            <div class="card-b">
-              <label class="chk"><span>فعال‌سازی پرداخت ارزی</span><input type="checkbox" id="st-cry-en"></label>
-              <div class="field"><label>NOWPayments API Key</label><input id="st-np-key" type="password" class="inp mono"></div>
-              <div class="field"><label>NOWPayments IPN Secret</label><input id="st-np-ipn" type="password" class="inp mono"></div>
-              <div class="grid2">
-                <div class="field"><label>ارز پیش‌فرض (Pay Currency)</label><input id="st-np-cur" class="inp mono" placeholder="usdttrc20"></div>
-                <div class="field"><label>نرخ تبدیل دلار (تومان)</label><input id="st-usd-irr" type="number" class="inp mono"></div>
+              <div class="card-b">
+                <label class="chk"><span>فعال‌سازی ربات تلگرام</span><input type="checkbox" id="st-bot-en"></label>
+                <div class="field"><label>نام فروشگاه (Brand Name)</label><input id="st-brand" class="inp"></div>
+                <div class="field"><label>Bot Token (از @BotFather)</label><input id="st-tok" type="password" class="inp mono" placeholder="123456789:AAH..."></div>
+                <div class="grid2">
+                  <div class="field"><label>یوزرنیم پشتیبانی</label><input id="st-sup" class="inp mono" placeholder="@support"></div>
+                  <div class="field"><label>آدرس عمومی پنل (برای IPN)</label><input id="st-pub" class="inp mono" placeholder="https://shop.domain.com"></div>
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">
+                  <button type="button" class="btn pri" onclick="saveSettings()">ذخیره و اتصال ربات</button>
+                  <button type="button" class="btn ok" id="btn-bot-test" onclick="testBotConnection()">تست اتصال و پیام به ادمین</button>
+                </div>
               </div>
-              <label class="chk"><span>فعال‌سازی ولت مستقیم دستی (USDT / TON)</span><input type="checkbox" id="st-mcry-en"></label>
-              <div class="grid2">
-                <div class="field"><label>آدرس کیف پول</label><input id="st-mcry-w" class="inp mono"></div>
-                <div class="field"><label>شبکه</label><input id="st-mcry-n" class="inp mono" placeholder="TRC20"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-h"><div class="card-t">ارسال پیام همگانی (Broadcast)</div></div>
+              <div class="card-b">
+                <div class="field">
+                  <label>متن پیام (پشتیبانی از تگ‌های HTML تلگرام مانند &lt;b&gt; و &lt;code&gt;)</label>
+                  <textarea id="bc-msg" class="ta" style="min-height:140px;" placeholder="اطلاعیه جدید برای تمام کاربران فروشگاه..."></textarea>
+                </div>
+                <button type="button" class="btn pri" id="btn-bc-send" onclick="sendBroadcast()">ارسال به تمام کاربران فعال</button>
               </div>
             </div>
           </div>
         </div>
-        <div style="display:flex;gap:10px;flex-wrap:wrap;">
-          <button class="btn pri" onclick="saveSettings()">ذخیره تمام تنظیمات</button>
-          <a class="btn" id="btn-dl-db" href="#" onclick="downloadDB();return false;">دانلود بکاپ دیتابیس (.db)</a>
+
+        <!-- Settings Tab 2: Admins & Permissions (Telegram + Web Panel) -->
+        <div id="st-pane-admins" class="st-pane">
+          <div class="grid2">
+            <!-- Telegram Admins -->
+            <div class="card">
+              <div class="card-h"><div class="card-t">ادمین‌های ربات تلگرام (دسترسی مجزا)</div></div>
+              <div class="card-b">
+                <div class="grid2">
+                  <div class="field"><label>آیدی عددی تلگرام</label><input id="tga-id" type="number" class="inp mono" placeholder="123456789"></div>
+                  <div class="field"><label>نام نمایشی</label><input id="tga-name" class="inp" placeholder="مثلاً: ادمین مالی"></div>
+                </div>
+                <div class="perm-grid">
+                  <label class="chk" style="margin:0;"><span>مدیر کل (همه دسترسی‌ها)</span><input type="checkbox" id="tga-sa" onchange="toggleTgaSuper(this)"></label>
+                  <label class="chk" style="margin:0;"><span>تایید/رد فیش مالی</span><input type="checkbox" id="tga-pay" checked></label>
+                  <label class="chk" style="margin:0;"><span>مدیریت سفارش‌ها</span><input type="checkbox" id="tga-ord" checked></label>
+                  <label class="chk" style="margin:0;"><span>مدیریت کاربران</span><input type="checkbox" id="tga-usr"></label>
+                  <label class="chk" style="margin:0;"><span>پیام همگانی</span><input type="checkbox" id="tga-bc"></label>
+                </div>
+                <button type="button" class="btn pri sm" onclick="saveTGAdmin()">افزودن / بروزرسانی ادمین تلگرام</button>
+                <div class="tbl-wrap" style="margin-top:14px;">
+                  <table>
+                    <thead><tr><th>آیدی و نام</th><th>دسترسی‌ها</th><th>حذف</th></tr></thead>
+                    <tbody id="tb-tg-admins"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            <!-- Web Dashboard Admins -->
+            <div class="card">
+              <div class="card-h"><div class="card-t">ادمین‌های پنل وب و وب‌اپ</div></div>
+              <div class="card-b">
+                <div class="grid3">
+                  <div class="field"><label>نام کاربری</label><input id="wa-adm-u" class="inp mono" placeholder="operator1"></div>
+                  <div class="field"><label>رمز عبور (۶+ کاراکتر)</label><input id="wa-adm-p" type="password" class="inp mono" placeholder="••••••"></div>
+                  <div class="field"><label>نقش (Role)</label>
+                    <select id="wa-adm-r" class="sel">
+                      <option value="superadmin">SuperAdmin (کامل)</option>
+                      <option value="operator" selected>Operator (فروش و مالی)</option>
+                      <option value="support">Support (پشتیبانی)</option>
+                    </select>
+                  </div>
+                </div>
+                <button type="button" class="btn pri sm" onclick="createWebAdmin()">افزودن ادمین پنل وب</button>
+                <div class="tbl-wrap" style="margin-top:14px;">
+                  <table>
+                    <thead><tr><th>نام کاربری</th><th>نقش</th><th>عملیات</th></tr></thead>
+                    <tbody id="tb-web-admins"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Settings Tab 3: Card-to-Card & Bank SMS Webhook -->
+        <div id="st-pane-card" class="st-pane">
+          <div class="grid2">
+            <div class="card">
+              <div class="card-h"><div class="card-t">تنظیمات کارت‌به‌کارت</div></div>
+              <div class="card-b">
+                <label class="chk"><span>فعال‌سازی پرداخت کارت‌به‌کارت در ربات</span><input type="checkbox" id="st-card-en"></label>
+                <div class="field"><label>شماره کارت ۱۶ رقمی</label><input id="st-card-num" class="inp mono" placeholder="6037-xxxx-xxxx-xxxx"></div>
+                <div class="grid2">
+                  <div class="field"><label>نام صاحب کارت</label><input id="st-card-h" class="inp" placeholder="نام و نام خانوادگی"></div>
+                  <div class="field"><label>نام بانک</label><input id="st-card-b" class="inp" placeholder="مثلاً: بانک ملت"></div>
+                </div>
+                <button type="button" class="btn pri" onclick="saveSettings()">ذخیره تنظیمات کارت</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-h"><div class="card-t">تایید خودکار واریز با وب‌هوک پیامک بانکی</div></div>
+              <div class="card-b">
+                <label class="chk"><span>فعال‌سازی تایید خودکار واریز بانکی (تطبیق مبلغ)</span><input type="checkbox" id="st-sms-en"></label>
+                <div class="field">
+                  <label>کلید احراز هویت وب‌هوک (Header: X-SMS-Key)</label>
+                  <div style="display:flex;gap:7px;">
+                    <input id="st-sms-key" class="inp mono" readonly>
+                    <button type="button" class="btn sm" onclick="copyText($('st-sms-key').value)">کپی</button>
+                    <button type="button" class="btn sm bad" onclick="regenSMSKey()">ساخت مجدد</button>
+                  </div>
+                </div>
+                <div style="font-size:12px;color:var(--mut);background:var(--sf3);border:1px solid var(--bd);border-radius:10px;padding:12px;line-height:1.7;">
+                  <div><b>آدرس وب‌هوک برای اپلیکیشن پیامک‌خوان:</b></div>
+                  <code class="mono" id="sms-ep-hint" style="color:var(--ac);word-break:break-all;">POST /api/payments/sms-webhook</code>
+                  <div style="margin-top:6px;">بدنه JSON نمونه: <code class="mono">{"text":"واریز: ۱,۵۰۰,۰۰۰ ریال"}</code></div>
+                  <div>سیستم به صورت خودکار ارقام فارسی و ریال به تومان را تبدیل کرده و فیش منتظر هم‌مبلغ را تایید و تحویل می‌دهد.</div>
+                </div>
+                <div style="margin-top:12px;"><button type="button" class="btn pri" onclick="saveSettings()">ذخیره</button></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Settings Tab 4: Crypto Gateway -->
+        <div id="st-pane-crypto" class="st-pane">
+          <div class="grid2">
+            <div class="card">
+              <div class="card-h"><div class="card-t">درگاه ارزی خودکار (NOWPayments)</div></div>
+              <div class="card-b">
+                <label class="chk"><span>فعال‌سازی پرداخت ارزی در ربات</span><input type="checkbox" id="st-cry-en"></label>
+                <div class="field"><label>NOWPayments API Key</label><input id="st-np-key" type="password" class="inp mono"></div>
+                <div class="field"><label>NOWPayments IPN Secret (تایید امضای HMAC-SHA512)</label><input id="st-np-ipn" type="password" class="inp mono"></div>
+                <div class="grid2">
+                  <div class="field"><label>ارز پیش‌فرض (Pay Currency)</label><input id="st-np-cur" class="inp mono" placeholder="usdttrc20"></div>
+                  <div class="field"><label>نرخ تبدیل هر دلار (تومان)</label><input id="st-usd-irr" type="number" class="inp mono"></div>
+                </div>
+                <div style="font-size:11.5px;color:var(--mut);margin-bottom:12px;">آدرس IPN Callback: <code class="mono" id="ipn-ep-hint" style="color:var(--ac);">/api/payments/nowpayments-ipn</code></div>
+                <button type="button" class="btn pri" onclick="saveSettings()">ذخیره تنظیمات درگاه ارزی</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-h"><div class="card-t">ولت مستقیم دستی (USDT / TON)</div></div>
+              <div class="card-b">
+                <label class="chk"><span>فعال‌سازی پرداخت ارزی مستقیم (ارسال TXID)</span><input type="checkbox" id="st-mcry-en"></label>
+                <div class="field"><label>آدرس کیف پول (Wallet Address)</label><input id="st-mcry-w" class="inp mono" placeholder="T..."></div>
+                <div class="field"><label>شبکه انتقال (Network)</label><input id="st-mcry-n" class="inp mono" placeholder="TRC20 / TON / BEP20"></div>
+                <button type="button" class="btn pri" onclick="saveSettings()">ذخیره ولت دستی</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Settings Tab 5: MControl Ecosystem & Outbound Proxy -->
+        <div id="st-pane-mcontrol" class="st-pane">
+          <div class="grid2">
+            <div class="card">
+              <div class="card-h">
+                <div class="card-t">پروکسی SOCKS5 (اوتباند Xray پنل MControl)</div>
+                <span class="pill" id="st-px-st">Direct</span>
+              </div>
+              <div class="card-b">
+                <div class="field"><label>آدرس پروکسی SOCKS5</label><input id="st-px" class="inp mono" placeholder="127.0.0.1:10808"></div>
+                <label class="chk"><span>عبور ترافیک ربات تلگرام و درگاه ارزی از SOCKS5</span><input type="checkbox" id="st-px-tg"></label>
+                <label class="chk"><span>عبور آپدیتر گیت‌هاب از SOCKS5</span><input type="checkbox" id="st-px-gh"></label>
+                <button type="button" class="btn pri" onclick="saveSettings()">ذخیره تنظیمات پروکسی</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-h"><div class="card-t">اتصال به پنل مستر MControl</div></div>
+              <div class="card-b">
+                <div class="field"><label>آدرس پنل مستر MControl</label><input id="st-mc-url" class="inp mono" placeholder="https://master.domain.com:2053"></div>
+                <div class="field"><label>توکن API پنل MControl</label><input id="st-mc-tok" type="password" class="inp mono" placeholder="Bearer Token..."></div>
+                <button type="button" class="btn pri" onclick="saveSettings()">ذخیره اتصال MControl</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Settings Tab 6: Security & Backup -->
+        <div id="st-pane-security" class="st-pane">
+          <div class="grid2">
+            <div class="card">
+              <div class="card-h"><div class="card-t">تغییر رمز عبور حساب فعلی</div></div>
+              <div class="card-b">
+                <div class="field"><label>رمز عبور فعلی</label><input id="pw-cur" type="password" class="inp mono"></div>
+                <div class="field"><label>رمز عبور جدید (حداقل ۶ کاراکتر)</label><input id="pw-new" type="password" class="inp mono"></div>
+                <button type="button" class="btn pri" onclick="changeMyPassword()">تغییر رمز عبور</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-h"><div class="card-t">بکاپ دیتابیس و آپدیت سیستم</div></div>
+              <div class="card-b">
+                <p style="font-size:12.5px;color:var(--mut);margin-bottom:14px;">دیتابیس SQLite شامل تمام کاربران، سرورهای 3X-UI، محصولات، انبار و سفارش‌ها است. برای بازیابی کامل روی سرور جدید، فایل <code>.secret.key</code> را نیز از <code>/var/lib/mbot/</code> نگه دارید.</p>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <button type="button" class="btn pri" onclick="downloadDB()">دانلود بکاپ دیتابیس (.db)</button>
+                  <button type="button" class="btn" onclick="goTab('updater')">باز کردن آپدیتر گیت‌هاب / ZIP</button>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -582,6 +826,7 @@ function toast(msg, cls = 'ok') {
 }
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function fmt(n) { return Number(n || 0).toLocaleString(); }
+function copyText(v) { navigator.clipboard?.writeText(v || '').then(() => toast('کپی شد')).catch(() => {}); }
 
 (function initTheme(){
   const t = localStorage.getItem('mb_theme') || 'dark';
@@ -619,6 +864,20 @@ async function api(url, method = 'GET', body = null) {
   return r.json().catch(() => ({ ok: false, error: 'Invalid response' }));
 }
 
+function goSetupStep(n) {
+  if (n === 2) {
+    if (!$('au-user').value.trim() || $('au-pass').value.length < 6) {
+      return toast('نام کاربری و رمز عبور (حداقل ۶ کاراکتر) را وارد کنید', 'bad');
+    }
+  }
+  $('auth-step-1').classList.toggle('hidden', n !== 1);
+  $('auth-step-2').classList.toggle('hidden', n !== 2);
+  $('su-ind-1').className = 'step ' + (n === 1 ? 'active' : 'done');
+  $('su-ind-2').className = 'step ' + (n === 2 ? 'active' : '');
+  $('auth-h').textContent = n === 1 ? 'راه‌اندازی اولیه (۱/۲ — مدیر وب)' : 'راه‌اندازی اولیه (۲/۲ — ربات و ادمین تلگرام)';
+  $('auth-sub').textContent = n === 1 ? 'نام فروشگاه و اطلاعات ورود مدیر کل پنل را بسازید.' : 'توکن ربات و آیدی عددی ادمین تلگرام را وارد کنید تا ربات خودکار فعال شود.';
+}
+
 async function boot() {
   const meta = await fetch('/api/meta').then(r => r.json()).catch(() => ({}));
   $('auth-ver').textContent = 'v' + (meta.version || '0.1.0') + ' · Go Edition';
@@ -629,11 +888,18 @@ async function boot() {
   if (SETUP_MODE || !TOKEN) {
     $('view-app').classList.add('hidden');
     $('view-auth').classList.remove('hidden');
+    $('setup-steps-bar').classList.toggle('hidden', !SETUP_MODE);
     $('setup-extra').classList.toggle('hidden', !SETUP_MODE);
-    $('auth-h').textContent = SETUP_MODE ? 'راه‌اندازی اولیه MBot' : 'ورود به پنل مدیریت';
-    $('auth-sub').textContent = SETUP_MODE ? 'نام کاربری و رمز عبور ادمین اصلی را تعیین کنید.' : 'نام کاربری و رمز عبور را وارد کنید.';
-    $('btn-auth-go').textContent = SETUP_MODE ? 'ساخت حساب و ورود' : 'ورود به داشبورد';
-    $('btn-auth-app').classList.toggle('hidden', SETUP_MODE);
+    $('login-btns').classList.toggle('hidden', SETUP_MODE);
+    $('setup-next-wrap').classList.toggle('hidden', !SETUP_MODE);
+    $('auth-step-1').classList.remove('hidden');
+    $('auth-step-2').classList.add('hidden');
+    if (SETUP_MODE) {
+      goSetupStep(1);
+    } else {
+      $('auth-h').textContent = 'ورود به پنل مدیریت';
+      $('auth-sub').textContent = 'نام کاربری و رمز عبور خود را وارد کنید.';
+    }
     return;
   }
   $('view-auth').classList.add('hidden');
@@ -643,11 +909,19 @@ async function boot() {
 
 async function submitAuth(toApp = false) {
   const ep = SETUP_MODE ? '/api/setup' : '/api/login';
-  const r = await api(ep, 'POST', {
+  const payload = SETUP_MODE ? {
     username: $('au-user').value.trim(),
     password: $('au-pass').value,
-    brand_name: $('au-brand').value.trim()
-  });
+    brand_name: $('au-brand').value.trim(),
+    bot_token: $('su-tok').value.trim(),
+    admin_tg_ids: $('su-adms').value.trim(),
+    support_user: $('su-sup').value.trim(),
+    socks_proxy: $('su-px').value.trim()
+  } : {
+    username: $('au-user').value.trim(),
+    password: $('au-pass').value
+  };
+  const r = await api(ep, 'POST', payload);
   if (!r.ok) return toast(r.error || 'خطا در ورود', 'bad');
   TOKEN = r.token;
   localStorage.setItem('mb_token', TOKEN);
@@ -665,14 +939,20 @@ function goTab(name) {
   document.querySelectorAll('main > section').forEach(s => s.classList.add('hidden'));
   $('tab-' + name).classList.remove('hidden');
   document.querySelectorAll('.nav-btn[data-t]').forEach(b => b.classList.toggle('active', b.dataset.t === name));
-  const titles = { dash: 'داشبورد', servers: 'سرورهای 3X-UI', catalog: 'محصولات و انبار دیجیتال', commerce: 'کاربران، سفارش‌ها و مالی', settings: 'تنظیمات ربات، پرداخت و MControl', updater: 'آپدیتر سیستم' };
+  const titles = { dash: 'داشبورد', servers: 'سرورهای 3X-UI', catalog: 'محصولات و انبار دیجیتال', commerce: 'کاربران، سفارش‌ها و مالی', settings: 'تنظیمات سیستم', updater: 'آپدیتر سیستم' };
   $('page-title').textContent = titles[name] || name;
   if (name === 'dash') loadOverview();
   if (name === 'servers') loadServers();
   if (name === 'catalog') loadCatalog();
   if (name === 'commerce') loadCommerce();
-  if (name === 'settings') loadSettings();
-  if (name === 'updater') loadUpdaterSettings();
+  if (name === 'settings') { loadSettings(); loadAdmins(); }
+  if (name === 'updater') loadSettings();
+}
+
+function goSettingsTab(sub) {
+  document.querySelectorAll('.st-tab').forEach(b => b.classList.toggle('active', b.dataset.st === sub));
+  document.querySelectorAll('.st-pane').forEach(p => p.classList.toggle('active', p.id === 'st-pane-' + sub));
+  if (sub === 'admins') loadAdmins();
 }
 
 async function loadOverview() {
@@ -840,16 +1120,11 @@ async function addCategory() {
 async function delCategory(id) { await api('/api/categories/' + id, 'DELETE'); loadCatalog(); }
 async function addProduct() {
   const r = await api('/api/products', 'POST', {
-    name: $('pr-name').value.trim(),
-    kind: $('pr-kind').value,
-    category_id: parseInt($('pr-cat').value || '0', 10),
-    server_id: parseInt($('pr-srv').value || '0', 10),
-    traffic_gb: parseInt($('pr-gb').value || '0', 10),
-    duration_days: parseInt($('pr-days').value || '30', 10),
-    ip_limit: parseInt($('pr-ip').value || '0', 10),
-    price_irr: parseInt($('pr-irr').value || '0', 10),
-    price_usd: $('pr-usd').value.trim() || '0',
-    description: $('pr-desc').value.trim()
+    name: $('pr-name').value.trim(), kind: $('pr-kind').value,
+    category_id: parseInt($('pr-cat').value || '0', 10), server_id: parseInt($('pr-srv').value || '0', 10),
+    traffic_gb: parseInt($('pr-gb').value || '0', 10), duration_days: parseInt($('pr-days').value || '30', 10),
+    ip_limit: parseInt($('pr-ip').value || '0', 10), price_irr: parseInt($('pr-irr').value || '0', 10),
+    price_usd: $('pr-usd').value.trim() || '0', description: $('pr-desc').value.trim()
   });
   if (!r.ok) return toast(r.error || 'خطا', 'bad');
   $('pr-name').value = ''; toast('محصول ثبت شد'); loadCatalog();
@@ -936,7 +1211,85 @@ async function adjBal(uid) {
 }
 async function togBlk(uid) { await api('/api/users/' + uid + '/block', 'POST'); loadCommerce(); }
 
-/* ── Settings & Updater ── */
+/* ── Admins Management (Telegram + Web) ── */
+function toggleTgaSuper(cb) {
+  if (cb.checked) {
+    ['tga-pay','tga-ord','tga-usr','tga-bc'].forEach(id => { if ($(id)) $(id).checked = true; });
+  }
+}
+async function loadAdmins() {
+  const [tr, wr] = await Promise.all([api('/api/admins/telegram'), api('/api/admins/web')]);
+  const tList = (tr && tr.admins) || [];
+  $('tb-tg-admins').innerHTML = tList.map(a => {
+    const perms = a.super_admin ? '<span class="pill sky">مدیر کل</span>' : [
+      a.can_payments ? '<span class="pill ok">مالی</span>' : '',
+      a.can_orders ? '<span class="pill">سفارش</span>' : '',
+      a.can_users ? '<span class="pill">کاربران</span>' : '',
+      a.can_broadcast ? '<span class="pill warn">همگانی</span>' : ''
+    ].filter(Boolean).join(' ');
+    return `<tr>
+      <td><b>${esc(a.name || 'Admin')}</b><div class="mono" style="font-size:11px;color:var(--mut);">${a.telegram_id}</div></td>
+      <td>${perms || '—'}</td>
+      <td><button class="btn bad sm" onclick="delTGAdmin(${a.telegram_id})">حذف</button></td>
+    </tr>`;
+  }).join('') || '<tr><td colspan="3" style="text-align:center;color:var(--mut);">ادمین تلگرامی ثبت نشده</td></tr>';
+
+  const wList = (wr && wr.admins) || [];
+  $('tb-web-admins').innerHTML = wList.map(a => `
+    <tr>
+      <td class="mono"><b>${esc(a.username)}</b></td>
+      <td><span class="pill ${a.role === 'superadmin' ? 'sky' : ''}">${esc(a.role)}</span></td>
+      <td>
+        <button class="btn sm" onclick="resetWebAdminPw(${a.id}, '${esc(a.role)}')">تغییر رمز</button>
+        <button class="btn bad sm" onclick="delWebAdmin(${a.id})">حذف</button>
+      </td>
+    </tr>`).join('') || '<tr><td colspan="3" style="text-align:center;color:var(--mut);">ادمینی یافت نشد</td></tr>';
+}
+async function saveTGAdmin() {
+  const id = parseInt($('tga-id').value || '0', 10);
+  if (!id) return toast('آیدی عددی تلگرام را وارد کنید', 'bad');
+  const r = await api('/api/admins/telegram', 'POST', {
+    telegram_id: id,
+    name: $('tga-name').value.trim() || ('Admin-' + id),
+    super_admin: $('tga-sa').checked,
+    can_payments: $('tga-pay').checked,
+    can_orders: $('tga-ord').checked,
+    can_users: $('tga-usr').checked,
+    can_broadcast: $('tga-bc').checked,
+    enabled: true
+  });
+  toast(r.ok ? 'ادمین تلگرام ذخیره شد' : (r.error || 'خطا'), r.ok ? 'ok' : 'bad');
+  if (r.ok) { $('tga-id').value = ''; $('tga-name').value = ''; loadAdmins(); }
+}
+async function delTGAdmin(id) {
+  if (!confirm('این ادمین تلگرام حذف شود؟')) return;
+  const r = await api('/api/admins/telegram/' + id, 'DELETE');
+  toast(r.ok ? 'حذف شد' : (r.error || 'خطا'), r.ok ? 'ok' : 'bad');
+  loadAdmins();
+}
+async function createWebAdmin() {
+  const r = await api('/api/admins/web', 'POST', {
+    username: $('wa-adm-u').value.trim(),
+    password: $('wa-adm-p').value,
+    role: $('wa-adm-r').value
+  });
+  toast(r.ok ? 'ادمین پنل وب ساخته شد' : (r.error || 'خطا'), r.ok ? 'ok' : 'bad');
+  if (r.ok) { $('wa-adm-u').value = ''; $('wa-adm-p').value = ''; loadAdmins(); }
+}
+async function resetWebAdminPw(id, role) {
+  const p = prompt('رمز عبور جدید (حداقل ۶ کاراکتر):');
+  if (!p) return;
+  const r = await api('/api/admins/web/' + id, 'PUT', { role: role, new_password: p });
+  toast(r.ok ? 'رمز بروزرسانی شد' : (r.error || 'خطا'), r.ok ? 'ok' : 'bad');
+}
+async function delWebAdmin(id) {
+  if (!confirm('این ادمین وب حذف شود؟')) return;
+  const r = await api('/api/admins/web/' + id, 'DELETE');
+  toast(r.ok ? 'حذف شد' : (r.error || 'خطا'), r.ok ? 'ok' : 'bad');
+  loadAdmins();
+}
+
+/* ── Settings, Bot Test, Broadcast & Updater ── */
 async function loadSettings() {
   const r = await api('/api/settings');
   if (!r.ok) return;
@@ -944,7 +1297,6 @@ async function loadSettings() {
   $('st-bot-en').checked = !!s.bot_enabled;
   $('st-brand').value = s.brand_name || '';
   $('st-tok').value = s.bot_token || '';
-  $('st-adms').value = s.admin_ids || '';
   $('st-sup').value = s.support_user || '';
   $('st-pub').value = s.public_url || '';
   $('st-px').value = s.socks_proxy || '';
@@ -968,6 +1320,11 @@ async function loadSettings() {
   $('st-mcry-n').value = s.manual_crypto_network || 'TRC20';
   $('upd-repo').value = s.updater_repo || 'htzserv/MBot';
   $('upd-tok').value = s.updater_token || '';
+
+  const base = (s.public_url || location.origin).replace(/\/+$/, '');
+  $('sms-ep-hint').textContent = 'POST ' + base + '/api/payments/sms-webhook';
+  $('ipn-ep-hint').textContent = base + '/api/payments/nowpayments-ipn';
+
   const b = r.bot || {};
   $('st-bot-st').textContent = b.connected ? ('@' + b.bot_username) : (b.last_error || 'OFF');
   $('st-bot-st').className = 'pill mono ' + (b.connected ? 'ok' : 'bad');
@@ -980,7 +1337,6 @@ async function saveSettings() {
     language: 'fa',
     bot_enabled: $('st-bot-en').checked,
     bot_token: $('st-tok').value.trim(),
-    admin_ids: $('st-adms').value.trim(),
     support_user: $('st-sup').value.trim(),
     public_url: $('st-pub').value.trim().replace(/\/+$/, ''),
     socks_proxy: $('st-px').value.trim(),
@@ -1008,9 +1364,36 @@ async function saveSettings() {
   toast(r.ok ? 'تنظیمات ذخیره شد' : (r.error || 'خطا'), r.ok ? 'ok' : 'bad');
   loadSettings();
 }
+async function testBotConnection() {
+  $('btn-bot-test').disabled = true;
+  try {
+    const r = await api('/api/bot/test', 'POST', { bot_token: $('st-tok').value.trim() });
+    toast(r.ok ? ('متصل شد: @' + (r.bot_username || 'bot')) : (r.error || 'خطا در اتصال'), r.ok ? 'ok' : 'bad');
+  } finally { $('btn-bot-test').disabled = false; }
+}
+async function sendBroadcast() {
+  const m = $('bc-msg').value.trim();
+  if (!m) return toast('متن پیام همگانی را وارد کنید', 'bad');
+  if (!confirm('این پیام برای تمام کاربران فعال ربات ارسال شود؟')) return;
+  $('btn-bc-send').disabled = true;
+  try {
+    const r = await api('/api/bot/broadcast', 'POST', { message: m });
+    toast(r.message || r.error || 'Done', r.ok ? 'ok' : 'bad');
+    if (r.ok) $('bc-msg').value = '';
+  } finally { $('btn-bc-send').disabled = false; }
+}
+async function regenSMSKey() {
+  if (!confirm('کلید وب‌هوک پیامک تغییر کند؟ کلید قبلی از کار می‌افتد.')) return;
+  const r = await api('/api/settings/regen-sms-key', 'POST');
+  if (r.ok && r.sms_webhook_key) { $('st-sms-key').value = r.sms_webhook_key; toast('کلید جدید ساخته شد'); }
+}
+async function changeMyPassword() {
+  const r = await api('/api/password', 'POST', { current_password: $('pw-cur').value, new_password: $('pw-new').value });
+  if (r.ok && r.token) { TOKEN = r.token; localStorage.setItem('mb_token', TOKEN); $('pw-cur').value = ''; $('pw-new').value = ''; }
+  toast(r.ok ? 'رمز عبور تغییر یافت' : (r.error || 'خطا'), r.ok ? 'ok' : 'bad');
+}
 function downloadDB() { location.href = '/api/backup/db?token=' + encodeURIComponent(TOKEN); }
 
-async function loadUpdaterSettings() { await loadSettings(); }
 async function checkGitHubUpdate() {
   await saveSettings();
   $('btn-upd-chk').disabled = true;

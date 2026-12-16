@@ -1,6 +1,8 @@
 package api
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"net/http"
@@ -50,7 +52,7 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	user := r.Header.Get("X-MB-User")
-	if _, ok := s.store.VerifyAdmin(user, req.CurrentPassword); !ok {
+	if _, _, ok := s.store.VerifyAdmin(user, req.CurrentPassword); !ok {
 		fail(w, 400, "current password is incorrect")
 		return
 	}
@@ -58,8 +60,8 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, err.Error())
 		return
 	}
-	ver, _ := s.store.AdminTokenVersion(user)
-	writeJSON(w, 200, map[string]any{"ok": true, "token": s.signToken(user, ver), "message": "Password updated."})
+	ver, role, _ := s.store.AdminTokenInfo(user)
+	writeJSON(w, 200, map[string]any{"ok": true, "token": s.signToken(user, role, ver), "message": "Password updated."})
 }
 
 func (s *Server) handleUpdaterCheck(w http.ResponseWriter, r *http.Request) {
@@ -147,4 +149,158 @@ func (s *Server) handleDownloadBackup(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Content-Disposition", "attachment; filename="+filepath.Base(fn))
 	_, _ = w.Write(data)
+}
+
+
+// ── Bot Test & Broadcast ──
+
+func (s *Server) handleBotTest(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		BotToken     string `json:"bot_token"`
+		TargetChatID int64  `json:"target_chat_id"`
+	}
+	_ = readJSON(w, r, &req)
+	tok := strings.TrimSpace(req.BotToken)
+	if tok == "" {
+		tok = strings.TrimSpace(s.store.GetSettings().BotToken)
+	}
+	uname, viaPx, err := s.bot.TestConnection(tok, req.TargetChatID)
+	if err != nil {
+		fail(w, http.StatusBadGateway, "Telegram test failed: "+err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{
+		"ok":           true,
+		"bot_username": uname,
+		"via_proxy":    viaPx,
+		"message":      "Connected to @" + uname,
+	})
+}
+
+func (s *Server) handleBotBroadcast(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Message string `json:"message"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	msg := strings.TrimSpace(req.Message)
+	if msg == "" {
+		fail(w, 400, "broadcast message cannot be empty")
+		return
+	}
+	cnt, err := s.bot.Broadcast(msg)
+	if err != nil {
+		fail(w, 400, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "queued": cnt, "message": fmt.Sprintf("Broadcast queued for %d user(s).", cnt)})
+}
+
+func (s *Server) handleRegenSMSKey(w http.ResponseWriter, r *http.Request) {
+	b := make([]byte, 16)
+	_, _ = io.ReadFull(rand.Reader, b)
+	st := s.store.GetSettings()
+	st.SMSWebhookKey = hex.EncodeToString(b)
+	if err := s.store.SaveSettings(st); err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "sms_webhook_key": st.SMSWebhookKey})
+}
+
+// ── Web Admins CRUD ──
+
+func (s *Server) handleListWebAdmins(w http.ResponseWriter, r *http.Request) {
+	list, err := s.store.ListWebAdmins()
+	if err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "admins": list})
+}
+
+func (s *Server) handleCreateWebAdmin(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Username string `json:"username"`
+		Password string `json:"password"`
+		Role     string `json:"role"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if err := s.store.CreateAdminWithRole(req.Username, req.Password, req.Role); err != nil {
+		fail(w, 400, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "message": "Web admin created."})
+}
+
+func (s *Server) handleUpdateWebAdmin(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Role        string `json:"role"`
+		NewPassword string `json:"new_password"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if err := s.store.UpdateWebAdmin(id, req.Role, req.NewPassword); err != nil {
+		fail(w, 400, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "message": "Web admin updated."})
+}
+
+func (s *Server) handleDeleteWebAdmin(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	if err := s.store.DeleteWebAdmin(id); err != nil {
+		fail(w, 400, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "message": "Web admin deleted."})
+}
+
+// ── Telegram Admins CRUD ──
+
+func (s *Server) handleListTGAdmins(w http.ResponseWriter, r *http.Request) {
+	list, err := s.store.ListTGAdmins()
+	if err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "admins": list})
+}
+
+func (s *Server) handleSaveTGAdmin(w http.ResponseWriter, r *http.Request) {
+	var req db.TGAdmin
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if !req.Enabled && req.CreatedAt == 0 {
+		req.Enabled = true
+	}
+	if err := s.store.UpsertTGAdmin(req); err != nil {
+		fail(w, 400, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "message": "Telegram admin saved."})
+}
+
+func (s *Server) handleDeleteTGAdmin(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	if err := s.store.DeleteTGAdmin(id); err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "message": "Telegram admin removed."})
 }

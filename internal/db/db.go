@@ -133,7 +133,19 @@ func (s *Store) migrate() error {
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
 			username TEXT UNIQUE NOT NULL,
 			password_hash TEXT NOT NULL,
+			role TEXT NOT NULL DEFAULT 'superadmin',
 			token_ver INTEGER NOT NULL DEFAULT 1,
+			created_at INTEGER NOT NULL
+		);`,
+		`CREATE TABLE IF NOT EXISTS tg_admins (
+			telegram_id INTEGER PRIMARY KEY,
+			name TEXT NOT NULL DEFAULT '',
+			super_admin INTEGER NOT NULL DEFAULT 0,
+			can_payments INTEGER NOT NULL DEFAULT 1,
+			can_orders INTEGER NOT NULL DEFAULT 1,
+			can_users INTEGER NOT NULL DEFAULT 0,
+			can_broadcast INTEGER NOT NULL DEFAULT 0,
+			enabled INTEGER NOT NULL DEFAULT 1,
 			created_at INTEGER NOT NULL
 		);`,
 		`CREATE TABLE IF NOT EXISTS settings (
@@ -245,6 +257,7 @@ func (s *Store) migrate() error {
 			return fmt.Errorf("migrate failed: %w", err)
 		}
 	}
+	_, _ = s.db.Exec("ALTER TABLE admins ADD COLUMN role TEXT NOT NULL DEFAULT 'superadmin'")
 	return nil
 }
 
@@ -256,7 +269,20 @@ func (s *Store) HasAdmin() bool {
 	return c > 0
 }
 
+func normalizeAdminRole(role string) string {
+	switch strings.ToLower(strings.TrimSpace(role)) {
+	case "superadmin", "operator", "support":
+		return strings.ToLower(strings.TrimSpace(role))
+	default:
+		return "operator"
+	}
+}
+
 func (s *Store) CreateAdmin(username, password string) error {
+	return s.CreateAdminWithRole(username, password, "superadmin")
+}
+
+func (s *Store) CreateAdminWithRole(username, password, role string) error {
 	username = strings.TrimSpace(username)
 	if username == "" || len(password) < 6 {
 		return errors.New("username required and password must be at least 6 characters")
@@ -265,28 +291,182 @@ func (s *Store) CreateAdmin(username, password string) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.db.Exec("INSERT INTO admins(username, password_hash, token_ver, created_at) VALUES(?,?,1,?)",
-		username, string(hash), time.Now().Unix())
+	_, err = s.db.Exec("INSERT INTO admins(username, password_hash, role, token_ver, created_at) VALUES(?,?,?,1,?)",
+		username, string(hash), normalizeAdminRole(role), time.Now().Unix())
 	return err
 }
 
-func (s *Store) VerifyAdmin(username, password string) (int, bool) {
-	var hash string
+func (s *Store) VerifyAdmin(username, password string) (int, string, bool) {
+	var hash, role string
 	var ver int
-	err := s.db.QueryRow("SELECT password_hash, token_ver FROM admins WHERE username = ?", strings.TrimSpace(username)).Scan(&hash, &ver)
+	err := s.db.QueryRow("SELECT password_hash, role, token_ver FROM admins WHERE username = ?", strings.TrimSpace(username)).Scan(&hash, &role, &ver)
 	if err != nil {
-		return 0, false
+		return 0, "", false
 	}
 	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)) != nil {
-		return 0, false
+		return 0, "", false
 	}
-	return ver, true
+	if role == "" {
+		role = "superadmin"
+	}
+	return ver, role, true
 }
 
-func (s *Store) AdminTokenVersion(username string) (int, bool) {
+func (s *Store) AdminTokenInfo(username string) (int, string, bool) {
 	var ver int
-	err := s.db.QueryRow("SELECT token_ver FROM admins WHERE username = ?", username).Scan(&ver)
-	return ver, err == nil
+	var role string
+	err := s.db.QueryRow("SELECT token_ver, role FROM admins WHERE username = ?", username).Scan(&ver, &role)
+	if err != nil {
+		return 0, "", false
+	}
+	if role == "" {
+		role = "superadmin"
+	}
+	return ver, role, true
+}
+
+func (s *Store) ListWebAdmins() ([]WebAdmin, error) {
+	rows, err := s.db.Query("SELECT id, username, role, created_at FROM admins ORDER BY id ASC")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []WebAdmin{}
+	for rows.Next() {
+		var a WebAdmin
+		if rows.Scan(&a.ID, &a.Username, &a.Role, &a.CreatedAt) == nil {
+			out = append(out, a)
+		}
+	}
+	return out, nil
+}
+
+func (s *Store) UpdateWebAdmin(id int64, role, newPassword string) error {
+	r := normalizeAdminRole(role)
+	// Protect last superadmin from downgrade
+	var curRole string
+	if err := s.db.QueryRow("SELECT role FROM admins WHERE id=?", id).Scan(&curRole); err != nil {
+		return err
+	}
+	if curRole == "superadmin" && r != "superadmin" {
+		var cnt int
+		_ = s.db.QueryRow("SELECT COUNT(*) FROM admins WHERE role='superadmin'").Scan(&cnt)
+		if cnt <= 1 {
+			return errors.New("cannot downgrade the last superadmin")
+		}
+	}
+	if strings.TrimSpace(newPassword) != "" {
+		if len(newPassword) < 6 {
+			return errors.New("password must be at least 6 characters")
+		}
+		hash, err := bcrypt.GenerateFromPassword([]byte(newPassword), 11)
+		if err != nil {
+			return err
+		}
+		_, err = s.db.Exec("UPDATE admins SET role=?, password_hash=?, token_ver=token_ver+1 WHERE id=?", r, string(hash), id)
+		return err
+	}
+	_, err := s.db.Exec("UPDATE admins SET role=? WHERE id=?", r, id)
+	return err
+}
+
+func (s *Store) DeleteWebAdmin(id int64) error {
+	var curRole string
+	if err := s.db.QueryRow("SELECT role FROM admins WHERE id=?", id).Scan(&curRole); err != nil {
+		return err
+	}
+	if curRole == "superadmin" {
+		var cnt int
+		_ = s.db.QueryRow("SELECT COUNT(*) FROM admins WHERE role='superadmin'").Scan(&cnt)
+		if cnt <= 1 {
+			return errors.New("cannot delete the last superadmin")
+		}
+	}
+	_, err := s.db.Exec("DELETE FROM admins WHERE id=?", id)
+	return err
+}
+
+// ── Telegram Admins (Granular Permissions) ──
+
+func (s *Store) ListTGAdmins() ([]TGAdmin, error) {
+	rows, err := s.db.Query("SELECT telegram_id, name, super_admin, can_payments, can_orders, can_users, can_broadcast, enabled, created_at FROM tg_admins ORDER BY super_admin DESC, created_at ASC")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []TGAdmin{}
+	for rows.Next() {
+		var a TGAdmin
+		var sa, cp, co, cu, cb, en int
+		if rows.Scan(&a.TelegramID, &a.Name, &sa, &cp, &co, &cu, &cb, &en, &a.CreatedAt) == nil {
+			a.SuperAdmin = sa == 1
+			a.CanPayments = cp == 1
+			a.CanOrders = co == 1
+			a.CanUsers = cu == 1
+			a.CanBroadcast = cb == 1
+			a.Enabled = en == 1
+			out = append(out, a)
+		}
+	}
+	return out, nil
+}
+
+func (s *Store) GetTGAdmin(tgID int64) (*TGAdmin, bool) {
+	var a TGAdmin
+	var sa, cp, co, cu, cb, en int
+	err := s.db.QueryRow("SELECT telegram_id, name, super_admin, can_payments, can_orders, can_users, can_broadcast, enabled, created_at FROM tg_admins WHERE telegram_id=?", tgID).
+		Scan(&a.TelegramID, &a.Name, &sa, &cp, &co, &cu, &cb, &en, &a.CreatedAt)
+	if err != nil {
+		return nil, false
+	}
+	a.SuperAdmin = sa == 1
+	a.CanPayments = cp == 1
+	a.CanOrders = co == 1
+	a.CanUsers = cu == 1
+	a.CanBroadcast = cb == 1
+	a.Enabled = en == 1
+	return &a, true
+}
+
+func (s *Store) UpsertTGAdmin(a TGAdmin) error {
+	if a.TelegramID <= 0 {
+		return errors.New("valid numeric Telegram User ID is required")
+	}
+	b2i := func(v bool) int {
+		if v {
+			return 1
+		}
+		return 0
+	}
+	if a.SuperAdmin {
+		a.CanPayments, a.CanOrders, a.CanUsers, a.CanBroadcast = true, true, true, true
+	}
+	_, err := s.db.Exec(`INSERT INTO tg_admins(telegram_id, name, super_admin, can_payments, can_orders, can_users, can_broadcast, enabled, created_at)
+		VALUES(?,?,?,?,?,?,?,?,?)
+		ON CONFLICT(telegram_id) DO UPDATE SET name=excluded.name, super_admin=excluded.super_admin, can_payments=excluded.can_payments, can_orders=excluded.can_orders, can_users=excluded.can_users, can_broadcast=excluded.can_broadcast, enabled=excluded.enabled`,
+		a.TelegramID, strings.TrimSpace(a.Name), b2i(a.SuperAdmin), b2i(a.CanPayments), b2i(a.CanOrders), b2i(a.CanUsers), b2i(a.CanBroadcast), b2i(a.Enabled), time.Now().Unix())
+	return err
+}
+
+func (s *Store) DeleteTGAdmin(tgID int64) error {
+	_, err := s.db.Exec("DELETE FROM tg_admins WHERE telegram_id=?", tgID)
+	return err
+}
+
+func (s *Store) ListAllUserIDs() []int64 {
+	rows, err := s.db.Query("SELECT id FROM users WHERE blocked = 0")
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []int64
+	for rows.Next() {
+		var id int64
+		if rows.Scan(&id) == nil {
+			out = append(out, id)
+		}
+	}
+	return out
 }
 
 func (s *Store) UpdateAdminPassword(username, newPass string) error {

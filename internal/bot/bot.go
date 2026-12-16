@@ -236,10 +236,84 @@ func parseAdmins(raw string) map[int64]bool {
 	return out
 }
 
-func (b *Bot) notifyAdmins(token string, st db.Settings, html string, kb [][]map[string]string) {
-	for id := range parseAdmins(st.AdminIDs) {
-		b.sendKB(token, id, html, kb)
+func (b *Bot) resolveAdmin(uid int64, st db.Settings) (*db.TGAdmin, bool) {
+	if a, ok := b.store.GetTGAdmin(uid); ok {
+		if !a.Enabled {
+			return nil, false
+		}
+		return a, true
 	}
+	if parseAdmins(st.AdminIDs)[uid] {
+		return &db.TGAdmin{
+			TelegramID: uid, Name: "Admin", SuperAdmin: true,
+			CanPayments: true, CanOrders: true, CanUsers: true, CanBroadcast: true, Enabled: true,
+		}, true
+	}
+	return nil, false
+}
+
+func (b *Bot) notifyPaymentAdmins(token string, st db.Settings, html string, kb [][]map[string]string) {
+	sent := map[int64]bool{}
+	if list, err := b.store.ListTGAdmins(); err == nil {
+		for _, a := range list {
+			if a.Enabled && (a.SuperAdmin || a.CanPayments) && !sent[a.TelegramID] {
+				sent[a.TelegramID] = true
+				b.sendKB(token, a.TelegramID, html, kb)
+			}
+		}
+	}
+	for id := range parseAdmins(st.AdminIDs) {
+		if !sent[id] {
+			sent[id] = true
+			b.sendKB(token, id, html, kb)
+		}
+	}
+}
+
+// TestConnection verifies BotToken via getMe and optionally sends a test message to the first admin.
+func (b *Bot) TestConnection(token string, targetChatID int64) (string, bool, error) {
+	token = strings.TrimSpace(token)
+	if token == "" {
+		return "", false, fmt.Errorf("bot token is empty")
+	}
+	res, viaPx, err := b.tgAPI(token, "getMe", nil, 10*time.Second)
+	if err != nil {
+		return "", viaPx, err
+	}
+	uname := ""
+	if rm, ok := res["result"].(map[string]any); ok {
+		uname, _ = rm["username"].(string)
+	}
+	if targetChatID == 0 {
+		if list, err := b.store.ListTGAdmins(); err == nil {
+			for _, a := range list {
+				if a.Enabled {
+					targetChatID = a.TelegramID
+					break
+				}
+			}
+		}
+	}
+	if targetChatID > 0 {
+		b.sendKB(token, targetChatID, "✓ <b>اتصال ربات MBot برقرار شد!</b>\nبرای باز کردن منوی فروشگاه و پنل ادمین دستور <code>/start</code> را ارسال کنید.", nil)
+	}
+	return uname, viaPx, nil
+}
+
+// Broadcast sends an HTML message to all non-blocked Telegram users asynchronously and returns target count.
+func (b *Bot) Broadcast(htmlText string) (int, error) {
+	st := b.store.GetSettings()
+	if !st.BotEnabled || strings.TrimSpace(st.BotToken) == "" {
+		return 0, fmt.Errorf("telegram bot is disabled or token is empty")
+	}
+	ids := b.store.ListAllUserIDs()
+	go func(tok, msg string, targets []int64) {
+		for _, uid := range targets {
+			b.sendKB(tok, uid, msg, nil)
+			time.Sleep(50 * time.Millisecond)
+		}
+	}(st.BotToken, htmlText, ids)
+	return len(ids), nil
 }
 
 func (b *Bot) Start() {
@@ -386,7 +460,6 @@ func (b *Bot) mainMenu(u *db.User, st db.Settings, isAdmin bool) (string, [][]ma
 
 func (b *Bot) handleUpdate(token string, upd map[string]any) {
 	st := b.store.GetSettings()
-	admins := parseAdmins(st.AdminIDs)
 
 	if cb, ok := upd["callback_query"].(map[string]any); ok {
 		cbID, _ := cb["id"].(string)
@@ -409,12 +482,13 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 			msgID = int64(f)
 		}
 		u, _ := b.store.UpsertUser(uid, uname, fname, st.Language)
-		if u != nil && u.Blocked && !admins[uid] {
+		admObj, isAdm := b.resolveAdmin(uid, st)
+		if u != nil && u.Blocked && !isAdm {
 			b.answerCB(token, cbID, "حساب شما مسدود است")
 			return
 		}
 		b.answerCB(token, cbID, "")
-		b.handleCallback(token, u, msgID, data, admins[uid], st)
+		b.handleCallback(token, u, msgID, data, admObj, st)
 		return
 	}
 
@@ -445,7 +519,8 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 	if err != nil {
 		return
 	}
-	if u.Blocked && !admins[uid] {
+	admObj, isAdm := b.resolveAdmin(uid, st)
+	if u.Blocked && !isAdm {
 		b.sendKB(token, uid, "✕ دسترسی حساب شما توسط مدیریت محدود شده است.", nil)
 		return
 	}
@@ -466,7 +541,7 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 		case "/wallet":
 			b.showWallet(token, u, 0, st)
 		default:
-			txt, kb := b.mainMenu(u, st, admins[uid])
+			txt, kb := b.mainMenu(u, st, admObj != nil)
 			b.sendKB(token, uid, txt, kb)
 		}
 		return
@@ -477,11 +552,12 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 		return
 	}
 
-	txt, kb := b.mainMenu(u, st, admins[uid])
+	txt, kb := b.mainMenu(u, st, admObj != nil)
 	b.sendKB(token, uid, txt, kb)
 }
 
-func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string, isAdmin bool, st db.Settings) {
+func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string, adm *db.TGAdmin, st db.Settings) {
+	isAdmin := adm != nil
 	uid := u.ID
 	switch {
 	case data == "mb:home":
@@ -560,7 +636,8 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 		b.render(token, uid, msgID, txt, kb)
 
 	case data == "mb:adm:pays":
-		if !isAdmin {
+		if !isAdmin || (!adm.SuperAdmin && !adm.CanPayments) {
+			b.render(token, uid, msgID, "✕ شما مجوز تایید تراکنش‌های مالی را ندارید.", [][]map[string]string{{btn("‹ پنل ادمین", "mb:admin")}})
 			return
 		}
 		pays, _ := b.store.ListPayments("waiting", 10)
@@ -581,7 +658,7 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 		b.render(token, uid, msgID, sb.String(), kb)
 
 	case strings.HasPrefix(data, "mb:adm:ok:"):
-		if !isAdmin {
+		if !isAdmin || (!adm.SuperAdmin && !adm.CanPayments) {
 			return
 		}
 		pid, _ := strconv.ParseInt(strings.TrimPrefix(data, "mb:adm:ok:"), 10, 64)
@@ -593,7 +670,7 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 		b.render(token, uid, msgID, fmt.Sprintf("✓ تراکنش <code>%s</code> با موفقیت تایید و تحویل/شارژ شد.", esc(pay.RefCode)), [][]map[string]string{{btn("‹ لیست انتظار", "mb:adm:pays")}})
 
 	case strings.HasPrefix(data, "mb:adm:no:"):
-		if !isAdmin {
+		if !isAdmin || (!adm.SuperAdmin && !adm.CanPayments) {
 			return
 		}
 		pid, _ := strconv.ParseInt(strings.TrimPrefix(data, "mb:adm:no:"), 10, 64)
@@ -915,7 +992,7 @@ func (b *Bot) handleWizardInput(token string, u *db.User, userMsgID int64, activ
 		), [][]map[string]string{{btn("‹ منوی اصلی", "mb:home")}})
 
 		// Notify Admins with 1-click Approve / Reject buttons
-		b.notifyAdmins(token, st, fmt.Sprintf(
+		b.notifyPaymentAdmins(token, st, fmt.Sprintf(
 			"◈ <b>رسید پرداخت جدید</b>\n────────────────────\n▪ کد: <code>%s</code>\n▪ کاربر: <b>%s</b> (<code>%d</code>)\n▪ مبلغ: <b>%d تومان</b> ($%s)\n▪ روش: <code>%s</code>\n▪ یادداشت/رسید: <code>%s</code>",
 			esc(pay.RefCode), esc(u.FullName), u.ID, pay.AmountIRR, esc(pay.AmountUSD), esc(pay.Method), esc(note),
 		), [][]map[string]string{{
