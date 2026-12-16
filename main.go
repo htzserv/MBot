@@ -52,6 +52,7 @@ func main() {
 	fulfiller := &fulfill.Service{Store: store}
 	tgBot := bot.New(store, fulfiller)
 	fulfiller.Notify = tgBot.SendMessage
+	fulfiller.DeliverVPN = tgBot.DeliverOrderCard
 	tgBot.Start()
 	sched := scheduler.New(store, tgBot)
 	sched.Start()

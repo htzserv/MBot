@@ -97,6 +97,10 @@ func (s *Server) Routes() http.Handler {
 	// Bot Live Test & Broadcast
 	mux.HandleFunc("POST /api/bot/test", s.auth(s.handleBotTest))
 	mux.HandleFunc("POST /api/bot/broadcast", s.authSuper(s.handleBotBroadcast))
+	mux.HandleFunc("POST /api/bot/sync-profile", s.authSuper(s.handleBotSyncProfile))
+	mux.HandleFunc("GET /api/bot/welcome-photo", s.auth(s.handleGetWelcomePhoto))
+	mux.HandleFunc("POST /api/bot/welcome-photo", s.authSuper(s.handleUploadWelcomePhoto))
+	mux.HandleFunc("DELETE /api/bot/welcome-photo", s.authSuper(s.handleDeleteWelcomePhoto))
 
 	// Web Admins & Telegram Admins Management (Superadmin only)
 	mux.HandleFunc("GET /api/admins/web", s.authSuper(s.handleListWebAdmins))

@@ -14,8 +14,9 @@ import (
 type Notifier func(chatID int64, htmlText string)
 
 type Service struct {
-	Store  *db.Store
-	Notify Notifier
+	Store      *db.Store
+	Notify     Notifier
+	DeliverVPN func(orderID int64)
 }
 
 func (s *Service) notifyUser(uid int64, msg string) {
@@ -167,8 +168,13 @@ func (s *Service) RenewOrder(orderID int64) (*db.Order, error) {
 	return s.Store.GetOrder(ord.ID)
 }
 
-// FulfillOrder delivers a paid order according to its product kind.
+// FulfillOrder delivers a paid order and notifies the customer.
 func (s *Service) FulfillOrder(orderID int64) (*db.Order, error) {
+	return s.FulfillOrderOpts(orderID, true)
+}
+
+// FulfillOrderOpts delivers a paid order; pass sendNotify=false when the caller renders the card directly.
+func (s *Service) FulfillOrderOpts(orderID int64, sendNotify bool) (*db.Order, error) {
 	ord, err := s.Store.GetOrder(orderID)
 	if err != nil {
 		return nil, err
@@ -206,10 +212,16 @@ func (s *Service) FulfillOrder(orderID int64) (*db.Order, error) {
 		summary := fmt.Sprintf("Subscription: %s\nUUID: %s\nServer: %s", subURL, created.UUID, srv.Name)
 		_ = s.Store.UpdateOrderDelivery(ord.ID, "active", created.Email, created.UUID, created.SubID, subURL, summary, created.ExpiresAt)
 		updated, _ := s.Store.GetOrder(ord.ID)
-		s.notifyUser(ord.UserID, fmt.Sprintf(
-			"✓ <b>سرویس شما آماده و فعال شد</b>\n────────────────────\n▪ کد سفارش: <code>%s</code>\n▪ محصول: <b>%s</b>\n▪ لینک اشتراک (Sub):\n<code>%s</code>",
-			ord.OrderCode, prod.Name, subURL,
-		))
+		if sendNotify {
+			if s.DeliverVPN != nil {
+				s.DeliverVPN(ord.ID)
+			} else {
+				s.notifyUser(ord.UserID, fmt.Sprintf(
+					"✓ <b>سرویس شما آماده و فعال شد</b>\n────────────────────\n▪ کد سفارش: <code>%s</code>\n▪ محصول: <b>%s</b>\n▪ لینک اشتراک (Sub):\n<code>%s</code>",
+					ord.OrderCode, prod.Name, subURL,
+				))
+			}
+		}
 		return updated, nil
 
 	case "digital_stock":
@@ -220,19 +232,23 @@ func (s *Service) FulfillOrder(orderID int64) (*db.Order, error) {
 		}
 		_ = s.Store.UpdateOrderDelivery(ord.ID, "delivered", "", "", "", "", payload, 0)
 		updated, _ := s.Store.GetOrder(ord.ID)
-		s.notifyUser(ord.UserID, fmt.Sprintf(
-			"✓ <b>سفارش دیجیتال شما تحویل داده شد</b>\n────────────────────\n▪ کد سفارش: <code>%s</code>\n▪ محصول: <b>%s</b>\n\n<pre>%s</pre>",
-			ord.OrderCode, prod.Name, payload,
-		))
+		if sendNotify {
+			s.notifyUser(ord.UserID, fmt.Sprintf(
+				"✓ <b>سفارش دیجیتال شما تحویل داده شد</b>\n────────────────────\n▪ کد سفارش: <code>%s</code>\n▪ محصول: <b>%s</b>\n\n<pre>%s</pre>",
+				ord.OrderCode, prod.Name, payload,
+			))
+		}
 		return updated, nil
 
 	default:
 		_ = s.Store.UpdateOrderDelivery(ord.ID, "pending", "", "", "", "", "Awaiting admin fulfillment", 0)
 		updated, _ := s.Store.GetOrder(ord.ID)
-		s.notifyUser(ord.UserID, fmt.Sprintf(
-			"✓ <b>پرداخت سفارش شما تایید شد</b>\n────────────────────\n▪ کد سفارش: <code>%s</code>\n▪ محصول: <b>%s</b>\n▪ وضعیت: در صف تحویل توسط پشتیبانی",
-			ord.OrderCode, prod.Name,
-		))
+		if sendNotify {
+			s.notifyUser(ord.UserID, fmt.Sprintf(
+				"✓ <b>پرداخت سفارش شما تایید شد</b>\n────────────────────\n▪ کد سفارش: <code>%s</code>\n▪ محصول: <b>%s</b>\n▪ وضعیت: در صف تحویل توسط پشتیبانی",
+				ord.OrderCode, prod.Name,
+			))
+		}
 		return updated, nil
 	}
 }

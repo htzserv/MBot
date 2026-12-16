@@ -10,6 +10,10 @@ type Server3XUI struct {
 	Password      string `json:"password,omitempty"`
 	APIToken      string `json:"api_token,omitempty"`
 	InboundsJSON  string `json:"inbounds_json"`   // JSON array of selected inbound objects [{id,tag,protocol,port}]
+	ShowQR        bool   `json:"show_qr"`
+	ShowDetails   bool   `json:"show_details"`
+	ShowLink      bool   `json:"show_link"`
+	ShowFlags     bool   `json:"show_flags"`
 	Enabled       bool   `json:"enabled"`
 	Status        string `json:"status"`          // online | offline | unknown
 	LastError     string `json:"last_error"`
@@ -151,29 +155,46 @@ type Settings struct {
 	AdminIDs    string `json:"admin_ids"`
 	SupportUser string `json:"support_user"`
 
-	// Bot Appearance, Texts & Menu Customization (v0.2.0 Bot Studio)
-	MenuMode        string `json:"menu_mode"`        // "inline" (single-message) | "reply" (persistent reply keyboard)
-	WelcomeText     string `json:"welcome_text"`     // supports {brand}, {name}, {balance}, {id}
-	HelpText        string `json:"help_text"`        // tutorial / connection guide text
-	RulesEnabled    bool   `json:"rules_enabled"`    // require user to accept rules once
-	RulesText       string `json:"rules_text"`       // terms of service text
-	MaintenanceMode bool   `json:"maintenance_mode"` // pause non-admin access cleanly
-	MaintenanceText string `json:"maintenance_text"`
+	// Bot Appearance, Texts & Menu Customization (Bot Studio Pro)
+	MenuMode            string `json:"menu_mode"`             // "inline" | "reply" (persistent grid) | "hybrid"
+	MenuLayout          string `json:"menu_layout"`           // "grid2" | "grid3" | "hero2" | "hero3"
+	InputPlaceholder    string `json:"input_placeholder"`     // Reply keyboard input bar placeholder
+	ColoredButtons      *bool  `json:"colored_buttons"`       // Telegram Bot API button style (primary/success/danger)
+	WelcomePhotoEnabled bool   `json:"welcome_photo_enabled"` // send uploaded welcome banner photo on /start
+	FirstWelcomeText    string `json:"first_welcome_text"`    // optional extra greeting for brand-new users
+	WelcomeText         string `json:"welcome_text"`          // supports {brand}, {name}, {username}, {balance}, {id}, {orders}
+	MessageFooter       string `json:"message_footer"`        // optional signature appended to welcome/info messages
+	BotDescription      string `json:"bot_description"`       // pre-start Telegram description (setMyDescription)
+	BotShortAbout       string `json:"bot_short_about"`       // Telegram About / Bio (setMyShortDescription)
+	HelpText            string `json:"help_text"`             // tutorial / connection guide text
+	RulesEnabled        bool   `json:"rules_enabled"`         // require user to accept rules once
+	RulesText           string `json:"rules_text"`            // terms of service text
+	MaintenanceMode     bool   `json:"maintenance_mode"`      // pause non-admin access cleanly
+	MaintenanceText     string `json:"maintenance_text"`
 
-	// Custom Menu Button Labels & Visibility
-	BtnShop     string `json:"btn_shop"`
-	BtnOrders   string `json:"btn_orders"`
-	BtnWallet   string `json:"btn_wallet"`
-	BtnTrial    string `json:"btn_trial"`
-	BtnReferral string `json:"btn_referral"`
-	BtnSupport  string `json:"btn_support"`
-	BtnHelp     string `json:"btn_help"`
-	ShowShop    *bool  `json:"show_shop"`
-	ShowOrders  *bool  `json:"show_orders"`
-	ShowWallet  *bool  `json:"show_wallet"`
-	ShowSupport *bool  `json:"show_support"`
-	ShowHelp    *bool  `json:"show_help"`
-	ShowCoupons *bool  `json:"show_coupons"`
+	// Custom Menu Button Labels, Colors ("", "primary", "success", "danger") & Visibility
+	BtnShop          string         `json:"btn_shop"`
+	BtnOrders        string         `json:"btn_orders"`
+	BtnWallet        string         `json:"btn_wallet"`
+	BtnTrial         string         `json:"btn_trial"`
+	BtnReferral      string         `json:"btn_referral"`
+	BtnSupport       string         `json:"btn_support"`
+	BtnHelp          string         `json:"btn_help"`
+	BtnShopStyle     string         `json:"btn_shop_style"`
+	BtnOrdersStyle   string         `json:"btn_orders_style"`
+	BtnWalletStyle   string         `json:"btn_wallet_style"`
+	BtnTrialStyle    string         `json:"btn_trial_style"`
+	BtnReferralStyle string         `json:"btn_referral_style"`
+	BtnSupportStyle  string         `json:"btn_support_style"`
+	BtnHelpStyle     string         `json:"btn_help_style"`
+	BtnAdminStyle    string         `json:"btn_admin_style"`
+	ShowShop         *bool          `json:"show_shop"`
+	ShowOrders       *bool          `json:"show_orders"`
+	ShowWallet       *bool          `json:"show_wallet"`
+	ShowSupport      *bool          `json:"show_support"`
+	ShowHelp         *bool          `json:"show_help"`
+	ShowCoupons      *bool          `json:"show_coupons"`
+	CustomButtons    []CustomButton `json:"custom_buttons"`
 
 	// Force-Join Channel
 	ForceJoinEnabled bool   `json:"force_join_enabled"`
@@ -237,6 +258,14 @@ func BoolVal(p *bool, def bool) bool {
 }
 
 func BoolPtr(v bool) *bool { return &v }
+
+type CustomButton struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+	Kind  string `json:"kind"`  // "text" | "url"
+	Value string `json:"value"` // HTML reply text or https:// URL
+	Style string `json:"style"` // "" | "primary" | "success" | "danger"
+}
 
 type WebAdmin struct {
 	ID        int64  `json:"id"`

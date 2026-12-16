@@ -169,13 +169,17 @@ func (s *Server) handleServerWizardAnalyze(w http.ResponseWriter, r *http.Reques
 
 func (s *Server) handleServerWizardSave(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Name       string            `json:"name"`
-		PanelURL   string            `json:"panel_url"`
-		SubBaseURL string            `json:"sub_base_url"`
-		AuthMode   string            `json:"auth_mode"`
-		Username   string            `json:"username"`
-		SecretAPI  string            `json:"secret_api"`
-		Inbounds   []xui.InboundInfo `json:"inbounds"`
+		Name        string            `json:"name"`
+		PanelURL    string            `json:"panel_url"`
+		SubBaseURL  string            `json:"sub_base_url"`
+		AuthMode    string            `json:"auth_mode"`
+		Username    string            `json:"username"`
+		SecretAPI   string            `json:"secret_api"`
+		ShowQR      *bool             `json:"show_qr"`
+		ShowDetails *bool             `json:"show_details"`
+		ShowLink    *bool             `json:"show_link"`
+		ShowFlags   *bool             `json:"show_flags"`
+		Inbounds    []xui.InboundInfo `json:"inbounds"`
 	}
 	if !readJSON(w, r, &req) {
 		return
@@ -218,6 +222,10 @@ func (s *Server) handleServerWizardSave(w http.ResponseWriter, r *http.Request) 
 		Password:     strings.TrimSpace(req.SecretAPI),
 		APIToken:     strings.TrimSpace(req.SecretAPI),
 		InboundsJSON: string(inbBytes),
+		ShowQR:       db.BoolVal(req.ShowQR, true),
+		ShowDetails:  db.BoolVal(req.ShowDetails, true),
+		ShowLink:     db.BoolVal(req.ShowLink, true),
+		ShowFlags:    db.BoolVal(req.ShowFlags, true),
 		Enabled:      true,
 		Status:       initStatus,
 		LastError:    initErr,
@@ -269,14 +277,18 @@ func (s *Server) handleUpdateServer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Name       string            `json:"name"`
-		PanelURL   string            `json:"panel_url"`
-		SubBaseURL string            `json:"sub_base_url"`
-		AuthMode   string            `json:"auth_mode"`
-		Username   string            `json:"username"`
-		SecretAPI  string            `json:"secret_api"`
-		Enabled    *bool             `json:"enabled"`
-		Inbounds   []xui.InboundInfo `json:"inbounds"`
+		Name        string            `json:"name"`
+		PanelURL    string            `json:"panel_url"`
+		SubBaseURL  string            `json:"sub_base_url"`
+		AuthMode    string            `json:"auth_mode"`
+		Username    string            `json:"username"`
+		SecretAPI   string            `json:"secret_api"`
+		ShowQR      *bool             `json:"show_qr"`
+		ShowDetails *bool             `json:"show_details"`
+		ShowLink    *bool             `json:"show_link"`
+		ShowFlags   *bool             `json:"show_flags"`
+		Enabled     *bool             `json:"enabled"`
+		Inbounds    []xui.InboundInfo `json:"inbounds"`
 	}
 	if !readJSON(w, r, &req) {
 		return
@@ -327,6 +339,10 @@ func (s *Server) handleUpdateServer(w http.ResponseWriter, r *http.Request) {
 		Password:     newSec,
 		APIToken:     newSec,
 		InboundsJSON: inbJSON,
+		ShowQR:       db.BoolVal(req.ShowQR, existing.ShowQR),
+		ShowDetails:  db.BoolVal(req.ShowDetails, existing.ShowDetails),
+		ShowLink:     db.BoolVal(req.ShowLink, existing.ShowLink),
+		ShowFlags:    db.BoolVal(req.ShowFlags, existing.ShowFlags),
 		Enabled:      en,
 	}
 	if err := s.store.UpdateServer(upd); err != nil {

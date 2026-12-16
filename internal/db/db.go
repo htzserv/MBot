@@ -293,6 +293,10 @@ func (s *Store) migrate() error {
 	_, _ = s.db.Exec("ALTER TABLE users ADD COLUMN referral_earnings_irr INTEGER NOT NULL DEFAULT 0")
 	_, _ = s.db.Exec("ALTER TABLE orders ADD COLUMN expiry_notified INTEGER NOT NULL DEFAULT 0")
 	_, _ = s.db.Exec("ALTER TABLE servers_3xui ADD COLUMN auth_mode TEXT NOT NULL DEFAULT 'auto'")
+	_, _ = s.db.Exec("ALTER TABLE servers_3xui ADD COLUMN show_qr INTEGER NOT NULL DEFAULT 1")
+	_, _ = s.db.Exec("ALTER TABLE servers_3xui ADD COLUMN show_details INTEGER NOT NULL DEFAULT 1")
+	_, _ = s.db.Exec("ALTER TABLE servers_3xui ADD COLUMN show_link INTEGER NOT NULL DEFAULT 1")
+	_, _ = s.db.Exec("ALTER TABLE servers_3xui ADD COLUMN show_flags INTEGER NOT NULL DEFAULT 1")
 	return nil
 }
 
@@ -533,8 +537,15 @@ func (s *Store) GetSettings() Settings {
 	st := Settings{
 		BrandName:           "MBot Store",
 		Language:            "fa",
-		MenuMode:            "inline",
-		WelcomeText:         "<b>{brand}</b>\n────────────────────\n▪ کاربر: <b>{name}</b> (<code>{id}</code>)\n▪ موجودی کیف پول: <b>{balance} تومان</b>\n\nبخش مورد نظر را انتخاب کنید:",
+		MenuMode:            "reply",
+		MenuLayout:          "hero3",
+		InputPlaceholder:    "از منوی زیر انتخاب کنید...",
+		ColoredButtons:      BoolPtr(true),
+		WelcomeText:         "<b>{brand}</b>\n────────────────────\n▪ سلام <b>{name}</b> عزیز، خوش آمدید!\n▪ شناسه کاربری: <code>{id}</code>\n▪ موجودی کیف پول: <b>{balance} تومان</b>\n\nاز منوی زیر بخش مورد نظر را انتخاب کنید:",
+		BtnShopStyle:        "primary",
+		BtnWalletStyle:      "success",
+		BtnTrialStyle:       "success",
+		BtnAdminStyle:       "danger",
 		HelpText:            "<b>◎ راهنمای اتصال</b>\n────────────────────\n۱. لینک اشتراک (Subscription) خود را از بخش «سرویس‌های من» کپی کنید.\n۲. در اپلیکیشن v2rayNG (اندروید)، Streisand / V2Box (آیفون) یا Hiddify (ویندوز/مک) گزینه Import from Clipboard را بزنید.\n۳. اشتراک را Update کرده و متصل شوید.",
 		RulesText:           "<b>▪ قوانین و شرایط استفاده</b>\n────────────────────\n۱. استفاده از سرویس‌ها صرفاً برای دسترسی آزاد به اینترنت مجاز است.\n۲. مسئولیت نگهداری از لینک اشتراک بر عهده کاربر است.\n۳. در صورت بروز مشکل، از بخش پشتیبانی تیکت ثبت کنید.",
 		MaintenanceText:     "▪ ربات در حال بروزرسانی و نگهداری فنی است. لطفاً چند دقیقه دیگر دوباره تلاش کنید.",
@@ -586,8 +597,14 @@ func (s *Store) GetSettings() Settings {
 	if st.Language != "en" && st.Language != "fa" {
 		st.Language = "fa"
 	}
-	if st.MenuMode != "reply" {
+	if st.MenuMode != "reply" && st.MenuMode != "hybrid" {
 		st.MenuMode = "inline"
+	}
+	if st.MenuLayout != "grid2" && st.MenuLayout != "grid3" && st.MenuLayout != "hero2" && st.MenuLayout != "hero3" {
+		st.MenuLayout = "hero3"
+	}
+	if st.ColoredButtons == nil {
+		st.ColoredButtons = BoolPtr(true)
 	}
 	if st.TrialMaxPerUsr <= 0 {
 		st.TrialMaxPerUsr = 1
@@ -633,8 +650,15 @@ func normAuthMode(m string) string {
 	}
 }
 
+func b2i(v bool) int {
+	if v {
+		return 1
+	}
+	return 0
+}
+
 func (s *Store) ListServers(withSecrets bool) ([]Server3XUI, error) {
-	rows, err := s.db.Query(`SELECT id, name, panel_url, sub_base_url, auth_mode, username, password_enc, api_token_enc, inbounds_json, enabled, status, last_error, last_checked_at, created_at FROM servers_3xui ORDER BY id DESC`)
+	rows, err := s.db.Query(`SELECT id, name, panel_url, sub_base_url, auth_mode, username, password_enc, api_token_enc, inbounds_json, show_qr, show_details, show_link, show_flags, enabled, status, last_error, last_checked_at, created_at FROM servers_3xui ORDER BY id DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -642,12 +666,16 @@ func (s *Store) ListServers(withSecrets bool) ([]Server3XUI, error) {
 	out := []Server3XUI{}
 	for rows.Next() {
 		var r Server3XUI
-		var en int
+		var en, sQR, sDet, sLnk, sFlg int
 		var pEnc, tEnc string
-		if err := rows.Scan(&r.ID, &r.Name, &r.PanelURL, &r.SubBaseURL, &r.AuthMode, &r.Username, &pEnc, &tEnc, &r.InboundsJSON, &en, &r.Status, &r.LastError, &r.LastCheckedAt, &r.CreatedAt); err != nil {
+		if err := rows.Scan(&r.ID, &r.Name, &r.PanelURL, &r.SubBaseURL, &r.AuthMode, &r.Username, &pEnc, &tEnc, &r.InboundsJSON, &sQR, &sDet, &sLnk, &sFlg, &en, &r.Status, &r.LastError, &r.LastCheckedAt, &r.CreatedAt); err != nil {
 			continue
 		}
 		r.AuthMode = normAuthMode(r.AuthMode)
+		r.ShowQR = sQR == 1
+		r.ShowDetails = sDet == 1
+		r.ShowLink = sLnk == 1
+		r.ShowFlags = sFlg == 1
 		r.Enabled = en == 1
 		if withSecrets {
 			r.Password = s.Decrypt(pEnc)
@@ -660,14 +688,18 @@ func (s *Store) ListServers(withSecrets bool) ([]Server3XUI, error) {
 
 func (s *Store) GetServer(id int64, withSecrets bool) (*Server3XUI, error) {
 	var r Server3XUI
-	var en int
+	var en, sQR, sDet, sLnk, sFlg int
 	var pEnc, tEnc string
-	err := s.db.QueryRow(`SELECT id, name, panel_url, sub_base_url, auth_mode, username, password_enc, api_token_enc, inbounds_json, enabled, status, last_error, last_checked_at, created_at FROM servers_3xui WHERE id = ?`, id).
-		Scan(&r.ID, &r.Name, &r.PanelURL, &r.SubBaseURL, &r.AuthMode, &r.Username, &pEnc, &tEnc, &r.InboundsJSON, &en, &r.Status, &r.LastError, &r.LastCheckedAt, &r.CreatedAt)
+	err := s.db.QueryRow(`SELECT id, name, panel_url, sub_base_url, auth_mode, username, password_enc, api_token_enc, inbounds_json, show_qr, show_details, show_link, show_flags, enabled, status, last_error, last_checked_at, created_at FROM servers_3xui WHERE id = ?`, id).
+		Scan(&r.ID, &r.Name, &r.PanelURL, &r.SubBaseURL, &r.AuthMode, &r.Username, &pEnc, &tEnc, &r.InboundsJSON, &sQR, &sDet, &sLnk, &sFlg, &en, &r.Status, &r.LastError, &r.LastCheckedAt, &r.CreatedAt)
 	if err != nil {
 		return nil, err
 	}
 	r.AuthMode = normAuthMode(r.AuthMode)
+	r.ShowQR = sQR == 1
+	r.ShowDetails = sDet == 1
+	r.ShowLink = sLnk == 1
+	r.ShowFlags = sFlg == 1
 	r.Enabled = en == 1
 	if withSecrets {
 		r.Password = s.Decrypt(pEnc)
@@ -678,14 +710,11 @@ func (s *Store) GetServer(id int64, withSecrets bool) (*Server3XUI, error) {
 
 func (s *Store) AddServer(srv *Server3XUI) (int64, error) {
 	now := time.Now().Unix()
-	en := 0
-	if srv.Enabled {
-		en = 1
-	}
-	res, err := s.db.Exec(`INSERT INTO servers_3xui(name, panel_url, sub_base_url, auth_mode, username, password_enc, api_token_enc, inbounds_json, enabled, status, last_error, last_checked_at, created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+	res, err := s.db.Exec(`INSERT INTO servers_3xui(name, panel_url, sub_base_url, auth_mode, username, password_enc, api_token_enc, inbounds_json, show_qr, show_details, show_link, show_flags, enabled, status, last_error, last_checked_at, created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		srv.Name, strings.TrimRight(srv.PanelURL, "/"), strings.TrimRight(srv.SubBaseURL, "/"),
 		normAuthMode(srv.AuthMode), srv.Username, s.Encrypt(srv.Password), s.Encrypt(srv.APIToken),
-		srv.InboundsJSON, en, srv.Status, srv.LastError, now, now)
+		srv.InboundsJSON, b2i(srv.ShowQR), b2i(srv.ShowDetails), b2i(srv.ShowLink), b2i(srv.ShowFlags),
+		b2i(srv.Enabled), srv.Status, srv.LastError, now, now)
 	if err != nil {
 		return 0, err
 	}
@@ -693,19 +722,17 @@ func (s *Store) AddServer(srv *Server3XUI) (int64, error) {
 }
 
 func (s *Store) UpdateServer(srv *Server3XUI) error {
-	en := 0
-	if srv.Enabled {
-		en = 1
-	}
 	if srv.Password != "" || srv.APIToken != "" {
-		_, err := s.db.Exec(`UPDATE servers_3xui SET name=?, panel_url=?, sub_base_url=?, auth_mode=?, username=?, password_enc=?, api_token_enc=?, inbounds_json=?, enabled=? WHERE id=?`,
+		_, err := s.db.Exec(`UPDATE servers_3xui SET name=?, panel_url=?, sub_base_url=?, auth_mode=?, username=?, password_enc=?, api_token_enc=?, inbounds_json=?, show_qr=?, show_details=?, show_link=?, show_flags=?, enabled=? WHERE id=?`,
 			srv.Name, strings.TrimRight(srv.PanelURL, "/"), strings.TrimRight(srv.SubBaseURL, "/"),
-			normAuthMode(srv.AuthMode), srv.Username, s.Encrypt(srv.Password), s.Encrypt(srv.APIToken), srv.InboundsJSON, en, srv.ID)
+			normAuthMode(srv.AuthMode), srv.Username, s.Encrypt(srv.Password), s.Encrypt(srv.APIToken),
+			srv.InboundsJSON, b2i(srv.ShowQR), b2i(srv.ShowDetails), b2i(srv.ShowLink), b2i(srv.ShowFlags), b2i(srv.Enabled), srv.ID)
 		return err
 	}
-	_, err := s.db.Exec(`UPDATE servers_3xui SET name=?, panel_url=?, sub_base_url=?, auth_mode=?, username=?, inbounds_json=?, enabled=? WHERE id=?`,
+	_, err := s.db.Exec(`UPDATE servers_3xui SET name=?, panel_url=?, sub_base_url=?, auth_mode=?, username=?, inbounds_json=?, show_qr=?, show_details=?, show_link=?, show_flags=?, enabled=? WHERE id=?`,
 		srv.Name, strings.TrimRight(srv.PanelURL, "/"), strings.TrimRight(srv.SubBaseURL, "/"),
-		normAuthMode(srv.AuthMode), srv.Username, srv.InboundsJSON, en, srv.ID)
+		normAuthMode(srv.AuthMode), srv.Username, srv.InboundsJSON,
+		b2i(srv.ShowQR), b2i(srv.ShowDetails), b2i(srv.ShowLink), b2i(srv.ShowFlags), b2i(srv.Enabled), srv.ID)
 	return err
 }
 
@@ -924,6 +951,14 @@ func (s *Store) ClaimOneStockItem(productID, orderID, userID int64) (string, err
 // ── Users ──
 
 func (s *Store) UpsertUser(id int64, username, fullName, defaultLang string) (*User, error) {
+	u, _, err := s.UpsertUserTracked(id, username, fullName, defaultLang)
+	return u, err
+}
+
+func (s *Store) UpsertUserTracked(id int64, username, fullName, defaultLang string) (*User, bool, error) {
+	var existing int
+	_ = s.db.QueryRow("SELECT COUNT(*) FROM users WHERE id=?", id).Scan(&existing)
+	isNew := existing == 0
 	now := time.Now().Unix()
 	if defaultLang != "en" {
 		defaultLang = "fa"
@@ -933,9 +968,10 @@ func (s *Store) UpsertUser(id int64, username, fullName, defaultLang string) (*U
 		ON CONFLICT(id) DO UPDATE SET username=excluded.username, full_name=excluded.full_name, last_seen_at=excluded.last_seen_at`,
 		id, username, fullName, defaultLang, now, now)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	return s.GetUser(id)
+	u, err := s.GetUser(id)
+	return u, isNew, err
 }
 
 func (s *Store) GetUser(id int64) (*User, error) {

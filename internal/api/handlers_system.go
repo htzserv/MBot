@@ -19,11 +19,13 @@ import (
 
 func (s *Server) handleGetSettings(w http.ResponseWriter, r *http.Request) {
 	st := s.store.GetSettings()
+	_, photoErr := os.Stat(filepath.Join(s.store.DataDir(), "welcome_banner.img"))
 	writeJSON(w, 200, map[string]any{
-		"ok":          true,
-		"settings":    st,
-		"bot":         s.bot.Status(),
-		"proxy_alive": netutil.IsProxyReachable(st.SocksProxy),
+		"ok":                true,
+		"settings":          st,
+		"bot":               s.bot.Status(),
+		"proxy_alive":       netutil.IsProxyReachable(st.SocksProxy),
+		"has_welcome_photo": photoErr == nil,
 	})
 }
 
@@ -225,6 +227,67 @@ func (s *Server) handleBotBroadcast(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, map[string]any{"ok": true, "queued": cnt, "message": fmt.Sprintf("Broadcast queued for %d user(s).", cnt)})
+}
+
+func (s *Server) handleBotSyncProfile(w http.ResponseWriter, r *http.Request) {
+	if err := s.bot.SyncProfile(); err != nil {
+		fail(w, http.StatusBadGateway, "Telegram profile sync failed: "+err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "message": "توضیحات، بیو و منوی دستورات ربات روی تلگرام همگام‌سازی شد!"})
+}
+
+func (s *Server) handleGetWelcomePhoto(w http.ResponseWriter, r *http.Request) {
+	p := filepath.Join(s.store.DataDir(), "welcome_banner.img")
+	data, err := os.ReadFile(p)
+	if err != nil || len(data) == 0 {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", http.DetectContentType(data))
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(data)
+}
+
+func (s *Server) handleUploadWelcomePhoto(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 6<<20)
+	if err := r.ParseMultipartForm(6 << 20); err != nil {
+		fail(w, 400, "فایل عکس نامعتبر یا بزرگ‌تر از ۵ مگابایت است")
+		return
+	}
+	f, _, err := r.FormFile("photo")
+	if err != nil {
+		fail(w, 400, "فیلد photo ارسال نشده است")
+		return
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, 5<<20))
+	if err != nil || len(data) < 64 {
+		fail(w, 400, "فایل تصویر خالی است")
+		return
+	}
+	ct := http.DetectContentType(data)
+	if !strings.HasPrefix(ct, "image/") {
+		fail(w, 400, "فقط فایل تصویری (JPG / PNG / WEBP) مجاز است")
+		return
+	}
+	p := filepath.Join(s.store.DataDir(), "welcome_banner.img")
+	if err := os.WriteFile(p, data, 0640); err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	st := s.store.GetSettings()
+	st.WelcomePhotoEnabled = true
+	_ = s.store.SaveSettings(st)
+	writeJSON(w, 200, map[string]any{"ok": true, "message": "بنر خوش‌آمدگویی ذخیره و فعال شد!"})
+}
+
+func (s *Server) handleDeleteWelcomePhoto(w http.ResponseWriter, r *http.Request) {
+	_ = os.Remove(filepath.Join(s.store.DataDir(), "welcome_banner.img"))
+	st := s.store.GetSettings()
+	st.WelcomePhotoEnabled = false
+	_ = s.store.SaveSettings(st)
+	writeJSON(w, 200, map[string]any{"ok": true, "message": "بنر خوش‌آمدگویی حذف شد."})
 }
 
 func (s *Server) handleRegenSMSKey(w http.ResponseWriter, r *http.Request) {
