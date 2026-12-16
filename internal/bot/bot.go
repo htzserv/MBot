@@ -61,6 +61,7 @@ type Bot struct {
 	reloadCh    chan struct{}
 	states      map[int64]*tgState
 	coupons     map[int64]*activeCoupon
+	replyMap    map[int64]map[string]string
 }
 
 func New(botID int64, store *db.Store, fulfiller *fulfill.Service) *Bot {
@@ -75,7 +76,64 @@ func New(botID int64, store *db.Store, fulfiller *fulfill.Service) *Bot {
 		reloadCh:  make(chan struct{}, 2),
 		states:    map[int64]*tgState{},
 		coupons:   map[int64]*activeCoupon{},
+		replyMap:  map[int64]map[string]string{},
 	}
+}
+
+func (b *Bot) setReplyMap(chatID int64, m map[string]string) {
+	b.mu.Lock()
+	if len(m) == 0 {
+		delete(b.replyMap, chatID)
+	} else {
+		b.replyMap[chatID] = m
+	}
+	b.mu.Unlock()
+}
+
+func (b *Bot) lookupReplyAction(chatID int64, text string) (string, bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if m, ok := b.replyMap[chatID]; ok {
+		if cb, found := m[text]; found {
+			return cb, true
+		}
+	}
+	return "", false
+}
+
+// splitInlineToReply splits a keyboard into dynamic bottom Reply buttons (for callback_data)
+// and any remaining inline URL buttons (since Telegram Reply Keyboard does not support URL buttons).
+func (b *Bot) splitInlineToReply(chatID int64, kb [][]map[string]string) (replyKB [][]map[string]string, urlInline [][]map[string]string) {
+	actMap := map[string]string{}
+	for _, row := range kb {
+		var rRow []map[string]string
+		var uRow []map[string]string
+		for _, cell := range row {
+			if u := cell["url"]; u != "" {
+				uRow = append(uRow, cell)
+				continue
+			}
+			txt := cell["text"]
+			cb := cell["callback_data"]
+			if txt == "" || cb == "" {
+				continue
+			}
+			rBtn := map[string]string{"text": txt}
+			if st := cell["style"]; st != "" {
+				rBtn["style"] = st
+			}
+			rRow = append(rRow, rBtn)
+			actMap[txt] = cb
+		}
+		if len(rRow) > 0 {
+			replyKB = append(replyKB, rRow)
+		}
+		if len(uRow) > 0 {
+			urlInline = append(urlInline, uRow)
+		}
+	}
+	b.setReplyMap(chatID, actMap)
+	return replyKB, urlInline
 }
 
 func (b *Bot) settings() db.Settings {
@@ -496,6 +554,19 @@ func (b *Bot) sendPhotoMarkup(token string, chatID int64, filename string, imgBy
 }
 
 func (b *Bot) render(token string, chatID, msgID int64, html string, kb [][]map[string]string) int64 {
+	st := b.settings()
+	if st.MenuMode == "reply" && len(kb) > 0 {
+		replyKB, urlInline := b.splitInlineToReply(chatID, kb)
+		if len(urlInline) > 0 && len(replyKB) > 0 {
+			// Send main message with inline URL button(s), then attach the dynamic bottom reply keyboard
+			mid := b.sendKB(token, chatID, html, urlInline)
+			b.sendReplyKB(token, chatID, "▾ از دکمه‌های زیر انتخاب کنید:", replyKB, st.InputPlaceholder)
+			return mid
+		}
+		if len(replyKB) > 0 {
+			return b.sendReplyKB(token, chatID, html, replyKB, st.InputPlaceholder)
+		}
+	}
 	if msgID > 0 {
 		p := map[string]any{
 			"chat_id":                  chatID,
@@ -1079,7 +1150,8 @@ func (b *Bot) sendMainMenu(token string, u *db.User, msgID int64, st db.Settings
 		banner = b.loadWelcomePhoto()
 	}
 
-	if st.MenuMode == "reply" && msgID == 0 {
+	if st.MenuMode == "reply" {
+		b.setReplyMap(u.ID, nil)
 		if len(banner) > 0 && len([]rune(hdr)) <= 1000 {
 			rm := b.buildReplyMarkup(replyKB, st.InputPlaceholder)
 			if _, err := b.sendPhotoMarkup(token, u.ID, "welcome.jpg", banner, hdr, rm); err == nil {
@@ -1328,6 +1400,26 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 			}
 			return
 		}
+	}
+
+	// Dynamic Reply Keyboard button dispatch (changes bottom keyboard on every click!)
+	if cbData, ok := b.lookupReplyAction(uid, text); ok {
+		if cbData == "mb:fj:check" {
+			if !b.checkForceJoin(token, uid, st) {
+				b.sendForceJoinGate(token, uid, 0, st)
+				return
+			}
+			b.sendMainMenu(token, u, 0, st, isAdm)
+			return
+		}
+		if cbData == "mb:rules:accept" {
+			_ = b.store.AcceptUserRules(b.botID, uid)
+			u.RulesAccepted = true
+			b.sendMainMenu(token, u, 0, st, isAdm)
+			return
+		}
+		b.handleCallback(token, u, 0, cbData, admObj, st)
+		return
 	}
 
 	if active := b.getState(uid); active != nil {
@@ -2321,7 +2413,7 @@ func (b *Bot) buildOrderCard(o *db.Order, refresh bool) (string, bool, [][]map[s
 				if tr.Total > 0 {
 					totStr = fmtBytesGB(tr.Total)
 				}
-				sb.WriteString(fmt.Sprintf("▪ مصرف حجم: <b>%s</b> / <b>%s</b>\n▪ نمودار: <code>%s</code>\n",
+				sb.WriteString(fmt.Sprintf("▪ مصرف حجم: <code>%s / %s</code>\n▪ نمودار: <code>%s</code>\n",
 					fmtBytesGB(used), totStr, usageBar(used, tr.Total)))
 			}
 		}
@@ -2420,7 +2512,24 @@ func (b *Bot) showOrderDetail(token string, uid, msgID, oid int64, refresh bool)
 			if msgID > 0 {
 				b.deleteMsg(token, uid, msgID)
 			}
-			if len([]rune(txt)) <= 1000 {
+			if st.MenuMode == "reply" {
+				replyKB, _ := b.splitInlineToReply(uid, kb)
+				if len([]rune(txt)) <= 1000 {
+					rm := b.buildReplyMarkup(replyKB, st.InputPlaceholder)
+					if _, serr := b.sendPhotoMarkup(token, uid, "qrcode.png", pngBytes, txt, rm); serr == nil {
+						return
+					}
+					if plain, had := stripKBStyles(replyKB); had {
+						if _, serr := b.sendPhotoMarkup(token, uid, "qrcode.png", pngBytes, txt, b.buildReplyMarkup(plain, st.InputPlaceholder)); serr == nil {
+							return
+						}
+					}
+				} else {
+					_, _ = b.sendPhotoMarkup(token, uid, "qrcode.png", pngBytes, "<b>◆ QR Code اشتراک</b>", nil)
+					b.sendReplyKB(token, uid, txt, replyKB, st.InputPlaceholder)
+					return
+				}
+			} else if len([]rune(txt)) <= 1000 {
 				if _, serr := b.sendPhotoKB(token, uid, "qrcode.png", pngBytes, txt, kb); serr == nil {
 					return
 				}

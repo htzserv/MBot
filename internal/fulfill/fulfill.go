@@ -66,7 +66,7 @@ func ParseInboundIDs(csv string, serverInboundsJSON string) []int {
 // GenerateClientEmail builds a 3X-UI client email according to the bot's configured UsernamePattern & UsernamePrefix.
 func (s *Service) GenerateClientEmail(botID, userID, orderID int64, customName string) string {
 	st := s.Store.GetBotSettings(botID)
-	pfx := cleanNameRe.ReplaceAllString(strings.TrimSpace(st.UsernamePrefix), "")
+	pfx := strings.TrimRight(cleanNameRe.ReplaceAllString(strings.TrimSpace(st.UsernamePrefix), ""), "_-")
 	if pfx == "" {
 		pfx = "mb"
 	}
@@ -158,6 +158,7 @@ func (s *Service) ProvisionTrial(botID, userID int64) (*db.Order, error) {
 	dur := time.Duration(st.TrialHours) * time.Hour
 	created, err := cli.AddClientToInboundsFull(inbIDs, email, totalBytes, dur, 1, 0, "MBot Free Trial")
 	if err != nil {
+		s.Store.DecrementTrialUsed(botID, userID)
 		return nil, err
 	}
 	subBase := strings.TrimRight(srv.SubBaseURL, "/")
@@ -398,6 +399,11 @@ func (s *Service) ResetOrderTraffic(orderID int64) (*db.Order, error) {
 		return nil, fmt.Errorf("سرور 3X-UI یافت نشد")
 	}
 	inbIDs := ParseInboundIDs("", srv.InboundsJSON)
+	if ord.ProductID > 0 {
+		if prod, perr := s.Store.GetProduct(ord.ProductID); perr == nil {
+			inbIDs = ParseInboundIDs(prod.InboundIDs, srv.InboundsJSON)
+		}
+	}
 	cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
 	if err := cli.ModifyClientParams(inbIDs, ord.ClientUUID, ord.ClientEmail, "", -1, -1, 0, -1, true, "MBot ResetTraffic"); err != nil {
 		return nil, err

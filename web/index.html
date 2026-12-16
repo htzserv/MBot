@@ -413,6 +413,17 @@ tr:last-child td { border-bottom: 0; }
   padding: 8px 10px; border-radius: 10px; background: var(--sf3); border: 1px solid var(--bd); margin-bottom: 6px;
 }
 
+
+/* v0.3.2 Airy Single-Focus Page Polish */
+.page-wrap { max-width: 1120px; }
+.page-narrow { max-width: 780px; }
+.page-desc { font-size: 12.5px; color: var(--mut); margin: -4px 0 16px; line-height: 1.7; }
+.card-b { padding: 20px; }
+.field { margin-bottom: 14px; }
+.nav-btn { font-size: 12.6px; padding: 8px 10px; }
+.filter-pills { display: flex; gap: 6px; flex-wrap: wrap; }
+.filter-pills .btn.active { background: var(--ac-s); color: var(--ac); border-color: var(--bd-hi); }
+
 </style>
 </head>
 <body>
@@ -425,7 +436,7 @@ tr:last-child td { border-bottom: 0; }
       <div class="brand-ic">M</div>
       <div>
         <div style="font-weight:800;font-size:16px;" id="auth-brand">MBot NOC</div>
-        <div class="mono" style="font-size:11px;color:var(--mut);" id="auth-ver">v0.3.0 · Go Edition</div>
+        <div class="mono" style="font-size:11px;color:var(--mut);" id="auth-ver">v0.3.2 · Go Edition</div>
       </div>
     </div>
 
@@ -517,7 +528,7 @@ tr:last-child td { border-bottom: 0; }
         <div class="brand-ic" style="width:34px;height:34px;font-size:15px;">M</div>
         <div>
           <div style="font-weight:800;font-size:14px;" id="nav-brand">MBot NOC</div>
-          <div class="mono" style="font-size:10.5px;color:var(--mut);" id="nav-ver">v0.3.0</div>
+          <div class="mono" style="font-size:10.5px;color:var(--mut);" id="nav-ver">v0.3.2</div>
         </div>
       </div>
       <button type="button" class="btn ic sm" id="btn-rail-all" onclick="toggleAllRailGroups()" title="باز / بسته کردن همه دسته‌ها">
@@ -533,68 +544,100 @@ tr:last-child td { border-bottom: 0; }
       </button>
       <div class="rail-items"><div class="rail-items-in">
         <button class="nav-btn active" data-t="dash" onclick="goTab('dash')">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
           <span>داشبورد</span>
         </button>
         <a class="nav-btn" href="/app">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
           <span>وب‌اپ موبایل (PWA)</span>
         </a>
       </div></div>
     </div>
 
-    <!-- Group 2: Store & Servers -->
+    <!-- Group 2: Store & Servers (Every single resource separated!) -->
     <div class="rail-grp open" data-grp="store">
       <button type="button" class="rail-h-btn" onclick="toggleRailGroup('store')">
-        <span class="rail-h-l"><span>فروشگاه و سرور</span><span class="rail-h-cnt">4</span></span>
+        <span class="rail-h-l"><span>فروشگاه و سرور</span><span class="rail-h-cnt">6</span></span>
         <svg class="rail-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
       </button>
       <div class="rail-items"><div class="rail-items-in">
         <button class="nav-btn" data-t="servers" onclick="goTab('servers')">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>
           <span>سرورهای 3X-UI</span>
         </button>
-        <button class="nav-btn" data-t="catalog" onclick="goTab('catalog')">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
-          <span>محصولات و انبار دیجیتال</span>
+        <button class="nav-btn" data-t="categories" onclick="goTab('categories')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+          <span>دسته‌بندی محصولات</span>
         </button>
-        <button class="nav-btn" data-t="coupons" onclick="goTab('coupons')">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
-          <span>کدهای تخفیف</span>
+        <button class="nav-btn" data-t="products" onclick="goTab('products')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+          <span>محصولات و انبار</span>
         </button>
-        <button class="nav-btn" data-t="commerce" onclick="goTab('commerce')">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
-          <span>کاربران، سفارش‌ها و تیکت‌ها</span>
+        <button class="nav-btn" data-t="users" onclick="goTab('users')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span>کاربران تلگرام</span>
+        </button>
+        <button class="nav-btn" data-t="orders" onclick="goTab('orders')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          <span>سفارش‌ها و سرویس‌ها</span>
+        </button>
+        <button class="nav-btn" data-t="tickets" onclick="goTab('tickets')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          <span>تیکت‌های پشتیبانی</span>
         </button>
       </div></div>
     </div>
 
-    <!-- Group 3: Telegram Bot -->
+    <!-- Group 3: Telegram Bot (Each option has its own clean page!) -->
     <div class="rail-grp" data-grp="bot">
       <button type="button" class="rail-h-btn" onclick="toggleRailGroup('bot')">
-        <span class="rail-h-l"><span>ربات تلگرام</span><span class="rail-h-cnt">5</span></span>
+        <span class="rail-h-l"><span>ربات تلگرام</span><span class="rail-h-cnt">11</span></span>
         <svg class="rail-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
       </button>
       <div class="rail-items"><div class="rail-items-in">
         <button class="nav-btn" data-t="set:bot" onclick="goSettingsTab('bot')">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
-          <span>اتصال ربات و پیام همگانی</span>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+          <span>اتصال و توکن ربات</span>
         </button>
-        <button class="nav-btn" data-t="set:appearance" onclick="goSettingsTab('appearance')">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
-          <span>ظاهر، متن‌ها و دکمه‌های ربات</span>
+        <button class="nav-btn" data-t="set:welcome" onclick="goSettingsTab('welcome')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+          <span>خوش‌آمدگویی و بنر</span>
+        </button>
+        <button class="nav-btn" data-t="set:keyboard" onclick="goSettingsTab('keyboard')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="4" width="20" height="16" rx="2"/><line x1="6" y1="9" x2="6.01" y2="9"/><line x1="10" y1="9" x2="10.01" y2="9"/><line x1="14" y1="9" x2="14.01" y2="9"/><line x1="18" y1="9" x2="18.01" y2="9"/><line x1="7" y1="15" x2="17" y2="15"/></svg>
+          <span>کیبورد، دکمه‌ها و رنگ</span>
         </button>
         <button class="nav-btn" data-t="set:provisioning" onclick="goSettingsTab('provisioning')">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
-          <span>ساخت یوزر و بکگراند QR</span>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
+          <span>ساخت یوزر و کلاینت‌ها</span>
+        </button>
+        <button class="nav-btn" data-t="set:qr_studio" onclick="goSettingsTab('qr_studio')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM18 18h3v3h-3z"/></svg>
+          <span>بکگراند QR Code</span>
         </button>
         <button class="nav-btn" data-t="set:presets" onclick="goSettingsTab('presets')">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
-          <span>پریست‌ها و گروه‌بندی</span>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+          <span>پریست‌های آماده</span>
         </button>
-        <button class="nav-btn" data-t="set:growth" onclick="goSettingsTab('growth')">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-          <span>تست، کانال اجباری و رفرال</span>
+        <button class="nav-btn" data-t="set:groups" onclick="goSettingsTab('groups')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="7" r="4"/><path d="M3 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/><circle cx="19" cy="8" r="2.5"/><path d="M21 21v-1.5a3 3 0 0 0-2.5-2.96"/></svg>
+          <span>گروه‌بندی کاربران</span>
+        </button>
+        <button class="nav-btn" data-t="set:trial" onclick="goSettingsTab('trial')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+          <span>اکانت تست رایگان</span>
+        </button>
+        <button class="nav-btn" data-t="set:forcejoin" onclick="goSettingsTab('forcejoin')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+          <span>عضویت اجباری کانال</span>
+        </button>
+        <button class="nav-btn" data-t="set:referral" onclick="goSettingsTab('referral')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+          <span>زیرمجموعه‌گیری (رفرال)</span>
+        </button>
+        <button class="nav-btn" data-t="set:broadcast" onclick="goSettingsTab('broadcast')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 11l19-9-9 19-2-8-8-2z"/></svg>
+          <span>پیام همگانی</span>
         </button>
       </div></div>
     </div>
@@ -602,16 +645,24 @@ tr:last-child td { border-bottom: 0; }
     <!-- Group 4: Finance & Gateways -->
     <div class="rail-grp" data-grp="finance">
       <button type="button" class="rail-h-btn" onclick="toggleRailGroup('finance')">
-        <span class="rail-h-l"><span>مالی و درگاه‌ها</span><span class="rail-h-cnt">2</span></span>
+        <span class="rail-h-l"><span>مالی و درگاه‌ها</span><span class="rail-h-cnt">4</span></span>
         <svg class="rail-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
       </button>
       <div class="rail-items"><div class="rail-items-in">
+        <button class="nav-btn" data-t="payments" onclick="goTab('payments')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 12V8H6a2 2 0 0 1-2-2c0-1.1.9-2 2-2h12v4"/><path d="M4 6v12c0 1.1.9 2 2 2h14v-4"/><path d="M18 12a2 2 0 0 0-2 2c0 1.1.9 2 2 2h4v-4h-4z"/></svg>
+          <span>تراکنش‌ها و تایید فیش</span>
+        </button>
+        <button class="nav-btn" data-t="coupons" onclick="goTab('coupons')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
+          <span>کدهای تخفیف</span>
+        </button>
         <button class="nav-btn" data-t="set:card" onclick="goSettingsTab('card')">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
           <span>کارت‌به‌کارت و پیامک</span>
         </button>
         <button class="nav-btn" data-t="set:crypto" onclick="goSettingsTab('crypto')">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M9 8h4.5a2 2 0 0 1 0 4H9v4h5a2 2 0 0 0 0-4"/></svg>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M9 8h4.5a2 2 0 0 1 0 4H9v4h5a2 2 0 0 0 0-4"/></svg>
           <span>درگاه ارزی (Crypto)</span>
         </button>
       </div></div>
@@ -620,28 +671,32 @@ tr:last-child td { border-bottom: 0; }
     <!-- Group 5: Panel Settings & Appearance -->
     <div class="rail-grp" data-grp="panel_settings">
       <button type="button" class="rail-h-btn" onclick="toggleRailGroup('panel_settings')">
-        <span class="rail-h-l"><span>تنظیمات و ظاهر پنل</span><span class="rail-h-cnt">5</span></span>
+        <span class="rail-h-l"><span>تنظیمات و ظاهر پنل</span><span class="rail-h-cnt">6</span></span>
         <svg class="rail-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
       </button>
       <div class="rail-items"><div class="rail-items-in">
         <button class="nav-btn super-only" data-t="set:bots" onclick="goSettingsTab('bots')">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><path d="M12 7v4"/><line x1="8" y1="16" x2="8.01" y2="16"/><line x1="16" y1="16" x2="16.01" y2="16"/></svg>
-          <span>مدیریت ربات‌ها (مستر و زیرمجموعه)</span>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><path d="M12 7v4"/><line x1="8" y1="16" x2="8.01" y2="16"/><line x1="16" y1="16" x2="16.01" y2="16"/></svg>
+          <span>مدیریت ربات‌ها (مستر)</span>
         </button>
         <button class="nav-btn" data-t="set:ui_theme" onclick="goSettingsTab('ui_theme')">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
           <span>ظاهر و تم داشبورد</span>
         </button>
-        <button class="nav-btn" data-t="set:admins" onclick="goSettingsTab('admins')">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
-          <span>ادمین‌ها و دسترسی‌ها</span>
+        <button class="nav-btn" data-t="set:tg_admins" onclick="goSettingsTab('tg_admins')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
+          <span>ادمین‌های تلگرام</span>
         </button>
-        <button class="nav-btn" data-t="set:ssl" onclick="goSettingsTab('ssl')">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        <button class="nav-btn super-only" data-t="set:web_admins" onclick="goSettingsTab('web_admins')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          <span>ادمین‌های پنل وب</span>
+        </button>
+        <button class="nav-btn super-only" data-t="set:ssl" onclick="goSettingsTab('ssl')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
           <span>دامنه و گواهی SSL</span>
         </button>
         <button class="nav-btn" data-t="set:mcontrol" onclick="goSettingsTab('mcontrol')">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><line x1="3" y1="12" x2="21" y2="12"/><path d="M12 3a14 14 0 0 1 0 18 14 14 0 0 1 0-18z"/></svg>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><line x1="3" y1="12" x2="21" y2="12"/><path d="M12 3a14 14 0 0 1 0 18 14 14 0 0 1 0-18z"/></svg>
           <span>اکوسیستم MControl</span>
         </button>
       </div></div>
@@ -650,20 +705,24 @@ tr:last-child td { border-bottom: 0; }
     <!-- Group 6: Security & System -->
     <div class="rail-grp" data-grp="system">
       <button type="button" class="rail-h-btn" onclick="toggleRailGroup('system')">
-        <span class="rail-h-l"><span>امنیت و سیستم</span><span class="rail-h-cnt">3</span></span>
+        <span class="rail-h-l"><span>امنیت و سیستم</span><span class="rail-h-cnt">4</span></span>
         <svg class="rail-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
       </button>
       <div class="rail-items"><div class="rail-items-in">
-        <button class="nav-btn" data-t="set:security" onclick="goSettingsTab('security')">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-          <span>امنیت و بکاپ خودکار</span>
+        <button class="nav-btn" data-t="set:backup" onclick="goSettingsTab('backup')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+          <span>بکاپ و هشدارها</span>
         </button>
-        <button class="nav-btn" data-t="updater" onclick="openUpdateModal()">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <button class="nav-btn" data-t="set:security" onclick="goSettingsTab('security')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          <span>تغییر رمز عبور</span>
+        </button>
+        <button class="nav-btn super-only" data-t="updater" onclick="openUpdateModal()">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           <span>مرکز بروزرسانی</span>
         </button>
         <button class="nav-btn" style="color:var(--bad);" onclick="logout()">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
           <span>خروج</span>
         </button>
       </div></div>
@@ -686,7 +745,7 @@ tr:last-child td { border-bottom: 0; }
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
           </span>
           <span class="ver-dot" id="nav-ver-dot"></span>
-          <span class="mono" id="nav-ver-lbl">v0.3.0</span>
+          <span class="mono" id="nav-ver-lbl">v0.3.2</span>
           <span class="ver-upd-drawer" id="nav-ver-drawer">
             <span style="opacity:.65">•</span>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
@@ -749,22 +808,31 @@ tr:last-child td { border-bottom: 0; }
         </div>
       </section>
 
-      <!-- 3. CATALOG -->
-      <section id="tab-catalog" class="hidden">
-        <div class="grid2">
+      <!-- 3A. CATEGORIES (Dedicated clean page) -->
+      <section id="tab-categories" class="hidden">
+        <div class="page-narrow">
+          <p class="page-desc">دسته‌بندی‌های فروشگاه که در منوی خرید ربات نمایش داده می‌شوند (مثلاً سرویس VPN، اکانت دیتاسنتر، سرور اختصاصی).</p>
           <div class="card">
-            <div class="card-h"><div class="card-t">دسته‌بندی‌ها</div></div>
+            <div class="card-h"><div class="card-t">مدیریت دسته‌بندی محصولات</div><button type="button" class="btn sm" onclick="loadCatalog()">↻</button></div>
             <div class="card-b">
-              <div style="display:flex;gap:8px;margin-bottom:12px;">
-                <input id="cat-name" class="inp" placeholder="نام دسته (مثلاً: سرور VPN یا اکانت دیتاسنتر)">
-                <button class="btn pri" onclick="addCategory()">افزودن</button>
+              <div style="display:flex;gap:8px;margin-bottom:14px;">
+                <input id="cat-name" class="inp" placeholder="نام دسته جدید (مثلاً: سرور VPN یا اکانت دیتاسنتر)" onkeydown="if(event.key==='Enter')addCategory()">
+                <button type="button" class="btn pri" onclick="addCategory()">+ افزودن دسته</button>
               </div>
               <div id="cat-list"></div>
             </div>
           </div>
+        </div>
+      </section>
 
-          <div class="card">
-            <div class="card-h"><div class="card-t">افزودن محصول جدید (VPN / انبار دیجیتال / سرور)</div></div>
+      <!-- 3B. PRODUCTS & DIGITAL STOCK (Dedicated clean page with collapsible Add form) -->
+      <section id="tab-products" class="hidden">
+        <div class="page-wrap">
+          <div id="prod-add-card" class="card hidden">
+            <div class="card-h">
+              <div class="card-t">افزودن محصول جدید (VPN / انبار دیجیتال / سرور)</div>
+              <button type="button" class="btn sm" onclick="$('prod-add-card').classList.add('hidden')">بستن</button>
+            </div>
             <div class="card-b">
               <div class="grid2">
                 <div class="field"><label>نام محصول</label><input id="pr-name" class="inp" placeholder="مثلاً: اکانت هتزنر یا 50GB 30 روزه"></div>
@@ -776,13 +844,10 @@ tr:last-child td { border-bottom: 0; }
                   </select>
                 </div>
               </div>
-              <div class="grid2">
+              <div class="grid3">
                 <div class="field"><label>دسته‌بندی</label><select id="pr-cat" class="sel"></select></div>
                 <div class="field"><label>محدود به گروه کاربری (اختیاری)</label><select id="pr-grp" class="sel"></select></div>
-              </div>
-              <div class="grid2">
                 <div class="field" id="pr-srv-wrap"><label>سرور 3X-UI</label><select id="pr-srv" class="sel"></select></div>
-                <div class="field"><label>توضیحات مختصر</label><input id="pr-desc-top" class="inp hidden"></div>
               </div>
               <div class="grid3" id="pr-vpn-fields">
                 <div class="field"><label>حجم (GB - صفر=نامحدود)</label><input id="pr-gb" type="number" class="inp mono" value="50"></div>
@@ -794,85 +859,134 @@ tr:last-child td { border-bottom: 0; }
                 <div class="field"><label>قیمت ارزی (USD)</label><input id="pr-usd" class="inp mono" value="2.00"></div>
               </div>
               <div class="field"><label>توضیحات</label><input id="pr-desc" class="inp" placeholder="توضیحات نمایشی در ربات..."></div>
-              <button class="btn pri" onclick="addProduct()">ثبت محصول</button>
-            </div>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="card-h"><div class="card-t">لیست محصولات و مدیریت انبار دیجیتال</div></div>
-          <div class="tbl-wrap">
-            <table>
-              <thead><tr><th>محصول</th><th>نوع</th><th>دسته / سرور</th><th>قیمت</th><th>موجودی / مشخصات</th><th>عملیات</th></tr></thead>
-              <tbody id="tb-prods"></tbody>
-            </table>
-          </div>
-        </div>
-      </section>
-
-
-      <!-- 3.5 COUPONS / DISCOUNT CODES -->
-      <section id="tab-coupons" class="hidden">
-        <div class="grid2">
-          <div class="card">
-            <div class="card-h"><div class="card-t">ساخت کد تخفیف جدید</div></div>
-            <div class="card-b">
-              <div class="grid2">
-                <div class="field"><label>کد تخفیف (حروف لاتین)</label><input id="cp-code" class="inp mono" placeholder="OFF20"></div>
-                <div class="field"><label>نوع تخفیف</label>
-                  <select id="cp-kind" class="sel">
-                    <option value="percent">درصدی (%)</option>
-                    <option value="fixed">مبلغ ثابت (تومان)</option>
-                  </select>
-                </div>
-              </div>
-              <div class="grid3">
-                <div class="field"><label>مقدار (درصد یا تومان)</label><input id="cp-val" type="number" class="inp mono" value="20"></div>
-                <div class="field"><label>سقف استفاده (۰=نامحدود)</label><input id="cp-max" type="number" class="inp mono" value="50"></div>
-                <div class="field"><label>اعتبار (روز · ۰=همیشگی)</label><input id="cp-days" type="number" class="inp mono" value="30"></div>
-              </div>
-              <button type="button" class="btn pri" onclick="addCoupon()">ثبت کد تخفیف</button>
+              <input id="pr-desc-top" class="hidden">
+              <button type="button" class="btn pri" onclick="addProduct()">ثبت محصول</button>
             </div>
           </div>
 
           <div class="card">
-            <div class="card-h"><div class="card-t">لیست کدهای تخفیف</div><button type="button" class="btn sm" onclick="loadCoupons()">بروزرسانی</button></div>
+            <div class="card-h">
+              <div class="card-t">محصولات و انبار دیجیتال</div>
+              <div style="display:flex;gap:8px;">
+                <button type="button" class="btn pri sm" onclick="$('prod-add-card').classList.toggle('hidden')">+ افزودن محصول جدید</button>
+                <button type="button" class="btn sm" onclick="loadCatalog()">↻</button>
+              </div>
+            </div>
             <div class="tbl-wrap">
               <table>
-                <thead><tr><th>کد</th><th>مقدار</th><th>مصرف</th><th>وضعیت</th><th>عملیات</th></tr></thead>
-                <tbody id="tb-coupons"></tbody>
+                <thead><tr><th>محصول</th><th>نوع</th><th>دسته / سرور</th><th>قیمت</th><th>موجودی / مشخصات</th><th>عملیات</th></tr></thead>
+                <tbody id="tb-prods"></tbody>
               </table>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- 4. COMMERCE -->
-      <section id="tab-commerce" class="hidden">
-        <div class="card">
-          <div class="card-h"><div class="card-t">تراکنش‌ها (کارت‌به‌کارت و ارزی)</div><button class="btn sm" onclick="loadCommerce()">بروزرسانی</button></div>
-          <div class="tbl-wrap"><table><thead><tr><th>کد پیگیری</th><th>کاربر</th><th>روش</th><th>مبلغ</th><th>رسید / یادداشت</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody id="tb-pays"></tbody></table></div>
-        </div>
-        <div class="card">
-          <div class="card-h"><div class="card-t">سفارش‌ها</div></div>
-          <div class="tbl-wrap"><table><thead><tr><th>کد</th><th>کاربر</th><th>محصول</th><th>مبلغ</th><th>وضعیت</th><th>تحویل / ساب</th></tr></thead><tbody id="tb-ords"></tbody></table></div>
-        </div>
-        <div class="card">
-          <div class="card-h"><div class="card-t">تیکت‌های پشتیبانی تلگرام</div><span class="pill warn mono" id="tk-open-cnt">0 باز</span></div>
-          <div class="tbl-wrap"><table><thead><tr><th>#</th><th>کاربر</th><th>پیام کاربر</th><th>پاسخ ادمین</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody id="tb-tickets"></tbody></table></div>
-        </div>
-        <div class="card">
-          <div class="card-h"><div class="card-t">کاربران تلگرام</div></div>
-          <div class="tbl-wrap"><table><thead><tr><th>آیدی</th><th>نام / یوزرنیم</th><th>موجودی (تومان)</th><th>سفارش</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody id="tb-users"></tbody></table></div>
+      <!-- 3C. COUPONS / DISCOUNT CODES -->
+      <section id="tab-coupons" class="hidden">
+        <div class="page-wrap">
+          <div class="grid2">
+            <div class="card">
+              <div class="card-h"><div class="card-t">ساخت کد تخفیف جدید</div></div>
+              <div class="card-b">
+                <div class="grid2">
+                  <div class="field"><label>کد تخفیف (حروف لاتین)</label><input id="cp-code" class="inp mono" placeholder="OFF20"></div>
+                  <div class="field"><label>نوع تخفیف</label>
+                    <select id="cp-kind" class="sel">
+                      <option value="percent">درصدی (%)</option>
+                      <option value="fixed">مبلغ ثابت (تومان)</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="grid3">
+                  <div class="field"><label>مقدار</label><input id="cp-val" type="number" class="inp mono" value="20"></div>
+                  <div class="field"><label>سقف (۰=نامحدود)</label><input id="cp-max" type="number" class="inp mono" value="50"></div>
+                  <div class="field"><label>اعتبار (روز)</label><input id="cp-days" type="number" class="inp mono" value="30"></div>
+                </div>
+                <button type="button" class="btn pri" onclick="addCoupon()">ثبت کد تخفیف</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-h"><div class="card-t">لیست کدهای تخفیف</div><button type="button" class="btn sm" onclick="loadCoupons()">↻</button></div>
+              <div class="tbl-wrap">
+                <table>
+                  <thead><tr><th>کد</th><th>مقدار</th><th>مصرف</th><th>وضعیت</th><th>عملیات</th></tr></thead>
+                  <tbody id="tb-coupons"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
-      <!-- 5. SETTINGS PANES (Driven vertically from the main sidebar) -->
+      <!-- 4A. PAYMENTS (Dedicated Finance Page) -->
+      <section id="tab-payments" class="hidden">
+        <div class="page-wrap">
+          <div class="card">
+            <div class="card-h">
+              <div class="card-t">تراکنش‌ها و تایید فیش (کارت‌به‌کارت و ارزی)</div>
+              <div class="filter-pills">
+                <button type="button" class="btn sm active" data-pf="" onclick="setPayFilter('')">همه</button>
+                <button type="button" class="btn sm" data-pf="waiting" onclick="setPayFilter('waiting')">در انتظار تایید</button>
+                <button type="button" class="btn sm" data-pf="paid" onclick="setPayFilter('paid')">پرداخت‌شده</button>
+                <button type="button" class="btn sm" data-pf="rejected" onclick="setPayFilter('rejected')">ردشده</button>
+                <button type="button" class="btn sm" onclick="loadPayments()">↻</button>
+              </div>
+            </div>
+            <div class="tbl-wrap"><table><thead><tr><th>کد پیگیری</th><th>کاربر</th><th>روش</th><th>مبلغ</th><th>رسید / یادداشت</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody id="tb-pays"></tbody></table></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4B. ORDERS (Dedicated Page) -->
+      <section id="tab-orders" class="hidden">
+        <div class="page-wrap">
+          <div class="card">
+            <div class="card-h"><div class="card-t">سفارش‌ها و سرویس‌های فعال</div><button type="button" class="btn sm" onclick="loadOrders()">↻ بروزرسانی</button></div>
+            <div class="tbl-wrap"><table><thead><tr><th>کد</th><th>کاربر</th><th>محصول</th><th>مبلغ</th><th>وضعیت</th><th>تحویل / لینک ساب</th></tr></thead><tbody id="tb-ords"></tbody></table></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4C. SUPPORT TICKETS (Dedicated Page) -->
+      <section id="tab-tickets" class="hidden">
+        <div class="page-wrap">
+          <div class="card">
+            <div class="card-h">
+              <div class="card-t">تیکت‌های پشتیبانی تلگرام</div>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <span class="pill warn mono" id="tk-open-cnt">0 باز</span>
+                <button type="button" class="btn sm" onclick="loadTickets()">↻</button>
+              </div>
+            </div>
+            <div class="tbl-wrap"><table><thead><tr><th>#</th><th>کاربر</th><th>پیام کاربر</th><th>پاسخ ادمین</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody id="tb-tickets"></tbody></table></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4D. TELEGRAM USERS (Dedicated Page with Search) -->
+      <section id="tab-users" class="hidden">
+        <div class="page-wrap">
+          <div class="card">
+            <div class="card-h">
+              <div class="card-t">کاربران تلگرام</div>
+              <div style="display:flex;gap:7px;align-items:center;">
+                <input id="usr-search" class="inp" style="width:220px;height:32px;padding:0 10px;font-size:12px;" placeholder="جستجو با آیدی یا نام..." onkeydown="if(event.key==='Enter')loadUsers()">
+                <button type="button" class="btn pri sm" onclick="loadUsers()">جستجو</button>
+              </div>
+            </div>
+            <div class="tbl-wrap"><table><thead><tr><th>آیدی</th><th>نام / یوزرنیم</th><th>موجودی (تومان)</th><th>سفارش</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody id="tb-users"></tbody></table></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. SETTINGS PANES (Every single setting option has its own dedicated, clean page!) -->
       <section id="tab-settings" class="hidden">
 
-        <!-- Settings Tab 1: Bot & General -->
+        <!-- 5.1 Bot Connection & General -->
         <div id="st-pane-bot" class="st-pane active">
-          <div class="grid2">
+          <div class="page-narrow">
             <div class="card">
               <div class="card-h">
                 <div class="card-t">اتصال ربات تلگرام و تنظیمات عمومی</div>
@@ -887,19 +1001,29 @@ tr:last-child td { border-bottom: 0; }
                   <div class="field"><label>یوزرنیم پشتیبانی</label><input id="st-sup" class="inp mono" placeholder="@support"></div>
                   <div class="field"><label>آدرس عمومی پنل (برای IPN)</label><input id="st-pub" class="inp mono" placeholder="https://shop.domain.com"></div>
                 </div>
-                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">
+                <div style="border-top:1px solid var(--bd);margin:14px 0 12px;padding-top:12px;">
+                  <label class="chk"><span>حالت نگهداری فنی (بستن موقت دسترسی کاربران غیر ادمین)</span><input type="checkbox" id="st-maint-en"></label>
+                  <div class="field"><label>پیام حالت نگهداری فنی</label><input id="st-maint-txt" class="inp"></div>
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
                   <button type="button" class="btn pri" onclick="saveSettings()">ذخیره و اتصال ربات</button>
                   <button type="button" class="btn ok" id="btn-bot-test" onclick="testBotConnection()">تست اتصال و پیام به ادمین</button>
                 </div>
               </div>
             </div>
+          </div>
+        </div>
 
+        <!-- 5.2 Broadcast (Dedicated Page) -->
+        <div id="st-pane-broadcast" class="st-pane">
+          <div class="page-narrow">
+            <p class="page-desc">ارسال اطلاعیه همگانی به تمام کاربران غیرمسدود ربات فعال فعلی.</p>
             <div class="card">
               <div class="card-h"><div class="card-t">ارسال پیام همگانی (Broadcast)</div></div>
               <div class="card-b">
                 <div class="field">
-                  <label>متن پیام (پشتیبانی از تگ‌های HTML تلگرام مانند &lt;b&gt; و &lt;code&gt;)</label>
-                  <textarea id="bc-msg" class="ta" style="min-height:140px;" placeholder="اطلاعیه جدید برای تمام کاربران فروشگاه..."></textarea>
+                  <label>متن پیام (پشتیبانی از تگ‌های HTML مانند <code>&lt;b&gt;</code> و <code>&lt;code&gt;</code>)</label>
+                  <textarea id="bc-msg" class="ta" style="min-height:170px;" placeholder="اطلاعیه جدید برای تمام کاربران فروشگاه..."></textarea>
                 </div>
                 <button type="button" class="btn pri" id="btn-bc-send" onclick="sendBroadcast()">ارسال به تمام کاربران فعال</button>
               </div>
@@ -907,252 +1031,186 @@ tr:last-child td { border-bottom: 0; }
           </div>
         </div>
 
-
-        <!-- Settings Pane: Bot Studio Pro (Melobot Multi-Column Reply Grid, Colored Buttons, Welcome Banner & Custom Buttons) -->
-        <div id="st-pane-appearance" class="st-pane">
-          <div class="grid2">
-            <!-- Left Column: Keyboard Style, Welcome Banner, Texts & Bot Profile -->
-            <div>
-              <div class="card">
-                <div class="card-h"><div class="card-t">سبک کیبورد، چیدمان و رنگ دکمه‌های ربات</div></div>
-                <div class="card-b">
-                  <div class="grid2">
-                    <div class="field">
-                      <label>مدل نمایش دکمه‌ها</label>
-                      <select id="st-menu-mode" class="sel" onchange="renderBotPreview()">
-                        <option value="reply">کیبورد ثابت پایین صفحه (مدل ملوبات / Grid)</option>
-                        <option value="hybrid">ترکیبی حرفه‌ای (کیبورد پایین + دکمه شیشه‌ای)</option>
-                        <option value="inline">تک‌پیامی شیشه‌ای (Inline Keyboard)</option>
-                      </select>
-                    </div>
-                    <div class="field">
-                      <label>چیدمان ستون‌های دکمه</label>
-                      <select id="st-menu-layout" class="sel" onchange="renderBotPreview()">
-                        <option value="grid3">۳ ستونه منظم (مدل ملوبات)</option>
-                        <option value="hero3">دکمه اول تمام‌عرض + ۳ ستونه</option>
-                        <option value="grid2">۲ ستونه استاندارد</option>
-                        <option value="hero2">دکمه اول تمام‌عرض + ۲ ستونه</option>
-                      </select>
-                    </div>
-                  </div>
-                  <label class="chk"><span>فعال‌سازی دکمه‌های رنگی تلگرام (آبی / سبز / قرمز)</span><input type="checkbox" id="st-btn-color-en" checked onchange="renderBotPreview()"></label>
-                  <div class="field">
-                    <label>متن راهنمای کادر تایپ (Input Placeholder در کیبورد ثابت)</label>
-                    <input id="st-in-ph" class="inp" placeholder="از منوی زیر انتخاب کنید..." oninput="renderBotPreview()">
-                  </div>
-                  <label class="chk"><span>الزام تایید قوانین پیش از ورود به ربات</span><input type="checkbox" id="st-rules-en"></label>
-                  <label class="chk"><span>حالت نگهداری فنی (بستن موقت دسترسی کاربران)</span><input type="checkbox" id="st-maint-en"></label>
-                  <div class="field" style="margin-bottom:0;"><label>پیام حالت نگهداری فنی</label><input id="st-maint-txt" class="inp"></div>
-                </div>
-              </div>
-
+        <!-- 5.3 Welcome Message, Banner, Rules & Telegram Profile (Dedicated Page) -->
+        <div id="st-pane-welcome" class="st-pane">
+          <div class="page-wrap">
+            <div class="grid2">
               <div class="card">
                 <div class="card-h">
-                  <div class="card-t">پیام خوش‌آمدگویی و بنر تصویری (/start)</div>
+                  <div class="card-t">بنر تصویری و پیام خوش‌آمدگویی (/start)</div>
                   <span class="pill" id="wp-badge">بدون عکس</span>
                 </div>
                 <div class="card-b">
                   <label class="chk"><span>ارسال بنر تصویری همراه پیام خوش‌آمدگویی</span><input type="checkbox" id="st-wp-en" onchange="renderBotPreview()"></label>
-                  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px;">
-                    <label class="btn sm pri" for="wp-file-in" style="cursor:pointer;">آپلود عکس بنر خوش‌آمدگویی</label>
+                  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:14px;">
+                    <label class="btn sm pri" for="wp-file-in" style="cursor:pointer;">آپلود عکس بنر</label>
                     <input type="file" id="wp-file-in" accept="image/*" hidden onchange="uploadWelcomePhoto(this)">
                     <button type="button" class="btn sm bad hidden" id="btn-wp-del" onclick="deleteWelcomePhoto()">حذف بنر</button>
                     <span style="font-size:11px;color:var(--mut);">JPG / PNG / WEBP تا ۵ مگابایت</span>
                   </div>
-
                   <div class="field">
-                    <label>پیام خوش‌آمدگویی و منوی اصلی (متغیرها: <code>{brand}</code> <code>{name}</code> <code>{username}</code> <code>{id}</code> <code>{balance}</code> <code>{orders}</code>)</label>
-                    <textarea id="st-welcome" class="ta" oninput="renderBotPreview()"></textarea>
-                  </div>
-                  <div class="field">
-                    <label>پیام ویژه اولین ورود کاربر جدید (اختیاری — فقط بار اول ارسال می‌شود)</label>
-                    <textarea id="st-first-welcome" class="ta" style="min-height:66px;" placeholder="سلام {name} عزیز! به فروشگاه {brand} خوش آمدید 🎉"></textarea>
+                    <label>پیام خوش‌آمدگویی اصلی (متغیرها: <code>{brand}</code> <code>{name}</code> <code>{username}</code> <code>{id}</code> <code>{balance}</code> <code>{orders}</code>)</label>
+                    <textarea id="st-welcome" class="ta" style="min-height:110px;" oninput="renderBotPreview()"></textarea>
                   </div>
                   <div class="field">
-                    <label>امضای پایین پیام خوش‌آمدگویی (اختیاری — مثلاً آیدی کانال)</label>
-                    <input id="st-footer" class="inp" placeholder="🆔 @mychannel" oninput="renderBotPreview()">
+                    <label>پیام ویژه اولین ورود کاربر جدید (اختیاری)</label>
+                    <textarea id="st-first-welcome" class="ta" style="min-height:68px;" placeholder="سلام {name} عزیز! به فروشگاه {brand} خوش آمدید"></textarea>
                   </div>
-
-                  <details style="background:var(--sf3);border:1px solid var(--bd);border-radius:11px;padding:10px 12px;margin-bottom:10px;">
-                    <summary style="cursor:pointer;font-size:12px;font-weight:700;color:var(--tx2);">پروفایل ربات در تلگرام (توضیحات قبل از زدن Start و بیو)</summary>
-                    <div style="margin-top:10px;">
-                      <div class="field"><label>توضیحات صفحه قبل از Start (What can this bot do?)</label><textarea id="st-bot-desc" class="ta" style="min-height:68px;" placeholder="فروش خودکار سرویس‌های پرسرعت VPN و سرورهای اختصاصی با تحویل آنی و پشتیبانی ۲۴ ساعته"></textarea></div>
-                      <div class="field"><label>بیو کوتاه ربات (About — حداکثر ۱۲۰ کاراکتر)</label><input id="st-bot-about" class="inp" maxlength="120" placeholder="فروشگاه خودکار سرویس VPN و سرور · پشتیبانی: @support"></div>
-                      <button type="button" class="btn ok sm" id="btn-sync-prof" onclick="syncBotProfile()">ذخیره و همگام‌سازی پروفایل در تلگرام</button>
-                    </div>
-                  </details>
-
-                  <details style="background:var(--sf3);border:1px solid var(--bd);border-radius:11px;padding:10px 12px;">
-                    <summary style="cursor:pointer;font-size:12px;font-weight:700;color:var(--tx2);">متن راهنمای اتصال و قوانین استفاده</summary>
-                    <div style="margin-top:10px;">
-                      <div class="field"><label>متن راهنمای اتصال</label><textarea id="st-help" class="ta"></textarea></div>
-                      <div class="field" style="margin-bottom:0;"><label>متن قوانین و شرایط استفاده</label><textarea id="st-rules-txt" class="ta"></textarea></div>
-                    </div>
-                  </details>
-                </div>
-              </div>
-            </div>
-
-            <!-- Right Column: Live Telegram Simulator + Button Labels & Colors + Custom Buttons -->
-            <div>
-              <div class="card">
-                <div class="card-h">
-                  <div class="card-t">پیش‌نمایش زنده ربات در تلگرام</div>
-                  <span class="pill sky mono" id="pv-mode-lbl">Reply · 3-Col</span>
-                </div>
-                <div class="card-b">
-                  <div class="tg-sim">
-                    <div class="tg-sim-hdr">
-                      <div class="tg-sim-av">M</div>
-                      <div><b style="color:#f1f5f9;" id="pv-brand">MBot Store</b><div style="font-size:10.5px;">bot · live preview</div></div>
-                    </div>
-                    <img id="pv-banner" class="tg-sim-banner hidden" alt="Welcome Banner">
-                    <div class="tg-sim-bubble" id="pv-text"></div>
-                    <div class="tg-sim-kb" id="pv-kb-inline"></div>
-                    <div id="pv-inputbar" class="tg-sim-inputbar hidden">
-                      <span id="pv-ph-txt">از منوی زیر انتخاب کنید...</span>
-                      <span style="opacity:.7;">⊞</span>
-                    </div>
-                    <div class="tg-sim-kb" id="pv-kb"></div>
+                  <div class="field">
+                    <label>امضای پایین پیام (اختیاری)</label>
+                    <input id="st-footer" class="inp" placeholder="@mychannel" oninput="renderBotPreview()">
                   </div>
+                  <button type="button" class="btn pri" onclick="saveSettings()">ذخیره پیام‌ها و بنر</button>
                 </div>
               </div>
 
-              <div class="card">
-                <div class="card-h"><div class="card-t">عناوین، رنگ و نمایش دکمه‌های اصلی</div></div>
-                <div class="card-b">
-                  <div class="btn-edit-row">
-                    <input id="st-b-shop" class="inp" placeholder="دکمه فروشگاه" oninput="renderBotPreview()">
-                    <select id="st-c-shop" class="sel" onchange="renderBotPreview()"><option value="">پیش‌فرض</option><option value="primary">آبی</option><option value="success">سبز</option><option value="danger">قرمز</option></select>
-                  </div>
-                  <div class="btn-edit-row">
-                    <input id="st-b-ord" class="inp" placeholder="سرویس‌های من" oninput="renderBotPreview()">
-                    <select id="st-c-ord" class="sel" onchange="renderBotPreview()"><option value="">پیش‌فرض</option><option value="primary">آبی</option><option value="success">سبز</option><option value="danger">قرمز</option></select>
-                  </div>
-                  <div class="btn-edit-row">
-                    <input id="st-b-wal" class="inp" placeholder="کیف پول" oninput="renderBotPreview()">
-                    <select id="st-c-wal" class="sel" onchange="renderBotPreview()"><option value="">پیش‌فرض</option><option value="primary">آبی</option><option value="success">سبز</option><option value="danger">قرمز</option></select>
-                  </div>
-                  <div class="btn-edit-row">
-                    <input id="st-b-trl" class="inp" placeholder="اکانت تست" oninput="renderBotPreview()">
-                    <select id="st-c-trl" class="sel" onchange="renderBotPreview()"><option value="">پیش‌فرض</option><option value="primary">آبی</option><option value="success">سبز</option><option value="danger">قرمز</option></select>
-                  </div>
-                  <div class="btn-edit-row">
-                    <input id="st-b-ref" class="inp" placeholder="دعوت دوستان" oninput="renderBotPreview()">
-                    <select id="st-c-ref" class="sel" onchange="renderBotPreview()"><option value="">پیش‌فرض</option><option value="primary">آبی</option><option value="success">سبز</option><option value="danger">قرمز</option></select>
-                  </div>
-                  <div class="btn-edit-row">
-                    <input id="st-b-sup" class="inp" placeholder="پشتیبانی و تیکت" oninput="renderBotPreview()">
-                    <select id="st-c-sup" class="sel" onchange="renderBotPreview()"><option value="">پیش‌فرض</option><option value="primary">آبی</option><option value="success">سبز</option><option value="danger">قرمز</option></select>
-                  </div>
-                  <div class="btn-edit-row">
-                    <input id="st-b-hlp" class="inp" placeholder="راهنمای اتصال" oninput="renderBotPreview()">
-                    <select id="st-c-hlp" class="sel" onchange="renderBotPreview()"><option value="">پیش‌فرض</option><option value="primary">آبی</option><option value="success">سبز</option><option value="danger">قرمز</option></select>
-                  </div>
-                  <div class="btn-edit-row">
-                    <input class="inp" value="≡ پنل مدیریت ادمین" disabled style="opacity:.7;">
-                    <select id="st-c-adm" class="sel" onchange="renderBotPreview()"><option value="">پیش‌فرض</option><option value="primary">آبی</option><option value="success">سبز</option><option value="danger">قرمز</option></select>
-                  </div>
-
-                  <div class="perm-grid" style="margin-top:10px;">
-                    <label class="chk" style="margin:0;"><span>فروشگاه</span><input type="checkbox" id="st-sh-shop" onchange="renderBotPreview()"></label>
-                    <label class="chk" style="margin:0;"><span>سرویس‌های من</span><input type="checkbox" id="st-sh-ord" onchange="renderBotPreview()"></label>
-                    <label class="chk" style="margin:0;"><span>کیف پول</span><input type="checkbox" id="st-sh-wal" onchange="renderBotPreview()"></label>
-                    <label class="chk" style="margin:0;"><span>پشتیبانی و تیکت</span><input type="checkbox" id="st-sh-sup" onchange="renderBotPreview()"></label>
-                    <label class="chk" style="margin:0;"><span>راهنمای اتصال</span><input type="checkbox" id="st-sh-hlp" onchange="renderBotPreview()"></label>
-                    <label class="chk" style="margin:0;"><span>کد تخفیف در خرید</span><input type="checkbox" id="st-sh-cp"></label>
+              <div>
+                <div class="card">
+                  <div class="card-h"><div class="card-t">پروفایل ربات در تلگرام (قبل از Start)</div></div>
+                  <div class="card-b">
+                    <div class="field"><label>توضیحات قبل از Start (What can this bot do?)</label><textarea id="st-bot-desc" class="ta" style="min-height:74px;" placeholder="فروش خودکار سرویس‌های VPN و سرور با تحویل آنی..."></textarea></div>
+                    <div class="field"><label>بیو کوتاه ربات (About — حداکثر ۱۲۰ کاراکتر)</label><input id="st-bot-about" class="inp" maxlength="120" placeholder="فروشگاه خودکار VPN · پشتیبانی: @support"></div>
+                    <button type="button" class="btn ok sm" id="btn-sync-prof" onclick="syncBotProfile()">ذخیره و همگام‌سازی پروفایل در تلگرام</button>
                   </div>
                 </div>
-              </div>
 
-              <div class="card">
-                <div class="card-h"><div class="card-t">دکمه‌های سفارشی اضافی (لینک / متن دلخواه)</div></div>
-                <div class="card-b">
-                  <div class="grid3" style="margin-bottom:8px;">
-                    <input id="cb-lbl" class="inp" placeholder="عنوان دکمه (مثلاً: کانال ما)">
-                    <select id="cb-kind" class="sel"><option value="text">نمایش متن / تعرفه</option><option value="url">لینک خارجی (URL)</option></select>
-                    <select id="cb-style" class="sel"><option value="">رنگ پیش‌فرض</option><option value="primary">آبی</option><option value="success">سبز</option><option value="danger">قرمز</option></select>
+                <div class="card">
+                  <div class="card-h"><div class="card-t">متن راهنمای اتصال و قوانین استفاده</div></div>
+                  <div class="card-b">
+                    <label class="chk"><span>الزام تایید قوانین پیش از ورود به ربات</span><input type="checkbox" id="st-rules-en"></label>
+                    <div class="field"><label>متن قوانین و شرایط استفاده</label><textarea id="st-rules-txt" class="ta" style="min-height:74px;"></textarea></div>
+                    <div class="field"><label>متن راهنمای اتصال</label><textarea id="st-help" class="ta" style="min-height:74px;"></textarea></div>
+                    <button type="button" class="btn pri sm" onclick="saveSettings()">ذخیره قوانین و راهنما</button>
                   </div>
-                  <div style="display:flex;gap:8px;margin-bottom:10px;">
-                    <input id="cb-val" class="inp" placeholder="لینک https://t.me/... یا متن پاسخ دکمه">
-                    <button type="button" class="btn ok sm" onclick="addCustomBtn()">+ افزودن</button>
-                  </div>
-                  <div id="cb-list"></div>
-                  <button type="button" class="btn pri" style="width:100%;margin-top:10px;" onclick="saveSettings()">ذخیره کل تنظیمات ظاهر و ربات</button>
                 </div>
               </div>
             </div>
           </div>
         </div>
 
-        <!-- Settings Pane: Free Trial, Force-Join Channel & Referral Engine -->
-        <div id="st-pane-growth" class="st-pane">
-          <div class="grid2">
-            <div class="card">
-              <div class="card-h"><div class="card-t">اکانت تست رایگان خودکار (3X-UI)</div></div>
-              <div class="card-b">
-                <label class="chk"><span>فعال‌سازی دکمه اکانت تست رایگان در ربات</span><input type="checkbox" id="st-trl-en" onchange="renderBotPreview()"></label>
-                <div class="field"><label>سرور 3X-UI اختصاصی تست (خالی = اولین سرور فعال)</label><select id="st-trl-srv" class="sel"></select></div>
-                <div class="grid3">
-                  <div class="field"><label>حجم تست (MB)</label><input id="st-trl-mb" type="number" class="inp mono" value="500"></div>
-                  <div class="field"><label>مدت اعتبار (ساعت)</label><input id="st-trl-hr" type="number" class="inp mono" value="24"></div>
-                  <div class="field"><label>سقف به ازای هر کاربر</label><input id="st-trl-max" type="number" class="inp mono" value="1"></div>
+        <!-- 5.4 Keyboard, Buttons, Colors & Live Preview (Dedicated Page) -->
+        <div id="st-pane-keyboard" class="st-pane">
+          <div class="page-wrap">
+            <div class="grid2">
+              <div>
+                <div class="card">
+                  <div class="card-h"><div class="card-t">سبک کیبورد و چیدمان ستون‌ها</div></div>
+                  <div class="card-b">
+                    <div class="grid2">
+                      <div class="field">
+                        <label>مدل نمایش دکمه‌ها</label>
+                        <select id="st-menu-mode" class="sel" onchange="renderBotPreview()">
+                          <option value="reply">کیبورد ثابت پایین صفحه (مدل ملوبات / Grid)</option>
+                          <option value="hybrid">ترکیبی حرفه‌ای (کیبورد پایین + شیشه‌ای)</option>
+                          <option value="inline">تک‌پیامی شیشه‌ای (Inline Keyboard)</option>
+                        </select>
+                      </div>
+                      <div class="field">
+                        <label>چیدمان ستون‌ها</label>
+                        <select id="st-menu-layout" class="sel" onchange="renderBotPreview()">
+                          <option value="grid3">۳ ستونه منظم (مدل ملوبات)</option>
+                          <option value="hero3">دکمه اول تمام‌عرض + ۳ ستونه</option>
+                          <option value="grid2">۲ ستونه استاندارد</option>
+                          <option value="hero2">دکمه اول تمام‌عرض + ۲ ستونه</option>
+                        </select>
+                      </div>
+                    </div>
+                    <label class="chk"><span>فعال‌سازی دکمه‌های رنگی تلگرام (آبی / سبز / قرمز)</span><input type="checkbox" id="st-btn-color-en" checked onchange="renderBotPreview()"></label>
+                    <div class="field" style="margin-bottom:0;"><label>متن راهنمای کادر تایپ (Input Placeholder)</label><input id="st-in-ph" class="inp" placeholder="از منوی زیر انتخاب کنید..." oninput="renderBotPreview()"></div>
+                  </div>
                 </div>
-                <button type="button" class="btn pri sm" onclick="saveSettings()">ذخیره تنظیمات تست رایگان</button>
-              </div>
-            </div>
 
-            <div class="card">
-              <div class="card-h"><div class="card-t">عضویت اجباری کانال تلگرام</div></div>
-              <div class="card-b">
-                <label class="chk"><span>فعال‌سازی قفل عضویت اجباری کانال</span><input type="checkbox" id="st-fj-en"></label>
-                <div class="field"><label>آیدی کانال (مثلاً <code>@mychannel</code> یا آیدی عددی <code>-100...</code>)</label><input id="st-fj-ch" class="inp mono" placeholder="@mychannel"></div>
-                <div class="field"><label>لینک دعوت کانال (اختیاری — برای کانال خصوصی)</label><input id="st-fj-url" class="inp mono" placeholder="https://t.me/+..."></div>
-                <div style="font-size:11.5px;color:var(--mut);margin-bottom:10px;">توجه: ربات باید در کانال مورد نظر ادمین باشد تا بتواند عضویت کاربران را بررسی کند.</div>
-                <button type="button" class="btn pri sm" onclick="saveSettings()">ذخیره تنظیمات کانال اجباری</button>
-              </div>
-            </div>
-
-            <div class="card">
-              <div class="card-h"><div class="card-t">سیستم زیرمجموعه‌گیری و پورسانت (Affiliate)</div></div>
-              <div class="card-b">
-                <label class="chk"><span>فعال‌سازی سیستم دعوت از دوستان در ربات</span><input type="checkbox" id="st-ref-en" onchange="renderBotPreview()"></label>
-                <div class="grid2">
-                  <div class="field"><label>درصد پورسانت از هر خرید زیرمجموعه (%)</label><input id="st-ref-pct" type="number" class="inp mono" value="10" min="0" max="100"></div>
-                  <div class="field"><label>پاداش ثابت عضویت (تومان · ۰=غیرفعال)</label><input id="st-ref-bon" type="number" class="inp mono" value="0"></div>
+                <div class="card">
+                  <div class="card-h"><div class="card-t">عناوین و رنگ دکمه‌های اصلی</div></div>
+                  <div class="card-b">
+                    <div class="btn-edit-row"><input id="st-b-shop" class="inp" placeholder="دکمه فروشگاه" oninput="renderBotPreview()"><select id="st-c-shop" class="sel" onchange="renderBotPreview()"><option value="">پیش‌فرض</option><option value="primary">آبی</option><option value="success">سبز</option><option value="danger">قرمز</option></select></div>
+                    <div class="btn-edit-row"><input id="st-b-ord" class="inp" placeholder="سرویس‌های من" oninput="renderBotPreview()"><select id="st-c-ord" class="sel" onchange="renderBotPreview()"><option value="">پیش‌فرض</option><option value="primary">آبی</option><option value="success">سبز</option><option value="danger">قرمز</option></select></div>
+                    <div class="btn-edit-row"><input id="st-b-wal" class="inp" placeholder="کیف پول" oninput="renderBotPreview()"><select id="st-c-wal" class="sel" onchange="renderBotPreview()"><option value="">پیش‌فرض</option><option value="primary">آبی</option><option value="success">سبز</option><option value="danger">قرمز</option></select></div>
+                    <div class="btn-edit-row"><input id="st-b-trl" class="inp" placeholder="اکانت تست" oninput="renderBotPreview()"><select id="st-c-trl" class="sel" onchange="renderBotPreview()"><option value="">پیش‌فرض</option><option value="primary">آبی</option><option value="success">سبز</option><option value="danger">قرمز</option></select></div>
+                    <div class="btn-edit-row"><input id="st-b-ref" class="inp" placeholder="دعوت دوستان" oninput="renderBotPreview()"><select id="st-c-ref" class="sel" onchange="renderBotPreview()"><option value="">پیش‌فرض</option><option value="primary">آبی</option><option value="success">سبز</option><option value="danger">قرمز</option></select></div>
+                    <div class="btn-edit-row"><input id="st-b-sup" class="inp" placeholder="پشتیبانی و تیکت" oninput="renderBotPreview()"><select id="st-c-sup" class="sel" onchange="renderBotPreview()"><option value="">پیش‌فرض</option><option value="primary">آبی</option><option value="success">سبز</option><option value="danger">قرمز</option></select></div>
+                    <div class="btn-edit-row"><input id="st-b-hlp" class="inp" placeholder="راهنمای اتصال" oninput="renderBotPreview()"><select id="st-c-hlp" class="sel" onchange="renderBotPreview()"><option value="">پیش‌فرض</option><option value="primary">آبی</option><option value="success">سبز</option><option value="danger">قرمز</option></select></div>
+                    <div class="btn-edit-row"><input class="inp" value="≡ پنل مدیریت ادمین" disabled style="opacity:.7;"><select id="st-c-adm" class="sel" onchange="renderBotPreview()"><option value="">پیش‌فرض</option><option value="primary">آبی</option><option value="success">سبز</option><option value="danger">قرمز</option></select></div>
+                    <div class="perm-grid" style="margin-top:10px;">
+                      <label class="chk" style="margin:0;"><span>فروشگاه</span><input type="checkbox" id="st-sh-shop" onchange="renderBotPreview()"></label>
+                      <label class="chk" style="margin:0;"><span>سرویس‌های من</span><input type="checkbox" id="st-sh-ord" onchange="renderBotPreview()"></label>
+                      <label class="chk" style="margin:0;"><span>کیف پول</span><input type="checkbox" id="st-sh-wal" onchange="renderBotPreview()"></label>
+                      <label class="chk" style="margin:0;"><span>پشتیبانی</span><input type="checkbox" id="st-sh-sup" onchange="renderBotPreview()"></label>
+                      <label class="chk" style="margin:0;"><span>راهنما</span><input type="checkbox" id="st-sh-hlp" onchange="renderBotPreview()"></label>
+                      <label class="chk" style="margin:0;"><span>کد تخفیف</span><input type="checkbox" id="st-sh-cp"></label>
+                    </div>
+                    <button type="button" class="btn pri" style="width:100%;" onclick="saveSettings()">ذخیره چیدمان و رنگ دکمه‌ها</button>
+                  </div>
                 </div>
-                <button type="button" class="btn pri sm" onclick="saveSettings()">ذخیره تنظیمات زیرمجموعه‌گیری</button>
+              </div>
+
+              <div>
+                <div class="card">
+                  <div class="card-h">
+                    <div class="card-t">پیش‌نمایش زنده ربات در تلگرام</div>
+                    <span class="pill sky mono" id="pv-mode-lbl">Reply · 3-Col</span>
+                  </div>
+                  <div class="card-b">
+                    <div class="tg-sim">
+                      <div class="tg-sim-hdr">
+                        <div class="tg-sim-av">M</div>
+                        <div><b style="color:#f1f5f9;" id="pv-brand">MBot Store</b><div style="font-size:10.5px;">bot · live preview</div></div>
+                      </div>
+                      <img id="pv-banner" class="tg-sim-banner hidden" alt="Welcome Banner">
+                      <div class="tg-sim-bubble" id="pv-text"></div>
+                      <div class="tg-sim-kb" id="pv-kb-inline"></div>
+                      <div id="pv-inputbar" class="tg-sim-inputbar hidden">
+                        <span id="pv-ph-txt">از منوی زیر انتخاب کنید...</span>
+                        <span style="opacity:.7;">⊞</span>
+                      </div>
+                      <div class="tg-sim-kb" id="pv-kb"></div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="card">
+                  <div class="card-h"><div class="card-t">دکمه‌های سفارشی اضافی</div></div>
+                  <div class="card-b">
+                    <div class="grid3" style="margin-bottom:8px;">
+                      <input id="cb-lbl" class="inp" placeholder="عنوان دکمه">
+                      <select id="cb-kind" class="sel"><option value="text">نمایش متن</option><option value="url">لینک (URL)</option></select>
+                      <select id="cb-style" class="sel"><option value="">پیش‌فرض</option><option value="primary">آبی</option><option value="success">سبز</option><option value="danger">قرمز</option></select>
+                    </div>
+                    <div style="display:flex;gap:8px;margin-bottom:10px;">
+                      <input id="cb-val" class="inp" placeholder="لینک https://t.me/... یا متن پاسخ دکمه">
+                      <button type="button" class="btn ok sm" onclick="addCustomBtn()">+ افزودن</button>
+                    </div>
+                    <div id="cb-list"></div>
+                    <button type="button" class="btn pri sm" style="margin-top:8px;" onclick="saveSettings()">ذخیره دکمه‌های سفارشی</button>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
         </div>
 
-
-
-        <!-- Settings Pane: User Provisioning Studio & Branded QR Background -->
+        <!-- 5.5 User Provisioning & Client Self-Service (Dedicated Page) -->
         <div id="st-pane-provisioning" class="st-pane">
-          <div class="grid2">
-            <div>
+          <div class="page-wrap">
+            <div class="grid2">
               <div class="card">
-                <div class="card-h"><div class="card-t">ساخت یوزر، نام‌گذاری و سیاست تحویل کانفیگ</div></div>
+                <div class="card-h"><div class="card-t">اسم‌گذاری، نوع کانفیگ و ریست ترافیک</div></div>
                 <div class="card-b">
-                  <div class="grid2">
-                    <div class="field">
-                      <label>الگوی اسم‌گذاری کلاینت روی 3X-UI</label>
-                      <select id="pv-u-pat" class="sel">
-                        <option value="prefix_uid_rand">پیشوند + آیدی عددی + رندوم (mb_12345_a9f2)</option>
-                        <option value="prefix_seq">پیشوند + شماره متوالی (mb_001)</option>
-                        <option value="tg_user_seq">یوزرنیم تلگرام + شمارنده (ali_12)</option>
-                        <option value="custom_user">نام دلخواه توسط خود مشتری (پیشوند + نام)</option>
-                        <option value="custom_user_rand">نام دلخواه مشتری + پسوند رندوم</option>
-                      </select>
-                    </div>
-                    <div class="field">
-                      <label>پیشوند پیش‌فرض نام کاربری (Prefix)</label>
-                      <input id="pv-u-pfx" class="inp mono" placeholder="mb">
-                    </div>
+                  <div class="field">
+                    <label>الگوی اسم‌گذاری کلاینت روی 3X-UI</label>
+                    <select id="pv-u-pat" class="sel">
+                      <option value="prefix_uid_rand">پیشوند + آیدی عددی + رندوم (mb_12345_a9f2)</option>
+                      <option value="prefix_seq">پیشوند + شماره متوالی (mb_001)</option>
+                      <option value="tg_user_seq">یوزرنیم تلگرام + شمارنده (ali_12)</option>
+                      <option value="custom_user">نام دلخواه توسط خود مشتری (پیشوند + نام)</option>
+                      <option value="custom_user_rand">نام دلخواه مشتری + پسوند رندوم</option>
+                    </select>
                   </div>
-                  <div class="grid3">
+                  <div class="grid2">
+                    <div class="field"><label>پیشوند (Prefix)</label><input id="pv-u-pfx" class="inp mono" placeholder="mb"></div>
+                    <div class="field"><label>محدودیت IP پیش‌فرض</label><input id="pv-def-ip" type="number" class="inp mono" value="2"></div>
+                  </div>
+                  <div class="grid2">
                     <div class="field">
                       <label>نوع تحویل کانفیگ‌ها</label>
                       <select id="pv-cfg-mode" class="sel">
@@ -1170,24 +1228,20 @@ tr:last-child td { border-bottom: 0; }
                         <option value="monthly">ماهانه (هر ۳۰ روز)</option>
                       </select>
                     </div>
-                    <div class="field">
-                      <label>محدودیت IP پیش‌فرض</label>
-                      <input id="pv-def-ip" type="number" class="inp mono" value="2">
-                    </div>
                   </div>
                 </div>
               </div>
 
               <div class="card">
-                <div class="card-h"><div class="card-t">حجم دلخواه و تاریخ دلخواه (Custom Plan Builder)</div></div>
+                <div class="card-h"><div class="card-t">حجم دلخواه و تاریخ دلخواه (Custom Plan)</div></div>
                 <div class="card-b">
                   <div class="grid2">
-                    <label class="chk"><span>اجازه انتخاب حجم دلخواه به کاربر</span><input type="checkbox" id="pv-allow-gb"></label>
-                    <label class="chk"><span>اجازه انتخاب مدت/تاریخ دلخواه به کاربر</span><input type="checkbox" id="pv-allow-days"></label>
+                    <label class="chk"><span>حجم دلخواه</span><input type="checkbox" id="pv-allow-gb"></label>
+                    <label class="chk"><span>تاریخ / مدت دلخواه</span><input type="checkbox" id="pv-allow-days"></label>
                   </div>
-                  <div class="field"><label>سرور 3X-UI اختصاصی سرویس دلخواه (خالی = اولین سرور فعال)</label><select id="pv-cst-srv" class="sel"></select></div>
+                  <div class="field"><label>سرور 3X-UI اختصاصی سرویس دلخواه</label><select id="pv-cst-srv" class="sel"></select></div>
                   <div class="grid2">
-                    <div class="field"><label>قیمت هر گیگابایت (تومان)</label><input id="pv-p-gb" type="number" class="inp mono" value="5000"></div>
+                    <div class="field"><label>قیمت هر گیگ (تومان)</label><input id="pv-p-gb" type="number" class="inp mono" value="5000"></div>
                     <div class="field"><label>قیمت هر روز (تومان)</label><input id="pv-p-day" type="number" class="inp mono" value="2000"></div>
                   </div>
                   <div class="grid2">
@@ -1196,126 +1250,136 @@ tr:last-child td { border-bottom: 0; }
                   </div>
                 </div>
               </div>
-
-              <div class="card">
-                <div class="card-h"><div class="card-t">دسترسی‌ها و کارهایی که کلاینت‌ها در ربات می‌توانند انجام دهند</div></div>
-                <div class="card-b">
-                  <div class="perm-grid">
-                    <label class="chk" style="margin:0;"><span>تمدید سریع سرویس</span><input type="checkbox" id="pv-c-renew" checked></label>
-                    <label class="chk" style="margin:0;"><span>خرید حجم اضافه</span><input type="checkbox" id="pv-c-vol" checked></label>
-                    <label class="chk" style="margin:0;"><span>خرید زمان اضافه</span><input type="checkbox" id="pv-c-time" checked></label>
-                    <label class="chk" style="margin:0;"><span>تغییر لینک اشتراک (Revoke)</span><input type="checkbox" id="pv-c-rev" checked></label>
-                    <label class="chk" style="margin:0;"><span>ریست ترافیک توسط کلاینت</span><input type="checkbox" id="pv-c-rst"></label>
-                    <label class="chk" style="margin:0;"><span>مشاهده کانفیگ‌های تکی</span><input type="checkbox" id="pv-c-cfgs" checked></label>
-                  </div>
-                  <button type="button" class="btn pri" style="width:100%;" onclick="saveSettings()">ذخیره تنظیمات ساخت یوزر و کلاینت‌ها</button>
-                </div>
-              </div>
             </div>
 
-            <!-- Branded QR Code Background Studio -->
-            <div>
+            <div class="card">
+              <div class="card-h"><div class="card-t">کارهایی که کلاینت‌ها روی سرویس خود می‌توانند انجام دهند</div></div>
+              <div class="card-b">
+                <div class="perm-grid">
+                  <label class="chk" style="margin:0;"><span>تمدید سریع سرویس</span><input type="checkbox" id="pv-c-renew" checked></label>
+                  <label class="chk" style="margin:0;"><span>خرید حجم اضافه</span><input type="checkbox" id="pv-c-vol" checked></label>
+                  <label class="chk" style="margin:0;"><span>خرید زمان اضافه</span><input type="checkbox" id="pv-c-time" checked></label>
+                  <label class="chk" style="margin:0;"><span>تغییر لینک (Revoke)</span><input type="checkbox" id="pv-c-rev" checked></label>
+                  <label class="chk" style="margin:0;"><span>ریست ترافیک کلاینت</span><input type="checkbox" id="pv-c-rst"></label>
+                  <label class="chk" style="margin:0;"><span>مشاهده کانفیگ‌های تکی</span><input type="checkbox" id="pv-c-cfgs" checked></label>
+                </div>
+                <button type="button" class="btn pri" onclick="saveSettings()">ذخیره تنظیمات ساخت یوزر و کلاینت‌ها</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 5.6 Branded QR Background Studio (Dedicated Page) -->
+        <div id="st-pane-qr_studio" class="st-pane">
+          <div class="page-wrap">
+            <div class="grid2">
               <div class="card">
                 <div class="card-h">
-                  <div class="card-t">بکگراند اختصاصی QR Code (Branded QR)</div>
+                  <div class="card-t">تنظیمات بکگراند اختصاصی QR Code</div>
                   <span class="pill" id="qrbg-badge">ساده</span>
                 </div>
                 <div class="card-b">
                   <label class="chk"><span>فعال‌سازی ترکیب QR Code روی تصویر بکگراند دلخواه</span><input type="checkbox" id="qr-bg-en" onchange="refreshQRPreview()"></label>
-                  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px;">
-                    <label class="btn sm pri" for="qr-bg-in" style="cursor:pointer;">آپلود تصویر بکگراند QR (JPG / PNG)</label>
+                  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:14px;">
+                    <label class="btn sm pri" for="qr-bg-in" style="cursor:pointer;">آپلود تصویر بکگراند (JPG / PNG)</label>
                     <input type="file" id="qr-bg-in" accept="image/png,image/jpeg" hidden onchange="uploadQRBg(this)">
                     <button type="button" class="btn sm bad hidden" id="btn-qrbg-del" onclick="deleteQRBg()">حذف بکگراند</button>
                   </div>
                   <div class="grid3">
                     <div class="field">
-                      <label>موقعیت QR روی عکس</label>
+                      <label>موقعیت QR</label>
                       <select id="qr-pos" class="sel" onchange="refreshQRPreview()">
                         <option value="center">وسط تصویر</option>
                         <option value="top">بالای تصویر</option>
                         <option value="bottom">پایین تصویر</option>
                       </select>
                     </div>
-                    <div class="field"><label>اندازه QR (% عرض)</label><input id="qr-sz" type="number" min="30" max="80" class="inp mono" value="56" onchange="refreshQRPreview()"></div>
-                    <div class="field"><label>حاشیه سفید دور QR (px)</label><input id="qr-pad" type="number" min="8" max="40" class="inp mono" value="18" onchange="refreshQRPreview()"></div>
+                    <div class="field"><label>اندازه QR (%)</label><input id="qr-sz" type="number" min="30" max="80" class="inp mono" value="56" onchange="refreshQRPreview()"></div>
+                    <div class="field"><label>حاشیه سفید (px)</label><input id="qr-pad" type="number" min="8" max="40" class="inp mono" value="18" onchange="refreshQRPreview()"></div>
                   </div>
-                  <div style="text-align:center;background:var(--sf3);border:1px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:12px;">
-                    <div style="font-size:11.5px;color:var(--mut);margin-bottom:8px;">پیش‌نمایش زنده QR ارسالی به تلگرام مشتری:</div>
-                    <img id="qr-prev-img" style="max-width:260px;max-height:260px;border-radius:12px;border:1px solid var(--bd-hi);" alt="QR Preview">
-                  </div>
-                  <button type="button" class="btn pri" style="width:100%;" onclick="saveSettings().then(refreshQRPreview)">ذخیره تنظیمات بکگراند QR</button>
+                  <button type="button" class="btn pri" onclick="saveSettings().then(refreshQRPreview)">ذخیره تنظیمات QR</button>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-h"><div class="card-t">پیش‌نمایش زنده QR خروجی در تلگرام</div><button type="button" class="btn sm" onclick="refreshQRPreview()">↻</button></div>
+                <div class="card-b" style="text-align:center;">
+                  <img id="qr-prev-img" style="max-width:290px;max-height:290px;border-radius:14px;border:1px solid var(--bd-hi);" alt="QR Preview">
                 </div>
               </div>
             </div>
           </div>
         </div>
 
-        <!-- Settings Pane: Presets & User Groups -->
+        <!-- 5.7 Presets (Dedicated Page) -->
         <div id="st-pane-presets" class="st-pane">
-          <div class="grid2">
-            <!-- Presets Builder -->
-            <div class="card">
-              <div class="card-h">
-                <div class="card-t">پریست‌های آماده ساخت یوزر (Presets)</div>
-                <button type="button" class="btn sm" onclick="loadPresetsAndGroups()">↻</button>
+          <div class="page-wrap">
+            <div class="grid2">
+              <div class="card">
+                <div class="card-h"><div class="card-t">ساخت پریست جدید</div></div>
+                <div class="card-b">
+                  <div class="grid2">
+                    <div class="field"><label>نام پریست</label><input id="prs-name" class="inp" placeholder="مثلاً: پریست VIP نامحدود"></div>
+                    <div class="field"><label>توضیح کوتاه</label><input id="prs-desc" class="inp" placeholder="ریست ماهانه + نام دلخواه"></div>
+                  </div>
+                  <div class="grid2">
+                    <div class="field">
+                      <label>الگوی اسم‌گذاری</label>
+                      <select id="prs-pat" class="sel">
+                        <option value="prefix_uid_rand">پیشوند + آیدی + رندوم</option>
+                        <option value="prefix_seq">پیشوند + متوالی</option>
+                        <option value="tg_user_seq">یوزرنیم تلگرام + متوالی</option>
+                        <option value="custom_user">نام دلخواه مشتری</option>
+                        <option value="custom_user_rand">نام دلخواه + رندوم</option>
+                      </select>
+                    </div>
+                    <div class="field"><label>پیشوند</label><input id="prs-pfx" class="inp mono" value="vip"></div>
+                  </div>
+                  <div class="grid3">
+                    <div class="field"><label>ریست ترافیک</label><select id="prs-rst" class="sel"><option value="never">ندارد</option><option value="daily">روزانه</option><option value="weekly">هفتگی</option><option value="monthly">ماهانه</option></select></div>
+                    <div class="field"><label>نوع کانفیگ</label><select id="prs-cfg" class="sel"><option value="sub_only">فقط ساب</option><option value="configs_only">فقط کانفیگ</option><option value="both">هر دو</option></select></div>
+                    <div class="field"><label>محدودیت IP</label><input id="prs-ip" type="number" class="inp mono" value="2"></div>
+                  </div>
+                  <div class="perm-grid">
+                    <label class="chk" style="margin:0;"><span>حجم دلخواه</span><input type="checkbox" id="prs-cgb" checked></label>
+                    <label class="chk" style="margin:0;"><span>تاریخ دلخواه</span><input type="checkbox" id="prs-cd" checked></label>
+                    <label class="chk" style="margin:0;"><span>تمدید کلاینت</span><input type="checkbox" id="prs-rn" checked></label>
+                    <label class="chk" style="margin:0;"><span>حجم اضافه</span><input type="checkbox" id="prs-av" checked></label>
+                    <label class="chk" style="margin:0;"><span>تغییر لینک</span><input type="checkbox" id="prs-rv" checked></label>
+                    <label class="chk" style="margin:0;"><span>ریست حجم</span><input type="checkbox" id="prs-rt"></label>
+                  </div>
+                  <button type="button" class="btn pri" onclick="createPreset()">ذخیره پریست جدید</button>
+                </div>
               </div>
-              <div class="card-b">
-                <div class="grid2">
-                  <div class="field"><label>نام پریست</label><input id="prs-name" class="inp" placeholder="مثلاً: پریست VIP نامحدود"></div>
-                  <div class="field"><label>توضیح کوتاه</label><input id="prs-desc" class="inp" placeholder="ریست ماهانه + نام دلخواه"></div>
-                </div>
-                <div class="grid2">
-                  <div class="field">
-                    <label>الگوی اسم‌گذاری</label>
-                    <select id="prs-pat" class="sel">
-                      <option value="prefix_uid_rand">پیشوند + آیدی + رندوم</option>
-                      <option value="prefix_seq">پیشوند + متوالی</option>
-                      <option value="tg_user_seq">یوزرنیم تلگرام + متوالی</option>
-                      <option value="custom_user">نام دلخواه مشتری</option>
-                      <option value="custom_user_rand">نام دلخواه + رندوم</option>
-                    </select>
-                  </div>
-                  <div class="field"><label>پیشوند</label><input id="prs-pfx" class="inp mono" value="vip"></div>
-                </div>
-                <div class="grid3">
-                  <div class="field">
-                    <label>ریست ترافیک</label>
-                    <select id="prs-rst" class="sel"><option value="never">ندارد</option><option value="daily">روزانه</option><option value="weekly">هفتگی</option><option value="monthly">ماهانه</option></select>
-                  </div>
-                  <div class="field">
-                    <label>نوع کانفیگ</label>
-                    <select id="prs-cfg" class="sel"><option value="sub_only">فقط ساب</option><option value="configs_only">فقط کانفیگ</option><option value="both">هر دو</option></select>
-                  </div>
-                  <div class="field"><label>محدودیت IP</label><input id="prs-ip" type="number" class="inp mono" value="2"></div>
-                </div>
-                <div class="perm-grid">
-                  <label class="chk" style="margin:0;"><span>حجم دلخواه</span><input type="checkbox" id="prs-cgb" checked></label>
-                  <label class="chk" style="margin:0;"><span>تاریخ دلخواه</span><input type="checkbox" id="prs-cd" checked></label>
-                  <label class="chk" style="margin:0;"><span>تمدید کلاینت</span><input type="checkbox" id="prs-rn" checked></label>
-                  <label class="chk" style="margin:0;"><span>حجم اضافه</span><input type="checkbox" id="prs-av" checked></label>
-                  <label class="chk" style="margin:0;"><span>تغییر لینک</span><input type="checkbox" id="prs-rv" checked></label>
-                  <label class="chk" style="margin:0;"><span>ریست حجم</span><input type="checkbox" id="prs-rt"></label>
-                </div>
-                <button type="button" class="btn pri sm" onclick="createPreset()">ذخیره پریست جدید</button>
-                <div id="prs-list" style="margin-top:14px;"></div>
+
+              <div class="card">
+                <div class="card-h"><div class="card-t">لیست پریست‌های ذخیره‌شده</div><button type="button" class="btn sm" onclick="loadPresetsAndGroups()">↻</button></div>
+                <div class="card-b"><div id="prs-list"></div></div>
               </div>
             </div>
+          </div>
+        </div>
 
-            <!-- User Groups -->
-            <div class="card">
-              <div class="card-h"><div class="card-t">گروه‌بندی کاربران و پلن‌ها (User Groups)</div></div>
-              <div class="card-b">
-                <div class="grid3">
+        <!-- 5.8 User Groups (Dedicated Page) -->
+        <div id="st-pane-groups" class="st-pane">
+          <div class="page-wrap">
+            <div class="grid2">
+              <div class="card">
+                <div class="card-h"><div class="card-t">ساخت گروه کاربری جدید</div></div>
+                <div class="card-b">
                   <div class="field"><label>نام گروه</label><input id="grp-name" class="inp" placeholder="مثلاً: VIP یا نمایندگان"></div>
-                  <div class="field"><label>تخفیف خودکار گروه (%)</label><input id="grp-disc" type="number" min="0" max="90" class="inp mono" value="15"></div>
-                  <div class="field">
-                    <label>رنگ برچسب</label>
-                    <select id="grp-col" class="sel"><option value="sky">آبی</option><option value="emerald">سبز</option><option value="amber">طلایی</option><option value="rose">قرمز</option><option value="indigo">بنفش</option></select>
+                  <div class="grid2">
+                    <div class="field"><label>تخفیف خودکار گروه (%)</label><input id="grp-disc" type="number" min="0" max="90" class="inp mono" value="15"></div>
+                    <div class="field"><label>رنگ برچسب</label><select id="grp-col" class="sel"><option value="sky">آبی</option><option value="emerald">سبز</option><option value="amber">طلایی</option><option value="rose">قرمز</option><option value="indigo">بنفش</option></select></div>
                   </div>
+                  <div class="field"><label>توضیحات</label><input id="grp-desc" class="inp" placeholder="کاربران این گروه تخفیف خودکار می‌گیرند..."></div>
+                  <button type="button" class="btn pri" onclick="createUserGroup()">ساخت گروه جدید</button>
                 </div>
-                <div class="field"><label>توضیحات</label><input id="grp-desc" class="inp" placeholder="کاربران این گروه تخفیف خودکار می‌گیرند و به محصولات اختصاصی این گروه دسترسی دارند"></div>
-                <button type="button" class="btn pri sm" onclick="createUserGroup()">ساخت گروه جدید</button>
-                <div class="tbl-wrap" style="margin-top:14px;">
+              </div>
+
+              <div class="card">
+                <div class="card-h"><div class="card-t">لیست گروه‌های کاربری</div><button type="button" class="btn sm" onclick="loadPresetsAndGroups()">↻</button></div>
+                <div class="tbl-wrap">
                   <table>
                     <thead><tr><th>نام گروه</th><th>تخفیف</th><th>اعضا</th><th>حذف</th></tr></thead>
                     <tbody id="tb-groups"></tbody>
@@ -1326,129 +1390,162 @@ tr:last-child td { border-bottom: 0; }
           </div>
         </div>
 
-        <!-- Settings Pane: Multi-Bot Tenant Management (Master Bot + Isolated Sub-Bots) -->
+        <!-- 5.9 Free Trial (Dedicated Page) -->
+        <div id="st-pane-trial" class="st-pane">
+          <div class="page-narrow">
+            <div class="card">
+              <div class="card-h"><div class="card-t">اکانت تست رایگان خودکار (3X-UI)</div></div>
+              <div class="card-b">
+                <label class="chk"><span>فعال‌سازی دکمه اکانت تست رایگان در ربات</span><input type="checkbox" id="st-trl-en" onchange="renderBotPreview()"></label>
+                <div class="field"><label>سرور 3X-UI اختصاصی تست (خالی = اولین سرور فعال)</label><select id="st-trl-srv" class="sel"></select></div>
+                <div class="grid3">
+                  <div class="field"><label>حجم تست (MB)</label><input id="st-trl-mb" type="number" class="inp mono" value="500"></div>
+                  <div class="field"><label>مدت اعتبار (ساعت)</label><input id="st-trl-hr" type="number" class="inp mono" value="24"></div>
+                  <div class="field"><label>سقف به ازای هر کاربر</label><input id="st-trl-max" type="number" class="inp mono" value="1"></div>
+                </div>
+                <button type="button" class="btn pri" onclick="saveSettings()">ذخیره تنظیمات تست رایگان</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 5.10 Force-Join Channel (Dedicated Page) -->
+        <div id="st-pane-forcejoin" class="st-pane">
+          <div class="page-narrow">
+            <div class="card">
+              <div class="card-h"><div class="card-t">عضویت اجباری کانال تلگرام</div></div>
+              <div class="card-b">
+                <label class="chk"><span>فعال‌سازی قفل عضویت اجباری کانال</span><input type="checkbox" id="st-fj-en"></label>
+                <div class="field"><label>آیدی کانال (مثلاً <code>@mychannel</code> یا آیدی عددی <code>-100...</code>)</label><input id="st-fj-ch" class="inp mono" placeholder="@mychannel"></div>
+                <div class="field"><label>لینک دعوت کانال (اختیاری — برای کانال خصوصی)</label><input id="st-fj-url" class="inp mono" placeholder="https://t.me/+..."></div>
+                <div style="font-size:12px;color:var(--mut);margin-bottom:14px;">توجه: ربات باید در کانال مورد نظر ادمین باشد تا بتواند عضویت کاربران را بررسی کند.</div>
+                <button type="button" class="btn pri" onclick="saveSettings()">ذخیره تنظیمات کانال اجباری</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 5.11 Referral / Affiliate (Dedicated Page) -->
+        <div id="st-pane-referral" class="st-pane">
+          <div class="page-narrow">
+            <div class="card">
+              <div class="card-h"><div class="card-t">سیستم زیرمجموعه‌گیری و پورسانت (Affiliate)</div></div>
+              <div class="card-b">
+                <label class="chk"><span>فعال‌سازی سیستم دعوت از دوستان در ربات</span><input type="checkbox" id="st-ref-en" onchange="renderBotPreview()"></label>
+                <div class="grid2">
+                  <div class="field"><label>درصد پورسانت از هر خرید زیرمجموعه (%)</label><input id="st-ref-pct" type="number" class="inp mono" value="10" min="0" max="100"></div>
+                  <div class="field"><label>پاداش ثابت عضویت (تومان · ۰=غیرفعال)</label><input id="st-ref-bon" type="number" class="inp mono" value="0"></div>
+                </div>
+                <button type="button" class="btn pri" onclick="saveSettings()">ذخیره تنظیمات زیرمجموعه‌گیری</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 5.12 Multi-Bot Manager (Dedicated Page) -->
         <div id="st-pane-bots" class="st-pane">
-          <div class="card" style="border-color:var(--bd-hi);background:linear-gradient(135deg,var(--ac-s),var(--sf));">
-            <div class="card-b" style="font-size:12.5px;line-height:1.8;">
-              <b>معماری چندرباته کاملاً ایزوله (Master + Sub-Bots):</b>
-              هر ربات زیرمجموعه دارای <b>سرورهای 3X-UI اختصاصی، کاربران جداگانه، محصولات، سفارش‌ها، درگاه پرداخت، ظاهر و بکگراند QR مجزا</b> است.
-              سرورها و کاربران ربات ۱ هیچ‌وقت در ربات ۲ نمایش داده نمی‌شوند. می‌توانید برای هر ربات یک ادمین وب مستقل بسازید تا فقط ربات و سرورهای خودش را مدیریت کند.
-            </div>
-          </div>
-
-          <div class="grid2">
-            <div class="card">
-              <div class="card-h"><div class="card-t">ساخت ربات زیرمجموعه جدید (Sub-Bot)</div></div>
-              <div class="card-b">
-                <div class="grid2">
-                  <div class="field"><label>نام ربات (در پنل)</label><input id="nb-name" class="inp" placeholder="مثلاً: ربات نماینده علی"></div>
-                  <div class="field"><label>نام برند فروشگاه ربات</label><input id="nb-brand" class="inp" placeholder="AliVPN Store"></div>
-                </div>
-                <div class="field"><label>توکن ربات تلگرام (از @BotFather)</label><input id="nb-tok" class="inp mono" placeholder="123456:ABC..."></div>
-                <div class="grid2">
-                  <div class="field"><label>آیدی عددی ادمین تلگرام این ربات</label><input id="nb-tgadm" class="inp mono" placeholder="123456789"></div>
-                  <div class="field"><label>اتصال به ادمین پنل وب (اختیاری)</label><select id="nb-owner" class="sel"></select></div>
-                </div>
-                <button type="button" class="btn pri" onclick="createSubBot()">ساخت و روشن کردن ربات زیرمجموعه</button>
+          <div class="page-wrap">
+            <div class="card" style="border-color:var(--bd-hi);background:linear-gradient(135deg,var(--ac-s),var(--sf));">
+              <div class="card-b" style="font-size:12.5px;line-height:1.8;">
+                <b>معماری چندرباته کاملاً ایزوله (Master + Sub-Bots):</b>
+                هر ربات زیرمجموعه دارای سرورهای 3X-UI اختصاصی، کاربران جداگانه، محصولات، سفارش‌ها، درگاه پرداخت، ظاهر و بکگراند QR مجزا است.
               </div>
             </div>
+            <div class="grid2">
+              <div class="card">
+                <div class="card-h"><div class="card-t">ساخت ربات زیرمجموعه جدید</div></div>
+                <div class="card-b">
+                  <div class="grid2">
+                    <div class="field"><label>نام ربات (در پنل)</label><input id="nb-name" class="inp" placeholder="مثلاً: ربات نماینده علی"></div>
+                    <div class="field"><label>نام برند فروشگاه</label><input id="nb-brand" class="inp" placeholder="AliVPN Store"></div>
+                  </div>
+                  <div class="field"><label>توکن ربات تلگرام (از @BotFather)</label><input id="nb-tok" class="inp mono" placeholder="123456:ABC..."></div>
+                  <div class="grid2">
+                    <div class="field"><label>آیدی عددی ادمین تلگرام</label><input id="nb-tgadm" class="inp mono" placeholder="123456789"></div>
+                    <div class="field"><label>اتصال به ادمین پنل وب (اختیاری)</label><select id="nb-owner" class="sel"></select></div>
+                  </div>
+                  <button type="button" class="btn pri" onclick="createSubBot()">ساخت و روشن کردن ربات زیرمجموعه</button>
+                </div>
+              </div>
 
-            <div class="card">
-              <div class="card-h"><div class="card-t">لیست ربات‌های متصل (مستر و زیرمجموعه‌ها)</div><button type="button" class="btn sm" onclick="loadBotsList()">↻</button></div>
-              <div class="tbl-wrap">
-                <table>
-                  <thead><tr><th>شناسه و نام</th><th>وضعیت</th><th>سرور / کاربر</th><th>عملیات</th></tr></thead>
-                  <tbody id="tb-bots"></tbody>
-                </table>
+              <div class="card">
+                <div class="card-h"><div class="card-t">لیست ربات‌های متصل</div><button type="button" class="btn sm" onclick="loadBotsList()">↻</button></div>
+                <div class="tbl-wrap">
+                  <table>
+                    <thead><tr><th>شناسه و نام</th><th>وضعیت</th><th>سرور / کاربر</th><th>عملیات</th></tr></thead>
+                    <tbody id="tb-bots"></tbody>
+                  </table>
+                </div>
               </div>
             </div>
           </div>
         </div>
 
-        <!-- Settings Pane: Dashboard Appearance & Theme Studio -->
+        <!-- 5.13 Dashboard Appearance & Theme Studio -->
         <div id="st-pane-ui_theme" class="st-pane">
-          <div class="grid2">
-            <div class="card">
-              <div class="card-h">
-                <div class="card-t">حالت تم و رنگ اصلی (Accent)</div>
-                <button type="button" class="btn sm" onclick="resetUIPrefs()">بازگشت به پیش‌فرض</button>
-              </div>
-              <div class="card-b">
-                <div class="field">
-                  <label>پوسته رنگی پنل و وب‌اپ</label>
-                  <div class="ui-theme-grid">
-                    <button type="button" class="ui-theme-card" data-ut="dark" onclick="setUIPref('theme','dark')">
-                      <div class="ui-theme-prev" style="background:#0b1020;"><span style="width:18px;height:8px;border-radius:4px;background:#38bdf8;"></span><span style="width:28px;height:6px;border-radius:4px;background:#1e293b;"></span></div>
-                      <b style="font-size:12.5px;">تاریک (NOC)</b>
-                      <div style="font-size:11px;color:var(--mut);">سرمه‌ای استاندارد</div>
-                    </button>
-                    <button type="button" class="ui-theme-card" data-ut="midnight" onclick="setUIPref('theme','midnight')">
-                      <div class="ui-theme-prev" style="background:#050810;"><span style="width:18px;height:8px;border-radius:4px;background:#818cf8;"></span><span style="width:28px;height:6px;border-radius:4px;background:#111827;"></span></div>
-                      <b style="font-size:12.5px;">نیمه‌شب (OLED)</b>
-                      <div style="font-size:11px;color:var(--mut);">مشکی عمیق</div>
-                    </button>
-                    <button type="button" class="ui-theme-card" data-ut="light" onclick="setUIPref('theme','light')">
-                      <div class="ui-theme-prev" style="background:#f4f7fb;"><span style="width:18px;height:8px;border-radius:4px;background:#0284c7;"></span><span style="width:28px;height:6px;border-radius:4px;background:#cbd5e1;"></span></div>
-                      <b style="font-size:12.5px;">روشن (Light)</b>
-                      <div style="font-size:11px;color:var(--mut);">تمیز و روزانه</div>
-                    </button>
-                  </div>
+          <div class="page-wrap">
+            <div class="grid2">
+              <div class="card">
+                <div class="card-h">
+                  <div class="card-t">حالت تم و رنگ اصلی (Accent)</div>
+                  <button type="button" class="btn sm" onclick="resetUIPrefs()">بازگشت به پیش‌فرض</button>
                 </div>
-
-                <div class="field">
-                  <label>رنگ تاکیدی (Accent Color)</label>
-                  <div class="ui-swatch-row">
-                    <button type="button" class="ui-swatch" data-ua="sky" onclick="setUIPref('accent','sky')"><span class="dot" style="background:#38bdf8;"></span><span>آبی آسمانی</span></button>
-                    <button type="button" class="ui-swatch" data-ua="cyan" onclick="setUIPref('accent','cyan')"><span class="dot" style="background:#06b6d4;"></span><span>فیروزه‌ای</span></button>
-                    <button type="button" class="ui-swatch" data-ua="indigo" onclick="setUIPref('accent','indigo')"><span class="dot" style="background:#818cf8;"></span><span>نیلی</span></button>
-                    <button type="button" class="ui-swatch" data-ua="emerald" onclick="setUIPref('accent','emerald')"><span class="dot" style="background:#10b981;"></span><span>زمردی</span></button>
-                    <button type="button" class="ui-swatch" data-ua="amber" onclick="setUIPref('accent','amber')"><span class="dot" style="background:#f59e0b;"></span><span>کهربایی</span></button>
-                    <button type="button" class="ui-swatch" data-ua="rose" onclick="setUIPref('accent','rose')"><span class="dot" style="background:#f43f5e;"></span><span>رز</span></button>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div class="card">
-              <div class="card-h"><div class="card-t">چیدمان، تراکم و رفتار منوی کناری</div></div>
-              <div class="card-b">
-                <div class="grid2">
+                <div class="card-b">
                   <div class="field">
-                    <label>تراکم کارت‌ها و جدول‌ها</label>
-                    <select id="ui-density" class="sel" onchange="setUIPref('density', this.value)">
-                      <option value="normal">استاندارد (راحت)</option>
-                      <option value="compact">فشرده (نمایش اطلاعات بیشتر)</option>
-                    </select>
+                    <label>پوسته رنگی پنل و وب‌اپ</label>
+                    <div class="ui-theme-grid">
+                      <button type="button" class="ui-theme-card" data-ut="dark" onclick="setUIPref('theme','dark')">
+                        <div class="ui-theme-prev" style="background:#0b1020;"><span style="width:18px;height:8px;border-radius:4px;background:#38bdf8;"></span><span style="width:28px;height:6px;border-radius:4px;background:#1e293b;"></span></div>
+                        <b style="font-size:12.5px;">تاریک (NOC)</b>
+                        <div style="font-size:11px;color:var(--mut);">سرمه‌ای استاندارد</div>
+                      </button>
+                      <button type="button" class="ui-theme-card" data-ut="midnight" onclick="setUIPref('theme','midnight')">
+                        <div class="ui-theme-prev" style="background:#050810;"><span style="width:18px;height:8px;border-radius:4px;background:#818cf8;"></span><span style="width:28px;height:6px;border-radius:4px;background:#111827;"></span></div>
+                        <b style="font-size:12.5px;">نیمه‌شب (OLED)</b>
+                        <div style="font-size:11px;color:var(--mut);">مشکی عمیق</div>
+                      </button>
+                      <button type="button" class="ui-theme-card" data-ut="light" onclick="setUIPref('theme','light')">
+                        <div class="ui-theme-prev" style="background:#f4f7fb;"><span style="width:18px;height:8px;border-radius:4px;background:#0284c7;"></span><span style="width:28px;height:6px;border-radius:4px;background:#cbd5e1;"></span></div>
+                        <b style="font-size:12.5px;">روشن (Light)</b>
+                        <div style="font-size:11px;color:var(--mut);">تمیز و روزانه</div>
+                      </button>
+                    </div>
                   </div>
                   <div class="field">
-                    <label>میزان گردی گوشه‌ها (Radius)</label>
-                    <select id="ui-radius" class="sel" onchange="setUIPref('radius', this.value)">
-                      <option value="10">تیز و مدرن (10px)</option>
-                      <option value="14">استاندارد (14px)</option>
-                      <option value="18">نرم و گرد (18px)</option>
-                    </select>
+                    <label>رنگ تاکیدی (Accent Color)</label>
+                    <div class="ui-swatch-row">
+                      <button type="button" class="ui-swatch" data-ua="sky" onclick="setUIPref('accent','sky')"><span class="dot" style="background:#38bdf8;"></span><span>آبی آسمانی</span></button>
+                      <button type="button" class="ui-swatch" data-ua="cyan" onclick="setUIPref('accent','cyan')"><span class="dot" style="background:#06b6d4;"></span><span>فیروزه‌ای</span></button>
+                      <button type="button" class="ui-swatch" data-ua="indigo" onclick="setUIPref('accent','indigo')"><span class="dot" style="background:#818cf8;"></span><span>نیلی</span></button>
+                      <button type="button" class="ui-swatch" data-ua="emerald" onclick="setUIPref('accent','emerald')"><span class="dot" style="background:#10b981;"></span><span>زمردی</span></button>
+                      <button type="button" class="ui-swatch" data-ua="amber" onclick="setUIPref('accent','amber')"><span class="dot" style="background:#f59e0b;"></span><span>کهربایی</span></button>
+                      <button type="button" class="ui-swatch" data-ua="rose" onclick="setUIPref('accent','rose')"><span class="dot" style="background:#f43f5e;"></span><span>رز</span></button>
+                    </div>
                   </div>
                 </div>
+              </div>
 
-                <label class="chk">
-                  <span>حالت آکاردئونی منوی کناری (باز شدن یک دسته، بقیه را ببندد)</span>
-                  <input type="checkbox" id="ui-accordion" onchange="setUIPref('accordion', this.checked)">
-                </label>
-
-                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
-                  <button type="button" class="btn sm" onclick="setAllRailGroups(true)">باز کردن همه دسته‌های منو</button>
-                  <button type="button" class="btn sm" onclick="setAllRailGroups(false)">بستن همه دسته‌های منو</button>
+              <div class="card">
+                <div class="card-h"><div class="card-t">چیدمان، تراکم و رفتار منوی کناری</div></div>
+                <div class="card-b">
+                  <div class="grid2">
+                    <div class="field"><label>تراکم کارت‌ها و جدول‌ها</label><select id="ui-density" class="sel" onchange="setUIPref('density', this.value)"><option value="normal">استاندارد (راحت)</option><option value="compact">فشرده</option></select></div>
+                    <div class="field"><label>میزان گردی گوشه‌ها</label><select id="ui-radius" class="sel" onchange="setUIPref('radius', this.value)"><option value="10">تیز و مدرن (10px)</option><option value="14">استاندارد (14px)</option><option value="18">نرم و گرد (18px)</option></select></div>
+                  </div>
+                  <label class="chk"><span>حالت آکاردئونی منوی کناری (باز شدن یک دسته، بقیه را ببندد)</span><input type="checkbox" id="ui-accordion" onchange="setUIPref('accordion', this.checked)"></label>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
+                    <button type="button" class="btn sm" onclick="setAllRailGroups(true)">باز کردن همه دسته‌ها</button>
+                    <button type="button" class="btn sm" onclick="setAllRailGroups(false)">بستن همه دسته‌ها</button>
+                  </div>
                 </div>
-                <p style="font-size:11.5px;color:var(--mut);margin-top:10px;">تنظیمات ظاهر بلافاصله روی داشبورد دسکتاپ و وب‌اپ موبایل (PWA) اعمال و ذخیره می‌شوند.</p>
               </div>
             </div>
           </div>
         </div>
 
-        <!-- Settings Tab 2: Admins & Permissions (Telegram + Web Panel) -->
-        <div id="st-pane-admins" class="st-pane">
-          <div class="grid2">
-            <!-- Telegram Admins -->
+        <!-- 5.14 Telegram Admins (Dedicated Page) -->
+        <div id="st-pane-tg_admins" class="st-pane">
+          <div class="page-narrow">
             <div class="card">
               <div class="card-h"><div class="card-t">ادمین‌های ربات تلگرام (دسترسی مجزا)</div></div>
               <div class="card-b">
@@ -1464,7 +1561,7 @@ tr:last-child td { border-bottom: 0; }
                   <label class="chk" style="margin:0;"><span>پیام همگانی</span><input type="checkbox" id="tga-bc"></label>
                 </div>
                 <button type="button" class="btn pri sm" onclick="saveTGAdmin()">افزودن / بروزرسانی ادمین تلگرام</button>
-                <div class="tbl-wrap" style="margin-top:14px;">
+                <div class="tbl-wrap" style="margin-top:16px;">
                   <table>
                     <thead><tr><th>آیدی و نام</th><th>دسترسی‌ها</th><th>حذف</th></tr></thead>
                     <tbody id="tb-tg-admins"></tbody>
@@ -1472,8 +1569,12 @@ tr:last-child td { border-bottom: 0; }
                 </div>
               </div>
             </div>
+          </div>
+        </div>
 
-            <!-- Web Dashboard Admins -->
+        <!-- 5.15 Web Panel Admins (Dedicated Page) -->
+        <div id="st-pane-web_admins" class="st-pane">
+          <div class="page-narrow">
             <div class="card">
               <div class="card-h"><div class="card-t">ادمین‌های پنل وب و وب‌اپ</div></div>
               <div class="card-b">
@@ -1490,11 +1591,11 @@ tr:last-child td { border-bottom: 0; }
                   </div>
                 </div>
                 <div class="field">
-                  <label>تخصیص به ربات اختصاصی (برای ایزوله‌سازی کامل سرورها و کاربران)</label>
+                  <label>تخصیص به ربات اختصاصی (ایزوله‌سازی کامل سرورها و کاربران)</label>
                   <select id="wa-adm-bot" class="sel"></select>
                 </div>
                 <button type="button" class="btn pri sm" onclick="createWebAdmin()">افزودن ادمین پنل وب</button>
-                <div class="tbl-wrap" style="margin-top:14px;">
+                <div class="tbl-wrap" style="margin-top:16px;">
                   <table>
                     <thead><tr><th>نام کاربری</th><th>نقش</th><th>عملیات</th></tr></thead>
                     <tbody id="tb-web-admins"></tbody>
@@ -1505,169 +1606,161 @@ tr:last-child td { border-bottom: 0; }
           </div>
         </div>
 
-        <!-- Settings Tab 3: Card-to-Card & Bank SMS Webhook -->
+        <!-- 5.16 Card-to-Card & Bank SMS Webhook -->
         <div id="st-pane-card" class="st-pane">
-          <div class="grid2">
-            <div class="card">
-              <div class="card-h"><div class="card-t">تنظیمات کارت‌به‌کارت</div></div>
-              <div class="card-b">
-                <label class="chk"><span>فعال‌سازی پرداخت کارت‌به‌کارت در ربات</span><input type="checkbox" id="st-card-en"></label>
-                <div class="field"><label>شماره کارت ۱۶ رقمی</label><input id="st-card-num" class="inp mono" placeholder="6037-xxxx-xxxx-xxxx"></div>
-                <div class="grid2">
-                  <div class="field"><label>نام صاحب کارت</label><input id="st-card-h" class="inp" placeholder="نام و نام خانوادگی"></div>
-                  <div class="field"><label>نام بانک</label><input id="st-card-b" class="inp" placeholder="مثلاً: بانک ملت"></div>
-                </div>
-                <button type="button" class="btn pri" onclick="saveSettings()">ذخیره تنظیمات کارت</button>
-              </div>
-            </div>
-
-            <div class="card">
-              <div class="card-h"><div class="card-t">تایید خودکار واریز با وب‌هوک پیامک بانکی</div></div>
-              <div class="card-b">
-                <label class="chk"><span>فعال‌سازی تایید خودکار واریز بانکی (تطبیق مبلغ)</span><input type="checkbox" id="st-sms-en"></label>
-                <div class="field">
-                  <label>کلید احراز هویت وب‌هوک (Header: X-SMS-Key)</label>
-                  <div style="display:flex;gap:7px;">
-                    <input id="st-sms-key" class="inp mono" readonly>
-                    <button type="button" class="btn sm" onclick="copyText($('st-sms-key').value)">کپی</button>
-                    <button type="button" class="btn sm bad" onclick="regenSMSKey()">ساخت مجدد</button>
+          <div class="page-wrap">
+            <div class="grid2">
+              <div class="card">
+                <div class="card-h"><div class="card-t">تنظیمات کارت‌به‌کارت</div></div>
+                <div class="card-b">
+                  <label class="chk"><span>فعال‌سازی پرداخت کارت‌به‌کارت در ربات</span><input type="checkbox" id="st-card-en"></label>
+                  <div class="field"><label>شماره کارت ۱۶ رقمی</label><input id="st-card-num" class="inp mono" placeholder="6037-xxxx-xxxx-xxxx"></div>
+                  <div class="grid2">
+                    <div class="field"><label>نام صاحب کارت</label><input id="st-card-h" class="inp" placeholder="نام و نام خانوادگی"></div>
+                    <div class="field"><label>نام بانک</label><input id="st-card-b" class="inp" placeholder="مثلاً: بانک ملت"></div>
                   </div>
+                  <button type="button" class="btn pri" onclick="saveSettings()">ذخیره تنظیمات کارت</button>
                 </div>
-                <div style="font-size:12px;color:var(--mut);background:var(--sf3);border:1px solid var(--bd);border-radius:10px;padding:12px;line-height:1.7;">
-                  <div><b>آدرس وب‌هوک برای اپلیکیشن پیامک‌خوان:</b></div>
-                  <code class="mono" id="sms-ep-hint" style="color:var(--ac);word-break:break-all;">POST /api/payments/sms-webhook</code>
-                  <div style="margin-top:6px;">بدنه JSON نمونه: <code class="mono">{"text":"واریز: ۱,۵۰۰,۰۰۰ ریال"}</code></div>
-                  <div>سیستم به صورت خودکار ارقام فارسی و ریال به تومان را تبدیل کرده و فیش منتظر هم‌مبلغ را تایید و تحویل می‌دهد.</div>
+              </div>
+
+              <div class="card">
+                <div class="card-h"><div class="card-t">تایید خودکار واریز با وب‌هوک پیامک بانکی</div></div>
+                <div class="card-b">
+                  <label class="chk"><span>فعال‌سازی تایید خودکار واریز بانکی (تطبیق مبلغ)</span><input type="checkbox" id="st-sms-en"></label>
+                  <div class="field">
+                    <label>کلید احراز هویت وب‌هوک (Header: X-SMS-Key)</label>
+                    <div style="display:flex;gap:7px;">
+                      <input id="st-sms-key" class="inp mono" readonly>
+                      <button type="button" class="btn sm" onclick="copyText($('st-sms-key').value)">کپی</button>
+                      <button type="button" class="btn sm bad" onclick="regenSMSKey()">ساخت مجدد</button>
+                    </div>
+                  </div>
+                  <div style="font-size:12px;color:var(--mut);background:var(--sf3);border:1px solid var(--bd);border-radius:10px;padding:12px;line-height:1.7;">
+                    <div><b>آدرس وب‌هوک برای اپلیکیشن پیامک‌خوان:</b></div>
+                    <code class="mono" id="sms-ep-hint" style="color:var(--ac);word-break:break-all;">POST /api/payments/sms-webhook</code>
+                    <div style="margin-top:6px;">بدنه JSON نمونه: <code class="mono">{"text":"واریز: ۱,۵۰۰,۰۰۰ ریال"}</code></div>
+                  </div>
+                  <div style="margin-top:12px;"><button type="button" class="btn pri" onclick="saveSettings()">ذخیره</button></div>
                 </div>
-                <div style="margin-top:12px;"><button type="button" class="btn pri" onclick="saveSettings()">ذخیره</button></div>
               </div>
             </div>
           </div>
         </div>
 
-        <!-- Settings Tab 4: Crypto Gateway -->
+        <!-- 5.17 Crypto Gateway -->
         <div id="st-pane-crypto" class="st-pane">
-          <div class="grid2">
-            <div class="card">
-              <div class="card-h"><div class="card-t">درگاه ارزی خودکار (NOWPayments)</div></div>
-              <div class="card-b">
-                <label class="chk"><span>فعال‌سازی پرداخت ارزی در ربات</span><input type="checkbox" id="st-cry-en"></label>
-                <div class="field"><label>NOWPayments API Key</label><input id="st-np-key" type="password" class="inp mono"></div>
-                <div class="field"><label>NOWPayments IPN Secret (تایید امضای HMAC-SHA512)</label><input id="st-np-ipn" type="password" class="inp mono"></div>
-                <div class="grid2">
-                  <div class="field"><label>ارز پیش‌فرض (Pay Currency)</label><input id="st-np-cur" class="inp mono" placeholder="usdttrc20"></div>
-                  <div class="field"><label>نرخ تبدیل هر دلار (تومان)</label><input id="st-usd-irr" type="number" class="inp mono"></div>
+          <div class="page-wrap">
+            <div class="grid2">
+              <div class="card">
+                <div class="card-h"><div class="card-t">درگاه ارزی خودکار (NOWPayments)</div></div>
+                <div class="card-b">
+                  <label class="chk"><span>فعال‌سازی پرداخت ارزی در ربات</span><input type="checkbox" id="st-cry-en"></label>
+                  <div class="field"><label>NOWPayments API Key</label><input id="st-np-key" type="password" class="inp mono"></div>
+                  <div class="field"><label>NOWPayments IPN Secret</label><input id="st-np-ipn" type="password" class="inp mono"></div>
+                  <div class="grid2">
+                    <div class="field"><label>ارز پیش‌فرض</label><input id="st-np-cur" class="inp mono" placeholder="usdttrc20"></div>
+                    <div class="field"><label>نرخ دلار (تومان)</label><input id="st-usd-irr" type="number" class="inp mono"></div>
+                  </div>
+                  <div style="font-size:11.5px;color:var(--mut);margin-bottom:12px;">آدرس IPN Callback: <code class="mono" id="ipn-ep-hint" style="color:var(--ac);">/api/payments/nowpayments-ipn</code></div>
+                  <button type="button" class="btn pri" onclick="saveSettings()">ذخیره تنظیمات ارزی</button>
                 </div>
-                <div style="font-size:11.5px;color:var(--mut);margin-bottom:12px;">آدرس IPN Callback: <code class="mono" id="ipn-ep-hint" style="color:var(--ac);">/api/payments/nowpayments-ipn</code></div>
-                <button type="button" class="btn pri" onclick="saveSettings()">ذخیره تنظیمات درگاه ارزی</button>
               </div>
-            </div>
 
-            <div class="card">
-              <div class="card-h"><div class="card-t">ولت مستقیم دستی (USDT / TON)</div></div>
-              <div class="card-b">
-                <label class="chk"><span>فعال‌سازی پرداخت ارزی مستقیم (ارسال TXID)</span><input type="checkbox" id="st-mcry-en"></label>
-                <div class="field"><label>آدرس کیف پول (Wallet Address)</label><input id="st-mcry-w" class="inp mono" placeholder="T..."></div>
-                <div class="field"><label>شبکه انتقال (Network)</label><input id="st-mcry-n" class="inp mono" placeholder="TRC20 / TON / BEP20"></div>
-                <button type="button" class="btn pri" onclick="saveSettings()">ذخیره ولت دستی</button>
+              <div class="card">
+                <div class="card-h"><div class="card-t">ولت مستقیم دستی (USDT / TON)</div></div>
+                <div class="card-b">
+                  <label class="chk"><span>فعال‌سازی پرداخت ارزی مستقیم (ارسال TXID)</span><input type="checkbox" id="st-mcry-en"></label>
+                  <div class="field"><label>آدرس کیف پول</label><input id="st-mcry-w" class="inp mono" placeholder="T..."></div>
+                  <div class="field"><label>شبکه انتقال</label><input id="st-mcry-n" class="inp mono" placeholder="TRC20 / TON / BEP20"></div>
+                  <button type="button" class="btn pri" onclick="saveSettings()">ذخیره ولت دستی</button>
+                </div>
               </div>
             </div>
           </div>
         </div>
 
-
-        <!-- Settings Pane: Domain & SSL (HTTPS) -->
+        <!-- 5.18 Domain & SSL -->
         <div id="st-pane-ssl" class="st-pane">
-          <div class="card">
-            <div class="card-h">
-              <div class="card-t">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-                <span>وضعیت فعلی گواهی SSL و HTTPS ربات</span>
-              </div>
-              <span class="pill mono" id="ssl-st-pill">HTTP (بدون SSL)</span>
-            </div>
-            <div class="card-b">
-              <div class="grid3" style="margin-bottom:12px;">
-                <div class="upd-kv" style="margin:0;"><span>دامنه فعال</span><b id="ssl-cur-dom" class="mono">—</b></div>
-                <div class="upd-kv" style="margin:0;"><span>صادرکننده</span><b id="ssl-cur-iss" class="mono">—</b></div>
-                <div class="upd-kv" style="margin:0;"><span>اعتبار باقی‌مانده</span><b id="ssl-cur-exp" class="mono">—</b></div>
-              </div>
-              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-                <button type="button" class="btn sm ok hidden" id="btn-ssl-renew" onclick="renewSSL()">تمدید خودکار گواهی</button>
-                <button type="button" class="btn sm hidden" id="btn-ssl-dl" onclick="downloadSSLZip()">دانلود فایل‌های گواهی (.zip)</button>
-                <button type="button" class="btn sm bad hidden" id="btn-ssl-del" onclick="disableSSL()">حذف SSL و بازگشت به HTTP</button>
-                <span class="mono" style="font-size:11.5px;color:var(--mut);" id="ssl-url-hint"></span>
-              </div>
-            </div>
-          </div>
-
-          <div class="grid2">
-            <!-- 1. Automatic Let's Encrypt SSL -->
-            <div class="card">
-              <div class="card-h"><div class="card-t">صدور خودکار SSL رایگان (Let's Encrypt)</div></div>
-              <div class="card-b">
-                <p style="font-size:12px;color:var(--mut);margin-bottom:12px;">قبل از صدور، رکورد <code>A</code> دامنه را به IP این سرور متصل کنید و مطمئن شوید پورت <code>80</code> آزاد است. پس از صدور، پنل و وب‌هوک‌های ربات خودکار روی HTTPS فعال می‌شوند.</p>
-                <div class="field"><label>دامنه ربات / پنل (بدون https://)</label><input id="ssl-dom" class="inp mono" placeholder="bot.example.com"></div>
-                <div class="field"><label>ایمیل (اختیاری — برای Let's Encrypt)</label><input id="ssl-mail" class="inp mono" placeholder="admin@example.com"></div>
-                <button type="button" class="btn pri" id="btn-ssl-acme" onclick="issueACME()">صدور و فعال‌سازی خودکار SSL</button>
-                <pre id="ssl-out" class="upd-term hidden" style="margin-top:12px;"></pre>
-              </div>
-            </div>
-
-            <!-- 2. Custom PEM / Self-Signed -->
-            <div class="card">
-              <div class="card-h"><div class="card-t">نصب گواهی دستی (PEM) یا Self-Signed</div></div>
-              <div class="card-b">
-                <div class="field"><label>Certificate / Fullchain (PEM)</label><textarea id="ssl-pem-crt" class="ta mono" style="min-height:76px;" placeholder="-----BEGIN CERTIFICATE-----"></textarea></div>
-                <div class="field"><label>Private Key (PEM)</label><textarea id="ssl-pem-key" class="ta mono" style="min-height:76px;" placeholder="-----BEGIN PRIVATE KEY-----"></textarea></div>
-                <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                  <button type="button" class="btn pri sm" onclick="installCustomSSL('custom')">نصب گواهی دستی (PEM)</button>
-                  <button type="button" class="btn sm" onclick="installCustomSSL('selfsigned')">ساخت گواهی Self-Signed (۱۰ ساله)</button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Settings Tab 5: MControl Ecosystem & Outbound Proxy -->
-        <div id="st-pane-mcontrol" class="st-pane">
-          <div class="grid2">
+          <div class="page-wrap">
             <div class="card">
               <div class="card-h">
-                <div class="card-t">پروکسی SOCKS5 (اوتباند Xray پنل MControl)</div>
-                <span class="pill" id="st-px-st">Direct</span>
+                <div class="card-t">وضعیت فعلی گواهی SSL و HTTPS ربات</div>
+                <span class="pill mono" id="ssl-st-pill">HTTP (بدون SSL)</span>
               </div>
               <div class="card-b">
-                <div class="field"><label>آدرس پروکسی SOCKS5</label><input id="st-px" class="inp mono" placeholder="127.0.0.1:10808"></div>
-                <label class="chk"><span>عبور ترافیک ربات تلگرام و درگاه ارزی از SOCKS5</span><input type="checkbox" id="st-px-tg"></label>
-                <label class="chk"><span>عبور آپدیتر گیت‌هاب از SOCKS5</span><input type="checkbox" id="st-px-gh"></label>
-                <button type="button" class="btn pri" onclick="saveSettings()">ذخیره تنظیمات پروکسی</button>
+                <div class="grid3" style="margin-bottom:12px;">
+                  <div class="upd-kv" style="margin:0;"><span>دامنه فعال</span><b id="ssl-cur-dom" class="mono">—</b></div>
+                  <div class="upd-kv" style="margin:0;"><span>صادرکننده</span><b id="ssl-cur-iss" class="mono">—</b></div>
+                  <div class="upd-kv" style="margin:0;"><span>اعتبار باقی‌مانده</span><b id="ssl-cur-exp" class="mono">—</b></div>
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                  <button type="button" class="btn sm ok hidden" id="btn-ssl-renew" onclick="renewSSL()">تمدید خودکار گواهی</button>
+                  <button type="button" class="btn sm hidden" id="btn-ssl-dl" onclick="downloadSSLZip()">دانلود فایل‌های گواهی (.zip)</button>
+                  <button type="button" class="btn sm bad hidden" id="btn-ssl-del" onclick="disableSSL()">حذف SSL و بازگشت به HTTP</button>
+                  <span class="mono" style="font-size:11.5px;color:var(--mut);" id="ssl-url-hint"></span>
+                </div>
               </div>
             </div>
 
-            <div class="card">
-              <div class="card-h"><div class="card-t">اتصال به پنل مستر MControl</div></div>
-              <div class="card-b">
-                <div class="field"><label>آدرس پنل مستر MControl</label><input id="st-mc-url" class="inp mono" placeholder="https://master.domain.com:2053"></div>
-                <div class="field"><label>توکن API پنل MControl</label><input id="st-mc-tok" type="password" class="inp mono" placeholder="Bearer Token..."></div>
-                <button type="button" class="btn pri" onclick="saveSettings()">ذخیره اتصال MControl</button>
+            <div class="grid2">
+              <div class="card">
+                <div class="card-h"><div class="card-t">صدور خودکار SSL رایگان (Let's Encrypt)</div></div>
+                <div class="card-b">
+                  <p style="font-size:12px;color:var(--mut);margin-bottom:12px;">رکورد <code>A</code> دامنه را به IP سرور وصل کنید و مطمئن شوید پورت <code>80</code> آزاد است.</p>
+                  <div class="field"><label>دامنه (بدون https://)</label><input id="ssl-dom" class="inp mono" placeholder="bot.example.com"></div>
+                  <div class="field"><label>ایمیل (اختیاری)</label><input id="ssl-mail" class="inp mono" placeholder="admin@example.com"></div>
+                  <button type="button" class="btn pri" id="btn-ssl-acme" onclick="issueACME()">صدور و فعال‌سازی خودکار SSL</button>
+                  <pre id="ssl-out" class="upd-term hidden" style="margin-top:12px;"></pre>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-h"><div class="card-t">نصب گواهی دستی (PEM) یا Self-Signed</div></div>
+                <div class="card-b">
+                  <div class="field"><label>Certificate / Fullchain (PEM)</label><textarea id="ssl-pem-crt" class="ta mono" style="min-height:76px;" placeholder="-----BEGIN CERTIFICATE-----"></textarea></div>
+                  <div class="field"><label>Private Key (PEM)</label><textarea id="ssl-pem-key" class="ta mono" style="min-height:76px;" placeholder="-----BEGIN PRIVATE KEY-----"></textarea></div>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <button type="button" class="btn pri sm" onclick="installCustomSSL('custom')">نصب گواهی دستی</button>
+                    <button type="button" class="btn sm" onclick="installCustomSSL('selfsigned')">ساخت Self-Signed</button>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
         </div>
 
-        <!-- Settings Tab 6: Security & Backup -->
-        <div id="st-pane-security" class="st-pane">
-          <div class="grid2">
-            <div class="card">
-              <div class="card-h"><div class="card-t">تغییر رمز عبور حساب فعلی</div></div>
-              <div class="card-b">
-                <div class="field"><label>رمز عبور فعلی</label><input id="pw-cur" type="password" class="inp mono"></div>
-                <div class="field"><label>رمز عبور جدید (حداقل ۶ کاراکتر)</label><input id="pw-new" type="password" class="inp mono"></div>
-                <button type="button" class="btn pri" onclick="changeMyPassword()">تغییر رمز عبور</button>
+        <!-- 5.19 MControl Ecosystem -->
+        <div id="st-pane-mcontrol" class="st-pane">
+          <div class="page-wrap">
+            <div class="grid2">
+              <div class="card">
+                <div class="card-h">
+                  <div class="card-t">پروکسی SOCKS5 (اوتباند Xray پنل MControl)</div>
+                  <span class="pill" id="st-px-st">Direct</span>
+                </div>
+                <div class="card-b">
+                  <div class="field"><label>آدرس پروکسی SOCKS5</label><input id="st-px" class="inp mono" placeholder="127.0.0.1:10808"></div>
+                  <label class="chk"><span>عبور ترافیک ربات تلگرام و درگاه ارزی از SOCKS5</span><input type="checkbox" id="st-px-tg"></label>
+                  <label class="chk"><span>عبور آپدیتر گیت‌هاب از SOCKS5</span><input type="checkbox" id="st-px-gh"></label>
+                  <button type="button" class="btn pri" onclick="saveSettings()">ذخیره تنظیمات پروکسی</button>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-h"><div class="card-t">اتصال به پنل مستر MControl</div></div>
+                <div class="card-b">
+                  <div class="field"><label>آدرس پنل مستر MControl</label><input id="st-mc-url" class="inp mono" placeholder="https://master.domain.com:2053"></div>
+                  <div class="field"><label>توکن API پنل MControl</label><input id="st-mc-tok" type="password" class="inp mono" placeholder="Bearer Token..."></div>
+                  <button type="button" class="btn pri" onclick="saveSettings()">ذخیره اتصال MControl</button>
+                </div>
               </div>
             </div>
+          </div>
+        </div>
 
+        <!-- 5.20 Auto-Backup & Alerts (Dedicated Page) -->
+        <div id="st-pane-backup" class="st-pane">
+          <div class="page-narrow">
             <div class="card">
               <div class="card-h"><div class="card-t">بکاپ خودکار تلگرام و هشدارهای هوشمند</div></div>
               <div class="card-b">
@@ -1686,11 +1779,25 @@ tr:last-child td { border-bottom: 0; }
                 </div>
                 <label class="chk"><span>هشدار قطع و وصل شدن سرورهای 3X-UI در تلگرام</span><input type="checkbox" id="st-al-srv"></label>
                 <label class="chk"><span>ارسال یادآوری تمدید ۲۴ ساعت قبل از انقضای سرویس</span><input type="checkbox" id="st-al-exp"></label>
-                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
+                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
                   <button type="button" class="btn pri sm" onclick="saveSettings()">ذخیره اتوماسیون</button>
                   <button type="button" class="btn ok sm" id="btn-bak-tg" onclick="sendBackupToTG()">ارسال بکاپ به تلگرام (.zip)</button>
-                  <button type="button" class="btn sm" onclick="downloadDB()">دانلود فایل دیتابیس (.db)</button>
+                  <button type="button" class="btn sm" onclick="downloadDB()">دانلود دیتابیس (.db)</button>
                 </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 5.21 Security & Password Change (Dedicated Page) -->
+        <div id="st-pane-security" class="st-pane">
+          <div class="page-narrow">
+            <div class="card">
+              <div class="card-h"><div class="card-t">تغییر رمز عبور حساب فعلی</div></div>
+              <div class="card-b">
+                <div class="field"><label>رمز عبور فعلی</label><input id="pw-cur" type="password" class="inp mono"></div>
+                <div class="field"><label>رمز عبور جدید (حداقل ۶ کاراکتر)</label><input id="pw-new" type="password" class="inp mono"></div>
+                <button type="button" class="btn pri" onclick="changeMyPassword()">تغییر رمز عبور</button>
               </div>
             </div>
           </div>
@@ -2026,10 +2133,10 @@ function goSetupStep(n) {
 
 async function boot() {
   const meta = await fetch('/api/meta').then(r => r.json()).catch(() => ({}));
-  $('auth-ver').textContent = 'v' + (meta.version || '0.3.0') + ' · Go Edition';
-  $('nav-ver').textContent = 'v' + (meta.version || '0.3.0');
-  if ($('nav-ver-lbl')) $('nav-ver-lbl').textContent = 'v' + (meta.version || '0.3.0');
-  $('upd-cur-ver').textContent = 'v' + (meta.version || '0.3.0');
+  $('auth-ver').textContent = 'v' + (meta.version || '0.3.2') + ' · Go Edition';
+  $('nav-ver').textContent = 'v' + (meta.version || '0.3.2');
+  if ($('nav-ver-lbl')) $('nav-ver-lbl').textContent = 'v' + (meta.version || '0.3.2');
+  $('upd-cur-ver').textContent = 'v' + (meta.version || '0.3.2');
   if (meta.brand_name) { $('auth-brand').textContent = meta.brand_name; $('nav-brand').textContent = meta.brand_name; }
   SETUP_MODE = !meta.setup_done;
   if (SETUP_MODE || !TOKEN) {
@@ -2126,51 +2233,79 @@ function logout() {
 
 function goTab(name) {
   toggleRail(false);
+  if (name === 'catalog') name = 'products';
+  if (name === 'commerce') name = 'orders';
   document.querySelectorAll('main > section').forEach(s => s.classList.add('hidden'));
-  $('tab-' + name).classList.remove('hidden');
+  const sec = $('tab-' + name);
+  if (sec) sec.classList.remove('hidden');
   document.querySelectorAll('.nav-btn[data-t]').forEach(b => b.classList.toggle('active', b.dataset.t === name));
   syncActiveRailGroup();
-  const titles = { dash: 'داشبورد', servers: 'سرورهای 3X-UI', catalog: 'محصولات و انبار دیجیتال', coupons: 'کدهای تخفیف', commerce: 'کاربران، سفارش‌ها، مالی و تیکت‌ها', settings: 'تنظیمات سیستم', updater: 'آپدیتر سیستم' };
+  const titles = {
+    dash: 'داشبورد',
+    servers: 'سرورهای 3X-UI',
+    categories: 'دسته‌بندی محصولات',
+    products: 'محصولات و انبار دیجیتال',
+    users: 'کاربران تلگرام',
+    orders: 'سفارش‌ها و سرویس‌ها',
+    tickets: 'تیکت‌های پشتیبانی',
+    payments: 'تراکنش‌ها و تایید فیش',
+    coupons: 'کدهای تخفیف',
+    settings: 'تنظیمات سیستم',
+    updater: 'مرکز بروزرسانی'
+  };
   $('page-title').textContent = titles[name] || name;
   if (name === 'dash') loadOverview();
   if (name === 'servers') loadServers();
-  if (name === 'catalog') loadCatalog();
+  if (name === 'categories' || name === 'products') loadCatalog();
   if (name === 'coupons') loadCoupons();
-  if (name === 'commerce') loadCommerce();
-  if (name === 'settings') { loadSettings(); loadAdmins(); }
+  if (name === 'payments') loadPayments();
+  if (name === 'orders') loadOrders();
+  if (name === 'tickets') loadTickets();
+  if (name === 'users') loadUsers();
   if (name === 'updater') loadSettings();
 }
 
 function goSettingsTab(sub) {
   toggleRail(false);
+  if (sub === 'appearance') sub = 'keyboard';
+  if (sub === 'admins') sub = 'tg_admins';
+  if (sub === 'growth') sub = 'trial';
   document.querySelectorAll('main > section').forEach(s => s.classList.add('hidden'));
   $('tab-settings').classList.remove('hidden');
   document.querySelectorAll('.nav-btn[data-t]').forEach(b => b.classList.toggle('active', b.dataset.t === ('set:' + sub)));
   syncActiveRailGroup();
   document.querySelectorAll('.st-pane').forEach(p => p.classList.toggle('active', p.id === 'st-pane-' + sub));
   const subTitles = {
-    bot: 'اتصال ربات و پیام همگانی',
-    appearance: 'ظاهر، متن‌ها و دکمه‌های ربات',
-    provisioning: 'ساخت یوزر، امکانات کلاینت و بکگراند QR',
-    presets: 'پریست‌ها و گروه‌بندی کاربران',
-    growth: 'اکانت تست، کانال اجباری و رفرال',
+    bot: 'اتصال و توکن ربات',
+    broadcast: 'پیام همگانی (Broadcast)',
+    welcome: 'پیام خوش‌آمدگویی، بنر و قوانین',
+    keyboard: 'کیبورد، دکمه‌ها و رنگ‌بندی ربات',
+    provisioning: 'ساخت یوزر و امکانات کلاینت',
+    qr_studio: 'بکگراند اختصاصی QR Code',
+    presets: 'پریست‌های آماده ساخت یوزر',
+    groups: 'گروه‌بندی کاربران و تخفیف‌ها',
+    trial: 'اکانت تست رایگان 3X-UI',
+    forcejoin: 'عضویت اجباری کانال',
+    referral: 'زیرمجموعه‌گیری و پورسانت (رفرال)',
     bots: 'مدیریت ربات‌ها (مستر و زیرمجموعه‌ها)',
     ui_theme: 'ظاهر و تم داشبورد',
-    admins: 'ادمین‌ها و دسترسی‌ها',
+    tg_admins: 'ادمین‌های ربات تلگرام',
+    web_admins: 'ادمین‌های پنل وب',
     card: 'کارت‌به‌کارت و وب‌هوک پیامک',
     crypto: 'درگاه ارزی (Crypto)',
     ssl: 'دامنه و گواهی SSL',
     mcontrol: 'اکوسیستم MControl',
-    security: 'امنیت، هشدارها و بکاپ خودکار'
+    backup: 'بکاپ خودکار و هشدارها',
+    security: 'تغییر رمز عبور'
   };
   $('page-title').textContent = subTitles[sub] || 'تنظیمات';
   if (sub === 'ui_theme') { applyUIPrefs(); return; }
   loadSettings();
-  if (sub === 'admins') loadAdmins();
+  if (sub === 'tg_admins' || sub === 'web_admins') loadAdmins();
   if (sub === 'ssl') loadSSLStatus();
-  if (sub === 'presets') loadPresetsAndGroups();
+  if (sub === 'presets' || sub === 'groups') loadPresetsAndGroups();
   if (sub === 'bots') loadBotsList();
-  if (sub === 'provisioning') setTimeout(refreshQRPreview, 150);
+  if (sub === 'qr_studio') setTimeout(refreshQRPreview, 150);
 }
 
 async function loadOverview() {
@@ -2372,7 +2507,7 @@ async function addProduct() {
     price_usd: $('pr-usd').value.trim() || '0', description: $('pr-desc').value.trim()
   });
   if (!r.ok) return toast(r.error || 'خطا', 'bad');
-  $('pr-name').value = ''; toast('محصول ثبت شد'); loadCatalog();
+  $('pr-name').value = ''; if ($('prod-add-card')) $('prod-add-card').classList.add('hidden'); toast('محصول ثبت شد'); loadCatalog();
 }
 async function delProduct(id) { if (!confirm('محصول حذف شود؟')) return; await api('/api/products/' + id, 'DELETE'); loadCatalog(); }
 
@@ -2396,42 +2531,56 @@ async function saveStockBulk() {
 }
 async function delStock(id) { await api('/api/stock/' + id, 'DELETE'); openStock(CUR_STOCK_PID, $('stk-title').textContent.replace('انبار دیجیتال: ','')); loadCatalog(); }
 
-/* ── Commerce ── */
-async function loadCommerce() {
-  const [pr, or, ur, tr] = await Promise.all([api('/api/payments'), api('/api/orders'), api('/api/users'), api('/api/tickets')]);
-  const tks = (tr && tr.tickets) || [];
-  if ($('tk-open-cnt')) $('tk-open-cnt').textContent = tks.filter(x => x.status === 'open').length + ' باز';
-  if ($('tb-tickets')) $('tb-tickets').innerHTML = tks.map(t => `
-    <tr>
-      <td class="mono">#${t.id}</td>
-      <td><b>${esc(t.full_name || '—')}</b><div class="mono" style="font-size:11px;color:var(--mut);">${t.user_id}</div></td>
-      <td style="max-width:260px;white-space:pre-wrap;font-size:12px;">${esc(t.message)}</td>
-      <td style="max-width:220px;white-space:pre-wrap;font-size:11.5px;color:var(--mut);">${esc(t.admin_reply || '—')}</td>
-      <td><span class="pill ${t.status === 'open' ? 'warn' : (t.status === 'answered' ? 'ok' : '')}">${esc(t.status)}</span></td>
-      <td><button class="btn pri sm" onclick="replyTicket(${t.id})">پاسخ</button> ${t.status !== 'closed' ? `<button class="btn sm" onclick="closeTicket(${t.id})">بستن</button>` : ''}</td>
-    </tr>`).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--mut);">تیکتی ثبت نشده</td></tr>';
-  $('tb-pays').innerHTML = ((pr && pr.payments) || []).map(p => `
+/* ── Commerce (Split into Fast Dedicated Loaders) ── */
+let PAY_FILTER = '';
+function setPayFilter(st) {
+  PAY_FILTER = st;
+  document.querySelectorAll('.filter-pills .btn[data-pf]').forEach(b => b.classList.toggle('active', b.dataset.pf === st));
+  loadPayments();
+}
+async function loadPayments() {
+  const pr = await api('/api/payments' + (PAY_FILTER ? ('?status=' + encodeURIComponent(PAY_FILTER)) : ''));
+  if ($('tb-pays')) $('tb-pays').innerHTML = ((pr && pr.payments) || []).map(p => `
     <tr>
       <td class="mono">${esc(p.ref_code)}</td>
       <td class="mono">${p.user_id}</td>
       <td class="mono">${esc(p.method)}</td>
       <td class="mono">${fmt(p.amount_irr)} T ${p.amount_usd && p.amount_usd !== '0' ? ('/ $' + esc(p.amount_usd)) : ''}</td>
-      <td style="max-width:200px;word-break:break-all;font-size:11.5px;">${esc(p.receipt_note || '—')}</td>
+      <td style="max-width:220px;word-break:break-all;font-size:11.5px;">${esc(p.receipt_note || '—')}</td>
       <td><span class="pill ${p.status === 'paid' ? 'ok' : (p.status === 'waiting' ? 'warn' : 'bad')}">${esc(p.status)}</span></td>
-      <td>${p.status === 'waiting' || p.status === 'pending' ? `<button class="btn ok sm" onclick="approvePay(${p.id})">تایید</button> <button class="btn bad sm" onclick="rejectPay(${p.id})">رد</button>` : '—'}</td>
-    </tr>`).join('') || '<tr><td colspan="7" style="text-align:center;color:var(--mut);">تراکنشی نیست</td></tr>';
-
-  $('tb-ords').innerHTML = ((or && or.orders) || []).map(o => `
+      <td style="white-space:nowrap;">${p.status === 'waiting' || p.status === 'pending' ? `<button class="btn ok sm" onclick="approvePay(${p.id})">تایید</button> <button class="btn bad sm" onclick="rejectPay(${p.id})">رد</button>` : '—'}</td>
+    </tr>`).join('') || '<tr><td colspan="7" style="text-align:center;color:var(--mut);padding:24px;">تراکنشی یافت نشد</td></tr>';
+}
+async function loadOrders() {
+  const or = await api('/api/orders');
+  if ($('tb-ords')) $('tb-ords').innerHTML = ((or && or.orders) || []).map(o => `
     <tr>
       <td class="mono">${esc(o.order_code)}</td>
       <td class="mono">${o.user_id}</td>
       <td>${esc(o.product_name)}</td>
       <td class="mono">${fmt(o.amount_irr)}</td>
       <td><span class="pill ${o.status === 'active' || o.status === 'delivered' ? 'ok' : 'warn'}">${esc(o.status)}</span></td>
-      <td>${o.status === 'pending' ? `<button class="btn pri sm" onclick="deliverManual(${o.id})">تحویل دستی</button>` : `<span class="mono" style="font-size:11px;">${esc((o.sub_url || o.delivered_data || '').slice(0, 42))}</span>`}</td>
-    </tr>`).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--mut);">سفارشی نیست</td></tr>';
-
-  $('tb-users').innerHTML = ((ur && ur.users) || []).map(u => `
+      <td>${o.status === 'pending' ? `<button class="btn pri sm" onclick="deliverManual(${o.id})">تحویل دستی</button>` : `<span class="mono" style="font-size:11px;">${esc((o.sub_url || o.delivered_data || '').slice(0, 46))}</span>`}</td>
+    </tr>`).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--mut);padding:24px;">سفارشی ثبت نشده است</td></tr>';
+}
+async function loadTickets() {
+  const tr = await api('/api/tickets');
+  const tks = (tr && tr.tickets) || [];
+  if ($('tk-open-cnt')) $('tk-open-cnt').textContent = tks.filter(x => x.status === 'open').length + ' باز';
+  if ($('tb-tickets')) $('tb-tickets').innerHTML = tks.map(t => `
+    <tr>
+      <td class="mono">#${t.id}</td>
+      <td><b>${esc(t.full_name || '—')}</b><div class="mono" style="font-size:11px;color:var(--mut);">${t.user_id}</div></td>
+      <td style="max-width:280px;white-space:pre-wrap;font-size:12px;">${esc(t.message)}</td>
+      <td style="max-width:240px;white-space:pre-wrap;font-size:11.5px;color:var(--mut);">${esc(t.admin_reply || '—')}</td>
+      <td><span class="pill ${t.status === 'open' ? 'warn' : (t.status === 'answered' ? 'ok' : '')}">${esc(t.status)}</span></td>
+      <td style="white-space:nowrap;"><button class="btn pri sm" onclick="replyTicket(${t.id})">پاسخ</button> ${t.status !== 'closed' ? `<button class="btn sm" onclick="closeTicket(${t.id})">بستن</button>` : ''}</td>
+    </tr>`).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--mut);padding:24px;">تیکتی ثبت نشده است</td></tr>';
+}
+async function loadUsers() {
+  const q = ($('usr-search')?.value || '').trim();
+  const ur = await api('/api/users' + (q ? ('?q=' + encodeURIComponent(q)) : ''));
+  if ($('tb-users')) $('tb-users').innerHTML = ((ur && ur.users) || []).map(u => `
     <tr>
       <td class="mono">${u.id}</td>
       <td><b>${esc(u.full_name)}</b> <span class="mono" style="color:var(--mut);">@${esc(u.username || '—')}</span>${u.group_name ? ` <span class="pill sky" style="font-size:10px;">${esc(u.group_name)}</span>` : ''}</td>
@@ -2439,7 +2588,13 @@ async function loadCommerce() {
       <td class="mono">${u.order_count || 0}</td>
       <td><span class="pill ${u.blocked ? 'bad' : 'ok'}">${u.blocked ? 'مسدود' : 'فعال'}</span></td>
       <td style="white-space:nowrap;"><button class="btn ok sm" onclick="adjBal(${u.id})">+/- موجودی</button> <button class="btn sm" onclick="setUserGroupPrompt(${u.id})">گروه</button> <button class="btn ${u.blocked ? 'ok' : 'bad'} sm" onclick="togBlk(${u.id})">${u.blocked ? 'آزاد' : 'مسدود'}</button></td>
-    </tr>`).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--mut);">کاربری نیست</td></tr>';
+    </tr>`).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--mut);padding:24px;">کاربری یافت نشد</td></tr>';
+}
+async function loadCommerce() {
+  if (!$('tab-payments').classList.contains('hidden')) await loadPayments();
+  if (!$('tab-orders').classList.contains('hidden')) await loadOrders();
+  if (!$('tab-tickets').classList.contains('hidden')) await loadTickets();
+  if (!$('tab-users').classList.contains('hidden')) await loadUsers();
 }
 async function approvePay(id) {
   const r = await api('/api/payments/' + id + '/approve', 'POST');
@@ -2900,12 +3055,12 @@ async function checkUpdatesModal(notify = false) {
     // Update topbar MControl-style floating bubble
     const vb = $('nav-ver-bubble'), vLbl = $('nav-ver-lbl');
     if (vb && vLbl) {
-      vLbl.textContent = 'v' + (rel.current_version || '0.3.0');
+      vLbl.textContent = 'v' + (rel.current_version || '0.3.2');
       vb.classList.toggle('has-upd', !!rel.available);
       vb.title = rel.available ? ('نسخه جدید ' + rel.latest_tag + ' آماده نصب است') : ('MBot v' + rel.current_version);
     }
-    if ($('nav-ver')) $('nav-ver').textContent = 'v' + (rel.current_version || '0.3.0');
-    if ($('upd-cur-ver')) $('upd-cur-ver').textContent = 'v' + (rel.current_version || '0.3.0');
+    if ($('nav-ver')) $('nav-ver').textContent = 'v' + (rel.current_version || '0.3.2');
+    if ($('upd-cur-ver')) $('upd-cur-ver').textContent = 'v' + (rel.current_version || '0.3.2');
 
     // Populate modal KV rows
     if ($('updm-cur')) {

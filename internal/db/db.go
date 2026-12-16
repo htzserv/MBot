@@ -1407,6 +1407,10 @@ func (s *Store) IncrementTrialUsed(botID, userID int64, maxAllowed int) error {
 	return err
 }
 
+func (s *Store) DecrementTrialUsed(botID, userID int64) {
+	_, _ = s.db.Exec("UPDATE users SET trial_used = CASE WHEN trial_used > 0 THEN trial_used - 1 ELSE 0 END WHERE bot_id=? AND id=?", normBotID(botID), userID)
+}
+
 func (s *Store) AdjustUserBalance(botID, id, delta int64) (int64, error) {
 	botID = normBotID(botID)
 	s.mu.Lock()
