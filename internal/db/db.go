@@ -250,7 +250,36 @@ func (s *Store) migrate() error {
 		);`,
 		`CREATE INDEX IF NOT EXISTS idx_stock_prod_sold ON stock_items(product_id, sold);`,
 		`CREATE INDEX IF NOT EXISTS idx_orders_user ON orders(user_id, created_at);`,
+		`CREATE TABLE IF NOT EXISTS coupons (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			code TEXT UNIQUE NOT NULL,
+			kind TEXT NOT NULL DEFAULT 'percent',
+			value INTEGER NOT NULL DEFAULT 0,
+			max_uses INTEGER NOT NULL DEFAULT 0,
+			used_count INTEGER NOT NULL DEFAULT 0,
+			expires_at INTEGER NOT NULL DEFAULT 0,
+			enabled INTEGER NOT NULL DEFAULT 1,
+			created_at INTEGER NOT NULL
+		);`,
+		`CREATE TABLE IF NOT EXISTS coupon_uses (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			coupon_id INTEGER NOT NULL,
+			user_id INTEGER NOT NULL,
+			order_id INTEGER NOT NULL DEFAULT 0,
+			created_at INTEGER NOT NULL
+		);`,
+		`CREATE TABLE IF NOT EXISTS tickets (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			user_id INTEGER NOT NULL,
+			subject TEXT NOT NULL DEFAULT '',
+			message TEXT NOT NULL,
+			admin_reply TEXT NOT NULL DEFAULT '',
+			status TEXT NOT NULL DEFAULT 'open',
+			created_at INTEGER NOT NULL,
+			updated_at INTEGER NOT NULL
+		);`,
 		`CREATE INDEX IF NOT EXISTS idx_payments_status ON payments(status, created_at);`,
+		`CREATE INDEX IF NOT EXISTS idx_tickets_status ON tickets(status, updated_at);`,
 	}
 	for _, q := range stmts {
 		if _, err := s.db.Exec(q); err != nil {
@@ -258,6 +287,11 @@ func (s *Store) migrate() error {
 		}
 	}
 	_, _ = s.db.Exec("ALTER TABLE admins ADD COLUMN role TEXT NOT NULL DEFAULT 'superadmin'")
+	_, _ = s.db.Exec("ALTER TABLE users ADD COLUMN rules_accepted INTEGER NOT NULL DEFAULT 0")
+	_, _ = s.db.Exec("ALTER TABLE users ADD COLUMN trial_used INTEGER NOT NULL DEFAULT 0")
+	_, _ = s.db.Exec("ALTER TABLE users ADD COLUMN referred_by INTEGER NOT NULL DEFAULT 0")
+	_, _ = s.db.Exec("ALTER TABLE users ADD COLUMN referral_earnings_irr INTEGER NOT NULL DEFAULT 0")
+	_, _ = s.db.Exec("ALTER TABLE orders ADD COLUMN expiry_notified INTEGER NOT NULL DEFAULT 0")
 	return nil
 }
 
@@ -496,16 +530,40 @@ func (s *Store) SetSettingRaw(k, v string) error {
 
 func (s *Store) GetSettings() Settings {
 	st := Settings{
-		BrandName:          "MBot Store",
-		Language:           "fa",
-		CardEnabled:        true,
-		CryptoPayCurrency:  "usdttrc20",
+		BrandName:           "MBot Store",
+		Language:            "fa",
+		MenuMode:            "inline",
+		WelcomeText:         "<b>{brand}</b>\n────────────────────\n▪ کاربر: <b>{name}</b> (<code>{id}</code>)\n▪ موجودی کیف پول: <b>{balance} تومان</b>\n\nبخش مورد نظر را انتخاب کنید:",
+		HelpText:            "<b>◎ راهنمای اتصال</b>\n────────────────────\n۱. لینک اشتراک (Subscription) خود را از بخش «سرویس‌های من» کپی کنید.\n۲. در اپلیکیشن v2rayNG (اندروید)، Streisand / V2Box (آیفون) یا Hiddify (ویندوز/مک) گزینه Import from Clipboard را بزنید.\n۳. اشتراک را Update کرده و متصل شوید.",
+		RulesText:           "<b>▪ قوانین و شرایط استفاده</b>\n────────────────────\n۱. استفاده از سرویس‌ها صرفاً برای دسترسی آزاد به اینترنت مجاز است.\n۲. مسئولیت نگهداری از لینک اشتراک بر عهده کاربر است.\n۳. در صورت بروز مشکل، از بخش پشتیبانی تیکت ثبت کنید.",
+		MaintenanceText:     "▪ ربات در حال بروزرسانی و نگهداری فنی است. لطفاً چند دقیقه دیگر دوباره تلاش کنید.",
+		BtnShop:             "◆ خرید سرویس / محصول",
+		BtnOrders:           "▪ سرویس‌های من",
+		BtnWallet:           "◈ کیف پول و شارژ",
+		BtnTrial:            "▸ اکانت تست رایگان",
+		BtnReferral:         "◎ دعوت دوستان و درآمد",
+		BtnSupport:          "≡ پشتیبانی و تیکت",
+		BtnHelp:             "▫ راهنمای اتصال",
+		ShowShop:            BoolPtr(true),
+		ShowOrders:          BoolPtr(true),
+		ShowWallet:          BoolPtr(true),
+		ShowSupport:         BoolPtr(true),
+		ShowHelp:            BoolPtr(true),
+		ShowCoupons:         BoolPtr(true),
+		TrialTrafficMB:      500,
+		TrialHours:          24,
+		TrialMaxPerUsr:      1,
+		ReferralPercent:     10,
+		AlertServerHealth:   true,
+		AlertExpiry24h:      true,
+		CardEnabled:         true,
+		CryptoPayCurrency:   "usdttrc20",
 		ManualCryptoNetwork: "TRC20",
-		USDToIRRRate:       75000,
-		SocksProxy:         "127.0.0.1:10808",
-		UseProxyTelegram:   true,
-		UseProxyGitHub:     true,
-		UpdaterRepo:        "htzserv/MBot",
+		USDToIRRRate:        75000,
+		SocksProxy:          "127.0.0.1:10808",
+		UseProxyTelegram:    true,
+		UseProxyGitHub:      true,
+		UpdaterRepo:         "htzserv/MBot",
 	}
 	raw := s.GetSettingRaw("app_settings_json")
 	if raw != "" {
@@ -527,6 +585,31 @@ func (s *Store) GetSettings() Settings {
 	if st.Language != "en" && st.Language != "fa" {
 		st.Language = "fa"
 	}
+	if st.MenuMode != "reply" {
+		st.MenuMode = "inline"
+	}
+	if st.TrialMaxPerUsr <= 0 {
+		st.TrialMaxPerUsr = 1
+	}
+	if st.TrialTrafficMB <= 0 {
+		st.TrialTrafficMB = 500
+	}
+	if st.TrialHours <= 0 {
+		st.TrialHours = 24
+	}
+	if st.BtnShop == "" { st.BtnShop = "◆ خرید سرویس / محصول" }
+	if st.BtnOrders == "" { st.BtnOrders = "▪ سرویس‌های من" }
+	if st.BtnWallet == "" { st.BtnWallet = "◈ کیف پول و شارژ" }
+	if st.BtnTrial == "" { st.BtnTrial = "▸ اکانت تست رایگان" }
+	if st.BtnReferral == "" { st.BtnReferral = "◎ دعوت دوستان و درآمد" }
+	if st.BtnSupport == "" { st.BtnSupport = "≡ پشتیبانی و تیکت" }
+	if st.BtnHelp == "" { st.BtnHelp = "▫ راهنمای اتصال" }
+	if st.ShowShop == nil { st.ShowShop = BoolPtr(true) }
+	if st.ShowOrders == nil { st.ShowOrders = BoolPtr(true) }
+	if st.ShowWallet == nil { st.ShowWallet = BoolPtr(true) }
+	if st.ShowSupport == nil { st.ShowSupport = BoolPtr(true) }
+	if st.ShowHelp == nil { st.ShowHelp = BoolPtr(true) }
+	if st.ShowCoupons == nil { st.ShowCoupons = BoolPtr(true) }
 	return st
 }
 
@@ -845,15 +928,67 @@ func (s *Store) UpsertUser(id int64, username, fullName, defaultLang string) (*U
 
 func (s *Store) GetUser(id int64) (*User, error) {
 	var u User
-	var blk int
-	err := s.db.QueryRow(`SELECT id, username, full_name, balance_irr, blocked, lang, created_at, last_seen_at,
-		(SELECT COUNT(*) FROM orders o WHERE o.user_id = users.id) FROM users WHERE id = ?`, id).
-		Scan(&u.ID, &u.Username, &u.FullName, &u.BalanceIRR, &blk, &u.Lang, &u.CreatedAt, &u.LastSeenAt, &u.OrderCount)
+	var blk, ra int
+	err := s.db.QueryRow(`SELECT id, username, full_name, balance_irr, blocked, lang, rules_accepted, trial_used, referred_by, referral_earnings_irr, created_at, last_seen_at,
+		(SELECT COUNT(*) FROM orders o WHERE o.user_id = users.id),
+		(SELECT COUNT(*) FROM users r WHERE r.referred_by = users.id) FROM users WHERE id = ?`, id).
+		Scan(&u.ID, &u.Username, &u.FullName, &u.BalanceIRR, &blk, &u.Lang, &ra, &u.TrialUsed, &u.ReferredBy, &u.ReferralEarningsIRR, &u.CreatedAt, &u.LastSeenAt, &u.OrderCount, &u.ReferralCount)
 	if err != nil {
 		return nil, err
 	}
 	u.Blocked = blk == 1
+	u.RulesAccepted = ra == 1
 	return &u, nil
+}
+
+func (s *Store) AcceptUserRules(id int64) error {
+	_, err := s.db.Exec("UPDATE users SET rules_accepted=1 WHERE id=?", id)
+	return err
+}
+
+func (s *Store) SetUserReferrerIfEmpty(userID, referrerID int64) (bool, error) {
+	if userID <= 0 || referrerID <= 0 || userID == referrerID {
+		return false, nil
+	}
+	var exists int
+	if err := s.db.QueryRow("SELECT COUNT(*) FROM users WHERE id=?", referrerID).Scan(&exists); err != nil || exists == 0 {
+		return false, nil
+	}
+	res, err := s.db.Exec("UPDATE users SET referred_by=? WHERE id=? AND referred_by=0", referrerID, userID)
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
+}
+
+func (s *Store) CreditReferralCommission(referrerID, amountIRR int64) (int64, error) {
+	if referrerID <= 0 || amountIRR <= 0 {
+		return 0, nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, err := s.db.Exec("UPDATE users SET balance_irr = balance_irr + ?, referral_earnings_irr = referral_earnings_irr + ? WHERE id=?", amountIRR, amountIRR, referrerID)
+	if err != nil {
+		return 0, err
+	}
+	var bal int64
+	_ = s.db.QueryRow("SELECT balance_irr FROM users WHERE id=?", referrerID).Scan(&bal)
+	return bal, nil
+}
+
+func (s *Store) IncrementTrialUsed(userID int64, maxAllowed int) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var used int
+	if err := s.db.QueryRow("SELECT trial_used FROM users WHERE id=?", userID).Scan(&used); err != nil {
+		return err
+	}
+	if maxAllowed > 0 && used >= maxAllowed {
+		return errors.New("trial limit reached")
+	}
+	_, err := s.db.Exec("UPDATE users SET trial_used = trial_used + 1 WHERE id=?", userID)
+	return err
 }
 
 func (s *Store) ListUsers(query string, limit, offset int) ([]User, int, error) {
@@ -1108,6 +1243,8 @@ type DashboardStats struct {
 	UsersTotal     int   `json:"users_total"`
 	OrdersActive   int   `json:"orders_active"`
 	PaymentsWait   int   `json:"payments_wait"`
+	TicketsOpen    int   `json:"tickets_open"`
+	CouponsActive  int   `json:"coupons_active"`
 	RevenueIRR     int64 `json:"revenue_irr"`
 	StockAvailable int   `json:"stock_available"`
 }
@@ -1119,6 +1256,8 @@ func (s *Store) GetDashboardStats() DashboardStats {
 	_ = s.db.QueryRow("SELECT COUNT(*) FROM users").Scan(&st.UsersTotal)
 	_ = s.db.QueryRow("SELECT COUNT(*) FROM orders WHERE status IN ('active','delivered')").Scan(&st.OrdersActive)
 	_ = s.db.QueryRow("SELECT COUNT(*) FROM payments WHERE status='waiting'").Scan(&st.PaymentsWait)
+	_ = s.db.QueryRow("SELECT COUNT(*) FROM tickets WHERE status='open'").Scan(&st.TicketsOpen)
+	_ = s.db.QueryRow("SELECT COUNT(*) FROM coupons WHERE enabled=1").Scan(&st.CouponsActive)
 	_ = s.db.QueryRow("SELECT COALESCE(SUM(amount_irr),0) FROM payments WHERE status='paid'").Scan(&st.RevenueIRR)
 	_ = s.db.QueryRow("SELECT COUNT(*) FROM stock_items WHERE sold=0").Scan(&st.StockAvailable)
 	return st

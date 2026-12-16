@@ -25,10 +25,6 @@ type Category struct {
 	CreatedAt   int64  `json:"created_at"`
 }
 
-// Product supports multiple delivery types:
-// - "vpn_3xui": auto-creates a client on a linked 3X-UI server
-// - "digital_stock": auto-delivers 1 item from stock_items (datacenter accounts, licenses, ready servers)
-// - "manual_service": custom VPS / MControl tunnel order fulfilled by admin
 type Product struct {
 	ID           int64  `json:"id"`
 	CategoryID   int64  `json:"category_id"`
@@ -38,12 +34,12 @@ type Product struct {
 	Kind         string `json:"kind"` // vpn_3xui | digital_stock | manual_service
 	ServerID     int64  `json:"server_id"`
 	ServerName   string `json:"server_name,omitempty"`
-	InboundIDs   string `json:"inbound_ids"`  // optional override CSV of 3x-ui inbound IDs
-	TrafficGB    int    `json:"traffic_gb"`   // 0 = unlimited (for vpn_3xui)
-	DurationDays int    `json:"duration_days"`// 0 = unlimited (for vpn_3xui)
+	InboundIDs   string `json:"inbound_ids"`
+	TrafficGB    int    `json:"traffic_gb"`
+	DurationDays int    `json:"duration_days"`
 	IPLimit      int    `json:"ip_limit"`
-	PriceIRR     int64  `json:"price_irr"`    // Toman
-	PriceUSD     string `json:"price_usd"`    // Decimal string e.g. "2.50"
+	PriceIRR     int64  `json:"price_irr"`
+	PriceUSD     string `json:"price_usd"`
 	StockAvail   int    `json:"stock_avail,omitempty"`
 	Enabled      bool   `json:"enabled"`
 	SortOrder    int    `json:"sort_order"`
@@ -53,7 +49,7 @@ type Product struct {
 type StockItem struct {
 	ID         int64  `json:"id"`
 	ProductID  int64  `json:"product_id"`
-	Payload    string `json:"payload"`     // Account credentials / license / server login
+	Payload    string `json:"payload"`
 	Note       string `json:"note"`
 	Sold       bool   `json:"sold"`
 	OrderID    int64  `json:"order_id"`
@@ -63,36 +59,42 @@ type StockItem struct {
 }
 
 type User struct {
-	ID          int64  `json:"id"` // Telegram User ID
-	Username    string `json:"username"`
-	FullName    string `json:"full_name"`
-	BalanceIRR  int64  `json:"balance_irr"` // Wallet balance in Toman
-	Blocked     bool   `json:"blocked"`
-	Lang        string `json:"lang"` // fa | en
-	OrderCount  int    `json:"order_count,omitempty"`
-	CreatedAt   int64  `json:"created_at"`
-	LastSeenAt  int64  `json:"last_seen_at"`
+	ID                  int64  `json:"id"` // Telegram User ID
+	Username            string `json:"username"`
+	FullName            string `json:"full_name"`
+	BalanceIRR          int64  `json:"balance_irr"`
+	Blocked             bool   `json:"blocked"`
+	Lang                string `json:"lang"`
+	RulesAccepted       bool   `json:"rules_accepted"`
+	TrialUsed           int    `json:"trial_used"`
+	ReferredBy          int64  `json:"referred_by"`
+	ReferralCount       int    `json:"referral_count,omitempty"`
+	ReferralEarningsIRR int64  `json:"referral_earnings_irr"`
+	OrderCount          int    `json:"order_count,omitempty"`
+	CreatedAt           int64  `json:"created_at"`
+	LastSeenAt          int64  `json:"last_seen_at"`
 }
 
 type Order struct {
-	ID              int64  `json:"id"`
-	OrderCode       string `json:"order_code"`
-	UserID          int64  `json:"user_id"`
-	Username        string `json:"username,omitempty"`
-	ProductID       int64  `json:"product_id"`
-	ProductName     string `json:"product_name"`
-	ProductKind     string `json:"product_kind"`
-	ServerID        int64  `json:"server_id"`
-	AmountIRR       int64  `json:"amount_irr"`
-	AmountUSD       string `json:"amount_usd"`
-	Status          string `json:"status"` // pending | active | delivered | failed | cancelled
-	ClientEmail     string `json:"client_email"`
-	ClientUUID      string `json:"client_uuid"`
-	SubID           string `json:"sub_id"`
-	SubURL          string `json:"sub_url"`
-	DeliveredData   string `json:"delivered_data"`
-	ExpiresAt       int64  `json:"expires_at"`
-	CreatedAt       int64  `json:"created_at"`
+	ID             int64  `json:"id"`
+	OrderCode      string `json:"order_code"`
+	UserID         int64  `json:"user_id"`
+	Username       string `json:"username,omitempty"`
+	ProductID      int64  `json:"product_id"`
+	ProductName    string `json:"product_name"`
+	ProductKind    string `json:"product_kind"`
+	ServerID       int64  `json:"server_id"`
+	AmountIRR      int64  `json:"amount_irr"`
+	AmountUSD      string `json:"amount_usd"`
+	Status         string `json:"status"` // pending | active | delivered | failed | cancelled
+	ClientEmail    string `json:"client_email"`
+	ClientUUID     string `json:"client_uuid"`
+	SubID          string `json:"sub_id"`
+	SubURL         string `json:"sub_url"`
+	DeliveredData  string `json:"delivered_data"`
+	ExpiresAt      int64  `json:"expires_at"`
+	ExpiryNotified bool   `json:"expiry_notified"`
+	CreatedAt      int64  `json:"created_at"`
 }
 
 type Payment struct {
@@ -113,15 +115,87 @@ type Payment struct {
 	UpdatedAt   int64  `json:"updated_at"`
 }
 
+type Coupon struct {
+	ID         int64  `json:"id"`
+	Code       string `json:"code"`
+	Kind       string `json:"kind"` // percent | fixed
+	Value      int64  `json:"value"`
+	MaxUses    int    `json:"max_uses"` // 0 = unlimited
+	UsedCount  int    `json:"used_count"`
+	ExpiresAt  int64  `json:"expires_at"` // 0 = never
+	Enabled    bool   `json:"enabled"`
+	CreatedAt  int64  `json:"created_at"`
+}
+
+type Ticket struct {
+	ID         int64  `json:"id"`
+	UserID     int64  `json:"user_id"`
+	Username   string `json:"username,omitempty"`
+	FullName   string `json:"full_name,omitempty"`
+	Subject    string `json:"subject"`
+	Message    string `json:"message"`
+	AdminReply string `json:"admin_reply"`
+	Status     string `json:"status"` // open | answered | closed
+	CreatedAt  int64  `json:"created_at"`
+	UpdatedAt  int64  `json:"updated_at"`
+}
+
 type Settings struct {
 	BrandName string `json:"brand_name"`
 	Language  string `json:"language"` // fa | en
 
-	// Telegram Bot
+	// Telegram Bot Core
 	BotEnabled  bool   `json:"bot_enabled"`
 	BotToken    string `json:"bot_token"`
-	AdminIDs    string `json:"admin_ids"` // comma-separated Telegram admin IDs
+	AdminIDs    string `json:"admin_ids"`
 	SupportUser string `json:"support_user"`
+
+	// Bot Appearance, Texts & Menu Customization (v0.2.0 Bot Studio)
+	MenuMode        string `json:"menu_mode"`        // "inline" (single-message) | "reply" (persistent reply keyboard)
+	WelcomeText     string `json:"welcome_text"`     // supports {brand}, {name}, {balance}, {id}
+	HelpText        string `json:"help_text"`        // tutorial / connection guide text
+	RulesEnabled    bool   `json:"rules_enabled"`    // require user to accept rules once
+	RulesText       string `json:"rules_text"`       // terms of service text
+	MaintenanceMode bool   `json:"maintenance_mode"` // pause non-admin access cleanly
+	MaintenanceText string `json:"maintenance_text"`
+
+	// Custom Menu Button Labels & Visibility
+	BtnShop     string `json:"btn_shop"`
+	BtnOrders   string `json:"btn_orders"`
+	BtnWallet   string `json:"btn_wallet"`
+	BtnTrial    string `json:"btn_trial"`
+	BtnReferral string `json:"btn_referral"`
+	BtnSupport  string `json:"btn_support"`
+	BtnHelp     string `json:"btn_help"`
+	ShowShop    *bool  `json:"show_shop"`
+	ShowOrders  *bool  `json:"show_orders"`
+	ShowWallet  *bool  `json:"show_wallet"`
+	ShowSupport *bool  `json:"show_support"`
+	ShowHelp    *bool  `json:"show_help"`
+	ShowCoupons *bool  `json:"show_coupons"`
+
+	// Force-Join Channel
+	ForceJoinEnabled bool   `json:"force_join_enabled"`
+	ForceJoinChannel string `json:"force_join_channel"` // @channel or -100...
+	ForceJoinURL     string `json:"force_join_url"`     // https://t.me/...
+
+	// Free Trial 3X-UI Account
+	TrialEnabled   bool  `json:"trial_enabled"`
+	TrialServerID  int64 `json:"trial_server_id"`
+	TrialTrafficMB int   `json:"trial_traffic_mb"`
+	TrialHours     int   `json:"trial_hours"`
+	TrialMaxPerUsr int   `json:"trial_max_per_user"`
+
+	// Referral / Affiliate Growth Engine
+	ReferralEnabled    bool  `json:"referral_enabled"`
+	ReferralPercent    int   `json:"referral_percent"`    // commission % on referred user's purchases
+	ReferralBonusIRR   int64 `json:"referral_bonus_irr"`  // optional fixed signup bonus
+
+	// Background Automation & Telegram Auto-Backup
+	AutoBackupHours   int   `json:"auto_backup_hours"` // 0=off, 6, 12, 24, 48
+	BackupChatID      int64 `json:"backup_chat_id"`    // 0 = send to superadmins
+	AlertServerHealth bool  `json:"alert_server_health"`
+	AlertExpiry24h    bool  `json:"alert_expiry_24h"`
 
 	// Card-to-Card + Optional SMS Auto-Verify
 	CardEnabled    bool   `json:"card_enabled"`
@@ -132,27 +206,36 @@ type Settings struct {
 	SMSAutoApprove bool   `json:"sms_auto_approve"`
 
 	// Crypto Gateway (NOWPayments + Optional Manual USDT)
-	CryptoEnabled       bool   `json:"crypto_enabled"`
-	NOWPaymentsAPIKey   string `json:"nowpayments_api_key"`
+	CryptoEnabled        bool   `json:"crypto_enabled"`
+	NOWPaymentsAPIKey    string `json:"nowpayments_api_key"`
 	NOWPaymentsIPNSecret string `json:"nowpayments_ipn_secret"`
-	CryptoPayCurrency   string `json:"crypto_pay_currency"` // e.g. usdttrc20
-	ManualCryptoEnabled bool   `json:"manual_crypto_enabled"`
-	ManualCryptoWallet  string `json:"manual_crypto_wallet"`
-	ManualCryptoNetwork string `json:"manual_crypto_network"`
-	USDToIRRRate        int64  `json:"usd_to_irr_rate"` // e.g. 70000 Toman per USD
+	CryptoPayCurrency    string `json:"crypto_pay_currency"`
+	ManualCryptoEnabled  bool   `json:"manual_crypto_enabled"`
+	ManualCryptoWallet   string `json:"manual_crypto_wallet"`
+	ManualCryptoNetwork  string `json:"manual_crypto_network"`
+	USDToIRRRate         int64  `json:"usd_to_irr_rate"`
 
 	// MControl Ecosystem & Outbound Proxy
-	SocksProxy       string `json:"socks_proxy"`        // e.g. 127.0.0.1:10808 (MControl Xray Outbound)
+	SocksProxy       string `json:"socks_proxy"`
 	UseProxyTelegram bool   `json:"use_proxy_telegram"`
 	UseProxyGitHub   bool   `json:"use_proxy_github"`
 	MControlURL      string `json:"mcontrol_url"`
 	MControlToken    string `json:"mcontrol_token"`
 
 	// GitHub Updater
-	UpdaterRepo  string `json:"updater_repo"` // e.g. htzserv/MBot
+	UpdaterRepo  string `json:"updater_repo"`
 	UpdaterToken string `json:"updater_token"`
-	PublicURL    string `json:"public_url"` // e.g. https://shop.domain.com (for NOWPayments IPN callback)
+	PublicURL    string `json:"public_url"`
 }
+
+func BoolVal(p *bool, def bool) bool {
+	if p == nil {
+		return def
+	}
+	return *p
+}
+
+func BoolPtr(v bool) *bool { return &v }
 
 type WebAdmin struct {
 	ID        int64  `json:"id"`

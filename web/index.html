@@ -250,6 +250,37 @@ tr:last-child td { border-bottom: 0; }
   .ver-bubble { height: 32px; padding: 0 9px; font-size: 11px; }
 }
 
+
+/* Bot Studio Live Telegram Preview */
+.tg-sim {
+  background: linear-gradient(160deg, #0d1628, #0a101d);
+  border: 1px solid var(--bd-hi); border-radius: 16px; padding: 14px;
+}
+.tg-sim-hdr {
+  display: flex; align-items: center; gap: 9px; padding-bottom: 10px; margin-bottom: 10px;
+  border-bottom: 1px solid var(--bd); font-size: 12px; color: var(--mut);
+}
+.tg-sim-av {
+  width: 30px; height: 30px; border-radius: 50%; background: linear-gradient(135deg, var(--ac), var(--ac2));
+  display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 13px;
+}
+.tg-sim-bubble {
+  background: #17233a; border: 1px solid rgba(148,163,184,.18); border-radius: 13px;
+  padding: 11px 13px; font-size: 12.5px; line-height: 1.7; color: #e2e8f0;
+  white-space: pre-wrap; margin-bottom: 8px;
+}
+.tg-sim-kb { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.tg-sim-btn {
+  background: rgba(56,189,248,.13); border: 1px solid rgba(56,189,248,.28); color: #e0f2fe;
+  border-radius: 9px; padding: 8px 6px; text-align: center; font-size: 11.5px; font-weight: 700;
+}
+.tg-sim-kb.reply-mode {
+  background: #0f172a; border-top: 1px solid var(--bd); padding: 9px; border-radius: 11px; margin-top: 8px;
+}
+.tg-sim-kb.reply-mode .tg-sim-btn {
+  background: #1e293b; border-color: rgba(148,163,184,.2); color: #f1f5f9;
+}
+
 </style>
 </head>
 <body>
@@ -363,9 +394,13 @@ tr:last-child td { border-bottom: 0; }
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
         <span>محصولات و انبار دیجیتال</span>
       </button>
+      <button class="nav-btn" data-t="coupons" onclick="goTab('coupons')">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
+        <span>کدهای تخفیف</span>
+      </button>
       <button class="nav-btn" data-t="commerce" onclick="goTab('commerce')">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
-        <span>کاربران، سفارش‌ها و مالی</span>
+        <span>کاربران، سفارش‌ها و تیکت‌ها</span>
       </button>
     </div>
 
@@ -374,6 +409,14 @@ tr:last-child td { border-bottom: 0; }
       <button class="nav-btn" data-t="set:bot" onclick="goSettingsTab('bot')">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
         <span>ربات و عمومی</span>
+      </button>
+      <button class="nav-btn" data-t="set:appearance" onclick="goSettingsTab('appearance')">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+        <span>ظاهر، متن‌ها و دکمه‌ها</span>
+      </button>
+      <button class="nav-btn" data-t="set:growth" onclick="goSettingsTab('growth')">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+        <span>تست، کانال اجباری و رفرال</span>
       </button>
       <button class="nav-btn" data-t="set:admins" onclick="goSettingsTab('admins')">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
@@ -429,7 +472,7 @@ tr:last-child td { border-bottom: 0; }
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
           </span>
           <span class="ver-dot" id="nav-ver-dot"></span>
-          <span class="mono" id="nav-ver-lbl">v0.1.3</span>
+          <span class="mono" id="nav-ver-lbl">v0.2.1</span>
           <span class="ver-upd-drawer" id="nav-ver-drawer">
             <span style="opacity:.65">•</span>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
@@ -549,6 +592,43 @@ tr:last-child td { border-bottom: 0; }
         </div>
       </section>
 
+
+      <!-- 3.5 COUPONS / DISCOUNT CODES -->
+      <section id="tab-coupons" class="hidden">
+        <div class="grid2">
+          <div class="card">
+            <div class="card-h"><div class="card-t">ساخت کد تخفیف جدید</div></div>
+            <div class="card-b">
+              <div class="grid2">
+                <div class="field"><label>کد تخفیف (حروف لاتین)</label><input id="cp-code" class="inp mono" placeholder="OFF20"></div>
+                <div class="field"><label>نوع تخفیف</label>
+                  <select id="cp-kind" class="sel">
+                    <option value="percent">درصدی (%)</option>
+                    <option value="fixed">مبلغ ثابت (تومان)</option>
+                  </select>
+                </div>
+              </div>
+              <div class="grid3">
+                <div class="field"><label>مقدار (درصد یا تومان)</label><input id="cp-val" type="number" class="inp mono" value="20"></div>
+                <div class="field"><label>سقف استفاده (۰=نامحدود)</label><input id="cp-max" type="number" class="inp mono" value="50"></div>
+                <div class="field"><label>اعتبار (روز · ۰=همیشگی)</label><input id="cp-days" type="number" class="inp mono" value="30"></div>
+              </div>
+              <button type="button" class="btn pri" onclick="addCoupon()">ثبت کد تخفیف</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-h"><div class="card-t">لیست کدهای تخفیف</div><button type="button" class="btn sm" onclick="loadCoupons()">بروزرسانی</button></div>
+            <div class="tbl-wrap">
+              <table>
+                <thead><tr><th>کد</th><th>مقدار</th><th>مصرف</th><th>وضعیت</th><th>عملیات</th></tr></thead>
+                <tbody id="tb-coupons"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- 4. COMMERCE -->
       <section id="tab-commerce" class="hidden">
         <div class="card">
@@ -558,6 +638,10 @@ tr:last-child td { border-bottom: 0; }
         <div class="card">
           <div class="card-h"><div class="card-t">سفارش‌ها</div></div>
           <div class="tbl-wrap"><table><thead><tr><th>کد</th><th>کاربر</th><th>محصول</th><th>مبلغ</th><th>وضعیت</th><th>تحویل / ساب</th></tr></thead><tbody id="tb-ords"></tbody></table></div>
+        </div>
+        <div class="card">
+          <div class="card-h"><div class="card-t">تیکت‌های پشتیبانی تلگرام</div><span class="pill warn mono" id="tk-open-cnt">0 باز</span></div>
+          <div class="tbl-wrap"><table><thead><tr><th>#</th><th>کاربر</th><th>پیام کاربر</th><th>پاسخ ادمین</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody id="tb-tickets"></tbody></table></div>
         </div>
         <div class="card">
           <div class="card-h"><div class="card-t">کاربران تلگرام</div></div>
@@ -600,6 +684,124 @@ tr:last-child td { border-bottom: 0; }
                   <textarea id="bc-msg" class="ta" style="min-height:140px;" placeholder="اطلاعیه جدید برای تمام کاربران فروشگاه..."></textarea>
                 </div>
                 <button type="button" class="btn pri" id="btn-bc-send" onclick="sendBroadcast()">ارسال به تمام کاربران فعال</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+
+        <!-- Settings Pane: Bot Appearance, Texts & Menu Buttons Studio -->
+        <div id="st-pane-appearance" class="st-pane">
+          <div class="grid2">
+            <div>
+              <div class="card">
+                <div class="card-h"><div class="card-t">سبک منو و وضعیت نگهداری ربات</div></div>
+                <div class="card-b">
+                  <div class="field">
+                    <label>حالت نمایش منوی اصلی ربات</label>
+                    <select id="st-menu-mode" class="sel" onchange="renderBotPreview()">
+                      <option value="inline">تک‌پیامی شیشه‌ای (Inline Keyboard — بدون شلوغی چت)</option>
+                      <option value="reply">کیبورد ثابت پایین صفحه (Reply Keyboard)</option>
+                    </select>
+                  </div>
+                  <label class="chk"><span>الزام تایید قوانین پیش از ورود به ربات</span><input type="checkbox" id="st-rules-en"></label>
+                  <label class="chk"><span>حالت نگهداری فنی (موقتاً دسترسی کاربران غیر ادمین بسته شود)</span><input type="checkbox" id="st-maint-en"></label>
+                  <div class="field"><label>پیام حالت نگهداری فنی</label><input id="st-maint-txt" class="inp"></div>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-h"><div class="card-t">متن‌های ربات (پشتیبانی از HTML و متغیرها)</div></div>
+                <div class="card-b">
+                  <div class="field">
+                    <label>متن خوش‌آمدگویی / منوی اصلی (متغیرها: <code>{brand}</code> <code>{name}</code> <code>{id}</code> <code>{balance}</code>)</label>
+                    <textarea id="st-welcome" class="ta" oninput="renderBotPreview()"></textarea>
+                  </div>
+                  <div class="field"><label>متن راهنمای اتصال</label><textarea id="st-help" class="ta"></textarea></div>
+                  <div class="field"><label>متن قوانین و شرایط استفاده</label><textarea id="st-rules-txt" class="ta"></textarea></div>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <div class="card">
+                <div class="card-h"><div class="card-t">پیش‌نمایش زنده ظاهر ربات در تلگرام</div><span class="pill sky mono" id="pv-mode-lbl">Inline</span></div>
+                <div class="card-b">
+                  <div class="tg-sim">
+                    <div class="tg-sim-hdr">
+                      <div class="tg-sim-av">M</div>
+                      <div><b style="color:#f1f5f9;" id="pv-brand">MBot Store</b><div style="font-size:10.5px;">bot · live preview</div></div>
+                    </div>
+                    <div class="tg-sim-bubble" id="pv-text"></div>
+                    <div class="tg-sim-kb" id="pv-kb"></div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-h"><div class="card-t">عناوین و نمایش دکمه‌های منو</div></div>
+                <div class="card-b">
+                  <div class="grid2">
+                    <div class="field"><label>دکمه فروشگاه</label><input id="st-b-shop" class="inp" oninput="renderBotPreview()"></div>
+                    <div class="field"><label>دکمه سرویس‌های من</label><input id="st-b-ord" class="inp" oninput="renderBotPreview()"></div>
+                    <div class="field"><label>دکمه کیف پول</label><input id="st-b-wal" class="inp" oninput="renderBotPreview()"></div>
+                    <div class="field"><label>دکمه اکانت تست</label><input id="st-b-trl" class="inp" oninput="renderBotPreview()"></div>
+                    <div class="field"><label>دکمه دعوت دوستان</label><input id="st-b-ref" class="inp" oninput="renderBotPreview()"></div>
+                    <div class="field"><label>دکمه پشتیبانی / تیکت</label><input id="st-b-sup" class="inp" oninput="renderBotPreview()"></div>
+                    <div class="field"><label>دکمه راهنمای اتصال</label><input id="st-b-hlp" class="inp" oninput="renderBotPreview()"></div>
+                  </div>
+                  <div class="perm-grid">
+                    <label class="chk" style="margin:0;"><span>فروشگاه</span><input type="checkbox" id="st-sh-shop" onchange="renderBotPreview()"></label>
+                    <label class="chk" style="margin:0;"><span>سرویس‌های من</span><input type="checkbox" id="st-sh-ord" onchange="renderBotPreview()"></label>
+                    <label class="chk" style="margin:0;"><span>کیف پول</span><input type="checkbox" id="st-sh-wal" onchange="renderBotPreview()"></label>
+                    <label class="chk" style="margin:0;"><span>پشتیبانی و تیکت</span><input type="checkbox" id="st-sh-sup" onchange="renderBotPreview()"></label>
+                    <label class="chk" style="margin:0;"><span>راهنمای اتصال</span><input type="checkbox" id="st-sh-hlp" onchange="renderBotPreview()"></label>
+                    <label class="chk" style="margin:0;"><span>کد تخفیف در خرید</span><input type="checkbox" id="st-sh-cp"></label>
+                  </div>
+                  <button type="button" class="btn pri" style="width:100%;" onclick="saveSettings()">ذخیره ظاهر و متن‌های ربات</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Settings Pane: Free Trial, Force-Join Channel & Referral Engine -->
+        <div id="st-pane-growth" class="st-pane">
+          <div class="grid2">
+            <div class="card">
+              <div class="card-h"><div class="card-t">اکانت تست رایگان خودکار (3X-UI)</div></div>
+              <div class="card-b">
+                <label class="chk"><span>فعال‌سازی دکمه اکانت تست رایگان در ربات</span><input type="checkbox" id="st-trl-en" onchange="renderBotPreview()"></label>
+                <div class="field"><label>سرور 3X-UI اختصاصی تست (خالی = اولین سرور فعال)</label><select id="st-trl-srv" class="sel"></select></div>
+                <div class="grid3">
+                  <div class="field"><label>حجم تست (MB)</label><input id="st-trl-mb" type="number" class="inp mono" value="500"></div>
+                  <div class="field"><label>مدت اعتبار (ساعت)</label><input id="st-trl-hr" type="number" class="inp mono" value="24"></div>
+                  <div class="field"><label>سقف به ازای هر کاربر</label><input id="st-trl-max" type="number" class="inp mono" value="1"></div>
+                </div>
+                <button type="button" class="btn pri sm" onclick="saveSettings()">ذخیره تنظیمات تست رایگان</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-h"><div class="card-t">عضویت اجباری کانال تلگرام</div></div>
+              <div class="card-b">
+                <label class="chk"><span>فعال‌سازی قفل عضویت اجباری کانال</span><input type="checkbox" id="st-fj-en"></label>
+                <div class="field"><label>آیدی کانال (مثلاً <code>@mychannel</code> یا آیدی عددی <code>-100...</code>)</label><input id="st-fj-ch" class="inp mono" placeholder="@mychannel"></div>
+                <div class="field"><label>لینک دعوت کانال (اختیاری — برای کانال خصوصی)</label><input id="st-fj-url" class="inp mono" placeholder="https://t.me/+..."></div>
+                <div style="font-size:11.5px;color:var(--mut);margin-bottom:10px;">توجه: ربات باید در کانال مورد نظر ادمین باشد تا بتواند عضویت کاربران را بررسی کند.</div>
+                <button type="button" class="btn pri sm" onclick="saveSettings()">ذخیره تنظیمات کانال اجباری</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-h"><div class="card-t">سیستم زیرمجموعه‌گیری و پورسانت (Affiliate)</div></div>
+              <div class="card-b">
+                <label class="chk"><span>فعال‌سازی سیستم دعوت از دوستان در ربات</span><input type="checkbox" id="st-ref-en" onchange="renderBotPreview()"></label>
+                <div class="grid2">
+                  <div class="field"><label>درصد پورسانت از هر خرید زیرمجموعه (%)</label><input id="st-ref-pct" type="number" class="inp mono" value="10" min="0" max="100"></div>
+                  <div class="field"><label>پاداش ثابت عضویت (تومان · ۰=غیرفعال)</label><input id="st-ref-bon" type="number" class="inp mono" value="0"></div>
+                </div>
+                <button type="button" class="btn pri sm" onclick="saveSettings()">ذخیره تنظیمات زیرمجموعه‌گیری</button>
               </div>
             </div>
           </div>
@@ -824,12 +1026,27 @@ tr:last-child td { border-bottom: 0; }
             </div>
 
             <div class="card">
-              <div class="card-h"><div class="card-t">بکاپ دیتابیس و آپدیت سیستم</div></div>
+              <div class="card-h"><div class="card-t">بکاپ خودکار تلگرام و هشدارهای هوشمند</div></div>
               <div class="card-b">
-                <p style="font-size:12.5px;color:var(--mut);margin-bottom:14px;">دیتابیس SQLite شامل تمام کاربران، سرورهای 3X-UI، محصولات، انبار و سفارش‌ها است. برای بازیابی کامل روی سرور جدید، فایل <code>.secret.key</code> را نیز از <code>/var/lib/mbot/</code> نگه دارید.</p>
-                <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                  <button type="button" class="btn pri" onclick="downloadDB()">دانلود بکاپ دیتابیس (.db)</button>
-                  <button type="button" class="btn" onclick="openUpdateModal()">باز کردن مرکز بروزرسانی (GitHub / ZIP)</button>
+                <div class="grid2">
+                  <div class="field">
+                    <label>بازه بکاپ خودکار به تلگرام</label>
+                    <select id="st-bak-hrs" class="sel">
+                      <option value="0">خاموش (فقط دستی)</option>
+                      <option value="6">هر ۶ ساعت</option>
+                      <option value="12">هر ۱۲ ساعت</option>
+                      <option value="24">هر ۲۴ ساعت (روزانه)</option>
+                      <option value="48">هر ۴۸ ساعت</option>
+                    </select>
+                  </div>
+                  <div class="field"><label>چت‌آیدی بکاپ (۰ = ارسال به مدیران کل)</label><input id="st-bak-cid" type="number" class="inp mono" value="0"></div>
+                </div>
+                <label class="chk"><span>هشدار قطع و وصل شدن سرورهای 3X-UI در تلگرام</span><input type="checkbox" id="st-al-srv"></label>
+                <label class="chk"><span>ارسال یادآوری تمدید ۲۴ ساعت قبل از انقضای سرویس</span><input type="checkbox" id="st-al-exp"></label>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
+                  <button type="button" class="btn pri sm" onclick="saveSettings()">ذخیره اتوماسیون</button>
+                  <button type="button" class="btn ok sm" id="btn-bak-tg" onclick="sendBackupToTG()">ارسال بکاپ به تلگرام (.zip)</button>
+                  <button type="button" class="btn sm" onclick="downloadDB()">دانلود فایل دیتابیس (.db)</button>
                 </div>
               </div>
             </div>
@@ -922,6 +1139,56 @@ tr:last-child td { border-bottom: 0; }
         <button type="button" class="btn pri" id="w-btn-next" onclick="wProbe()">تست اتصال و مرحله بعد</button>
         <button type="button" class="btn ok hidden" id="w-btn-save" onclick="wSave()">ذخیره و فعال‌سازی سرور</button>
       </div>
+    </div>
+  </div>
+</div>
+
+
+<!-- Edit 3X-UI Server Modal -->
+<div class="veil" id="edit-srv-veil" onclick="if(event.target===this)closeEditSrv()">
+  <div class="modal" style="width:min(620px,100%);">
+    <div class="modal-h">
+      <b id="es-title">ویرایش سرور 3X-UI</b>
+      <button type="button" class="btn ic sm" onclick="closeEditSrv()">×</button>
+    </div>
+    <div class="modal-b">
+      <div id="es-err-box" class="warn-bar" style="margin:0 0 12px;border-color:var(--bad);color:var(--bad);background:var(--bad-s);word-break:break-word;direction:ltr;text-align:left;font-family:var(--mono);font-size:11.5px;"></div>
+
+      <div class="grid2">
+        <div class="field"><label>نام سرور</label><input id="es-name" class="inp"></div>
+        <div class="field"><label>وضعیت فعال بودن</label><label class="chk" style="margin:0;height:38px;"><span>سرور فعال باشد</span><input type="checkbox" id="es-en"></label></div>
+      </div>
+
+      <div class="field">
+        <label>آدرس پنل 3X-UI (نباید / در انتها داشته باشد)</label>
+        <input id="es-url" class="inp mono" placeholder="https://panel.domain.com:2053/path" oninput="esCheckSlash()">
+        <div class="warn-bar" id="es-slash-bar">
+          <span>اسلش (/) در انتهای آدرس مجاز نیست!</span>
+          <button type="button" class="btn sm" onclick="$('es-url').value=$('es-url').value.trim().replace(/\/+$/,'');esCheckSlash()">حذف خودکار /</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>آدرس پایه سابسکریپشن (Sub Base URL)</label>
+        <input id="es-sub" class="inp mono" placeholder="https://sub.domain.com:2096/sub">
+      </div>
+
+      <div class="grid2">
+        <div class="field"><label>نام کاربری پنل (Username)</label><input id="es-user" class="inp mono"></div>
+        <div class="field"><label>رمز عبور / Secret API جدید (خالی = بدون تغییر)</label><input id="es-sec" type="password" class="inp mono" placeholder="برای حفظ رمز فعلی خالی بگذارید"></div>
+      </div>
+
+      <div class="field">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+          <label style="margin:0;">اینباندهای انتخاب‌شده</label>
+          <button type="button" class="btn sm pri" id="es-btn-fetch" onclick="esFetchLiveInbounds()">↻ دریافت زنده اینباندها از 3X-UI</button>
+        </div>
+        <div id="es-inbs" class="chips"></div>
+      </div>
+    </div>
+    <div class="modal-f">
+      <button type="button" class="btn" onclick="closeEditSrv()">انصراف</button>
+      <button type="button" class="btn ok" id="es-btn-save" onclick="saveEditSrv()">ذخیره و تست اتصال</button>
     </div>
   </div>
 </div>
@@ -1086,10 +1353,10 @@ function goSetupStep(n) {
 
 async function boot() {
   const meta = await fetch('/api/meta').then(r => r.json()).catch(() => ({}));
-  $('auth-ver').textContent = 'v' + (meta.version || '0.1.3') + ' · Go Edition';
-  $('nav-ver').textContent = 'v' + (meta.version || '0.1.3');
-  if ($('nav-ver-lbl')) $('nav-ver-lbl').textContent = 'v' + (meta.version || '0.1.3');
-  $('upd-cur-ver').textContent = 'v' + (meta.version || '0.1.3');
+  $('auth-ver').textContent = 'v' + (meta.version || '0.2.1') + ' · Go Edition';
+  $('nav-ver').textContent = 'v' + (meta.version || '0.2.1');
+  if ($('nav-ver-lbl')) $('nav-ver-lbl').textContent = 'v' + (meta.version || '0.2.1');
+  $('upd-cur-ver').textContent = 'v' + (meta.version || '0.2.1');
   if (meta.brand_name) { $('auth-brand').textContent = meta.brand_name; $('nav-brand').textContent = meta.brand_name; }
   SETUP_MODE = !meta.setup_done;
   if (SETUP_MODE || !TOKEN) {
@@ -1147,11 +1414,12 @@ function goTab(name) {
   document.querySelectorAll('main > section').forEach(s => s.classList.add('hidden'));
   $('tab-' + name).classList.remove('hidden');
   document.querySelectorAll('.nav-btn[data-t]').forEach(b => b.classList.toggle('active', b.dataset.t === name));
-  const titles = { dash: 'داشبورد', servers: 'سرورهای 3X-UI', catalog: 'محصولات و انبار دیجیتال', commerce: 'کاربران، سفارش‌ها و مالی', settings: 'تنظیمات سیستم', updater: 'آپدیتر سیستم' };
+  const titles = { dash: 'داشبورد', servers: 'سرورهای 3X-UI', catalog: 'محصولات و انبار دیجیتال', coupons: 'کدهای تخفیف', commerce: 'کاربران، سفارش‌ها، مالی و تیکت‌ها', settings: 'تنظیمات سیستم', updater: 'آپدیتر سیستم' };
   $('page-title').textContent = titles[name] || name;
   if (name === 'dash') loadOverview();
   if (name === 'servers') loadServers();
   if (name === 'catalog') loadCatalog();
+  if (name === 'coupons') loadCoupons();
   if (name === 'commerce') loadCommerce();
   if (name === 'settings') { loadSettings(); loadAdmins(); }
   if (name === 'updater') loadSettings();
@@ -1165,12 +1433,14 @@ function goSettingsTab(sub) {
   document.querySelectorAll('.st-pane').forEach(p => p.classList.toggle('active', p.id === 'st-pane-' + sub));
   const subTitles = {
     bot: 'تنظیمات ربات و عمومی',
+    appearance: 'ظاهر، متن‌ها و دکمه‌های ربات',
+    growth: 'اکانت تست، کانال اجباری و رفرال',
     admins: 'ادمین‌ها و دسترسی‌ها',
     card: 'کارت‌به‌کارت و وب‌هوک پیامک',
     crypto: 'درگاه ارزی (Crypto)',
     ssl: 'دامنه و گواهی SSL',
     mcontrol: 'اکوسیستم MControl',
-    security: 'امنیت و بکاپ'
+    security: 'امنیت، هشدارها و بکاپ خودکار'
   };
   $('page-title').textContent = subTitles[sub] || 'تنظیمات';
   loadSettings();
@@ -1213,18 +1483,32 @@ async function loadOverview() {
 async function loadServers() {
   const r = await api('/api/servers');
   if (!r.ok) return;
-  $('tb-srvs').innerHTML = (r.servers || []).map(s => `
+  $('tb-srvs').innerHTML = (r.servers || []).map(s => {
+    let inbCnt = 0;
+    try { const arr = JSON.parse(s.inbounds_json || '[]'); if (Array.isArray(arr)) inbCnt = arr.length; } catch(e) {}
+    const errHtml = s.last_error
+      ? `<div class="mono" style="margin-top:5px;max-width:300px;white-space:normal;word-break:break-word;font-size:11px;color:var(--bad);background:var(--bad-s);border:1px solid color-mix(in srgb,var(--bad) 30%,transparent);padding:4px 8px;border-radius:7px;" title="${esc(s.last_error)}">${esc(s.last_error)}</div>`
+      : '';
+    return `
     <tr>
-      <td><b>${esc(s.name)}</b></td>
+      <td>
+        <b>${esc(s.name)}</b>
+        <div style="font-size:11px;color:var(--mut);margin-top:2px;">${inbCnt} اینباند فعال · <span class="mono">${esc(s.username || '—')}</span></div>
+      </td>
       <td class="mono">${esc(s.panel_url)}</td>
       <td class="mono">${esc(s.sub_base_url)}</td>
-      <td><span class="pill ${s.enabled && s.status === 'online' ? 'ok' : 'bad'}">${s.enabled ? esc(s.status) : 'disabled'}</span></td>
       <td>
+        <span class="pill ${s.enabled && s.status === 'online' ? 'ok' : 'bad'}">${s.enabled ? esc(s.status) : 'disabled'}</span>
+        ${errHtml}
+      </td>
+      <td style="white-space:nowrap;">
+        <button class="btn pri sm" onclick="openEditSrv(${s.id})">ویرایش</button>
         <button class="btn sm" onclick="testSrv(${s.id})">تست</button>
         <button class="btn sm" onclick="toggleSrv(${s.id})">${s.enabled ? 'خاموش' : 'روشن'}</button>
         <button class="btn bad sm" onclick="delSrv(${s.id})">حذف</button>
       </td>
-    </tr>`).join('') || '<tr><td colspan="5" style="text-align:center;color:var(--mut);padding:24px;">هنوز سرور 3X-UI اضافه نشده است</td></tr>';
+    </tr>`;
+  }).join('') || '<tr><td colspan="5" style="text-align:center;color:var(--mut);padding:24px;">هنوز سرور 3X-UI اضافه نشده است</td></tr>';
 }
 async function testSrv(id) {
   const r = await api('/api/servers/' + id + '/test', 'POST');
@@ -1376,7 +1660,18 @@ async function delStock(id) { await api('/api/stock/' + id, 'DELETE'); openStock
 
 /* ── Commerce ── */
 async function loadCommerce() {
-  const [pr, or, ur] = await Promise.all([api('/api/payments'), api('/api/orders'), api('/api/users')]);
+  const [pr, or, ur, tr] = await Promise.all([api('/api/payments'), api('/api/orders'), api('/api/users'), api('/api/tickets')]);
+  const tks = (tr && tr.tickets) || [];
+  if ($('tk-open-cnt')) $('tk-open-cnt').textContent = tks.filter(x => x.status === 'open').length + ' باز';
+  if ($('tb-tickets')) $('tb-tickets').innerHTML = tks.map(t => `
+    <tr>
+      <td class="mono">#${t.id}</td>
+      <td><b>${esc(t.full_name || '—')}</b><div class="mono" style="font-size:11px;color:var(--mut);">${t.user_id}</div></td>
+      <td style="max-width:260px;white-space:pre-wrap;font-size:12px;">${esc(t.message)}</td>
+      <td style="max-width:220px;white-space:pre-wrap;font-size:11.5px;color:var(--mut);">${esc(t.admin_reply || '—')}</td>
+      <td><span class="pill ${t.status === 'open' ? 'warn' : (t.status === 'answered' ? 'ok' : '')}">${esc(t.status)}</span></td>
+      <td><button class="btn pri sm" onclick="replyTicket(${t.id})">پاسخ</button> ${t.status !== 'closed' ? `<button class="btn sm" onclick="closeTicket(${t.id})">بستن</button>` : ''}</td>
+    </tr>`).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--mut);">تیکتی ثبت نشده</td></tr>';
   $('tb-pays').innerHTML = ((pr && pr.payments) || []).map(p => `
     <tr>
       <td class="mono">${esc(p.ref_code)}</td>
@@ -1514,9 +1809,48 @@ async function delWebAdmin(id) {
 
 /* ── Settings, Bot Test, Broadcast & Updater ── */
 async function loadSettings() {
-  const r = await api('/api/settings');
+  const [r, sr] = await Promise.all([api('/api/settings'), api('/api/servers')]);
   if (!r.ok) return;
   const s = r.settings || {};
+  const srvs = (sr && sr.servers) || [];
+  if ($('st-trl-srv')) {
+    $('st-trl-srv').innerHTML = '<option value="0">خودکار (اولین سرور فعال)</option>' + srvs.map(sv => `<option value="${sv.id}">${esc(sv.name)}</option>`).join('');
+    $('st-trl-srv').value = String(s.trial_server_id || 0);
+  }
+  if ($('st-menu-mode')) $('st-menu-mode').value = s.menu_mode || 'inline';
+  if ($('st-welcome')) $('st-welcome').value = s.welcome_text || '';
+  if ($('st-help')) $('st-help').value = s.help_text || '';
+  if ($('st-rules-en')) $('st-rules-en').checked = !!s.rules_enabled;
+  if ($('st-rules-txt')) $('st-rules-txt').value = s.rules_text || '';
+  if ($('st-maint-en')) $('st-maint-en').checked = !!s.maintenance_mode;
+  if ($('st-maint-txt')) $('st-maint-txt').value = s.maintenance_text || '';
+  if ($('st-b-shop')) $('st-b-shop').value = s.btn_shop || '';
+  if ($('st-b-ord')) $('st-b-ord').value = s.btn_orders || '';
+  if ($('st-b-wal')) $('st-b-wal').value = s.btn_wallet || '';
+  if ($('st-b-trl')) $('st-b-trl').value = s.btn_trial || '';
+  if ($('st-b-ref')) $('st-b-ref').value = s.btn_referral || '';
+  if ($('st-b-sup')) $('st-b-sup').value = s.btn_support || '';
+  if ($('st-b-hlp')) $('st-b-hlp').value = s.btn_help || '';
+  if ($('st-sh-shop')) $('st-sh-shop').checked = s.show_shop !== false;
+  if ($('st-sh-ord')) $('st-sh-ord').checked = s.show_orders !== false;
+  if ($('st-sh-wal')) $('st-sh-wal').checked = s.show_wallet !== false;
+  if ($('st-sh-sup')) $('st-sh-sup').checked = s.show_support !== false;
+  if ($('st-sh-hlp')) $('st-sh-hlp').checked = s.show_help !== false;
+  if ($('st-sh-cp')) $('st-sh-cp').checked = s.show_coupons !== false;
+  if ($('st-fj-en')) $('st-fj-en').checked = !!s.force_join_enabled;
+  if ($('st-fj-ch')) $('st-fj-ch').value = s.force_join_channel || '';
+  if ($('st-fj-url')) $('st-fj-url').value = s.force_join_url || '';
+  if ($('st-trl-en')) $('st-trl-en').checked = !!s.trial_enabled;
+  if ($('st-trl-mb')) $('st-trl-mb').value = s.trial_traffic_mb || 500;
+  if ($('st-trl-hr')) $('st-trl-hr').value = s.trial_hours || 24;
+  if ($('st-trl-max')) $('st-trl-max').value = s.trial_max_per_user || 1;
+  if ($('st-ref-en')) $('st-ref-en').checked = !!s.referral_enabled;
+  if ($('st-ref-pct')) $('st-ref-pct').value = s.referral_percent || 10;
+  if ($('st-ref-bon')) $('st-ref-bon').value = s.referral_bonus_irr || 0;
+  if ($('st-bak-hrs')) $('st-bak-hrs').value = String(s.auto_backup_hours || 0);
+  if ($('st-bak-cid')) $('st-bak-cid').value = s.backup_chat_id || 0;
+  if ($('st-al-srv')) $('st-al-srv').checked = s.alert_server_health !== false;
+  if ($('st-al-exp')) $('st-al-exp').checked = s.alert_expiry_24h !== false;
   $('st-bot-en').checked = !!s.bot_enabled;
   $('st-brand').value = s.brand_name || '';
   $('st-tok').value = s.bot_token || '';
@@ -1557,6 +1891,7 @@ async function loadSettings() {
   }
   $('st-px-st').textContent = r.proxy_alive ? 'SOCKS5 Active' : 'Direct';
   $('st-px-st').className = 'pill mono ' + (r.proxy_alive ? 'ok' : '');
+  renderBotPreview();
 }
 async function saveSettings() {
   const r = await api('/api/settings', 'POST', {
@@ -1585,6 +1920,41 @@ async function saveSettings() {
     manual_crypto_enabled: $('st-mcry-en').checked,
     manual_crypto_wallet: $('st-mcry-w').value.trim(),
     manual_crypto_network: $('st-mcry-n').value.trim(),
+    menu_mode: $('st-menu-mode')?.value || 'inline',
+    welcome_text: $('st-welcome')?.value || '',
+    help_text: $('st-help')?.value || '',
+    rules_enabled: !!$('st-rules-en')?.checked,
+    rules_text: $('st-rules-txt')?.value || '',
+    maintenance_mode: !!$('st-maint-en')?.checked,
+    maintenance_text: $('st-maint-txt')?.value || '',
+    btn_shop: $('st-b-shop')?.value.trim() || '',
+    btn_orders: $('st-b-ord')?.value.trim() || '',
+    btn_wallet: $('st-b-wal')?.value.trim() || '',
+    btn_trial: $('st-b-trl')?.value.trim() || '',
+    btn_referral: $('st-b-ref')?.value.trim() || '',
+    btn_support: $('st-b-sup')?.value.trim() || '',
+    btn_help: $('st-b-hlp')?.value.trim() || '',
+    show_shop: $('st-sh-shop') ? $('st-sh-shop').checked : true,
+    show_orders: $('st-sh-ord') ? $('st-sh-ord').checked : true,
+    show_wallet: $('st-sh-wal') ? $('st-sh-wal').checked : true,
+    show_support: $('st-sh-sup') ? $('st-sh-sup').checked : true,
+    show_help: $('st-sh-hlp') ? $('st-sh-hlp').checked : true,
+    show_coupons: $('st-sh-cp') ? $('st-sh-cp').checked : true,
+    force_join_enabled: !!$('st-fj-en')?.checked,
+    force_join_channel: $('st-fj-ch')?.value.trim() || '',
+    force_join_url: $('st-fj-url')?.value.trim() || '',
+    trial_enabled: !!$('st-trl-en')?.checked,
+    trial_server_id: parseInt($('st-trl-srv')?.value || '0', 10) || 0,
+    trial_traffic_mb: parseInt($('st-trl-mb')?.value || '500', 10) || 500,
+    trial_hours: parseInt($('st-trl-hr')?.value || '24', 10) || 24,
+    trial_max_per_user: parseInt($('st-trl-max')?.value || '1', 10) || 1,
+    referral_enabled: !!$('st-ref-en')?.checked,
+    referral_percent: parseInt($('st-ref-pct')?.value || '10', 10) || 0,
+    referral_bonus_irr: parseInt($('st-ref-bon')?.value || '0', 10) || 0,
+    auto_backup_hours: parseInt($('st-bak-hrs')?.value || '0', 10) || 0,
+    backup_chat_id: parseInt($('st-bak-cid')?.value || '0', 10) || 0,
+    alert_server_health: $('st-al-srv') ? $('st-al-srv').checked : true,
+    alert_expiry_24h: $('st-al-exp') ? $('st-al-exp').checked : true,
     updater_repo: $('upd-repo').value.trim() || 'htzserv/MBot',
     updater_token: $('upd-tok').value.trim()
   });
@@ -1700,12 +2070,12 @@ async function checkUpdatesModal(notify = false) {
     // Update topbar MControl-style floating bubble
     const vb = $('nav-ver-bubble'), vLbl = $('nav-ver-lbl');
     if (vb && vLbl) {
-      vLbl.textContent = 'v' + (rel.current_version || '0.1.3');
+      vLbl.textContent = 'v' + (rel.current_version || '0.2.1');
       vb.classList.toggle('has-upd', !!rel.available);
       vb.title = rel.available ? ('نسخه جدید ' + rel.latest_tag + ' آماده نصب است') : ('MBot v' + rel.current_version);
     }
-    if ($('nav-ver')) $('nav-ver').textContent = 'v' + (rel.current_version || '0.1.3');
-    if ($('upd-cur-ver')) $('upd-cur-ver').textContent = 'v' + (rel.current_version || '0.1.3');
+    if ($('nav-ver')) $('nav-ver').textContent = 'v' + (rel.current_version || '0.2.1');
+    if ($('upd-cur-ver')) $('upd-cur-ver').textContent = 'v' + (rel.current_version || '0.2.1');
 
     // Populate modal KV rows
     if ($('updm-cur')) {
@@ -1889,6 +2259,174 @@ async function disableSSL() {
 
 function downloadSSLZip() {
   location.href = '/api/ssl/download?token=' + encodeURIComponent(TOKEN);
+}
+
+
+/* ── Coupons & Support Tickets ── */
+async function loadCoupons() {
+  const r = await api('/api/coupons');
+  const list = (r && r.coupons) || [];
+  $('tb-coupons').innerHTML = list.map(c => `
+    <tr>
+      <td class="mono"><b>${esc(c.code)}</b></td>
+      <td class="mono">${c.kind === 'percent' ? (c.value + '%') : (fmt(c.value) + ' T')}</td>
+      <td class="mono">${c.used_count} / ${c.max_uses || '∞'}</td>
+      <td><span class="pill ${c.enabled ? 'ok' : 'bad'}">${c.enabled ? 'فعال' : 'خاموش'}</span></td>
+      <td>
+        <button class="btn sm" onclick="api('/api/coupons/${c.id}/toggle','POST').then(loadCoupons)">${c.enabled ? 'خاموش' : 'روشن'}</button>
+        <button class="btn bad sm" onclick="if(confirm('حذف شود؟'))api('/api/coupons/${c.id}','DELETE').then(loadCoupons)">حذف</button>
+      </td>
+    </tr>`).join('') || '<tr><td colspan="5" style="text-align:center;color:var(--mut);">کد تخفیفی ثبت نشده است</td></tr>';
+}
+async function addCoupon() {
+  const r = await api('/api/coupons', 'POST', {
+    code: $('cp-code').value.trim(),
+    kind: $('cp-kind').value,
+    value: parseInt($('cp-val').value || '0', 10),
+    max_uses: parseInt($('cp-max').value || '0', 10),
+    valid_days: parseInt($('cp-days').value || '0', 10)
+  });
+  toast(r.ok ? 'کد تخفیف ساخته شد' : (r.error || 'خطا'), r.ok ? 'ok' : 'bad');
+  if (r.ok) { $('cp-code').value = ''; loadCoupons(); }
+}
+
+async function replyTicket(id) {
+  const txt = prompt('پاسخ پشتیبانی (مستقیم به تلگرام کاربر ارسال می‌شود):');
+  if (!txt) return;
+  const r = await api('/api/tickets/' + id + '/reply', 'POST', { reply: txt, status: 'answered' });
+  toast(r.ok ? 'پاسخ ارسال شد' : (r.error || 'خطا'), r.ok ? 'ok' : 'bad');
+  loadCommerce();
+}
+async function closeTicket(id) {
+  const r = await api('/api/tickets/' + id + '/reply', 'POST', { reply: '', status: 'closed' });
+  toast(r.ok ? 'تیکت بسته شد' : (r.error || 'خطا'), r.ok ? 'ok' : 'bad');
+  loadCommerce();
+}
+
+/* ── Bot Studio Live Preview ── */
+function renderBotPreview() {
+  if (!$('pv-text') || !$('pv-kb')) return;
+  const brand = ($('st-brand')?.value || '').trim() || 'MBot Store';
+  $('pv-brand').textContent = brand;
+  const mode = $('st-menu-mode')?.value || 'inline';
+  $('pv-mode-lbl').textContent = mode === 'reply' ? 'Reply Keyboard' : 'Inline Single-Msg';
+  let txt = ($('st-welcome')?.value || '').replace(/\{brand\}/g, brand).replace(/\{name\}/g, 'علی').replace(/\{id\}/g, '123456789').replace(/\{balance\}/g, '250,000');
+  $('pv-text').textContent = txt.replace(/<[^>]+>/g, '');
+  const btns = [];
+  if ($('st-sh-shop')?.checked) btns.push($('st-b-shop')?.value || 'فروشگاه');
+  if ($('st-sh-ord')?.checked) btns.push($('st-b-ord')?.value || 'سرویس‌های من');
+  if ($('st-sh-wal')?.checked) btns.push($('st-b-wal')?.value || 'کیف پول');
+  if ($('st-trl-en')?.checked) btns.push($('st-b-trl')?.value || 'اکانت تست');
+  if ($('st-ref-en')?.checked) btns.push($('st-b-ref')?.value || 'دعوت دوستان');
+  if ($('st-sh-sup')?.checked) btns.push($('st-b-sup')?.value || 'پشتیبانی');
+  if ($('st-sh-hlp')?.checked) btns.push($('st-b-hlp')?.value || 'راهنما');
+  const kb = $('pv-kb');
+  kb.className = 'tg-sim-kb' + (mode === 'reply' ? ' reply-mode' : '');
+  kb.innerHTML = btns.map(l => `<div class="tg-sim-btn">${esc(l)}</div>`).join('');
+}
+
+async function sendBackupToTG() {
+  const btn = $('btn-bak-tg');
+  if (btn) btn.disabled = true;
+  try {
+    const r = await api('/api/backup/telegram', 'POST', {});
+    toast(r.ok ? 'فایل بکاپ (.zip) به تلگرام ارسال شد!' : (r.error || 'خطا در ارسال بکاپ'), r.ok ? 'ok' : 'bad');
+  } finally { if (btn) btn.disabled = false; }
+}
+
+
+let ES_ID = 0, ES_INBS = [];
+
+function esCheckSlash() {
+  $('es-slash-bar').classList.toggle('show', ($('es-url').value || '').trim().endsWith('/'));
+}
+function closeEditSrv() { $('edit-srv-veil').classList.remove('open'); }
+function esRenderInbs(list) {
+  ES_INBS = list || [];
+  $('es-inbs').innerHTML = ES_INBS.length ? ES_INBS.map((it, i) => `
+    <label class="chip ${it.selected !== false ? 'on' : ''}">
+      <input type="checkbox" ${it.selected !== false ? 'checked' : ''} onchange="ES_INBS[${i}].selected=this.checked;this.closest('.chip').classList.toggle('on',this.checked)">
+      <span>${esc(it.remark || it.tag || ('#' + it.id))}</span>
+      <small class="mono" style="opacity:.7">(${esc((it.protocol || '').toUpperCase())}${it.port ? ':' + it.port : ''})</small>
+    </label>`).join('') : '<span style="font-size:12px;color:var(--mut);">اینباندی انتخاب نشده — روی «دریافت زنده اینباندها» بزنید.</span>';
+}
+
+async function openEditSrv(id) {
+  const r = await api('/api/servers/' + id);
+  if (!r || !r.ok || !r.server) return toast(r.error || 'خطا در خواندن اطلاعات سرور', 'bad');
+  const s = r.server;
+  ES_ID = s.id;
+  $('es-title').textContent = 'ویرایش سرور: ' + (s.name || '');
+  $('es-name').value = s.name || '';
+  $('es-url').value = s.panel_url || '';
+  $('es-sub').value = s.sub_base_url || '';
+  $('es-user').value = s.username || '';
+  $('es-sec').value = '';
+  $('es-en').checked = !!s.enabled;
+  esCheckSlash();
+  if (s.last_error) {
+    $('es-err-box').textContent = 'آخرین خطای اتصال: ' + s.last_error;
+    $('es-err-box').classList.add('show');
+  } else {
+    $('es-err-box').textContent = '';
+    $('es-err-box').classList.remove('show');
+  }
+  const inbs = (r.inbounds || []).map(x => Object.assign({ selected: true }, x));
+  esRenderInbs(inbs);
+  $('edit-srv-veil').classList.add('open');
+}
+
+async function esFetchLiveInbounds() {
+  const u = $('es-url').value.trim();
+  if (!u || u.endsWith('/')) { esCheckSlash(); return toast('آدرس پنل بدون اسلش آخر وارد کنید', 'bad'); }
+  $('es-btn-fetch').disabled = true;
+  try {
+    const r = await api('/api/servers/wizard/probe', 'POST', {
+      server_id: ES_ID,
+      panel_url: u,
+      username: $('es-user').value.trim(),
+      secret_api: $('es-sec').value.trim()
+    });
+    if (!r.ok || !r.probe_ok) {
+      const em = (r && (r.error || r.message)) || 'اتصال به 3X-UI ناموفق بود';
+      $('es-err-box').textContent = em;
+      $('es-err-box').classList.add('show');
+      return toast(em, 'bad');
+    }
+    $('es-err-box').classList.remove('show');
+    const prevSel = new Set((ES_INBS || []).filter(x => x.selected !== false).map(x => x.id));
+    const live = (r.live_inbounds || []).map(x => Object.assign({}, x, { selected: prevSel.size ? prevSel.has(x.id) : x.enable }));
+    esRenderInbs(live);
+    toast('اتصال برقرار شد (' + live.length + ' اینباند دریافت شد)', 'ok');
+  } finally { $('es-btn-fetch').disabled = false; }
+}
+
+async function saveEditSrv() {
+  const u = $('es-url').value.trim();
+  if (!u || u.endsWith('/')) { esCheckSlash(); return toast('آدرس پنل نباید اسلش (/) در انتها داشته باشد', 'bad'); }
+  $('es-btn-save').disabled = true;
+  try {
+    const r = await api('/api/servers/' + ES_ID, 'PUT', {
+      name: $('es-name').value.trim(),
+      panel_url: u,
+      sub_base_url: $('es-sub').value.trim().replace(/\/+$/, ''),
+      username: $('es-user').value.trim(),
+      secret_api: $('es-sec').value.trim(),
+      enabled: $('es-en').checked,
+      inbounds: ES_INBS
+    });
+    if (!r.ok) return toast(r.error || 'خطا در ذخیره تغییرات', 'bad');
+    toast(r.message || 'ذخیره شد', r.status === 'online' ? 'ok' : 'bad');
+    if (r.last_error) {
+      $('es-err-box').textContent = 'خطای اتصال: ' + r.last_error;
+      $('es-err-box').classList.add('show');
+      loadServers();
+    } else {
+      closeEditSrv();
+      loadServers();
+      loadOverview();
+    }
+  } finally { $('es-btn-save').disabled = false; }
 }
 
 boot();

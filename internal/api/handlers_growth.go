@@ -1,0 +1,132 @@
+package api
+
+import (
+	"fmt"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/htzserv/MBot/internal/db"
+)
+
+// ── Coupons ──
+
+func (s *Server) handleListCoupons(w http.ResponseWriter, r *http.Request) {
+	list, err := s.store.ListCoupons()
+	if err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "coupons": list})
+}
+
+func (s *Server) handleCreateCoupon(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Code      string `json:"code"`
+		Kind      string `json:"kind"` // percent | fixed
+		Value     int64  `json:"value"`
+		MaxUses   int    `json:"max_uses"`
+		ValidDays int    `json:"valid_days"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	var exp int64
+	if req.ValidDays > 0 {
+		exp = time.Now().Add(time.Duration(req.ValidDays) * 24 * time.Hour).Unix()
+	}
+	c := &db.Coupon{
+		Code:      req.Code,
+		Kind:      req.Kind,
+		Value:     req.Value,
+		MaxUses:   req.MaxUses,
+		ExpiresAt: exp,
+		Enabled:   true,
+	}
+	id, err := s.store.CreateCoupon(c)
+	if err != nil {
+		fail(w, 400, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "id": id, "message": "Coupon created."})
+}
+
+func (s *Server) handleToggleCoupon(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	en, err := s.store.ToggleCoupon(id)
+	if err != nil {
+		fail(w, 404, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "enabled": en})
+}
+
+func (s *Server) handleDeleteCoupon(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	_ = s.store.DeleteCoupon(id)
+	writeJSON(w, 200, map[string]any{"ok": true})
+}
+
+// ── Support Tickets ──
+
+func (s *Server) handleListTickets(w http.ResponseWriter, r *http.Request) {
+	st := r.URL.Query().Get("status")
+	list, err := s.store.ListTickets(st, 80)
+	if err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "tickets": list})
+}
+
+func (s *Server) handleReplyTicket(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Reply  string `json:"reply"`
+		Status string `json:"status"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	tk, err := s.store.GetTicket(id)
+	if err != nil {
+		fail(w, 404, "ticket not found")
+		return
+	}
+	reply := strings.TrimSpace(req.Reply)
+	if reply == "" && req.Status != "closed" {
+		fail(w, 400, "reply text is required")
+		return
+	}
+	st := req.Status
+	if st == "" {
+		st = "answered"
+	}
+	if err := s.store.ReplyTicket(id, reply, st); err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	if reply != "" {
+		s.bot.SendMessage(tk.UserID, fmt.Sprintf("≡ <b>پاسخ پشتیبانی به تیکت #%d</b>\n────────────────────\n%s", tk.ID, reply))
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "message": "Ticket updated & sent to user."})
+}
+
+// ── Instant Telegram Database Backup ──
+
+func (s *Server) handleSendBackupTelegram(w http.ResponseWriter, r *http.Request) {
+	if err := s.bot.SendDatabaseBackup("Dashboard Manual"); err != nil {
+		fail(w, http.StatusBadGateway, "Telegram backup failed: "+err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "message": "Encrypted backup ZIP sent to Telegram!"})
+}

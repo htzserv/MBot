@@ -1,0 +1,213 @@
+package db
+
+import (
+	"errors"
+	"strings"
+	"time"
+)
+
+// ── Coupons ──
+
+func (s *Store) ListCoupons() ([]Coupon, error) {
+	rows, err := s.db.Query("SELECT id, code, kind, value, max_uses, used_count, expires_at, enabled, created_at FROM coupons ORDER BY id DESC")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Coupon{}
+	for rows.Next() {
+		var c Coupon
+		var en int
+		if rows.Scan(&c.ID, &c.Code, &c.Kind, &c.Value, &c.MaxUses, &c.UsedCount, &c.ExpiresAt, &en, &c.CreatedAt) == nil {
+			c.Enabled = en == 1
+			out = append(out, c)
+		}
+	}
+	return out, nil
+}
+
+func (s *Store) CreateCoupon(c *Coupon) (int64, error) {
+	c.Code = strings.ToUpper(strings.TrimSpace(c.Code))
+	if c.Code == "" || c.Value <= 0 {
+		return 0, errors.New("coupon code and positive value are required")
+	}
+	if c.Kind != "fixed" {
+		c.Kind = "percent"
+		if c.Value > 100 {
+			c.Value = 100
+		}
+	}
+	en := 1
+	if !c.Enabled {
+		en = 0
+	}
+	res, err := s.db.Exec("INSERT INTO coupons(code, kind, value, max_uses, used_count, expires_at, enabled, created_at) VALUES(?,?,?,?,0,?,?,?)",
+		c.Code, c.Kind, c.Value, c.MaxUses, c.ExpiresAt, en, time.Now().Unix())
+	if err != nil {
+		return 0, err
+	}
+	return res.LastInsertId()
+}
+
+func (s *Store) ToggleCoupon(id int64) (bool, error) {
+	var en int
+	if err := s.db.QueryRow("SELECT enabled FROM coupons WHERE id=?", id).Scan(&en); err != nil {
+		return false, err
+	}
+	next := 1
+	if en == 1 {
+		next = 0
+	}
+	_, err := s.db.Exec("UPDATE coupons SET enabled=? WHERE id=?", next, id)
+	return next == 1, err
+}
+
+func (s *Store) DeleteCoupon(id int64) error {
+	_, _ = s.db.Exec("DELETE FROM coupon_uses WHERE coupon_id=?", id)
+	_, err := s.db.Exec("DELETE FROM coupons WHERE id=?", id)
+	return err
+}
+
+// ValidateCoupon checks coupon validity for a user and computes the discounted Toman price.
+func (s *Store) ValidateCoupon(code string, userID, origPriceIRR int64) (*Coupon, int64, error) {
+	code = strings.ToUpper(strings.TrimSpace(code))
+	var c Coupon
+	var en int
+	err := s.db.QueryRow("SELECT id, code, kind, value, max_uses, used_count, expires_at, enabled, created_at FROM coupons WHERE code=?", code).
+		Scan(&c.ID, &c.Code, &c.Kind, &c.Value, &c.MaxUses, &c.UsedCount, &c.ExpiresAt, &en, &c.CreatedAt)
+	if err != nil {
+		return nil, origPriceIRR, errors.New("کد تخفیف یافت نشد")
+	}
+	c.Enabled = en == 1
+	if !c.Enabled {
+		return nil, origPriceIRR, errors.New("این کد تخفیف غیرفعال شده است")
+	}
+	if c.ExpiresAt > 0 && time.Now().Unix() > c.ExpiresAt {
+		return nil, origPriceIRR, errors.New("مهلت استفاده از این کد تخفیف تمام شده است")
+	}
+	if c.MaxUses > 0 && c.UsedCount >= c.MaxUses {
+		return nil, origPriceIRR, errors.New("ظرفیت استفاده از این کد تخفیف تکمیل شده است")
+	}
+	var usedByUser int
+	_ = s.db.QueryRow("SELECT COUNT(*) FROM coupon_uses WHERE coupon_id=? AND user_id=?", c.ID, userID).Scan(&usedByUser)
+	if usedByUser > 0 {
+		return nil, origPriceIRR, errors.New("شما قبلاً از این کد تخفیف استفاده کرده‌اید")
+	}
+	finalPrice := origPriceIRR
+	if c.Kind == "percent" {
+		disc := (origPriceIRR * c.Value) / 100
+		finalPrice = origPriceIRR - disc
+	} else {
+		finalPrice = origPriceIRR - c.Value
+	}
+	if finalPrice < 0 {
+		finalPrice = 0
+	}
+	return &c, finalPrice, nil
+}
+
+func (s *Store) ConsumeCoupon(couponID, userID, orderID int64) error {
+	if couponID <= 0 {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, err := s.db.Exec("UPDATE coupons SET used_count = used_count + 1 WHERE id=?", couponID)
+	if err != nil {
+		return err
+	}
+	_, _ = s.db.Exec("INSERT INTO coupon_uses(coupon_id, user_id, order_id, created_at) VALUES(?,?,?,?)",
+		couponID, userID, orderID, time.Now().Unix())
+	return nil
+}
+
+// ── Support Tickets ──
+
+func (s *Store) CreateTicket(userID int64, subject, message string) (int64, error) {
+	now := time.Now().Unix()
+	res, err := s.db.Exec("INSERT INTO tickets(user_id, subject, message, admin_reply, status, created_at, updated_at) VALUES(?,?,?,'','open',?,?)",
+		userID, strings.TrimSpace(subject), strings.TrimSpace(message), now, now)
+	if err != nil {
+		return 0, err
+	}
+	return res.LastInsertId()
+}
+
+func (s *Store) ListTickets(status string, limit int) ([]Ticket, error) {
+	if limit <= 0 || limit > 200 {
+		limit = 60
+	}
+	q := `SELECT t.id, t.user_id, COALESCE(u.username,''), COALESCE(u.full_name,''), t.subject, t.message, t.admin_reply, t.status, t.created_at, t.updated_at
+		FROM tickets t LEFT JOIN users u ON u.id = t.user_id`
+	var args []any
+	if status != "" {
+		q += " WHERE t.status = ?"
+		args = append(args, status)
+	}
+	q += " ORDER BY t.id DESC LIMIT ?"
+	args = append(args, limit)
+	rows, err := s.db.Query(q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Ticket{}
+	for rows.Next() {
+		var t Ticket
+		if rows.Scan(&t.ID, &t.UserID, &t.Username, &t.FullName, &t.Subject, &t.Message, &t.AdminReply, &t.Status, &t.CreatedAt, &t.UpdatedAt) == nil {
+			out = append(out, t)
+		}
+	}
+	return out, nil
+}
+
+func (s *Store) GetTicket(id int64) (*Ticket, error) {
+	var t Ticket
+	err := s.db.QueryRow(`SELECT t.id, t.user_id, COALESCE(u.username,''), COALESCE(u.full_name,''), t.subject, t.message, t.admin_reply, t.status, t.created_at, t.updated_at
+		FROM tickets t LEFT JOIN users u ON u.id = t.user_id WHERE t.id=?`, id).
+		Scan(&t.ID, &t.UserID, &t.Username, &t.FullName, &t.Subject, &t.Message, &t.AdminReply, &t.Status, &t.CreatedAt, &t.UpdatedAt)
+	if err != nil {
+		return nil, err
+	}
+	return &t, nil
+}
+
+func (s *Store) ReplyTicket(id int64, reply, status string) error {
+	if status == "" {
+		status = "answered"
+	}
+	_, err := s.db.Exec("UPDATE tickets SET admin_reply=?, status=?, updated_at=? WHERE id=?",
+		strings.TrimSpace(reply), status, time.Now().Unix(), id)
+	return err
+}
+
+// ── Expiry Reminder & Renewal Helpers ──
+
+func (s *Store) ListOrdersExpiringSoon(withinSec int64) ([]Order, error) {
+	now := time.Now().Unix()
+	until := now + withinSec
+	rows, err := s.db.Query(`SELECT id, order_code, user_id, product_id, product_name, product_kind, server_id, amount_irr, status, client_email, client_uuid, sub_id, sub_url, expires_at
+		FROM orders WHERE status='active' AND product_kind='vpn_3xui' AND expires_at > ? AND expires_at <= ? AND expiry_notified = 0 LIMIT 50`, now, until)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Order{}
+	for rows.Next() {
+		var o Order
+		if rows.Scan(&o.ID, &o.OrderCode, &o.UserID, &o.ProductID, &o.ProductName, &o.ProductKind, &o.ServerID, &o.AmountIRR, &o.Status, &o.ClientEmail, &o.ClientUUID, &o.SubID, &o.SubURL, &o.ExpiresAt) == nil {
+			out = append(out, o)
+		}
+	}
+	return out, nil
+}
+
+func (s *Store) MarkOrderExpiryNotified(id int64) error {
+	_, err := s.db.Exec("UPDATE orders SET expiry_notified=1 WHERE id=?", id)
+	return err
+}
+
+func (s *Store) UpdateOrderExpiry(id int64, newExpiresAt int64) error {
+	_, err := s.db.Exec("UPDATE orders SET expires_at=?, expiry_notified=0, status='active' WHERE id=?", newExpiresAt, id)
+	return err
+}

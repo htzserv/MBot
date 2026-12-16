@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/htzserv/MBot/internal/db"
-	"github.com/htzserv/MBot/internal/netutil"
 	"github.com/htzserv/MBot/internal/xui"
 )
 
@@ -18,21 +18,13 @@ type Service struct {
 	Notify Notifier
 }
 
-func (s *Service) effectiveProxy() string {
-	st := s.Store.GetSettings()
-	if st.SocksProxy != "" && netutil.IsProxyReachable(st.SocksProxy) {
-		return st.SocksProxy
-	}
-	return ""
-}
-
 func (s *Service) notifyUser(uid int64, msg string) {
 	if s.Notify != nil && uid != 0 && msg != "" {
 		s.Notify(uid, msg)
 	}
 }
 
-func parseInboundIDs(csv string, serverInboundsJSON string) []int {
+func ParseInboundIDs(csv string, serverInboundsJSON string) []int {
 	var out []int
 	seen := map[int]bool{}
 	if strings.TrimSpace(csv) != "" {
@@ -58,10 +50,124 @@ func parseInboundIDs(csv string, serverInboundsJSON string) []int {
 	return out
 }
 
-// FulfillOrder delivers a paid order according to its product kind:
-// - vpn_3xui: creates client on 3x-ui server and sends subscription link
-// - digital_stock: claims 1 item from stock_items (datacenter account / license / ready VPS) and sends it
-// - manual_service: marks pending admin fulfillment and notifies user
+// RewardReferrer credits affiliate commission if referral program is enabled and buyer has a referrer.
+func (s *Service) RewardReferrer(buyerID, amountIRR int64) {
+	st := s.Store.GetSettings()
+	if !st.ReferralEnabled || st.ReferralPercent <= 0 || amountIRR <= 0 {
+		return
+	}
+	u, err := s.Store.GetUser(buyerID)
+	if err != nil || u.ReferredBy <= 0 || u.ReferredBy == buyerID {
+		return
+	}
+	comm := (amountIRR * int64(st.ReferralPercent)) / 100
+	if comm <= 0 {
+		return
+	}
+	newBal, err := s.Store.CreditReferralCommission(u.ReferredBy, comm)
+	if err == nil {
+		s.notifyUser(u.ReferredBy, fmt.Sprintf(
+			"◎ <b>پورسانت دعوت از دوستان واریز شد</b>\n────────────────────\n▪ مبلغ پورسانت: <b>%d تومان</b> (%d%%)\n▪ موجودی فعلی کیف پول: <b>%d تومان</b>",
+			comm, st.ReferralPercent, newBal,
+		))
+	}
+}
+
+// ProvisionTrial creates a free 3X-UI trial account (MB + hours) for a user.
+func (s *Service) ProvisionTrial(userID int64) (*db.Order, error) {
+	st := s.Store.GetSettings()
+	if !st.TrialEnabled {
+		return nil, fmt.Errorf("اکانت تست رایگان در حال حاضر غیرفعال است")
+	}
+	srvID := st.TrialServerID
+	if srvID <= 0 {
+		srvs, _ := s.Store.ListServers(false)
+		for _, sv := range srvs {
+			if sv.Enabled {
+				srvID = sv.ID
+				break
+			}
+		}
+	}
+	if srvID <= 0 {
+		return nil, fmt.Errorf("هیچ سرور فعالی برای اکانت تست تنظیم نشده است")
+	}
+	if err := s.Store.IncrementTrialUsed(userID, st.TrialMaxPerUsr); err != nil {
+		return nil, fmt.Errorf("شما قبلاً از سهمیه اکانت تست رایگان خود استفاده کرده‌اید")
+	}
+	srv, err := s.Store.GetServer(srvID, true)
+	if err != nil {
+		return nil, fmt.Errorf("سرور اکانت تست یافت نشد")
+	}
+	inbIDs := ParseInboundIDs("", srv.InboundsJSON)
+	if len(inbIDs) == 0 {
+		return nil, fmt.Errorf("هیچ اینباندی روی سرور %s انتخاب نشده است", srv.Name)
+	}
+	cli := xui.NewClient(srv.PanelURL, srv.Username, srv.Password, srv.APIToken, "")
+	email := fmt.Sprintf("trial_%d_%d", userID, time.Now().Unix()%10000)
+	totalBytes := int64(st.TrialTrafficMB) * 1024 * 1024
+	dur := time.Duration(st.TrialHours) * time.Hour
+	created, err := cli.AddClientToInboundsCustom(inbIDs, email, totalBytes, dur, 1, "MBot Free Trial")
+	if err != nil {
+		return nil, err
+	}
+	subBase := strings.TrimRight(srv.SubBaseURL, "/")
+	if subBase == "" {
+		subBase = strings.TrimRight(srv.PanelURL, "/") + "/sub"
+	}
+	subURL := subBase + "/" + created.SubID
+	ord := &db.Order{
+		OrderCode:     fmt.Sprintf("TRL-%d", time.Now().Unix()%100000),
+		UserID:        userID,
+		ProductID:     0,
+		ProductName:   fmt.Sprintf("تست رایگان (%dMB · %dh)", st.TrialTrafficMB, st.TrialHours),
+		ProductKind:   "vpn_3xui",
+		ServerID:      srv.ID,
+		AmountIRR:     0,
+		AmountUSD:     "0",
+		Status:        "active",
+		ClientEmail:   created.Email,
+		ClientUUID:    created.UUID,
+		SubID:         created.SubID,
+		SubURL:        subURL,
+		DeliveredData: fmt.Sprintf("Trial Subscription: %s", subURL),
+		ExpiresAt:     created.ExpiresAt,
+	}
+	oid, err := s.Store.CreateOrder(ord)
+	if err != nil {
+		return nil, err
+	}
+	return s.Store.GetOrder(oid)
+}
+
+// RenewOrder extends an existing 3X-UI order with its product's full traffic & duration.
+func (s *Service) RenewOrder(orderID int64) (*db.Order, error) {
+	ord, err := s.Store.GetOrder(orderID)
+	if err != nil {
+		return nil, err
+	}
+	if ord.ProductKind != "vpn_3xui" || ord.ClientUUID == "" || ord.ServerID <= 0 {
+		return nil, fmt.Errorf("این سفارش قابلیت تمدید خودکار ندارد")
+	}
+	prod, err := s.Store.GetProduct(ord.ProductID)
+	if err != nil {
+		return nil, fmt.Errorf("محصول اصلی برای تمدید یافت نشد")
+	}
+	srv, err := s.Store.GetServer(ord.ServerID, true)
+	if err != nil {
+		return nil, fmt.Errorf("سرور 3X-UI یافت نشد")
+	}
+	inbIDs := ParseInboundIDs(prod.InboundIDs, srv.InboundsJSON)
+	cli := xui.NewClient(srv.PanelURL, srv.Username, srv.Password, srv.APIToken, "")
+	newExp, err := cli.RenewClient(inbIDs, ord.ClientUUID, ord.ClientEmail, ord.SubID, prod.TrafficGB, prod.DurationDays, prod.IPLimit, "MBot Renew #"+ord.OrderCode)
+	if err != nil {
+		return nil, err
+	}
+	_ = s.Store.UpdateOrderExpiry(ord.ID, newExp)
+	return s.Store.GetOrder(ord.ID)
+}
+
+// FulfillOrder delivers a paid order according to its product kind.
 func (s *Service) FulfillOrder(orderID int64) (*db.Order, error) {
 	ord, err := s.Store.GetOrder(orderID)
 	if err != nil {
@@ -79,7 +185,7 @@ func (s *Service) FulfillOrder(orderID int64) (*db.Order, error) {
 			_ = s.Store.UpdateOrderDelivery(ord.ID, "failed", "", "", "", "", "3x-ui server not found", 0)
 			return nil, fmt.Errorf("3x-ui server #%d not found", prod.ServerID)
 		}
-		inbIDs := parseInboundIDs(prod.InboundIDs, srv.InboundsJSON)
+		inbIDs := ParseInboundIDs(prod.InboundIDs, srv.InboundsJSON)
 		if len(inbIDs) == 0 {
 			_ = s.Store.UpdateOrderDelivery(ord.ID, "failed", "", "", "", "", "no inbounds configured", 0)
 			return nil, fmt.Errorf("no inbounds configured on %s", srv.Name)
@@ -131,7 +237,7 @@ func (s *Service) FulfillOrder(orderID int64) (*db.Order, error) {
 	}
 }
 
-// SettlePayment atomically marks a payment as paid and either credits the wallet or fulfills the linked order.
+// SettlePayment atomically marks a payment as paid, rewards referrer, and fulfills or credits wallet.
 func (s *Service) SettlePayment(payID int64, note string) (*db.Payment, error) {
 	claimed, err := s.Store.ClaimPaymentPaid(payID, note)
 	if err != nil {
@@ -142,11 +248,13 @@ func (s *Service) SettlePayment(payID int64, note string) (*db.Payment, error) {
 		return nil, err
 	}
 	if !claimed {
-		return pay, nil // already paid (idempotent)
+		return pay, nil
+	}
+	if pay.AmountIRR > 0 {
+		s.RewardReferrer(pay.UserID, pay.AmountIRR)
 	}
 	if pay.OrderID > 0 {
 		if _, ferr := s.FulfillOrder(pay.OrderID); ferr != nil {
-			// Refund to wallet if fulfillment fails so customer never loses money
 			if pay.AmountIRR > 0 {
 				_, _ = s.Store.AdjustUserBalance(pay.UserID, pay.AmountIRR)
 			}
@@ -158,7 +266,6 @@ func (s *Service) SettlePayment(payID int64, note string) (*db.Payment, error) {
 		}
 		return pay, nil
 	}
-	// Wallet top-up
 	if pay.AmountIRR > 0 {
 		newBal, _ := s.Store.AdjustUserBalance(pay.UserID, pay.AmountIRR)
 		s.notifyUser(pay.UserID, fmt.Sprintf(

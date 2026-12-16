@@ -62,6 +62,8 @@ func (s *Server) Routes() http.Handler {
 
 	// 3X-UI Servers + Smart 2-Step Wizard
 	mux.HandleFunc("GET /api/servers", s.auth(s.handleListServers))
+	mux.HandleFunc("GET /api/servers/{id}", s.auth(s.handleGetServer))
+	mux.HandleFunc("PUT /api/servers/{id}", s.auth(s.handleUpdateServer))
 	mux.HandleFunc("POST /api/servers/wizard/probe", s.auth(s.handleServerWizardProbe))
 	mux.HandleFunc("POST /api/servers/wizard/analyze", s.auth(s.handleServerWizardAnalyze))
 	mux.HandleFunc("POST /api/servers/wizard/save", s.auth(s.handleServerWizardSave))
@@ -115,6 +117,15 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/updater/github", s.authSuper(s.handleUpdaterGitHub))
 	mux.HandleFunc("POST /api/updater/upload", s.authSuper(s.handleUpdaterUpload))
 	mux.HandleFunc("GET /api/backup/db", s.authSuper(s.handleDownloadBackup))
+	mux.HandleFunc("POST /api/backup/telegram", s.authSuper(s.handleSendBackupTelegram))
+
+	// Coupons & Support Tickets
+	mux.HandleFunc("GET /api/coupons", s.auth(s.handleListCoupons))
+	mux.HandleFunc("POST /api/coupons", s.authSuper(s.handleCreateCoupon))
+	mux.HandleFunc("POST /api/coupons/{id}/toggle", s.authSuper(s.handleToggleCoupon))
+	mux.HandleFunc("DELETE /api/coupons/{id}", s.authSuper(s.handleDeleteCoupon))
+	mux.HandleFunc("GET /api/tickets", s.auth(s.handleListTickets))
+	mux.HandleFunc("POST /api/tickets/{id}/reply", s.auth(s.handleReplyTicket))
 
 	// Domain & SSL (Let's Encrypt ACME, Custom PEM, Self-Signed, Download & Disable)
 	mux.HandleFunc("GET /api/ssl/status", s.authSuper(s.handleSSLStatus))

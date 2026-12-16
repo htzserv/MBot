@@ -115,7 +115,7 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
     </div>
   </div>
   <div style="display:flex;gap:7px;align-items:center;">
-    <button class="wa-upd-pill" id="wa-top-upd" onclick="waGo('updater');waChkGH()" title="بروزرسانی"><span class="dot"></span><span class="mono" id="wa-top-ver">v0.1.3</span></button>
+    <button class="wa-upd-pill" id="wa-top-upd" onclick="waGo('updater');waChkGH()" title="بروزرسانی"><span class="dot"></span><span class="mono" id="wa-top-ver">v0.2.1</span></button>
     <button class="wa-ibtn pri" onclick="waOpenWiz()" title="افزودن سرور">+</button>
     <button class="wa-ibtn" onclick="waTogTheme()" title="تم">◐</button>
     <button class="wa-ibtn" onclick="waDrawer(true)" title="منو">≡</button>
@@ -252,6 +252,21 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
   <button class="wa-dr-item" onclick="waTogTheme()">تغییر تم روشن / تیره</button>
   <button class="wa-dr-item" style="color:var(--bad);" onclick="localStorage.removeItem('mb_token');location.href='/'">خروج</button>
 </aside>
+
+
+<!-- Edit 3X-UI Server Sheet (Mobile Web App) -->
+<div class="wa-veil" id="wa-es-v" onclick="if(event.target===this)$('wa-es-v').classList.remove('open')">
+  <div class="wa-sheet">
+    <div class="wa-between" style="margin-bottom:12px;"><b>ویرایش سرور 3X-UI</b><button class="wa-ibtn" onclick="$('wa-es-v').classList.remove('open')">×</button></div>
+    <div id="wa-es-err" class="mono hidden" style="margin-bottom:10px;padding:8px 10px;border-radius:10px;font-size:11px;color:var(--bad);border:1px solid color-mix(in srgb,var(--bad) 40%,transparent);word-break:break-word;"></div>
+    <div class="wa-field"><label>نام سرور</label><input id="wa-es-name" class="wa-inp"></div>
+    <div class="wa-field"><label>آدرس پنل (بدون / آخر)</label><input id="wa-es-url" class="wa-inp mono"></div>
+    <div class="wa-field"><label>آدرس پایه ساب</label><input id="wa-es-sub" class="wa-inp mono"></div>
+    <div class="wa-field"><label>یوزرنیم</label><input id="wa-es-user" class="wa-inp mono"></div>
+    <div class="wa-field"><label>رمز / Secret جدید (خالی = بدون تغییر)</label><input id="wa-es-sec" type="password" class="wa-inp mono"></div>
+    <button class="wa-btn pri" style="width:100%;" onclick="waSaveEditSrv()">ذخیره و تست اتصال</button>
+  </div>
+</div>
 
 <!-- Smart 2-Step 3X-UI Wizard Sheet -->
 <div class="wa-veil" id="wa-wiz-v">
@@ -412,8 +427,8 @@ waLoadHome();
 async function waLoadHome() {
   const r = await api('/api/overview');
   if (!r.ok) return;
-  $('wa-ver').textContent = 'v' + (r.version || '0.1.3') + ' · Go';
-  if ($('wa-top-ver')) $('wa-top-ver').textContent = 'v' + (r.version || '0.1.3');
+  $('wa-ver').textContent = 'v' + (r.version || '0.2.1') + ' · Go';
+  if ($('wa-top-ver')) $('wa-top-ver').textContent = 'v' + (r.version || '0.2.1');
   const s = r.stats || {};
   $('wk-s').textContent = (s.servers_online || 0) + '/' + (s.servers_total || 0);
   $('wk-u').textContent = fmt(s.users_total);
@@ -423,6 +438,7 @@ async function waLoadHome() {
   if (r.needs_first_server && !AUTO_DONE) { AUTO_DONE = true; waOpenWiz(); }
 }
 
+let WA_EDIT_SID = 0;
 async function waLoadSrvs() {
   const r = await api('/api/servers');
   const list = (r && r.servers) || [];
@@ -430,11 +446,41 @@ async function waLoadSrvs() {
     <div class="wa-row">
       <div class="wa-between"><b>${esc(s.name)}</b><span class="wa-pill ${s.enabled && s.status === 'online' ? 'ok' : 'bad'}">${s.enabled ? esc(s.status) : 'off'}</span></div>
       <div class="mono" style="font-size:11.5px;color:var(--mut);margin-top:4px;word-break:break-all;">${esc(s.panel_url)}</div>
-      <div style="display:flex;gap:7px;margin-top:8px;">
-        <button class="wa-btn sm" onclick="api('/api/servers/${s.id}/test','POST').then(x=>{waToast(x.ok?'متصل شد':'خطای اتصال');waLoadSrvs();})">تست</button>
+      ${s.last_error ? `<div class="mono" style="margin-top:6px;padding:6px 8px;border-radius:8px;font-size:11px;color:var(--bad);border:1px solid color-mix(in srgb,var(--bad) 35%,transparent);word-break:break-word;">${esc(s.last_error)}</div>` : ''}
+      <div style="display:flex;gap:7px;margin-top:8px;flex-wrap:wrap;">
+        <button class="wa-btn pri sm" onclick="waOpenEditSrv(${s.id})">ویرایش</button>
+        <button class="wa-btn sm" onclick="api('/api/servers/${s.id}/test','POST').then(x=>{waToast(x.ok?('متصل شد ('+(x.inbounds_count||0)+' اینباند)'):(x.error||'خطای اتصال'));waLoadSrvs();})">تست</button>
         <button class="wa-btn sm bad" onclick="if(confirm('حذف شود؟'))api('/api/servers/${s.id}','DELETE').then(waLoadSrvs)">حذف</button>
       </div>
     </div>`).join('') : '<div style="text-align:center;color:var(--mut);padding:18px;">سروری ثبت نشده است</div>';
+}
+async function waOpenEditSrv(id) {
+  const r = await api('/api/servers/' + id);
+  if (!r || !r.ok || !r.server) return waToast('خطا در دریافت سرور');
+  const s = r.server;
+  WA_EDIT_SID = s.id;
+  $('wa-es-name').value = s.name || '';
+  $('wa-es-url').value = s.panel_url || '';
+  $('wa-es-sub').value = s.sub_base_url || '';
+  $('wa-es-user').value = s.username || '';
+  $('wa-es-sec').value = '';
+  $('wa-es-err').textContent = s.last_error ? ('خطا: ' + s.last_error) : '';
+  $('wa-es-err').classList.toggle('hidden', !s.last_error);
+  $('wa-es-v').classList.add('open');
+}
+async function waSaveEditSrv() {
+  const u = $('wa-es-url').value.trim().replace(/\/+$/, '');
+  const r = await api('/api/servers/' + WA_EDIT_SID, 'PUT', {
+    name: $('wa-es-name').value.trim(),
+    panel_url: u,
+    sub_base_url: $('wa-es-sub').value.trim().replace(/\/+$/, ''),
+    username: $('wa-es-user').value.trim(),
+    secret_api: $('wa-es-sec').value.trim()
+  });
+  waToast(r.message || r.error || 'Done');
+  if (r.ok && !r.last_error) $('wa-es-v').classList.remove('open');
+  else if (r.last_error) { $('wa-es-err').textContent = 'خطا: ' + r.last_error; $('wa-es-err').classList.remove('hidden'); }
+  waLoadSrvs();
 }
 
 async function waLoadPays() {

@@ -18,6 +18,7 @@ import (
 	"github.com/htzserv/MBot/internal/bot"
 	"github.com/htzserv/MBot/internal/db"
 	"github.com/htzserv/MBot/internal/fulfill"
+	"github.com/htzserv/MBot/internal/scheduler"
 	"github.com/htzserv/MBot/internal/version"
 )
 
@@ -52,6 +53,8 @@ func main() {
 	tgBot := bot.New(store, fulfiller)
 	fulfiller.Notify = tgBot.SendMessage
 	tgBot.Start()
+	sched := scheduler.New(store, tgBot)
+	sched.Start()
 
 	shutdownCh := make(chan struct{}, 1)
 	triggerShutdown := func() {
@@ -107,6 +110,7 @@ func main() {
 		log.Println("[mbot] restart requested, exiting cleanly for systemd...")
 	}
 
+	sched.Stop()
 	tgBot.Stop()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
