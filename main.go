@@ -50,11 +50,11 @@ func main() {
 	defer store.Close()
 
 	fulfiller := &fulfill.Service{Store: store}
-	tgBot := bot.New(store, fulfiller)
-	fulfiller.Notify = tgBot.SendMessage
-	fulfiller.DeliverVPN = tgBot.DeliverOrderCard
-	tgBot.Start()
-	sched := scheduler.New(store, tgBot)
+	botMgr := bot.NewManager(store, fulfiller)
+	fulfiller.Notify = botMgr.SendMessage
+	fulfiller.DeliverVPN = botMgr.DeliverOrderCard
+	botMgr.StartAll()
+	sched := scheduler.New(store, botMgr)
 	sched.Start()
 
 	shutdownCh := make(chan struct{}, 1)
@@ -78,7 +78,7 @@ func main() {
 		}
 	}
 
-	apiSrv := api.NewServer(store, tgBot, fulfiller, webFS, *port, useTLS, triggerShutdown)
+	apiSrv := api.NewServer(store, botMgr, fulfiller, webFS, *port, useTLS, triggerShutdown)
 	httpSrv := &http.Server{
 		Addr:              ":" + *port,
 		Handler:           apiSrv.Routes(),
@@ -112,7 +112,7 @@ func main() {
 	}
 
 	sched.Stop()
-	tgBot.Stop()
+	botMgr.StopAll()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	_ = httpSrv.Shutdown(ctx)

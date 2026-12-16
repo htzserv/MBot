@@ -1,8 +1,12 @@
 package fulfill
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -11,17 +15,25 @@ import (
 	"github.com/htzserv/MBot/internal/xui"
 )
 
-type Notifier func(chatID int64, htmlText string)
+type Notifier func(botID, chatID int64, htmlText string)
 
 type Service struct {
 	Store      *db.Store
 	Notify     Notifier
-	DeliverVPN func(orderID int64)
+	DeliverVPN func(botID, orderID int64)
 }
 
-func (s *Service) notifyUser(uid int64, msg string) {
+var cleanNameRe = regexp.MustCompile(`[^a-zA-Z0-9_-]+`)
+
+func randHex4() string {
+	b := make([]byte, 2)
+	_, _ = io.ReadFull(rand.Reader, b)
+	return hex.EncodeToString(b)
+}
+
+func (s *Service) notifyUser(botID, uid int64, msg string) {
 	if s.Notify != nil && uid != 0 && msg != "" {
-		s.Notify(uid, msg)
+		s.Notify(botID, uid, msg)
 	}
 }
 
@@ -51,13 +63,50 @@ func ParseInboundIDs(csv string, serverInboundsJSON string) []int {
 	return out
 }
 
-// RewardReferrer credits affiliate commission if referral program is enabled and buyer has a referrer.
-func (s *Service) RewardReferrer(buyerID, amountIRR int64) {
-	st := s.Store.GetSettings()
+// GenerateClientEmail builds a 3X-UI client email according to the bot's configured UsernamePattern & UsernamePrefix.
+func (s *Service) GenerateClientEmail(botID, userID, orderID int64, customName string) string {
+	st := s.Store.GetBotSettings(botID)
+	pfx := cleanNameRe.ReplaceAllString(strings.TrimSpace(st.UsernamePrefix), "")
+	if pfx == "" {
+		pfx = "mb"
+	}
+	customClean := cleanNameRe.ReplaceAllString(strings.TrimSpace(customName), "")
+	if len(customClean) > 24 {
+		customClean = customClean[:24]
+	}
+	switch st.UsernamePattern {
+	case "prefix_seq":
+		return fmt.Sprintf("%s_%03d", pfx, s.Store.NextOrderSequence(botID))
+	case "tg_user_seq":
+		u, err := s.Store.GetUser(botID, userID)
+		base := fmt.Sprintf("u%d", userID)
+		if err == nil && u.Username != "" {
+			if c := cleanNameRe.ReplaceAllString(u.Username, ""); c != "" {
+				base = c
+			}
+		}
+		return fmt.Sprintf("%s_%d", base, s.Store.NextOrderSequence(botID))
+	case "custom_user":
+		if customClean != "" {
+			return fmt.Sprintf("%s_%s", pfx, customClean)
+		}
+		return fmt.Sprintf("%s_%d_%s", pfx, userID, randHex4())
+	case "custom_user_rand":
+		if customClean != "" {
+			return fmt.Sprintf("%s_%s_%s", pfx, customClean, randHex4())
+		}
+		return fmt.Sprintf("%s_%d_%s", pfx, userID, randHex4())
+	default: // prefix_uid_rand
+		return fmt.Sprintf("%s_%d_%s", pfx, userID, randHex4())
+	}
+}
+
+func (s *Service) RewardReferrer(botID, buyerID, amountIRR int64) {
+	st := s.Store.GetBotSettings(botID)
 	if !st.ReferralEnabled || st.ReferralPercent <= 0 || amountIRR <= 0 {
 		return
 	}
-	u, err := s.Store.GetUser(buyerID)
+	u, err := s.Store.GetUser(botID, buyerID)
 	if err != nil || u.ReferredBy <= 0 || u.ReferredBy == buyerID {
 		return
 	}
@@ -65,24 +114,23 @@ func (s *Service) RewardReferrer(buyerID, amountIRR int64) {
 	if comm <= 0 {
 		return
 	}
-	newBal, err := s.Store.CreditReferralCommission(u.ReferredBy, comm)
+	newBal, err := s.Store.CreditReferralCommission(botID, u.ReferredBy, comm)
 	if err == nil {
-		s.notifyUser(u.ReferredBy, fmt.Sprintf(
+		s.notifyUser(botID, u.ReferredBy, fmt.Sprintf(
 			"◎ <b>پورسانت دعوت از دوستان واریز شد</b>\n────────────────────\n▪ مبلغ پورسانت: <b>%d تومان</b> (%d%%)\n▪ موجودی فعلی کیف پول: <b>%d تومان</b>",
 			comm, st.ReferralPercent, newBal,
 		))
 	}
 }
 
-// ProvisionTrial creates a free 3X-UI trial account (MB + hours) for a user.
-func (s *Service) ProvisionTrial(userID int64) (*db.Order, error) {
-	st := s.Store.GetSettings()
+func (s *Service) ProvisionTrial(botID, userID int64) (*db.Order, error) {
+	st := s.Store.GetBotSettings(botID)
 	if !st.TrialEnabled {
 		return nil, fmt.Errorf("اکانت تست رایگان در حال حاضر غیرفعال است")
 	}
 	srvID := st.TrialServerID
 	if srvID <= 0 {
-		srvs, _ := s.Store.ListServers(false)
+		srvs, _ := s.Store.ListServers(botID, false)
 		for _, sv := range srvs {
 			if sv.Enabled {
 				srvID = sv.ID
@@ -93,11 +141,11 @@ func (s *Service) ProvisionTrial(userID int64) (*db.Order, error) {
 	if srvID <= 0 {
 		return nil, fmt.Errorf("هیچ سرور فعالی برای اکانت تست تنظیم نشده است")
 	}
-	if err := s.Store.IncrementTrialUsed(userID, st.TrialMaxPerUsr); err != nil {
+	if err := s.Store.IncrementTrialUsed(botID, userID, st.TrialMaxPerUsr); err != nil {
 		return nil, fmt.Errorf("شما قبلاً از سهمیه اکانت تست رایگان خود استفاده کرده‌اید")
 	}
 	srv, err := s.Store.GetServer(srvID, true)
-	if err != nil {
+	if err != nil || srv.BotID != botID {
 		return nil, fmt.Errorf("سرور اکانت تست یافت نشد")
 	}
 	inbIDs := ParseInboundIDs("", srv.InboundsJSON)
@@ -105,10 +153,10 @@ func (s *Service) ProvisionTrial(userID int64) (*db.Order, error) {
 		return nil, fmt.Errorf("هیچ اینباندی روی سرور %s انتخاب نشده است", srv.Name)
 	}
 	cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
-	email := fmt.Sprintf("trial_%d_%d", userID, time.Now().Unix()%10000)
+	email := fmt.Sprintf("trial_%d_%s", userID, randHex4())
 	totalBytes := int64(st.TrialTrafficMB) * 1024 * 1024
 	dur := time.Duration(st.TrialHours) * time.Hour
-	created, err := cli.AddClientToInboundsCustom(inbIDs, email, totalBytes, dur, 1, "MBot Free Trial")
+	created, err := cli.AddClientToInboundsFull(inbIDs, email, totalBytes, dur, 1, 0, "MBot Free Trial")
 	if err != nil {
 		return nil, err
 	}
@@ -118,7 +166,8 @@ func (s *Service) ProvisionTrial(userID int64) (*db.Order, error) {
 	}
 	subURL := subBase + "/" + created.SubID
 	ord := &db.Order{
-		OrderCode:     fmt.Sprintf("TRL-%d", time.Now().Unix()%100000),
+		BotID:         botID,
+		OrderCode:     fmt.Sprintf("TRL-%s", strings.ToUpper(randHex4())),
 		UserID:        userID,
 		ProductID:     0,
 		ProductName:   fmt.Sprintf("تست رایگان (%dMB · %dh)", st.TrialTrafficMB, st.TrialHours),
@@ -141,7 +190,72 @@ func (s *Service) ProvisionTrial(userID int64) (*db.Order, error) {
 	return s.Store.GetOrder(oid)
 }
 
-// RenewOrder extends an existing 3X-UI order with its product's full traffic & duration.
+// ProvisionCustomPlan provisions a custom volume/duration 3X-UI client chosen by the user.
+func (s *Service) ProvisionCustomPlan(botID, userID int64, gb, days int, customName string, priceIRR int64) (*db.Order, error) {
+	st := s.Store.GetBotSettings(botID)
+	srvID := st.CustomPlanServerID
+	if srvID <= 0 {
+		srvs, _ := s.Store.ListServers(botID, false)
+		for _, sv := range srvs {
+			if sv.Enabled {
+				srvID = sv.ID
+				break
+			}
+		}
+	}
+	if srvID <= 0 {
+		return nil, fmt.Errorf("هیچ سرور فعالی برای ساخت سرویس دلخواه یافت نشد")
+	}
+	srv, err := s.Store.GetServer(srvID, true)
+	if err != nil || srv.BotID != botID {
+		return nil, fmt.Errorf("سرور انتخاب‌شده یافت نشد")
+	}
+	inbIDs := ParseInboundIDs("", srv.InboundsJSON)
+	if len(inbIDs) == 0 {
+		return nil, fmt.Errorf("هیچ اینباندی روی سرور %s تنظیم نشده است", srv.Name)
+	}
+	ord := &db.Order{
+		BotID:       botID,
+		OrderCode:   "CST-" + strings.ToUpper(randHex4()+randHex4()),
+		UserID:      userID,
+		ProductID:   0,
+		ProductName: fmt.Sprintf("سرویس دلخواه (%dGB · %d روز)", gb, days),
+		ProductKind: "vpn_3xui",
+		ServerID:    srv.ID,
+		AmountIRR:   priceIRR,
+		AmountUSD:   "0",
+		Status:      "pending",
+	}
+	oid, err := s.Store.CreateOrder(ord)
+	if err != nil {
+		return nil, err
+	}
+	email := s.GenerateClientEmail(botID, userID, oid, customName)
+	cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
+	var totalBytes int64
+	if gb > 0 {
+		totalBytes = int64(gb) * 1024 * 1024 * 1024
+	}
+	var dur time.Duration
+	if days > 0 {
+		dur = time.Duration(days) * 24 * time.Hour
+	}
+	resetDays := xui.ResetDaysFromPolicy(st.TrafficResetPolicy)
+	created, err := cli.AddClientToInboundsFull(inbIDs, email, totalBytes, dur, st.DefaultIPLimit, resetDays, "MBot Custom #"+ord.OrderCode)
+	if err != nil {
+		_ = s.Store.UpdateOrderDelivery(oid, "failed", email, "", "", "", err.Error(), 0)
+		return nil, err
+	}
+	subBase := strings.TrimRight(srv.SubBaseURL, "/")
+	if subBase == "" {
+		subBase = strings.TrimRight(srv.PanelURL, "/") + "/sub"
+	}
+	subURL := subBase + "/" + created.SubID
+	summary := fmt.Sprintf("Subscription: %s\nUUID: %s\nServer: %s", subURL, created.UUID, srv.Name)
+	_ = s.Store.UpdateOrderDelivery(oid, "active", created.Email, created.UUID, created.SubID, subURL, summary, created.ExpiresAt)
+	return s.Store.GetOrder(oid)
+}
+
 func (s *Service) RenewOrder(orderID int64) (*db.Order, error) {
 	ord, err := s.Store.GetOrder(orderID)
 	if err != nil {
@@ -168,13 +282,134 @@ func (s *Service) RenewOrder(orderID int64) (*db.Order, error) {
 	return s.Store.GetOrder(ord.ID)
 }
 
-// FulfillOrder delivers a paid order and notifies the customer.
-func (s *Service) FulfillOrder(orderID int64) (*db.Order, error) {
-	return s.FulfillOrderOpts(orderID, true)
+// AddOrderVolume adds extra GB onto an existing active 3X-UI order.
+func (s *Service) AddOrderVolume(orderID int64, addGB int) (*db.Order, error) {
+	ord, err := s.Store.GetOrder(orderID)
+	if err != nil {
+		return nil, err
+	}
+	srv, err := s.Store.GetServer(ord.ServerID, true)
+	if err != nil {
+		return nil, fmt.Errorf("سرور 3X-UI یافت نشد")
+	}
+	inbIDs := ParseInboundIDs("", srv.InboundsJSON)
+	if ord.ProductID > 0 {
+		if prod, perr := s.Store.GetProduct(ord.ProductID); perr == nil {
+			inbIDs = ParseInboundIDs(prod.InboundIDs, srv.InboundsJSON)
+		}
+	}
+	cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
+	var curTotal int64
+	var curExpMs int64 = ord.ExpiresAt * 1000
+	if tr, terr := cli.GetClientTraffic(ord.ClientEmail); terr == nil {
+		curTotal = tr.Total
+		if tr.ExpiryTime > 0 {
+			curExpMs = tr.ExpiryTime
+		}
+	}
+	newTotal := curTotal + int64(addGB)*1024*1024*1024
+	st := s.Store.GetBotSettings(ord.BotID)
+	if err := cli.ModifyClientParams(inbIDs, ord.ClientUUID, ord.ClientEmail, ord.SubID, newTotal, curExpMs, st.DefaultIPLimit, xui.ResetDaysFromPolicy(st.TrafficResetPolicy), false, "MBot +"+strconv.Itoa(addGB)+"GB"); err != nil {
+		return nil, err
+	}
+	return s.Store.GetOrder(ord.ID)
 }
 
-// FulfillOrderOpts delivers a paid order; pass sendNotify=false when the caller renders the card directly.
-func (s *Service) FulfillOrderOpts(orderID int64, sendNotify bool) (*db.Order, error) {
+// AddOrderDays adds extra days onto an existing active 3X-UI order.
+func (s *Service) AddOrderDays(orderID int64, addDays int) (*db.Order, error) {
+	ord, err := s.Store.GetOrder(orderID)
+	if err != nil {
+		return nil, err
+	}
+	srv, err := s.Store.GetServer(ord.ServerID, true)
+	if err != nil {
+		return nil, fmt.Errorf("سرور 3X-UI یافت نشد")
+	}
+	inbIDs := ParseInboundIDs("", srv.InboundsJSON)
+	if ord.ProductID > 0 {
+		if prod, perr := s.Store.GetProduct(ord.ProductID); perr == nil {
+			inbIDs = ParseInboundIDs(prod.InboundIDs, srv.InboundsJSON)
+		}
+	}
+	cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
+	baseTime := time.Now()
+	if ord.ExpiresAt > baseTime.Unix() {
+		baseTime = time.Unix(ord.ExpiresAt, 0)
+	}
+	newExp := baseTime.Add(time.Duration(addDays) * 24 * time.Hour).Unix()
+	var curTotal int64 = -1
+	if tr, terr := cli.GetClientTraffic(ord.ClientEmail); terr == nil {
+		curTotal = tr.Total
+	}
+	st := s.Store.GetBotSettings(ord.BotID)
+	if err := cli.ModifyClientParams(inbIDs, ord.ClientUUID, ord.ClientEmail, ord.SubID, curTotal, newExp*1000, st.DefaultIPLimit, xui.ResetDaysFromPolicy(st.TrafficResetPolicy), false, "MBot +"+strconv.Itoa(addDays)+"d"); err != nil {
+		return nil, err
+	}
+	_ = s.Store.UpdateOrderExpiry(ord.ID, newExp)
+	return s.Store.GetOrder(ord.ID)
+}
+
+// RevokeOrderSub rotates the SubID on 3X-UI and updates the order's subscription link.
+func (s *Service) RevokeOrderSub(orderID int64) (*db.Order, error) {
+	ord, err := s.Store.GetOrder(orderID)
+	if err != nil {
+		return nil, err
+	}
+	srv, err := s.Store.GetServer(ord.ServerID, true)
+	if err != nil {
+		return nil, fmt.Errorf("سرور 3X-UI یافت نشد")
+	}
+	inbIDs := ParseInboundIDs("", srv.InboundsJSON)
+	if ord.ProductID > 0 {
+		if prod, perr := s.Store.GetProduct(ord.ProductID); perr == nil {
+			inbIDs = ParseInboundIDs(prod.InboundIDs, srv.InboundsJSON)
+		}
+	}
+	cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
+	newSubID := xui.GenerateSubID()
+	var curTotal int64 = -1
+	var curExpMs int64 = ord.ExpiresAt * 1000
+	if tr, terr := cli.GetClientTraffic(ord.ClientEmail); terr == nil {
+		curTotal = tr.Total
+		if tr.ExpiryTime > 0 {
+			curExpMs = tr.ExpiryTime
+		}
+	}
+	st := s.Store.GetBotSettings(ord.BotID)
+	if err := cli.ModifyClientParams(inbIDs, ord.ClientUUID, ord.ClientEmail, newSubID, curTotal, curExpMs, st.DefaultIPLimit, -1, false, "MBot RevokeSub"); err != nil {
+		return nil, err
+	}
+	subBase := strings.TrimRight(srv.SubBaseURL, "/")
+	if subBase == "" {
+		subBase = strings.TrimRight(srv.PanelURL, "/") + "/sub"
+	}
+	_ = s.Store.UpdateOrderSubLink(ord.ID, newSubID, subBase+"/"+newSubID)
+	return s.Store.GetOrder(ord.ID)
+}
+
+// ResetOrderTraffic resets consumed traffic bytes for an order on 3X-UI.
+func (s *Service) ResetOrderTraffic(orderID int64) (*db.Order, error) {
+	ord, err := s.Store.GetOrder(orderID)
+	if err != nil {
+		return nil, err
+	}
+	srv, err := s.Store.GetServer(ord.ServerID, true)
+	if err != nil {
+		return nil, fmt.Errorf("سرور 3X-UI یافت نشد")
+	}
+	inbIDs := ParseInboundIDs("", srv.InboundsJSON)
+	cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
+	if err := cli.ModifyClientParams(inbIDs, ord.ClientUUID, ord.ClientEmail, "", -1, -1, 0, -1, true, "MBot ResetTraffic"); err != nil {
+		return nil, err
+	}
+	return s.Store.GetOrder(ord.ID)
+}
+
+func (s *Service) FulfillOrder(orderID int64) (*db.Order, error) {
+	return s.FulfillOrderOpts(orderID, true, "")
+}
+
+func (s *Service) FulfillOrderOpts(orderID int64, sendNotify bool, customName string) (*db.Order, error) {
 	ord, err := s.Store.GetOrder(orderID)
 	if err != nil {
 		return nil, err
@@ -183,6 +418,7 @@ func (s *Service) FulfillOrderOpts(orderID int64, sendNotify bool) (*db.Order, e
 	if err != nil {
 		return nil, err
 	}
+	st := s.Store.GetBotSettings(ord.BotID)
 
 	switch prod.Kind {
 	case "vpn_3xui":
@@ -197,9 +433,25 @@ func (s *Service) FulfillOrderOpts(orderID int64, sendNotify bool) (*db.Order, e
 			return nil, fmt.Errorf("no inbounds configured on %s", srv.Name)
 		}
 		cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
-		email := fmt.Sprintf("mb_%d_%d", ord.UserID, ord.ID)
+		email := ord.ClientEmail
+		if email == "" {
+			email = s.GenerateClientEmail(ord.BotID, ord.UserID, ord.ID, customName)
+		}
 		note := fmt.Sprintf("MBot #%s", ord.OrderCode)
-		created, err := cli.AddClientToInbounds(inbIDs, email, prod.TrafficGB, prod.DurationDays, prod.IPLimit, note)
+		var totalBytes int64
+		if prod.TrafficGB > 0 {
+			totalBytes = int64(prod.TrafficGB) * 1024 * 1024 * 1024
+		}
+		var dur time.Duration
+		if prod.DurationDays > 0 {
+			dur = time.Duration(prod.DurationDays) * 24 * time.Hour
+		}
+		ipLim := prod.IPLimit
+		if ipLim <= 0 {
+			ipLim = st.DefaultIPLimit
+		}
+		resetDays := xui.ResetDaysFromPolicy(st.TrafficResetPolicy)
+		created, err := cli.AddClientToInboundsFull(inbIDs, email, totalBytes, dur, ipLim, resetDays, note)
 		if err != nil {
 			_ = s.Store.UpdateOrderDelivery(ord.ID, "failed", email, "", "", "", err.Error(), 0)
 			return nil, err
@@ -214,9 +466,9 @@ func (s *Service) FulfillOrderOpts(orderID int64, sendNotify bool) (*db.Order, e
 		updated, _ := s.Store.GetOrder(ord.ID)
 		if sendNotify {
 			if s.DeliverVPN != nil {
-				s.DeliverVPN(ord.ID)
+				s.DeliverVPN(ord.BotID, ord.ID)
 			} else {
-				s.notifyUser(ord.UserID, fmt.Sprintf(
+				s.notifyUser(ord.BotID, ord.UserID, fmt.Sprintf(
 					"✓ <b>سرویس شما آماده و فعال شد</b>\n────────────────────\n▪ کد سفارش: <code>%s</code>\n▪ محصول: <b>%s</b>\n▪ لینک اشتراک (Sub):\n<code>%s</code>",
 					ord.OrderCode, prod.Name, subURL,
 				))
@@ -233,7 +485,7 @@ func (s *Service) FulfillOrderOpts(orderID int64, sendNotify bool) (*db.Order, e
 		_ = s.Store.UpdateOrderDelivery(ord.ID, "delivered", "", "", "", "", payload, 0)
 		updated, _ := s.Store.GetOrder(ord.ID)
 		if sendNotify {
-			s.notifyUser(ord.UserID, fmt.Sprintf(
+			s.notifyUser(ord.BotID, ord.UserID, fmt.Sprintf(
 				"✓ <b>سفارش دیجیتال شما تحویل داده شد</b>\n────────────────────\n▪ کد سفارش: <code>%s</code>\n▪ محصول: <b>%s</b>\n\n<pre>%s</pre>",
 				ord.OrderCode, prod.Name, payload,
 			))
@@ -244,7 +496,7 @@ func (s *Service) FulfillOrderOpts(orderID int64, sendNotify bool) (*db.Order, e
 		_ = s.Store.UpdateOrderDelivery(ord.ID, "pending", "", "", "", "", "Awaiting admin fulfillment", 0)
 		updated, _ := s.Store.GetOrder(ord.ID)
 		if sendNotify {
-			s.notifyUser(ord.UserID, fmt.Sprintf(
+			s.notifyUser(ord.BotID, ord.UserID, fmt.Sprintf(
 				"✓ <b>پرداخت سفارش شما تایید شد</b>\n────────────────────\n▪ کد سفارش: <code>%s</code>\n▪ محصول: <b>%s</b>\n▪ وضعیت: در صف تحویل توسط پشتیبانی",
 				ord.OrderCode, prod.Name,
 			))
@@ -253,7 +505,6 @@ func (s *Service) FulfillOrderOpts(orderID int64, sendNotify bool) (*db.Order, e
 	}
 }
 
-// SettlePayment atomically marks a payment as paid, rewards referrer, and fulfills or credits wallet.
 func (s *Service) SettlePayment(payID int64, note string) (*db.Payment, error) {
 	claimed, err := s.Store.ClaimPaymentPaid(payID, note)
 	if err != nil {
@@ -267,14 +518,14 @@ func (s *Service) SettlePayment(payID int64, note string) (*db.Payment, error) {
 		return pay, nil
 	}
 	if pay.AmountIRR > 0 {
-		s.RewardReferrer(pay.UserID, pay.AmountIRR)
+		s.RewardReferrer(pay.BotID, pay.UserID, pay.AmountIRR)
 	}
 	if pay.OrderID > 0 {
 		if _, ferr := s.FulfillOrder(pay.OrderID); ferr != nil {
 			if pay.AmountIRR > 0 {
-				_, _ = s.Store.AdjustUserBalance(pay.UserID, pay.AmountIRR)
+				_, _ = s.Store.AdjustUserBalance(pay.BotID, pay.UserID, pay.AmountIRR)
 			}
-			s.notifyUser(pay.UserID, fmt.Sprintf(
+			s.notifyUser(pay.BotID, pay.UserID, fmt.Sprintf(
 				"! <b>پرداخت تایید شد اما تحویل خودکار با خطا مواجه شد</b>\nمبلغ به کیف پول شما برگشت داده شد. خطا: <code>%s</code>",
 				ferr.Error(),
 			))
@@ -283,8 +534,8 @@ func (s *Service) SettlePayment(payID int64, note string) (*db.Payment, error) {
 		return pay, nil
 	}
 	if pay.AmountIRR > 0 {
-		newBal, _ := s.Store.AdjustUserBalance(pay.UserID, pay.AmountIRR)
-		s.notifyUser(pay.UserID, fmt.Sprintf(
+		newBal, _ := s.Store.AdjustUserBalance(pay.BotID, pay.UserID, pay.AmountIRR)
+		s.notifyUser(pay.BotID, pay.UserID, fmt.Sprintf(
 			"✓ <b>کیف پول شما شارژ شد</b>\n────────────────────\n▪ مبلغ: <b>%d تومان</b>\n▪ موجودی فعلی: <b>%d تومان</b>\n▪ کد پیگیری: <code>%s</code>",
 			pay.AmountIRR, newBal, pay.RefCode,
 		))

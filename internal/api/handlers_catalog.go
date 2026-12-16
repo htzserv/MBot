@@ -8,7 +8,7 @@ import (
 )
 
 func (s *Server) handleListCategories(w http.ResponseWriter, r *http.Request) {
-	list, err := s.store.ListCategories(false)
+	list, err := s.store.ListCategories(s.resolveBotID(r), false)
 	if err != nil {
 		fail(w, 500, err.Error())
 		return
@@ -21,6 +21,7 @@ func (s *Server) handleCreateCategory(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &c) {
 		return
 	}
+	c.BotID = s.resolveBotID(r)
 	c.Name = strings.TrimSpace(c.Name)
 	if c.Name == "" {
 		fail(w, 400, "category name is required")
@@ -40,12 +41,12 @@ func (s *Server) handleDeleteCategory(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	_ = s.store.DeleteCategory(id)
+	_ = s.store.DeleteCategory(s.resolveBotID(r), id)
 	writeJSON(w, 200, map[string]any{"ok": true})
 }
 
 func (s *Server) handleListProducts(w http.ResponseWriter, r *http.Request) {
-	list, err := s.store.ListProducts(0, false)
+	list, err := s.store.ListProducts(s.resolveBotID(r), 0, false)
 	if err != nil {
 		fail(w, 500, err.Error())
 		return
@@ -58,6 +59,7 @@ func (s *Server) handleCreateProduct(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &p) {
 		return
 	}
+	p.BotID = s.resolveBotID(r)
 	p.Name = strings.TrimSpace(p.Name)
 	if p.Name == "" {
 		fail(w, 400, "product name is required")
@@ -88,6 +90,7 @@ func (s *Server) handleUpdateProduct(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p.ID = id
+	p.BotID = s.resolveBotID(r)
 	if err := s.store.UpdateProduct(&p); err != nil {
 		fail(w, 500, err.Error())
 		return
@@ -100,13 +103,17 @@ func (s *Server) handleDeleteProduct(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	_ = s.store.DeleteProduct(id)
+	_ = s.store.DeleteProduct(s.resolveBotID(r), id)
 	writeJSON(w, 200, map[string]any{"ok": true})
 }
 
 func (s *Server) handleListStock(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
+		return
+	}
+	if p, err := s.store.GetProduct(id); err != nil || p.BotID != s.resolveBotID(r) {
+		fail(w, 404, "product not found")
 		return
 	}
 	items, err := s.store.ListStockItems(id)
@@ -120,6 +127,10 @@ func (s *Server) handleListStock(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleAddStock(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
+		return
+	}
+	if p, err := s.store.GetProduct(id); err != nil || p.BotID != s.resolveBotID(r) {
+		fail(w, 404, "product not found")
 		return
 	}
 	var req struct {

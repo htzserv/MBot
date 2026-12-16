@@ -739,3 +739,284 @@ func FetchSubscriptionBody(subURL, socksProxy string) string {
 	b, _ := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
 	return string(b)
 }
+
+// ResetDaysFromPolicy converts policy name ("never"|"daily"|"weekly"|"monthly") into 3X-UI client reset days.
+func ResetDaysFromPolicy(policy string) int {
+	switch strings.ToLower(strings.TrimSpace(policy)) {
+	case "daily":
+		return 1
+	case "weekly":
+		return 7
+	case "monthly":
+		return 30
+	default:
+		return 0
+	}
+}
+
+// AddClientToInboundsFull creates a client with explicit bytes, duration, IP limit, and periodic traffic reset days.
+func (c *Client) AddClientToInboundsFull(inboundIDs []int, email string, totalBytes int64, duration time.Duration, ipLimit, resetDays int, note string) (*CreatedClient, error) {
+	if len(inboundIDs) == 0 {
+		return nil, errors.New("no 3x-ui inbound IDs selected")
+	}
+	useBearer, err := c.ensureAuth()
+	if err != nil {
+		return nil, err
+	}
+	uuid := GenerateUUID()
+	subID := GenerateSubID()
+	var expUnix, expMs int64
+	if duration > 0 {
+		expUnix = time.Now().Add(duration).Unix()
+		expMs = expUnix * 1000
+	}
+
+	if useBearer {
+		cl := map[string]any{
+			"email":      email,
+			"totalGB":    totalBytes,
+			"expiryTime": expMs,
+			"tgId":       0,
+			"comment":    note,
+			"enable":     true,
+			"subId":      subID,
+		}
+		if ipLimit > 0 {
+			cl["limitIp"] = ipLimit
+		}
+		if resetDays > 0 {
+			cl["reset"] = resetDays
+		}
+		payload, _ := json.Marshal(map[string]any{
+			"inboundIds": inboundIDs,
+			"client":     cl,
+		})
+		if req, rerr := http.NewRequest("POST", c.BaseURL+"/panel/api/clients/add", bytes.NewReader(payload)); rerr == nil {
+			c.applyHeaders(req, true)
+			if resp, derr := c.HTTP.Do(req); derr == nil {
+				body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+				resp.Body.Close()
+				var out struct {
+					Success bool   `json:"success"`
+					Msg     string `json:"msg"`
+				}
+				if resp.StatusCode == 200 && json.Unmarshal(body, &out) == nil && out.Success {
+					return &CreatedClient{Email: email, UUID: uuid, SubID: subID, ExpiresAt: expUnix}, nil
+				}
+			}
+		}
+	}
+
+	added := 0
+	var lastErr error
+	for idx, inbID := range inboundIDs {
+		clEmail := email
+		if idx > 0 {
+			clEmail = fmt.Sprintf("%s_%d", email, inbID)
+		}
+		clientObj := map[string]any{
+			"id":         uuid,
+			"password":   uuid,
+			"email":      clEmail,
+			"limitIp":    ipLimit,
+			"totalGB":    totalBytes,
+			"expiryTime": expMs,
+			"enable":     true,
+			"tgId":       "",
+			"subId":      subID,
+			"comment":    note,
+			"reset":      resetDays,
+		}
+		settingsBytes, _ := json.Marshal(map[string]any{"clients": []any{clientObj}})
+		payload, _ := json.Marshal(map[string]any{
+			"id":       inbID,
+			"settings": string(settingsBytes),
+		})
+		req, err := http.NewRequest("POST", c.BaseURL+"/panel/api/inbounds/addClient", bytes.NewReader(payload))
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		c.applyHeaders(req, useBearer)
+		resp, err := c.HTTP.Do(req)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+		resp.Body.Close()
+		var out struct {
+			Success bool   `json:"success"`
+			Msg     string `json:"msg"`
+		}
+		if err := json.Unmarshal(body, &out); err != nil || !out.Success {
+			msg := out.Msg
+			if msg == "" {
+				msg = fmt.Sprintf("HTTP %d (%s)", resp.StatusCode, bodySnippet(body))
+			}
+			lastErr = fmt.Errorf("inbound #%d: %s", inbID, msg)
+			continue
+		}
+		added++
+	}
+	if added == 0 {
+		if lastErr == nil {
+			lastErr = errors.New("failed to add client to 3x-ui")
+		}
+		return nil, lastErr
+	}
+	return &CreatedClient{Email: email, UUID: uuid, SubID: subID, ExpiresAt: expUnix}, nil
+}
+
+// ModifyClientParams updates totalBytes, expMs, subID, resetDays, and/or resets traffic on 3X-UI (both Mirza Bearer & standard).
+func (c *Client) ModifyClientParams(inboundIDs []int, uuid, email, newSubID string, totalBytes, expMs int64, ipLimit, resetDays int, resetTraffic bool, note string) error {
+	if len(inboundIDs) == 0 || (uuid == "" && email == "") {
+		return errors.New("missing inbound IDs or client identifier")
+	}
+	useBearer, err := c.ensureAuth()
+	if err != nil {
+		return err
+	}
+	if useBearer && email != "" {
+		if resetTraffic {
+			if rreq, err := http.NewRequest("POST", c.BaseURL+"/panel/api/clients/resetTraffic/"+url.PathEscape(email), bytes.NewReader([]byte("{}"))); err == nil {
+				c.applyHeaders(rreq, true)
+				if rresp, rerr := c.HTTP.Do(rreq); rerr == nil {
+					rresp.Body.Close()
+				}
+			}
+		}
+		upd := map[string]any{
+			"email":   email,
+			"enable":  true,
+			"comment": note,
+		}
+		if totalBytes >= 0 {
+			upd["totalGB"] = totalBytes
+		}
+		if expMs >= 0 {
+			upd["expiryTime"] = expMs
+		}
+		if newSubID != "" {
+			upd["subId"] = newSubID
+		}
+		if ipLimit > 0 {
+			upd["limitIp"] = ipLimit
+		}
+		if resetDays >= 0 {
+			upd["reset"] = resetDays
+		}
+		updPayload, _ := json.Marshal(upd)
+		if ureq, err := http.NewRequest("POST", c.BaseURL+"/panel/api/clients/update/"+url.PathEscape(email), bytes.NewReader(updPayload)); err == nil {
+			c.applyHeaders(ureq, true)
+			if uresp, uerr := c.HTTP.Do(ureq); uerr == nil {
+				body, _ := io.ReadAll(io.LimitReader(uresp.Body, 1<<20))
+				uresp.Body.Close()
+				var out struct {
+					Success bool `json:"success"`
+				}
+				if uresp.StatusCode == 200 && json.Unmarshal(body, &out) == nil && out.Success {
+					return nil
+				}
+			}
+		}
+	}
+
+	updated := 0
+	var lastErr error
+	for idx, inbID := range inboundIDs {
+		clEmail := email
+		if idx > 0 {
+			clEmail = fmt.Sprintf("%s_%d", email, inbID)
+		}
+		if resetTraffic {
+			resetURL := fmt.Sprintf("%s/panel/api/inbounds/%d/resetClientTraffic/%s", c.BaseURL, inbID, url.PathEscape(clEmail))
+			if rreq, err := http.NewRequest("POST", resetURL, nil); err == nil {
+				c.applyHeaders(rreq, useBearer)
+				if rresp, rerr := c.HTTP.Do(rreq); rerr == nil {
+					rresp.Body.Close()
+				}
+			}
+		}
+		if totalBytes < 0 && expMs < 0 && newSubID == "" {
+			updated++
+			continue
+		}
+		clientObj := map[string]any{
+			"id":      uuid,
+			"password": uuid,
+			"email":   clEmail,
+			"limitIp": ipLimit,
+			"enable":  true,
+			"tgId":    "",
+			"subId":   newSubID,
+			"comment": note,
+		}
+		if totalBytes >= 0 {
+			clientObj["totalGB"] = totalBytes
+		}
+		if expMs >= 0 {
+			clientObj["expiryTime"] = expMs
+		}
+		if resetDays >= 0 {
+			clientObj["reset"] = resetDays
+		}
+		settingsBytes, _ := json.Marshal(map[string]any{"clients": []any{clientObj}})
+		payload, _ := json.Marshal(map[string]any{"id": inbID, "settings": string(settingsBytes)})
+		updURL := fmt.Sprintf("%s/panel/api/inbounds/updateClient/%s", c.BaseURL, url.PathEscape(uuid))
+		req, err := http.NewRequest("POST", updURL, bytes.NewReader(payload))
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		c.applyHeaders(req, useBearer)
+		resp, err := c.HTTP.Do(req)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+		resp.Body.Close()
+		var out struct {
+			Success bool   `json:"success"`
+			Msg     string `json:"msg"`
+		}
+		if err := json.Unmarshal(body, &out); err != nil || !out.Success {
+			lastErr = fmt.Errorf("inbound #%d modify failed: %s", inbID, out.Msg)
+			continue
+		}
+		updated++
+	}
+	if updated == 0 {
+		if lastErr == nil {
+			lastErr = errors.New("modify failed on 3x-ui")
+		}
+		return lastErr
+	}
+	return nil
+}
+
+// FetchRawConfigLines downloads a subscription URL and returns individual vless/vmess/trojan/ss/hy2 lines.
+func FetchRawConfigLines(subURL, socksProxy string) []string {
+	body := FetchSubscriptionBody(subURL, socksProxy)
+	if body == "" && socksProxy != "" {
+		body = FetchSubscriptionBody(subURL, "")
+	}
+	raw := strings.TrimSpace(body)
+	if raw == "" {
+		return nil
+	}
+	if !strings.Contains(raw, "://") {
+		if dec, ok := decodeBase64Flexible(raw); ok {
+			raw = dec
+		}
+	}
+	var out []string
+	for _, ln := range strings.FieldsFunc(raw, func(r rune) bool { return r == '\n' || r == '\r' }) {
+		ln = strings.TrimSpace(ln)
+		if ParseVPNURI(ln) != nil {
+			out = append(out, ln)
+		}
+	}
+	return out
+}

@@ -14,14 +14,14 @@ import (
 
 type Runner struct {
 	store  *db.Store
-	bot    *bot.Bot
+	bots   *bot.Manager
 	stopCh chan struct{}
 }
 
-func New(store *db.Store, tgBot *bot.Bot) *Runner {
+func New(store *db.Store, bots *bot.Manager) *Runner {
 	return &Runner{
 		store:  store,
-		bot:    tgBot,
+		bots:   bots,
 		stopCh: make(chan struct{}),
 	}
 }
@@ -36,7 +36,6 @@ func (r *Runner) Stop() {
 
 func (r *Runner) Start() {
 	go func() {
-		// Initial wait so bot finishes connecting
 		select {
 		case <-time.After(30 * time.Second):
 		case <-r.stopCh:
@@ -56,15 +55,14 @@ func (r *Runner) Start() {
 }
 
 func (r *Runner) tick() {
-	st := r.store.GetSettings()
-
-	// 1. Periodic 3X-UI Server Health Check + Offline/Recovery Alerts
-	srvs, err := r.store.ListServers(true)
+	// 1. Periodic 3X-UI Server Health Check across all bots (alerts go to each server's own bot!)
+	srvs, err := r.store.ListServers(0, true)
 	if err == nil {
 		for _, srv := range srvs {
 			if !srv.Enabled {
 				continue
 			}
+			st := r.store.GetBotSettings(srv.BotID)
 			prev := srv.Status
 			cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
 			_, perr := cli.ListInbounds()
@@ -77,7 +75,7 @@ func (r *Runner) tick() {
 			if perr != nil {
 				_ = r.store.UpdateServerStatus(srv.ID, "offline", perr.Error())
 				if st.AlertServerHealth && prev == "online" {
-					r.bot.NotifySuperAdmins(fmt.Sprintf(
+					r.bots.NotifySuperAdmins(srv.BotID, fmt.Sprintf(
 						"○ <b>هشدار قطع سرور 3X-UI:</b> %s\n▪ آدرس: <code>%s</code>\n▪ خطا: <code>%s</code>",
 						srv.Name, srv.PanelURL, perr.Error(),
 					))
@@ -85,7 +83,7 @@ func (r *Runner) tick() {
 			} else {
 				_ = r.store.UpdateServerStatus(srv.ID, "online", "")
 				if st.AlertServerHealth && prev == "offline" {
-					r.bot.NotifySuperAdmins(fmt.Sprintf(
+					r.bots.NotifySuperAdmins(srv.BotID, fmt.Sprintf(
 						"● <b>سرور 3X-UI مجدداً آنلاین شد:</b> %s\n▪ آدرس: <code>%s</code>",
 						srv.Name, srv.PanelURL,
 					))
@@ -94,29 +92,32 @@ func (r *Runner) tick() {
 		}
 	}
 
-	// 2. 24-Hour Service Expiry Reminders
-	if st.AlertExpiry24h {
-		if ords, err := r.store.ListOrdersExpiringSoon(24 * 3600); err == nil {
-			for _, o := range ords {
-				hrsLeft := int(time.Until(time.Unix(o.ExpiresAt, 0)).Hours())
-				if hrsLeft < 1 {
-					hrsLeft = 1
-				}
-				r.bot.SendMessage(o.UserID, fmt.Sprintf(
-					"! <b>یادآوری تمدید سرویس</b>\n────────────────────\n▪ سرویس <b>%s</b> (کد <code>%s</code>) حدود <b>%d ساعت</b> دیگر منقضی می‌شود.\nبرای تمدید فوری، از منوی «سرویس‌های من» روی سفارش بزنید.",
-					o.ProductName, o.OrderCode, hrsLeft,
-				))
-				_ = r.store.MarkOrderExpiryNotified(o.ID)
+	// 2. 24-Hour Service Expiry Reminders (routed via each order's own bot)
+	if ords, err := r.store.ListOrdersExpiringSoon(24 * 3600); err == nil {
+		for _, o := range ords {
+			st := r.store.GetBotSettings(o.BotID)
+			if !st.AlertExpiry24h {
+				continue
 			}
+			hrsLeft := int(time.Until(time.Unix(o.ExpiresAt, 0)).Hours())
+			if hrsLeft < 1 {
+				hrsLeft = 1
+			}
+			r.bots.SendMessage(o.BotID, o.UserID, fmt.Sprintf(
+				"! <b>یادآوری تمدید سرویس</b>\n────────────────────\n▪ سرویس <b>%s</b> (کد <code>%s</code>) حدود <b>%d ساعت</b> دیگر منقضی می‌شود.\nبرای تمدید فوری، از منوی «سرویس‌های من» روی سفارش بزنید.",
+				o.ProductName, o.OrderCode, hrsLeft,
+			))
+			_ = r.store.MarkOrderExpiryNotified(o.ID)
 		}
 	}
 
-	// 3. Scheduled Auto-Backup to Telegram
-	if st.AutoBackupHours > 0 && st.BotEnabled && st.BotToken != "" {
+	// 3. Scheduled Auto-Backup to Telegram (for Master Bot #1)
+	masterSt := r.store.GetBotSettings(1)
+	if masterSt.AutoBackupHours > 0 && masterSt.BotEnabled && masterSt.BotToken != "" {
 		lastStr := r.store.GetSettingRaw("last_auto_backup_at")
 		lastTs, _ := strconv.ParseInt(lastStr, 10, 64)
-		if time.Since(time.Unix(lastTs, 0)) >= time.Duration(st.AutoBackupHours)*time.Hour {
-			if err := r.bot.SendDatabaseBackup(fmt.Sprintf("Auto %dh", st.AutoBackupHours)); err != nil {
+		if time.Since(time.Unix(lastTs, 0)) >= time.Duration(masterSt.AutoBackupHours)*time.Hour {
+			if err := r.bots.SendDatabaseBackup(1, fmt.Sprintf("Auto %dh", masterSt.AutoBackupHours)); err != nil {
 				log.Printf("[scheduler] auto-backup failed: %v", err)
 			} else {
 				_ = r.store.SetSettingRaw("last_auto_backup_at", strconv.FormatInt(time.Now().Unix(), 10))

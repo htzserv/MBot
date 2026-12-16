@@ -1,21 +1,38 @@
 package db
 
+type BotInstance struct {
+	ID           int64  `json:"id"`
+	Name         string `json:"name"`
+	IsMaster     bool   `json:"is_master"`
+	OwnerAdminID int64  `json:"owner_admin_id"`
+	OwnerUser    string `json:"owner_username,omitempty"`
+	BotToken     string `json:"bot_token,omitempty"`
+	HasToken     bool   `json:"has_token"`
+	BotUsername  string `json:"bot_username"`
+	Enabled      bool   `json:"enabled"`
+	BrandName    string `json:"brand_name"`
+	ServersCount int    `json:"servers_count,omitempty"`
+	UsersCount   int    `json:"users_count,omitempty"`
+	CreatedAt    int64  `json:"created_at"`
+}
+
 type Server3XUI struct {
 	ID            int64  `json:"id"`
+	BotID         int64  `json:"bot_id"`
 	Name          string `json:"name"`
-	PanelURL      string `json:"panel_url"`       // strictly NO trailing slash
-	SubBaseURL    string `json:"sub_base_url"`    // extracted subscription base URL (no trailing slash)
-	AuthMode      string `json:"auth_mode"` // "auto" | "token" (Mirza Bearer) | "password" (3x-ui session)
+	PanelURL      string `json:"panel_url"`
+	SubBaseURL    string `json:"sub_base_url"`
+	AuthMode      string `json:"auth_mode"` // "auto" | "token" | "password"
 	Username      string `json:"username"`
 	Password      string `json:"password,omitempty"`
 	APIToken      string `json:"api_token,omitempty"`
-	InboundsJSON  string `json:"inbounds_json"`   // JSON array of selected inbound objects [{id,tag,protocol,port}]
+	InboundsJSON  string `json:"inbounds_json"`
 	ShowQR        bool   `json:"show_qr"`
 	ShowDetails   bool   `json:"show_details"`
 	ShowLink      bool   `json:"show_link"`
 	ShowFlags     bool   `json:"show_flags"`
 	Enabled       bool   `json:"enabled"`
-	Status        string `json:"status"`          // online | offline | unknown
+	Status        string `json:"status"`
 	LastError     string `json:"last_error"`
 	LastCheckedAt int64  `json:"last_checked_at"`
 	CreatedAt     int64  `json:"created_at"`
@@ -23,6 +40,7 @@ type Server3XUI struct {
 
 type Category struct {
 	ID          int64  `json:"id"`
+	BotID       int64  `json:"bot_id"`
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	SortOrder   int    `json:"sort_order"`
@@ -32,8 +50,11 @@ type Category struct {
 
 type Product struct {
 	ID           int64  `json:"id"`
+	BotID        int64  `json:"bot_id"`
 	CategoryID   int64  `json:"category_id"`
 	CategoryName string `json:"category_name,omitempty"`
+	GroupID      int64  `json:"group_id"` // 0 = all users, >0 = restricted to user_group
+	GroupName    string `json:"group_name,omitempty"`
 	Name         string `json:"name"`
 	Description  string `json:"description"`
 	Kind         string `json:"kind"` // vpn_3xui | digital_stock | manual_service
@@ -63,13 +84,52 @@ type StockItem struct {
 	SoldAt     int64  `json:"sold_at"`
 }
 
+type UserGroup struct {
+	ID              int64  `json:"id"`
+	BotID           int64  `json:"bot_id"`
+	Name            string `json:"name"`
+	Color           string `json:"color"` // sky | emerald | amber | rose | indigo
+	DiscountPercent int    `json:"discount_percent"`
+	DefaultPresetID int64  `json:"default_preset_id"`
+	Description     string `json:"description"`
+	UserCount       int    `json:"user_count,omitempty"`
+	CreatedAt       int64  `json:"created_at"`
+}
+
+type Preset struct {
+	ID                   int64  `json:"id"`
+	BotID                int64  `json:"bot_id"`
+	Name                 string `json:"name"`
+	Description          string `json:"description"`
+	ServerID             int64  `json:"server_id"`
+	UsernamePattern      string `json:"username_pattern"` // prefix_uid_rand | prefix_seq | tg_user_seq | custom_user | custom_user_rand
+	UsernamePrefix       string `json:"username_prefix"`
+	AllowCustomVolume    bool   `json:"allow_custom_volume"`
+	AllowCustomDuration  bool   `json:"allow_custom_duration"`
+	PricePerGBIRR        int64  `json:"price_per_gb_irr"`
+	PricePerDayIRR       int64  `json:"price_per_day_irr"`
+	TrafficResetPolicy   string `json:"traffic_reset_policy"` // never | daily | weekly | monthly
+	ConfigDeliveryMode   string `json:"config_delivery_mode"` // sub_only | configs_only | both
+	IPLimit              int    `json:"ip_limit"`
+	ClientCanRenew       bool   `json:"client_can_renew"`
+	ClientCanAddVolume   bool   `json:"client_can_add_volume"`
+	ClientCanAddTime     bool   `json:"client_can_add_time"`
+	ClientCanRevokeSub   bool   `json:"client_can_revoke_sub"`
+	ClientCanResetTraffic bool  `json:"client_can_reset_traffic"`
+	ClientCanViewConfigs bool   `json:"client_can_view_configs"`
+	CreatedAt            int64  `json:"created_at"`
+}
+
 type User struct {
 	ID                  int64  `json:"id"` // Telegram User ID
+	BotID               int64  `json:"bot_id"`
 	Username            string `json:"username"`
 	FullName            string `json:"full_name"`
 	BalanceIRR          int64  `json:"balance_irr"`
 	Blocked             bool   `json:"blocked"`
 	Lang                string `json:"lang"`
+	GroupID             int64  `json:"group_id"`
+	GroupName           string `json:"group_name,omitempty"`
 	RulesAccepted       bool   `json:"rules_accepted"`
 	TrialUsed           int    `json:"trial_used"`
 	ReferredBy          int64  `json:"referred_by"`
@@ -82,6 +142,7 @@ type User struct {
 
 type Order struct {
 	ID             int64  `json:"id"`
+	BotID          int64  `json:"bot_id"`
 	OrderCode      string `json:"order_code"`
 	UserID         int64  `json:"user_id"`
 	Username       string `json:"username,omitempty"`
@@ -91,7 +152,7 @@ type Order struct {
 	ServerID       int64  `json:"server_id"`
 	AmountIRR      int64  `json:"amount_irr"`
 	AmountUSD      string `json:"amount_usd"`
-	Status         string `json:"status"` // pending | active | delivered | failed | cancelled
+	Status         string `json:"status"`
 	ClientEmail    string `json:"client_email"`
 	ClientUUID     string `json:"client_uuid"`
 	SubID          string `json:"sub_id"`
@@ -104,14 +165,15 @@ type Order struct {
 
 type Payment struct {
 	ID          int64  `json:"id"`
+	BotID       int64  `json:"bot_id"`
 	RefCode     string `json:"ref_code"`
 	UserID      int64  `json:"user_id"`
 	Username    string `json:"username,omitempty"`
-	OrderID     int64  `json:"order_id"` // 0 = wallet top-up
-	Method      string `json:"method"`   // card_to_card | nowpayments | manual_crypto | wallet
+	OrderID     int64  `json:"order_id"`
+	Method      string `json:"method"`
 	AmountIRR   int64  `json:"amount_irr"`
 	AmountUSD   string `json:"amount_usd"`
-	Status      string `json:"status"` // pending | waiting | paid | rejected | expired
+	Status      string `json:"status"`
 	ExternalID  string `json:"external_id"`
 	PayURL      string `json:"pay_url"`
 	ReceiptNote string `json:"receipt_note"`
@@ -121,33 +183,35 @@ type Payment struct {
 }
 
 type Coupon struct {
-	ID         int64  `json:"id"`
-	Code       string `json:"code"`
-	Kind       string `json:"kind"` // percent | fixed
-	Value      int64  `json:"value"`
-	MaxUses    int    `json:"max_uses"` // 0 = unlimited
-	UsedCount  int    `json:"used_count"`
-	ExpiresAt  int64  `json:"expires_at"` // 0 = never
-	Enabled    bool   `json:"enabled"`
-	CreatedAt  int64  `json:"created_at"`
+	ID        int64  `json:"id"`
+	BotID     int64  `json:"bot_id"`
+	Code      string `json:"code"`
+	Kind      string `json:"kind"` // percent | fixed
+	Value     int64  `json:"value"`
+	MaxUses   int    `json:"max_uses"`
+	UsedCount int    `json:"used_count"`
+	ExpiresAt int64  `json:"expires_at"`
+	Enabled   bool   `json:"enabled"`
+	CreatedAt int64  `json:"created_at"`
 }
 
 type Ticket struct {
 	ID         int64  `json:"id"`
+	BotID      int64  `json:"bot_id"`
 	UserID     int64  `json:"user_id"`
 	Username   string `json:"username,omitempty"`
 	FullName   string `json:"full_name,omitempty"`
 	Subject    string `json:"subject"`
 	Message    string `json:"message"`
 	AdminReply string `json:"admin_reply"`
-	Status     string `json:"status"` // open | answered | closed
+	Status     string `json:"status"`
 	CreatedAt  int64  `json:"created_at"`
 	UpdatedAt  int64  `json:"updated_at"`
 }
 
 type Settings struct {
 	BrandName string `json:"brand_name"`
-	Language  string `json:"language"` // fa | en
+	Language  string `json:"language"`
 
 	// Telegram Bot Core
 	BotEnabled  bool   `json:"bot_enabled"`
@@ -156,23 +220,51 @@ type Settings struct {
 	SupportUser string `json:"support_user"`
 
 	// Bot Appearance, Texts & Menu Customization (Bot Studio Pro)
-	MenuMode            string `json:"menu_mode"`             // "inline" | "reply" (persistent grid) | "hybrid"
-	MenuLayout          string `json:"menu_layout"`           // "grid2" | "grid3" | "hero2" | "hero3"
-	InputPlaceholder    string `json:"input_placeholder"`     // Reply keyboard input bar placeholder
-	ColoredButtons      *bool  `json:"colored_buttons"`       // Telegram Bot API button style (primary/success/danger)
-	WelcomePhotoEnabled bool   `json:"welcome_photo_enabled"` // send uploaded welcome banner photo on /start
-	FirstWelcomeText    string `json:"first_welcome_text"`    // optional extra greeting for brand-new users
-	WelcomeText         string `json:"welcome_text"`          // supports {brand}, {name}, {username}, {balance}, {id}, {orders}
-	MessageFooter       string `json:"message_footer"`        // optional signature appended to welcome/info messages
-	BotDescription      string `json:"bot_description"`       // pre-start Telegram description (setMyDescription)
-	BotShortAbout       string `json:"bot_short_about"`       // Telegram About / Bio (setMyShortDescription)
-	HelpText            string `json:"help_text"`             // tutorial / connection guide text
-	RulesEnabled        bool   `json:"rules_enabled"`         // require user to accept rules once
-	RulesText           string `json:"rules_text"`            // terms of service text
-	MaintenanceMode     bool   `json:"maintenance_mode"`      // pause non-admin access cleanly
+	MenuMode            string `json:"menu_mode"`
+	MenuLayout          string `json:"menu_layout"`
+	InputPlaceholder    string `json:"input_placeholder"`
+	ColoredButtons      *bool  `json:"colored_buttons"`
+	WelcomePhotoEnabled bool   `json:"welcome_photo_enabled"`
+	FirstWelcomeText    string `json:"first_welcome_text"`
+	WelcomeText         string `json:"welcome_text"`
+	MessageFooter       string `json:"message_footer"`
+	BotDescription      string `json:"bot_description"`
+	BotShortAbout       string `json:"bot_short_about"`
+	HelpText            string `json:"help_text"`
+	RulesEnabled        bool   `json:"rules_enabled"`
+	RulesText           string `json:"rules_text"`
+	MaintenanceMode     bool   `json:"maintenance_mode"`
 	MaintenanceText     string `json:"maintenance_text"`
 
-	// Custom Menu Button Labels, Colors ("", "primary", "success", "danger") & Visibility
+	// QR Code Branded Background Studio (v0.3.0)
+	QRBgEnabled bool   `json:"qr_bg_enabled"`
+	QRPosition  string `json:"qr_position"` // center | top | bottom
+	QRSizePct   int    `json:"qr_size_pct"` // 35..80
+	QRPadding   int    `json:"qr_padding"`  // 8..36
+
+	// User Provisioning & Client Self-Service Policy (v0.3.0)
+	UsernamePattern       string `json:"username_pattern"` // prefix_uid_rand | prefix_seq | tg_user_seq | custom_user | custom_user_rand
+	UsernamePrefix        string `json:"username_prefix"`
+	AllowCustomVolume     bool   `json:"allow_custom_volume"`
+	AllowCustomDuration   bool   `json:"allow_custom_duration"`
+	CustomPlanServerID    int64  `json:"custom_plan_server_id"`
+	PricePerGBIRR         int64  `json:"price_per_gb_irr"`
+	PricePerDayIRR        int64  `json:"price_per_day_irr"`
+	MinCustomGB           int    `json:"min_custom_gb"`
+	MaxCustomGB           int    `json:"max_custom_gb"`
+	MinCustomDays         int    `json:"min_custom_days"`
+	MaxCustomDays         int    `json:"max_custom_days"`
+	DefaultIPLimit        int    `json:"default_ip_limit"`
+	TrafficResetPolicy    string `json:"traffic_reset_policy"` // never | daily | weekly | monthly
+	ConfigDeliveryMode    string `json:"config_delivery_mode"` // sub_only | configs_only | both
+	ClientCanRenew        *bool  `json:"client_can_renew"`
+	ClientCanAddVolume    *bool  `json:"client_can_add_volume"`
+	ClientCanAddTime      *bool  `json:"client_can_add_time"`
+	ClientCanRevokeSub    *bool  `json:"client_can_revoke_sub"`
+	ClientCanResetTraffic *bool  `json:"client_can_reset_traffic"`
+	ClientCanViewConfigs  *bool  `json:"client_can_view_configs"`
+
+	// Custom Menu Button Labels, Colors & Visibility
 	BtnShop          string         `json:"btn_shop"`
 	BtnOrders        string         `json:"btn_orders"`
 	BtnWallet        string         `json:"btn_wallet"`
@@ -198,8 +290,8 @@ type Settings struct {
 
 	// Force-Join Channel
 	ForceJoinEnabled bool   `json:"force_join_enabled"`
-	ForceJoinChannel string `json:"force_join_channel"` // @channel or -100...
-	ForceJoinURL     string `json:"force_join_url"`     // https://t.me/...
+	ForceJoinChannel string `json:"force_join_channel"`
+	ForceJoinURL     string `json:"force_join_url"`
 
 	// Free Trial 3X-UI Account
 	TrialEnabled   bool  `json:"trial_enabled"`
@@ -209,13 +301,13 @@ type Settings struct {
 	TrialMaxPerUsr int   `json:"trial_max_per_user"`
 
 	// Referral / Affiliate Growth Engine
-	ReferralEnabled    bool  `json:"referral_enabled"`
-	ReferralPercent    int   `json:"referral_percent"`    // commission % on referred user's purchases
-	ReferralBonusIRR   int64 `json:"referral_bonus_irr"`  // optional fixed signup bonus
+	ReferralEnabled  bool  `json:"referral_enabled"`
+	ReferralPercent  int   `json:"referral_percent"`
+	ReferralBonusIRR int64 `json:"referral_bonus_irr"`
 
 	// Background Automation & Telegram Auto-Backup
-	AutoBackupHours   int   `json:"auto_backup_hours"` // 0=off, 6, 12, 24, 48
-	BackupChatID      int64 `json:"backup_chat_id"`    // 0 = send to superadmins
+	AutoBackupHours   int   `json:"auto_backup_hours"`
+	BackupChatID      int64 `json:"backup_chat_id"`
 	AlertServerHealth bool  `json:"alert_server_health"`
 	AlertExpiry24h    bool  `json:"alert_expiry_24h"`
 
@@ -262,19 +354,22 @@ func BoolPtr(v bool) *bool { return &v }
 type CustomButton struct {
 	ID    string `json:"id"`
 	Label string `json:"label"`
-	Kind  string `json:"kind"`  // "text" | "url"
-	Value string `json:"value"` // HTML reply text or https:// URL
-	Style string `json:"style"` // "" | "primary" | "success" | "danger"
+	Kind  string `json:"kind"`
+	Value string `json:"value"`
+	Style string `json:"style"`
 }
 
 type WebAdmin struct {
 	ID        int64  `json:"id"`
 	Username  string `json:"username"`
-	Role      string `json:"role"` // superadmin | operator | support
+	Role      string `json:"role"`   // superadmin | bot_admin | operator | support
+	BotID     int64  `json:"bot_id"` // 0 = Master/All (superadmin), >0 = strictly scoped to sub-bot
+	BotName   string `json:"bot_name,omitempty"`
 	CreatedAt int64  `json:"created_at"`
 }
 
 type TGAdmin struct {
+	BotID        int64  `json:"bot_id"`
 	TelegramID   int64  `json:"telegram_id"`
 	Name         string `json:"name"`
 	SuperAdmin   bool   `json:"super_admin"`

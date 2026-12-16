@@ -9,10 +9,8 @@ import (
 	"github.com/htzserv/MBot/internal/db"
 )
 
-// ── Coupons ──
-
 func (s *Server) handleListCoupons(w http.ResponseWriter, r *http.Request) {
-	list, err := s.store.ListCoupons()
+	list, err := s.store.ListCoupons(s.resolveBotID(r))
 	if err != nil {
 		fail(w, 500, err.Error())
 		return
@@ -23,7 +21,7 @@ func (s *Server) handleListCoupons(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleCreateCoupon(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Code      string `json:"code"`
-		Kind      string `json:"kind"` // percent | fixed
+		Kind      string `json:"kind"`
 		Value     int64  `json:"value"`
 		MaxUses   int    `json:"max_uses"`
 		ValidDays int    `json:"valid_days"`
@@ -36,6 +34,7 @@ func (s *Server) handleCreateCoupon(w http.ResponseWriter, r *http.Request) {
 		exp = time.Now().Add(time.Duration(req.ValidDays) * 24 * time.Hour).Unix()
 	}
 	c := &db.Coupon{
+		BotID:     s.resolveBotID(r),
 		Code:      req.Code,
 		Kind:      req.Kind,
 		Value:     req.Value,
@@ -56,7 +55,7 @@ func (s *Server) handleToggleCoupon(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	en, err := s.store.ToggleCoupon(id)
+	en, err := s.store.ToggleCoupon(s.resolveBotID(r), id)
 	if err != nil {
 		fail(w, 404, err.Error())
 		return
@@ -69,15 +68,13 @@ func (s *Server) handleDeleteCoupon(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	_ = s.store.DeleteCoupon(id)
+	_ = s.store.DeleteCoupon(s.resolveBotID(r), id)
 	writeJSON(w, 200, map[string]any{"ok": true})
 }
 
-// ── Support Tickets ──
-
 func (s *Server) handleListTickets(w http.ResponseWriter, r *http.Request) {
 	st := r.URL.Query().Get("status")
-	list, err := s.store.ListTickets(st, 80)
+	list, err := s.store.ListTickets(s.resolveBotID(r), st, 80)
 	if err != nil {
 		fail(w, 500, err.Error())
 		return
@@ -86,6 +83,7 @@ func (s *Server) handleListTickets(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleReplyTicket(w http.ResponseWriter, r *http.Request) {
+	botID := s.resolveBotID(r)
 	id, ok := pathID(w, r)
 	if !ok {
 		return
@@ -98,7 +96,7 @@ func (s *Server) handleReplyTicket(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tk, err := s.store.GetTicket(id)
-	if err != nil {
+	if err != nil || tk.BotID != botID {
 		fail(w, 404, "ticket not found")
 		return
 	}
@@ -116,15 +114,13 @@ func (s *Server) handleReplyTicket(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if reply != "" {
-		s.bot.SendMessage(tk.UserID, fmt.Sprintf("≡ <b>پاسخ پشتیبانی به تیکت #%d</b>\n────────────────────\n%s", tk.ID, reply))
+		s.bots.SendMessage(tk.BotID, tk.UserID, fmt.Sprintf("≡ <b>پاسخ پشتیبانی به تیکت #%d</b>\n────────────────────\n%s", tk.ID, reply))
 	}
 	writeJSON(w, 200, map[string]any{"ok": true, "message": "Ticket updated & sent to user."})
 }
 
-// ── Instant Telegram Database Backup ──
-
 func (s *Server) handleSendBackupTelegram(w http.ResponseWriter, r *http.Request) {
-	if err := s.bot.SendDatabaseBackup("Dashboard Manual"); err != nil {
+	if err := s.bots.SendDatabaseBackup(s.resolveBotID(r), "Dashboard Manual"); err != nil {
 		fail(w, http.StatusBadGateway, "Telegram backup failed: "+err.Error())
 		return
 	}

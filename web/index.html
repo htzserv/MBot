@@ -425,7 +425,7 @@ tr:last-child td { border-bottom: 0; }
       <div class="brand-ic">M</div>
       <div>
         <div style="font-weight:800;font-size:16px;" id="auth-brand">MBot NOC</div>
-        <div class="mono" style="font-size:11px;color:var(--mut);" id="auth-ver">v0.2.6 · Go Edition</div>
+        <div class="mono" style="font-size:11px;color:var(--mut);" id="auth-ver">v0.3.0 · Go Edition</div>
       </div>
     </div>
 
@@ -517,7 +517,7 @@ tr:last-child td { border-bottom: 0; }
         <div class="brand-ic" style="width:34px;height:34px;font-size:15px;">M</div>
         <div>
           <div style="font-weight:800;font-size:14px;" id="nav-brand">MBot NOC</div>
-          <div class="mono" style="font-size:10.5px;color:var(--mut);" id="nav-ver">v0.2.6</div>
+          <div class="mono" style="font-size:10.5px;color:var(--mut);" id="nav-ver">v0.3.0</div>
         </div>
       </div>
       <button type="button" class="btn ic sm" id="btn-rail-all" onclick="toggleAllRailGroups()" title="باز / بسته کردن همه دسته‌ها">
@@ -572,7 +572,7 @@ tr:last-child td { border-bottom: 0; }
     <!-- Group 3: Telegram Bot -->
     <div class="rail-grp" data-grp="bot">
       <button type="button" class="rail-h-btn" onclick="toggleRailGroup('bot')">
-        <span class="rail-h-l"><span>ربات تلگرام</span><span class="rail-h-cnt">3</span></span>
+        <span class="rail-h-l"><span>ربات تلگرام</span><span class="rail-h-cnt">5</span></span>
         <svg class="rail-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
       </button>
       <div class="rail-items"><div class="rail-items-in">
@@ -583,6 +583,14 @@ tr:last-child td { border-bottom: 0; }
         <button class="nav-btn" data-t="set:appearance" onclick="goSettingsTab('appearance')">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
           <span>ظاهر، متن‌ها و دکمه‌های ربات</span>
+        </button>
+        <button class="nav-btn" data-t="set:provisioning" onclick="goSettingsTab('provisioning')">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
+          <span>ساخت یوزر و بکگراند QR</span>
+        </button>
+        <button class="nav-btn" data-t="set:presets" onclick="goSettingsTab('presets')">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+          <span>پریست‌ها و گروه‌بندی</span>
         </button>
         <button class="nav-btn" data-t="set:growth" onclick="goSettingsTab('growth')">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
@@ -612,10 +620,14 @@ tr:last-child td { border-bottom: 0; }
     <!-- Group 5: Panel Settings & Appearance -->
     <div class="rail-grp" data-grp="panel_settings">
       <button type="button" class="rail-h-btn" onclick="toggleRailGroup('panel_settings')">
-        <span class="rail-h-l"><span>تنظیمات و ظاهر پنل</span><span class="rail-h-cnt">4</span></span>
+        <span class="rail-h-l"><span>تنظیمات و ظاهر پنل</span><span class="rail-h-cnt">5</span></span>
         <svg class="rail-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
       </button>
       <div class="rail-items"><div class="rail-items-in">
+        <button class="nav-btn super-only" data-t="set:bots" onclick="goSettingsTab('bots')">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><path d="M12 7v4"/><line x1="8" y1="16" x2="8.01" y2="16"/><line x1="16" y1="16" x2="16.01" y2="16"/></svg>
+          <span>مدیریت ربات‌ها (مستر و زیرمجموعه)</span>
+        </button>
         <button class="nav-btn" data-t="set:ui_theme" onclick="goSettingsTab('ui_theme')">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
           <span>ظاهر و تم داشبورد</span>
@@ -665,6 +677,7 @@ tr:last-child td { border-bottom: 0; }
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
         </button>
         <b id="page-title">داشبورد</b>
+        <select id="bot-switcher" class="sel hidden" style="width:auto;height:32px;padding:0 10px;font-size:12px;font-weight:700;" onchange="switchActiveBot(this.value)" title="انتخاب ربات فعال"></select>
         <span class="pill" id="bot-pill">Bot: OFF</span>
       </div>
       <div class="top-r">
@@ -673,7 +686,7 @@ tr:last-child td { border-bottom: 0; }
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
           </span>
           <span class="ver-dot" id="nav-ver-dot"></span>
-          <span class="mono" id="nav-ver-lbl">v0.2.6</span>
+          <span class="mono" id="nav-ver-lbl">v0.3.0</span>
           <span class="ver-upd-drawer" id="nav-ver-drawer">
             <span style="opacity:.65">•</span>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
@@ -765,7 +778,11 @@ tr:last-child td { border-bottom: 0; }
               </div>
               <div class="grid2">
                 <div class="field"><label>دسته‌بندی</label><select id="pr-cat" class="sel"></select></div>
+                <div class="field"><label>محدود به گروه کاربری (اختیاری)</label><select id="pr-grp" class="sel"></select></div>
+              </div>
+              <div class="grid2">
                 <div class="field" id="pr-srv-wrap"><label>سرور 3X-UI</label><select id="pr-srv" class="sel"></select></div>
+                <div class="field"><label>توضیحات مختصر</label><input id="pr-desc-top" class="inp hidden"></div>
               </div>
               <div class="grid3" id="pr-vpn-fields">
                 <div class="field"><label>حجم (GB - صفر=نامحدود)</label><input id="pr-gb" type="number" class="inp mono" value="50"></div>
@@ -1111,6 +1128,243 @@ tr:last-child td { border-bottom: 0; }
         </div>
 
 
+
+        <!-- Settings Pane: User Provisioning Studio & Branded QR Background -->
+        <div id="st-pane-provisioning" class="st-pane">
+          <div class="grid2">
+            <div>
+              <div class="card">
+                <div class="card-h"><div class="card-t">ساخت یوزر، نام‌گذاری و سیاست تحویل کانفیگ</div></div>
+                <div class="card-b">
+                  <div class="grid2">
+                    <div class="field">
+                      <label>الگوی اسم‌گذاری کلاینت روی 3X-UI</label>
+                      <select id="pv-u-pat" class="sel">
+                        <option value="prefix_uid_rand">پیشوند + آیدی عددی + رندوم (mb_12345_a9f2)</option>
+                        <option value="prefix_seq">پیشوند + شماره متوالی (mb_001)</option>
+                        <option value="tg_user_seq">یوزرنیم تلگرام + شمارنده (ali_12)</option>
+                        <option value="custom_user">نام دلخواه توسط خود مشتری (پیشوند + نام)</option>
+                        <option value="custom_user_rand">نام دلخواه مشتری + پسوند رندوم</option>
+                      </select>
+                    </div>
+                    <div class="field">
+                      <label>پیشوند پیش‌فرض نام کاربری (Prefix)</label>
+                      <input id="pv-u-pfx" class="inp mono" placeholder="mb">
+                    </div>
+                  </div>
+                  <div class="grid3">
+                    <div class="field">
+                      <label>نوع تحویل کانفیگ‌ها</label>
+                      <select id="pv-cfg-mode" class="sel">
+                        <option value="sub_only">فقط لینک اشتراک (Sub)</option>
+                        <option value="configs_only">فقط کانفیگ تکی</option>
+                        <option value="both">هم لینک ساب و هم کانفیگ تکی</option>
+                      </select>
+                    </div>
+                    <div class="field">
+                      <label>ریست ترافیک دوره‌ای (3X-UI Reset)</label>
+                      <select id="pv-tr-rst" class="sel">
+                        <option value="never">بدون ریست خودکار</option>
+                        <option value="daily">روزانه (هر ۱ روز)</option>
+                        <option value="weekly">هفتگی (هر ۷ روز)</option>
+                        <option value="monthly">ماهانه (هر ۳۰ روز)</option>
+                      </select>
+                    </div>
+                    <div class="field">
+                      <label>محدودیت IP پیش‌فرض</label>
+                      <input id="pv-def-ip" type="number" class="inp mono" value="2">
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-h"><div class="card-t">حجم دلخواه و تاریخ دلخواه (Custom Plan Builder)</div></div>
+                <div class="card-b">
+                  <div class="grid2">
+                    <label class="chk"><span>اجازه انتخاب حجم دلخواه به کاربر</span><input type="checkbox" id="pv-allow-gb"></label>
+                    <label class="chk"><span>اجازه انتخاب مدت/تاریخ دلخواه به کاربر</span><input type="checkbox" id="pv-allow-days"></label>
+                  </div>
+                  <div class="field"><label>سرور 3X-UI اختصاصی سرویس دلخواه (خالی = اولین سرور فعال)</label><select id="pv-cst-srv" class="sel"></select></div>
+                  <div class="grid2">
+                    <div class="field"><label>قیمت هر گیگابایت (تومان)</label><input id="pv-p-gb" type="number" class="inp mono" value="5000"></div>
+                    <div class="field"><label>قیمت هر روز (تومان)</label><input id="pv-p-day" type="number" class="inp mono" value="2000"></div>
+                  </div>
+                  <div class="grid2">
+                    <div class="field"><label>حداقل / حداکثر حجم (GB)</label><div style="display:flex;gap:6px;"><input id="pv-min-gb" type="number" class="inp mono" value="5"><input id="pv-max-gb" type="number" class="inp mono" value="500"></div></div>
+                    <div class="field"><label>حداقل / حداکثر مدت (روز)</label><div style="display:flex;gap:6px;"><input id="pv-min-d" type="number" class="inp mono" value="7"><input id="pv-max-d" type="number" class="inp mono" value="365"></div></div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-h"><div class="card-t">دسترسی‌ها و کارهایی که کلاینت‌ها در ربات می‌توانند انجام دهند</div></div>
+                <div class="card-b">
+                  <div class="perm-grid">
+                    <label class="chk" style="margin:0;"><span>تمدید سریع سرویس</span><input type="checkbox" id="pv-c-renew" checked></label>
+                    <label class="chk" style="margin:0;"><span>خرید حجم اضافه</span><input type="checkbox" id="pv-c-vol" checked></label>
+                    <label class="chk" style="margin:0;"><span>خرید زمان اضافه</span><input type="checkbox" id="pv-c-time" checked></label>
+                    <label class="chk" style="margin:0;"><span>تغییر لینک اشتراک (Revoke)</span><input type="checkbox" id="pv-c-rev" checked></label>
+                    <label class="chk" style="margin:0;"><span>ریست ترافیک توسط کلاینت</span><input type="checkbox" id="pv-c-rst"></label>
+                    <label class="chk" style="margin:0;"><span>مشاهده کانفیگ‌های تکی</span><input type="checkbox" id="pv-c-cfgs" checked></label>
+                  </div>
+                  <button type="button" class="btn pri" style="width:100%;" onclick="saveSettings()">ذخیره تنظیمات ساخت یوزر و کلاینت‌ها</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Branded QR Code Background Studio -->
+            <div>
+              <div class="card">
+                <div class="card-h">
+                  <div class="card-t">بکگراند اختصاصی QR Code (Branded QR)</div>
+                  <span class="pill" id="qrbg-badge">ساده</span>
+                </div>
+                <div class="card-b">
+                  <label class="chk"><span>فعال‌سازی ترکیب QR Code روی تصویر بکگراند دلخواه</span><input type="checkbox" id="qr-bg-en" onchange="refreshQRPreview()"></label>
+                  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px;">
+                    <label class="btn sm pri" for="qr-bg-in" style="cursor:pointer;">آپلود تصویر بکگراند QR (JPG / PNG)</label>
+                    <input type="file" id="qr-bg-in" accept="image/png,image/jpeg" hidden onchange="uploadQRBg(this)">
+                    <button type="button" class="btn sm bad hidden" id="btn-qrbg-del" onclick="deleteQRBg()">حذف بکگراند</button>
+                  </div>
+                  <div class="grid3">
+                    <div class="field">
+                      <label>موقعیت QR روی عکس</label>
+                      <select id="qr-pos" class="sel" onchange="refreshQRPreview()">
+                        <option value="center">وسط تصویر</option>
+                        <option value="top">بالای تصویر</option>
+                        <option value="bottom">پایین تصویر</option>
+                      </select>
+                    </div>
+                    <div class="field"><label>اندازه QR (% عرض)</label><input id="qr-sz" type="number" min="30" max="80" class="inp mono" value="56" onchange="refreshQRPreview()"></div>
+                    <div class="field"><label>حاشیه سفید دور QR (px)</label><input id="qr-pad" type="number" min="8" max="40" class="inp mono" value="18" onchange="refreshQRPreview()"></div>
+                  </div>
+                  <div style="text-align:center;background:var(--sf3);border:1px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:12px;">
+                    <div style="font-size:11.5px;color:var(--mut);margin-bottom:8px;">پیش‌نمایش زنده QR ارسالی به تلگرام مشتری:</div>
+                    <img id="qr-prev-img" style="max-width:260px;max-height:260px;border-radius:12px;border:1px solid var(--bd-hi);" alt="QR Preview">
+                  </div>
+                  <button type="button" class="btn pri" style="width:100%;" onclick="saveSettings().then(refreshQRPreview)">ذخیره تنظیمات بکگراند QR</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Settings Pane: Presets & User Groups -->
+        <div id="st-pane-presets" class="st-pane">
+          <div class="grid2">
+            <!-- Presets Builder -->
+            <div class="card">
+              <div class="card-h">
+                <div class="card-t">پریست‌های آماده ساخت یوزر (Presets)</div>
+                <button type="button" class="btn sm" onclick="loadPresetsAndGroups()">↻</button>
+              </div>
+              <div class="card-b">
+                <div class="grid2">
+                  <div class="field"><label>نام پریست</label><input id="prs-name" class="inp" placeholder="مثلاً: پریست VIP نامحدود"></div>
+                  <div class="field"><label>توضیح کوتاه</label><input id="prs-desc" class="inp" placeholder="ریست ماهانه + نام دلخواه"></div>
+                </div>
+                <div class="grid2">
+                  <div class="field">
+                    <label>الگوی اسم‌گذاری</label>
+                    <select id="prs-pat" class="sel">
+                      <option value="prefix_uid_rand">پیشوند + آیدی + رندوم</option>
+                      <option value="prefix_seq">پیشوند + متوالی</option>
+                      <option value="tg_user_seq">یوزرنیم تلگرام + متوالی</option>
+                      <option value="custom_user">نام دلخواه مشتری</option>
+                      <option value="custom_user_rand">نام دلخواه + رندوم</option>
+                    </select>
+                  </div>
+                  <div class="field"><label>پیشوند</label><input id="prs-pfx" class="inp mono" value="vip"></div>
+                </div>
+                <div class="grid3">
+                  <div class="field">
+                    <label>ریست ترافیک</label>
+                    <select id="prs-rst" class="sel"><option value="never">ندارد</option><option value="daily">روزانه</option><option value="weekly">هفتگی</option><option value="monthly">ماهانه</option></select>
+                  </div>
+                  <div class="field">
+                    <label>نوع کانفیگ</label>
+                    <select id="prs-cfg" class="sel"><option value="sub_only">فقط ساب</option><option value="configs_only">فقط کانفیگ</option><option value="both">هر دو</option></select>
+                  </div>
+                  <div class="field"><label>محدودیت IP</label><input id="prs-ip" type="number" class="inp mono" value="2"></div>
+                </div>
+                <div class="perm-grid">
+                  <label class="chk" style="margin:0;"><span>حجم دلخواه</span><input type="checkbox" id="prs-cgb" checked></label>
+                  <label class="chk" style="margin:0;"><span>تاریخ دلخواه</span><input type="checkbox" id="prs-cd" checked></label>
+                  <label class="chk" style="margin:0;"><span>تمدید کلاینت</span><input type="checkbox" id="prs-rn" checked></label>
+                  <label class="chk" style="margin:0;"><span>حجم اضافه</span><input type="checkbox" id="prs-av" checked></label>
+                  <label class="chk" style="margin:0;"><span>تغییر لینک</span><input type="checkbox" id="prs-rv" checked></label>
+                  <label class="chk" style="margin:0;"><span>ریست حجم</span><input type="checkbox" id="prs-rt"></label>
+                </div>
+                <button type="button" class="btn pri sm" onclick="createPreset()">ذخیره پریست جدید</button>
+                <div id="prs-list" style="margin-top:14px;"></div>
+              </div>
+            </div>
+
+            <!-- User Groups -->
+            <div class="card">
+              <div class="card-h"><div class="card-t">گروه‌بندی کاربران و پلن‌ها (User Groups)</div></div>
+              <div class="card-b">
+                <div class="grid3">
+                  <div class="field"><label>نام گروه</label><input id="grp-name" class="inp" placeholder="مثلاً: VIP یا نمایندگان"></div>
+                  <div class="field"><label>تخفیف خودکار گروه (%)</label><input id="grp-disc" type="number" min="0" max="90" class="inp mono" value="15"></div>
+                  <div class="field">
+                    <label>رنگ برچسب</label>
+                    <select id="grp-col" class="sel"><option value="sky">آبی</option><option value="emerald">سبز</option><option value="amber">طلایی</option><option value="rose">قرمز</option><option value="indigo">بنفش</option></select>
+                  </div>
+                </div>
+                <div class="field"><label>توضیحات</label><input id="grp-desc" class="inp" placeholder="کاربران این گروه تخفیف خودکار می‌گیرند و به محصولات اختصاصی این گروه دسترسی دارند"></div>
+                <button type="button" class="btn pri sm" onclick="createUserGroup()">ساخت گروه جدید</button>
+                <div class="tbl-wrap" style="margin-top:14px;">
+                  <table>
+                    <thead><tr><th>نام گروه</th><th>تخفیف</th><th>اعضا</th><th>حذف</th></tr></thead>
+                    <tbody id="tb-groups"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Settings Pane: Multi-Bot Tenant Management (Master Bot + Isolated Sub-Bots) -->
+        <div id="st-pane-bots" class="st-pane">
+          <div class="card" style="border-color:var(--bd-hi);background:linear-gradient(135deg,var(--ac-s),var(--sf));">
+            <div class="card-b" style="font-size:12.5px;line-height:1.8;">
+              <b>معماری چندرباته کاملاً ایزوله (Master + Sub-Bots):</b>
+              هر ربات زیرمجموعه دارای <b>سرورهای 3X-UI اختصاصی، کاربران جداگانه، محصولات، سفارش‌ها، درگاه پرداخت، ظاهر و بکگراند QR مجزا</b> است.
+              سرورها و کاربران ربات ۱ هیچ‌وقت در ربات ۲ نمایش داده نمی‌شوند. می‌توانید برای هر ربات یک ادمین وب مستقل بسازید تا فقط ربات و سرورهای خودش را مدیریت کند.
+            </div>
+          </div>
+
+          <div class="grid2">
+            <div class="card">
+              <div class="card-h"><div class="card-t">ساخت ربات زیرمجموعه جدید (Sub-Bot)</div></div>
+              <div class="card-b">
+                <div class="grid2">
+                  <div class="field"><label>نام ربات (در پنل)</label><input id="nb-name" class="inp" placeholder="مثلاً: ربات نماینده علی"></div>
+                  <div class="field"><label>نام برند فروشگاه ربات</label><input id="nb-brand" class="inp" placeholder="AliVPN Store"></div>
+                </div>
+                <div class="field"><label>توکن ربات تلگرام (از @BotFather)</label><input id="nb-tok" class="inp mono" placeholder="123456:ABC..."></div>
+                <div class="grid2">
+                  <div class="field"><label>آیدی عددی ادمین تلگرام این ربات</label><input id="nb-tgadm" class="inp mono" placeholder="123456789"></div>
+                  <div class="field"><label>اتصال به ادمین پنل وب (اختیاری)</label><select id="nb-owner" class="sel"></select></div>
+                </div>
+                <button type="button" class="btn pri" onclick="createSubBot()">ساخت و روشن کردن ربات زیرمجموعه</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-h"><div class="card-t">لیست ربات‌های متصل (مستر و زیرمجموعه‌ها)</div><button type="button" class="btn sm" onclick="loadBotsList()">↻</button></div>
+              <div class="tbl-wrap">
+                <table>
+                  <thead><tr><th>شناسه و نام</th><th>وضعیت</th><th>سرور / کاربر</th><th>عملیات</th></tr></thead>
+                  <tbody id="tb-bots"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <!-- Settings Pane: Dashboard Appearance & Theme Studio -->
         <div id="st-pane-ui_theme" class="st-pane">
           <div class="grid2">
@@ -1228,11 +1482,16 @@ tr:last-child td { border-bottom: 0; }
                   <div class="field"><label>رمز عبور (۶+ کاراکتر)</label><input id="wa-adm-p" type="password" class="inp mono" placeholder="••••••"></div>
                   <div class="field"><label>نقش (Role)</label>
                     <select id="wa-adm-r" class="sel">
-                      <option value="superadmin">SuperAdmin (کامل)</option>
-                      <option value="operator" selected>Operator (فروش و مالی)</option>
+                      <option value="bot_admin" selected>مدیر ربات اختصاصی (ایزوله)</option>
+                      <option value="superadmin">SuperAdmin (مدیر کل مستر)</option>
+                      <option value="operator">Operator (فروش و مالی)</option>
                       <option value="support">Support (پشتیبانی)</option>
                     </select>
                   </div>
+                </div>
+                <div class="field">
+                  <label>تخصیص به ربات اختصاصی (برای ایزوله‌سازی کامل سرورها و کاربران)</label>
+                  <select id="wa-adm-bot" class="sel"></select>
                 </div>
                 <button type="button" class="btn pri sm" onclick="createWebAdmin()">افزودن ادمین پنل وب</button>
                 <div class="tbl-wrap" style="margin-top:14px;">
@@ -1733,6 +1992,7 @@ function toggleRail(open) {
 async function api(url, method = 'GET', body = null) {
   const headers = {};
   if (TOKEN) headers['Authorization'] = 'Bearer ' + TOKEN;
+  if (typeof ACTIVE_BOT_ID !== 'undefined' && ACTIVE_BOT_ID > 0) headers['X-Bot-ID'] = String(ACTIVE_BOT_ID);
   let opts = { method, headers };
   if (body instanceof FormData) {
     opts.body = body;
@@ -1766,10 +2026,10 @@ function goSetupStep(n) {
 
 async function boot() {
   const meta = await fetch('/api/meta').then(r => r.json()).catch(() => ({}));
-  $('auth-ver').textContent = 'v' + (meta.version || '0.2.6') + ' · Go Edition';
-  $('nav-ver').textContent = 'v' + (meta.version || '0.2.6');
-  if ($('nav-ver-lbl')) $('nav-ver-lbl').textContent = 'v' + (meta.version || '0.2.6');
-  $('upd-cur-ver').textContent = 'v' + (meta.version || '0.2.6');
+  $('auth-ver').textContent = 'v' + (meta.version || '0.3.0') + ' · Go Edition';
+  $('nav-ver').textContent = 'v' + (meta.version || '0.3.0');
+  if ($('nav-ver-lbl')) $('nav-ver-lbl').textContent = 'v' + (meta.version || '0.3.0');
+  $('upd-cur-ver').textContent = 'v' + (meta.version || '0.3.0');
   if (meta.brand_name) { $('auth-brand').textContent = meta.brand_name; $('nav-brand').textContent = meta.brand_name; }
   SETUP_MODE = !meta.setup_done;
   if (SETUP_MODE || !TOKEN) {
@@ -1799,6 +2059,7 @@ async function boot() {
   $('view-app').classList.remove('hidden');
   loadRailState();
   syncActiveRailGroup();
+  await loadBotsContext();
   loadOverview();
   checkUpdatesModal(false);
 }
@@ -1890,7 +2151,10 @@ function goSettingsTab(sub) {
   const subTitles = {
     bot: 'اتصال ربات و پیام همگانی',
     appearance: 'ظاهر، متن‌ها و دکمه‌های ربات',
+    provisioning: 'ساخت یوزر، امکانات کلاینت و بکگراند QR',
+    presets: 'پریست‌ها و گروه‌بندی کاربران',
     growth: 'اکانت تست، کانال اجباری و رفرال',
+    bots: 'مدیریت ربات‌ها (مستر و زیرمجموعه‌ها)',
     ui_theme: 'ظاهر و تم داشبورد',
     admins: 'ادمین‌ها و دسترسی‌ها',
     card: 'کارت‌به‌کارت و وب‌هوک پیامک',
@@ -1904,6 +2168,9 @@ function goSettingsTab(sub) {
   loadSettings();
   if (sub === 'admins') loadAdmins();
   if (sub === 'ssl') loadSSLStatus();
+  if (sub === 'presets') loadPresetsAndGroups();
+  if (sub === 'bots') loadBotsList();
+  if (sub === 'provisioning') setTimeout(refreshQRPreview, 150);
 }
 
 async function loadOverview() {
@@ -2068,7 +2335,9 @@ function toggleProdFields() {
   $('pr-vpn-fields').classList.toggle('hidden', k !== 'vpn_3xui');
 }
 async function loadCatalog() {
-  const [cr, sr, pr] = await Promise.all([api('/api/categories'), api('/api/servers'), api('/api/products')]);
+  const [cr, sr, pr, gr] = await Promise.all([api('/api/categories'), api('/api/servers'), api('/api/products'), api('/api/groups')]);
+  const grps = (gr && gr.groups) || [];
+  if ($('pr-grp')) $('pr-grp').innerHTML = '<option value="0">همه کاربران</option>' + grps.map(g => `<option value="${g.id}">${esc(g.name)} (${g.discount_percent}%)</option>`).join('');
   const cats = (cr && cr.categories) || [];
   const srvs = (sr && sr.servers) || [];
   const prods = (pr && pr.products) || [];
@@ -2097,7 +2366,7 @@ async function delCategory(id) { await api('/api/categories/' + id, 'DELETE'); l
 async function addProduct() {
   const r = await api('/api/products', 'POST', {
     name: $('pr-name').value.trim(), kind: $('pr-kind').value,
-    category_id: parseInt($('pr-cat').value || '0', 10), server_id: parseInt($('pr-srv').value || '0', 10),
+    category_id: parseInt($('pr-cat').value || '0', 10), group_id: parseInt($('pr-grp')?.value || '0', 10), server_id: parseInt($('pr-srv').value || '0', 10),
     traffic_gb: parseInt($('pr-gb').value || '0', 10), duration_days: parseInt($('pr-days').value || '30', 10),
     ip_limit: parseInt($('pr-ip').value || '0', 10), price_irr: parseInt($('pr-irr').value || '0', 10),
     price_usd: $('pr-usd').value.trim() || '0', description: $('pr-desc').value.trim()
@@ -2165,11 +2434,11 @@ async function loadCommerce() {
   $('tb-users').innerHTML = ((ur && ur.users) || []).map(u => `
     <tr>
       <td class="mono">${u.id}</td>
-      <td><b>${esc(u.full_name)}</b> <span class="mono" style="color:var(--mut);">@${esc(u.username || '—')}</span></td>
+      <td><b>${esc(u.full_name)}</b> <span class="mono" style="color:var(--mut);">@${esc(u.username || '—')}</span>${u.group_name ? ` <span class="pill sky" style="font-size:10px;">${esc(u.group_name)}</span>` : ''}</td>
       <td class="mono">${fmt(u.balance_irr)}</td>
       <td class="mono">${u.order_count || 0}</td>
       <td><span class="pill ${u.blocked ? 'bad' : 'ok'}">${u.blocked ? 'مسدود' : 'فعال'}</span></td>
-      <td><button class="btn ok sm" onclick="adjBal(${u.id})">+/- موجودی</button> <button class="btn ${u.blocked ? 'ok' : 'bad'} sm" onclick="togBlk(${u.id})">${u.blocked ? 'آزاد' : 'مسدود'}</button></td>
+      <td style="white-space:nowrap;"><button class="btn ok sm" onclick="adjBal(${u.id})">+/- موجودی</button> <button class="btn sm" onclick="setUserGroupPrompt(${u.id})">گروه</button> <button class="btn ${u.blocked ? 'ok' : 'bad'} sm" onclick="togBlk(${u.id})">${u.blocked ? 'آزاد' : 'مسدود'}</button></td>
     </tr>`).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--mut);">کاربری نیست</td></tr>';
 }
 async function approvePay(id) {
@@ -2205,7 +2474,9 @@ function toggleTgaSuper(cb) {
   }
 }
 async function loadAdmins() {
-  const [tr, wr] = await Promise.all([api('/api/admins/telegram'), api('/api/admins/web')]);
+  const [tr, wr, br] = await Promise.all([api('/api/admins/telegram'), api('/api/admins/web'), api('/api/bots')]);
+  const blist = (br && br.bots) || [];
+  if ($('wa-adm-bot')) $('wa-adm-bot').innerHTML = blist.map(b => `<option value="${b.id}">#${b.id} ${esc(b.name)}${b.is_master ? ' (مستر)' : ''}</option>`).join('');
   const tList = (tr && tr.admins) || [];
   $('tb-tg-admins').innerHTML = tList.map(a => {
     const perms = a.super_admin ? '<span class="pill sky">مدیر کل</span>' : [
@@ -2225,7 +2496,7 @@ async function loadAdmins() {
   $('tb-web-admins').innerHTML = wList.map(a => `
     <tr>
       <td class="mono"><b>${esc(a.username)}</b></td>
-      <td><span class="pill ${a.role === 'superadmin' ? 'sky' : ''}">${esc(a.role)}</span></td>
+      <td><span class="pill ${a.role === 'superadmin' ? 'sky' : ''}">${esc(a.role)}</span>${a.bot_id > 0 ? ` <span class="pill mono">Bot #${a.bot_id}</span>` : ''}</td>
       <td>
         <button class="btn sm" onclick="resetWebAdminPw(${a.id}, '${esc(a.role)}')">تغییر رمز</button>
         <button class="btn bad sm" onclick="delWebAdmin(${a.id})">حذف</button>
@@ -2258,7 +2529,8 @@ async function createWebAdmin() {
   const r = await api('/api/admins/web', 'POST', {
     username: $('wa-adm-u').value.trim(),
     password: $('wa-adm-p').value,
-    role: $('wa-adm-r').value
+    role: $('wa-adm-r').value,
+    bot_id: parseInt($('wa-adm-bot')?.value || '1', 10) || 1
   });
   toast(r.ok ? 'ادمین پنل وب ساخته شد' : (r.error || 'خطا'), r.ok ? 'ok' : 'bad');
   if (r.ok) { $('wa-adm-u').value = ''; $('wa-adm-p').value = ''; loadAdmins(); }
@@ -2287,6 +2559,35 @@ async function loadSettings() {
     $('st-trl-srv').value = String(s.trial_server_id || 0);
   }
   HAS_WELCOME_PHOTO = !!r.has_welcome_photo;
+  HAS_QR_BG = !!r.has_qr_bg;
+  if ($('pv-cst-srv')) {
+    $('pv-cst-srv').innerHTML = '<option value="0">خودکار (اولین سرور فعال)</option>' + srvs.map(sv => `<option value="${sv.id}">${esc(sv.name)}</option>`).join('');
+    $('pv-cst-srv').value = String(s.custom_plan_server_id || 0);
+  }
+  if ($('pv-u-pat')) $('pv-u-pat').value = s.username_pattern || 'prefix_uid_rand';
+  if ($('pv-u-pfx')) $('pv-u-pfx').value = s.username_prefix || 'mb';
+  if ($('pv-cfg-mode')) $('pv-cfg-mode').value = s.config_delivery_mode || 'sub_only';
+  if ($('pv-tr-rst')) $('pv-tr-rst').value = s.traffic_reset_policy || 'never';
+  if ($('pv-def-ip')) $('pv-def-ip').value = s.default_ip_limit || 2;
+  if ($('pv-allow-gb')) $('pv-allow-gb').checked = !!s.allow_custom_volume;
+  if ($('pv-allow-days')) $('pv-allow-days').checked = !!s.allow_custom_duration;
+  if ($('pv-p-gb')) $('pv-p-gb').value = s.price_per_gb_irr || 5000;
+  if ($('pv-p-day')) $('pv-p-day').value = s.price_per_day_irr || 2000;
+  if ($('pv-min-gb')) $('pv-min-gb').value = s.min_custom_gb || 5;
+  if ($('pv-max-gb')) $('pv-max-gb').value = s.max_custom_gb || 500;
+  if ($('pv-min-d')) $('pv-min-d').value = s.min_custom_days || 7;
+  if ($('pv-max-d')) $('pv-max-d').value = s.max_custom_days || 365;
+  if ($('pv-c-renew')) $('pv-c-renew').checked = s.client_can_renew !== false;
+  if ($('pv-c-vol')) $('pv-c-vol').checked = s.client_can_add_volume !== false;
+  if ($('pv-c-time')) $('pv-c-time').checked = s.client_can_add_time !== false;
+  if ($('pv-c-rev')) $('pv-c-rev').checked = s.client_can_revoke_sub !== false;
+  if ($('pv-c-rst')) $('pv-c-rst').checked = !!s.client_can_reset_traffic;
+  if ($('pv-c-cfgs')) $('pv-c-cfgs').checked = s.client_can_view_configs !== false;
+  if ($('qr-bg-en')) $('qr-bg-en').checked = !!s.qr_bg_enabled;
+  if ($('qr-pos')) $('qr-pos').value = s.qr_position || 'center';
+  if ($('qr-sz')) $('qr-sz').value = s.qr_size_pct || 56;
+  if ($('qr-pad')) $('qr-pad').value = s.qr_padding || 18;
+  updateQRBgUI();
   CUSTOM_BTNS = Array.isArray(s.custom_buttons) ? s.custom_buttons.slice() : [];
   if ($('st-menu-mode')) $('st-menu-mode').value = s.menu_mode || 'reply';
   if ($('st-menu-layout')) $('st-menu-layout').value = s.menu_layout || 'hero3';
@@ -2426,6 +2727,30 @@ async function saveSettings() {
     btn_help_style: $('st-c-hlp')?.value || '',
     btn_admin_style: $('st-c-adm')?.value || '',
     custom_buttons: CUSTOM_BTNS,
+    qr_bg_enabled: !!$('qr-bg-en')?.checked,
+    qr_position: $('qr-pos')?.value || 'center',
+    qr_size_pct: parseInt($('qr-sz')?.value || '56', 10) || 56,
+    qr_padding: parseInt($('qr-pad')?.value || '18', 10) || 18,
+    username_pattern: $('pv-u-pat')?.value || 'prefix_uid_rand',
+    username_prefix: $('pv-u-pfx')?.value.trim() || 'mb',
+    config_delivery_mode: $('pv-cfg-mode')?.value || 'sub_only',
+    traffic_reset_policy: $('pv-tr-rst')?.value || 'never',
+    default_ip_limit: parseInt($('pv-def-ip')?.value || '2', 10) || 0,
+    allow_custom_volume: !!$('pv-allow-gb')?.checked,
+    allow_custom_duration: !!$('pv-allow-days')?.checked,
+    custom_plan_server_id: parseInt($('pv-cst-srv')?.value || '0', 10) || 0,
+    price_per_gb_irr: parseInt($('pv-p-gb')?.value || '5000', 10) || 5000,
+    price_per_day_irr: parseInt($('pv-p-day')?.value || '2000', 10) || 2000,
+    min_custom_gb: parseInt($('pv-min-gb')?.value || '5', 10) || 5,
+    max_custom_gb: parseInt($('pv-max-gb')?.value || '500', 10) || 500,
+    min_custom_days: parseInt($('pv-min-d')?.value || '7', 10) || 7,
+    max_custom_days: parseInt($('pv-max-d')?.value || '365', 10) || 365,
+    client_can_renew: $('pv-c-renew') ? $('pv-c-renew').checked : true,
+    client_can_add_volume: $('pv-c-vol') ? $('pv-c-vol').checked : true,
+    client_can_add_time: $('pv-c-time') ? $('pv-c-time').checked : true,
+    client_can_revoke_sub: $('pv-c-rev') ? $('pv-c-rev').checked : true,
+    client_can_reset_traffic: !!$('pv-c-rst')?.checked,
+    client_can_view_configs: $('pv-c-cfgs') ? $('pv-c-cfgs').checked : true,
     welcome_text: $('st-welcome')?.value || '',
     help_text: $('st-help')?.value || '',
     rules_enabled: !!$('st-rules-en')?.checked,
@@ -2575,12 +2900,12 @@ async function checkUpdatesModal(notify = false) {
     // Update topbar MControl-style floating bubble
     const vb = $('nav-ver-bubble'), vLbl = $('nav-ver-lbl');
     if (vb && vLbl) {
-      vLbl.textContent = 'v' + (rel.current_version || '0.2.6');
+      vLbl.textContent = 'v' + (rel.current_version || '0.3.0');
       vb.classList.toggle('has-upd', !!rel.available);
       vb.title = rel.available ? ('نسخه جدید ' + rel.latest_tag + ' آماده نصب است') : ('MBot v' + rel.current_version);
     }
-    if ($('nav-ver')) $('nav-ver').textContent = 'v' + (rel.current_version || '0.2.6');
-    if ($('upd-cur-ver')) $('upd-cur-ver').textContent = 'v' + (rel.current_version || '0.2.6');
+    if ($('nav-ver')) $('nav-ver').textContent = 'v' + (rel.current_version || '0.3.0');
+    if ($('upd-cur-ver')) $('upd-cur-ver').textContent = 'v' + (rel.current_version || '0.3.0');
 
     // Populate modal KV rows
     if ($('updm-cur')) {
@@ -2881,7 +3206,7 @@ function updateWelcomePhotoUI() {
   if (img) {
     const show = HAS_WELCOME_PHOTO && $('st-wp-en')?.checked;
     img.classList.toggle('hidden', !show);
-    if (show) img.src = '/api/bot/welcome-photo?token=' + encodeURIComponent(TOKEN) + '&ts=' + Date.now();
+    if (show) img.src = '/api/bot/welcome-photo?token=' + encodeURIComponent(TOKEN) + '&bot_id=' + ACTIVE_BOT_ID + '&ts=' + Date.now();
   }
 }
 
@@ -3188,6 +3513,225 @@ function handleAuthFormSubmit() {
     return;
   }
   submitAuth(LOGIN_TO_APP);
+}
+
+
+/* ── Multi-Bot Context, Presets, User Groups & Branded QR Studio ── */
+let ACTIVE_BOT_ID = parseInt(localStorage.getItem('mb_active_bot') || '1', 10) || 1;
+let CURRENT_ROLE = 'superadmin';
+let ALL_BOTS = [], ALL_GROUPS = [], HAS_QR_BG = false;
+
+async function loadBotsContext() {
+  const r = await api('/api/bots');
+  if (!r || !r.ok) return;
+  ALL_BOTS = r.bots || [];
+  ACTIVE_BOT_ID = r.active_bot_id || 1;
+  localStorage.setItem('mb_active_bot', String(ACTIVE_BOT_ID));
+  const sw = $('bot-switcher');
+  if (sw) {
+    sw.innerHTML = ALL_BOTS.map(b => `<option value="${b.id}">${b.is_master ? '★ ' : '▪ '}#${b.id} ${esc(b.name)}${b.bot_username ? (' (@' + esc(b.bot_username) + ')') : ''}</option>`).join('');
+    sw.value = String(ACTIVE_BOT_ID);
+    sw.disabled = !r.can_switch;
+    sw.classList.remove('hidden');
+  }
+  const canSwitch = !!r.can_switch;
+  document.querySelectorAll('.super-only').forEach(el => el.classList.toggle('hidden', !canSwitch));
+}
+
+function switchActiveBot(newID) {
+  const id = parseInt(newID || '1', 10) || 1;
+  ACTIVE_BOT_ID = id;
+  localStorage.setItem('mb_active_bot', String(id));
+  toast('مدیریت روی ربات #' + id + ' تغییر کرد', 'ok');
+  // Reload whichever section is currently open
+  const activeBtn = document.querySelector('.nav-btn.active[data-t]');
+  if (activeBtn) {
+    const dt = activeBtn.dataset.t;
+    if (dt.startsWith('set:')) goSettingsTab(dt.slice(4));
+    else goTab(dt);
+  } else {
+    loadOverview();
+  }
+}
+
+async function loadBotsList() {
+  const [br, wr] = await Promise.all([api('/api/bots'), api('/api/admins/web')]);
+  const list = (br && br.bots) || [];
+  const sts = (br && br.statuses) || {};
+  ALL_BOTS = list;
+  const admins = (wr && wr.admins) || [];
+  if ($('nb-owner')) {
+    $('nb-owner').innerHTML = '<option value="0">بدون ادمین اختصاصی (مدیریت توسط مستر)</option>' +
+      admins.filter(a => a.role !== 'superadmin').map(a => `<option value="${a.id}">${esc(a.username)} (${esc(a.role)})</option>`).join('');
+  }
+  if ($('tb-bots')) {
+    $('tb-bots').innerHTML = list.map(b => {
+      const st = sts[b.id] || {};
+      const isAct = b.id === ACTIVE_BOT_ID;
+      return `<tr>
+        <td>
+          <b>${b.is_master ? '★ ' : ''}${esc(b.name)}</b> <span class="pill sky mono">#${b.id}</span>
+          <div class="mono" style="font-size:11px;color:var(--mut);">${b.bot_username ? ('@' + esc(b.bot_username)) : 'بدون توکن'}${b.owner_username ? (' · ادمین: ' + esc(b.owner_username)) : ''}</div>
+        </td>
+        <td><span class="pill ${st.connected ? 'ok' : (b.enabled ? 'warn' : 'bad')}">${st.connected ? 'آنلاین' : (b.enabled ? 'در انتظار اتصال' : 'خاموش')}</span></td>
+        <td class="mono">${b.servers_count || 0} سرور · ${b.users_count || 0} کاربر</td>
+        <td style="white-space:nowrap;">
+          <button class="btn ${isAct ? 'ok' : 'pri'} sm" onclick="switchActiveBot(${b.id});goTab('dash')">${isAct ? 'فعال ✓' : 'مدیریت این ربات'}</button>
+          ${!b.is_master ? `<button class="btn bad sm" onclick="deleteSubBot(${b.id})">حذف</button>` : ''}
+        </td>
+      </tr>`;
+    }).join('');
+  }
+}
+
+async function createSubBot() {
+  const r = await api('/api/bots', 'POST', {
+    name: $('nb-name').value.trim(),
+    brand_name: $('nb-brand').value.trim(),
+    bot_token: $('nb-tok').value.trim(),
+    admin_tg_ids: $('nb-tgadm').value.trim(),
+    owner_admin_id: parseInt($('nb-owner')?.value || '0', 10) || 0
+  });
+  toast(r.message || r.error || 'Done', r.ok ? 'ok' : 'bad');
+  if (r.ok) {
+    $('nb-name').value = ''; $('nb-brand').value = ''; $('nb-tok').value = ''; $('nb-tgadm').value = '';
+    await loadBotsContext();
+    loadBotsList();
+  }
+}
+
+async function deleteSubBot(id) {
+  if (!confirm('ربات زیرمجموعه #' + id + ' و تمام سرورها و کاربران آن حذف شود؟')) return;
+  const r = await api('/api/bots/' + id, 'DELETE');
+  toast(r.message || r.error || 'Done', r.ok ? 'ok' : 'bad');
+  if (r.ok) {
+    if (ACTIVE_BOT_ID === id) { ACTIVE_BOT_ID = 1; localStorage.setItem('mb_active_bot', '1'); }
+    await loadBotsContext();
+    loadBotsList();
+  }
+}
+
+/* ── Presets & User Groups ── */
+async function loadPresetsAndGroups() {
+  const [pr, gr] = await Promise.all([api('/api/presets'), api('/api/groups')]);
+  const presets = (pr && pr.presets) || [];
+  const groups = (gr && gr.groups) || [];
+  ALL_GROUPS = groups;
+  if ($('prs-list')) {
+    $('prs-list').innerHTML = presets.map(p => `
+      <div class="cbtn-row">
+        <div>
+          <b>${esc(p.name)}</b> <span class="pill sky mono">${esc(p.username_pattern)}</span> <span class="pill mono">${esc(p.traffic_reset_policy)}</span>
+          <div style="font-size:11px;color:var(--mut);margin-top:2px;">${esc(p.description || '')} · IP: ${p.ip_limit} · ${esc(p.config_delivery_mode)}</div>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <button class="btn ok sm" onclick="applyPreset(${p.id})">اعمال روی ربات</button>
+          <button class="btn bad sm" onclick="api('/api/presets/${p.id}','DELETE').then(loadPresetsAndGroups)">حذف</button>
+        </div>
+      </div>`).join('') || '<div style="font-size:12px;color:var(--mut);">پریستی ثبت نشده است.</div>';
+  }
+  if ($('tb-groups')) {
+    $('tb-groups').innerHTML = groups.map(g => `
+      <tr>
+        <td><b>${esc(g.name)}</b><div style="font-size:11px;color:var(--mut);">${esc(g.description || '')}</div></td>
+        <td class="mono">${g.discount_percent}%</td>
+        <td class="mono">${g.user_count || 0}</td>
+        <td><button class="btn bad sm" onclick="api('/api/groups/${g.id}','DELETE').then(loadPresetsAndGroups)">حذف</button></td>
+      </tr>`).join('') || '<tr><td colspan="4" style="text-align:center;color:var(--mut);">گروهی ثبت نشده</td></tr>';
+  }
+}
+
+async function createPreset() {
+  const r = await api('/api/presets', 'POST', {
+    name: $('prs-name').value.trim(),
+    description: $('prs-desc').value.trim(),
+    username_pattern: $('prs-pat').value,
+    username_prefix: $('prs-pfx').value.trim() || 'mb',
+    traffic_reset_policy: $('prs-rst').value,
+    config_delivery_mode: $('prs-cfg').value,
+    ip_limit: parseInt($('prs-ip').value || '2', 10),
+    allow_custom_volume: $('prs-cgb').checked,
+    allow_custom_duration: $('prs-cd').checked,
+    client_can_renew: $('prs-rn').checked,
+    client_can_add_volume: $('prs-av').checked,
+    client_can_add_time: $('prs-av').checked,
+    client_can_revoke_sub: $('prs-rv').checked,
+    client_can_reset_traffic: $('prs-rt').checked,
+    client_can_view_configs: true
+  });
+  toast(r.message || r.error || 'Done', r.ok ? 'ok' : 'bad');
+  if (r.ok) { $('prs-name').value = ''; $('prs-desc').value = ''; loadPresetsAndGroups(); }
+}
+
+async function applyPreset(id) {
+  const r = await api('/api/presets/' + id + '/apply', 'POST', {});
+  toast(r.message || r.error || 'Done', r.ok ? 'ok' : 'bad');
+}
+
+async function createUserGroup() {
+  const r = await api('/api/groups', 'POST', {
+    name: $('grp-name').value.trim(),
+    discount_percent: parseInt($('grp-disc').value || '0', 10),
+    color: $('grp-col').value,
+    description: $('grp-desc').value.trim()
+  });
+  toast(r.message || r.error || 'Done', r.ok ? 'ok' : 'bad');
+  if (r.ok) { $('grp-name').value = ''; $('grp-desc').value = ''; loadPresetsAndGroups(); }
+}
+
+async function setUserGroupPrompt(uid) {
+  const gr = await api('/api/groups');
+  const list = (gr && gr.groups) || [];
+  const hint = '0 = بدون گروه\n' + list.map(g => `${g.id} = ${g.name} (${g.discount_percent}%)`).join('\n');
+  const raw = prompt('شماره گروه کاربر را وارد کنید:\n' + hint);
+  if (raw === null) return;
+  const gid = parseInt(raw.trim() || '0', 10) || 0;
+  const r = await api('/api/users/' + uid + '/group', 'POST', { group_id: gid });
+  toast(r.ok ? 'گروه کاربر تغییر یافت' : (r.error || 'خطا'), r.ok ? 'ok' : 'bad');
+  loadCommerce();
+}
+
+/* ── Branded QR Background Studio ── */
+function updateQRBgUI() {
+  if ($('qrbg-badge')) {
+    $('qrbg-badge').textContent = HAS_QR_BG ? 'بکگراند فعال ✓' : 'ساده';
+    $('qrbg-badge').className = 'pill ' + (HAS_QR_BG ? 'ok' : '');
+  }
+  if ($('btn-qrbg-del')) $('btn-qrbg-del').classList.toggle('hidden', !HAS_QR_BG);
+  refreshQRPreview();
+}
+
+function refreshQRPreview() {
+  const img = $('qr-prev-img');
+  if (!img || !TOKEN) return;
+  const pos = $('qr-pos')?.value || 'center';
+  const sz = $('qr-sz')?.value || '56';
+  img.src = '/api/bot/qr-preview?token=' + encodeURIComponent(TOKEN) + '&bot_id=' + ACTIVE_BOT_ID + '&pos=' + encodeURIComponent(pos) + '&size=' + encodeURIComponent(sz) + '&ts=' + Date.now();
+}
+
+async function uploadQRBg(inp) {
+  if (!inp.files || !inp.files[0]) return;
+  const fd = new FormData();
+  fd.append('photo', inp.files[0]);
+  const r = await api('/api/bot/qr-bg', 'POST', fd);
+  toast(r.message || r.error || 'Done', r.ok ? 'ok' : 'bad');
+  if (r.ok) {
+    HAS_QR_BG = true;
+    if ($('qr-bg-en')) $('qr-bg-en').checked = true;
+    updateQRBgUI();
+  }
+  inp.value = '';
+}
+
+async function deleteQRBg() {
+  if (!confirm('بکگراند QR Code حذف شود؟')) return;
+  const r = await api('/api/bot/qr-bg', 'DELETE');
+  toast(r.message || r.error || 'Done', r.ok ? 'ok' : 'bad');
+  if (r.ok) {
+    HAS_QR_BG = false;
+    if ($('qr-bg-en')) $('qr-bg-en').checked = false;
+    updateQRBgUI();
+  }
 }
 
 applyUIPrefs();

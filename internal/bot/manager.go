@@ -1,0 +1,130 @@
+package bot
+
+import (
+	"fmt"
+	"sync"
+
+	"github.com/htzserv/MBot/internal/db"
+	"github.com/htzserv/MBot/internal/fulfill"
+)
+
+type Manager struct {
+	store     *db.Store
+	fulfiller *fulfill.Service
+
+	mu   sync.Mutex
+	bots map[int64]*Bot
+}
+
+func NewManager(store *db.Store, fulfiller *fulfill.Service) *Manager {
+	return &Manager{
+		store:     store,
+		fulfiller: fulfiller,
+		bots:      map[int64]*Bot{},
+	}
+}
+
+func (m *Manager) getOrCreate(botID int64) *Bot {
+	if botID <= 0 {
+		botID = 1
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if b, ok := m.bots[botID]; ok {
+		return b
+	}
+	b := New(botID, m.store, m.fulfiller)
+	m.bots[botID] = b
+	b.Start()
+	return b
+}
+
+func (m *Manager) StartAll() {
+	list, err := m.store.ListBots(false)
+	if err != nil || len(list) == 0 {
+		m.getOrCreate(1)
+		return
+	}
+	for _, bi := range list {
+		m.getOrCreate(bi.ID)
+	}
+}
+
+func (m *Manager) ReloadBot(botID int64) {
+	b := m.getOrCreate(botID)
+	b.Reload()
+}
+
+func (m *Manager) StopBot(botID int64) {
+	m.mu.Lock()
+	b, ok := m.bots[botID]
+	if ok {
+		delete(m.bots, botID)
+	}
+	m.mu.Unlock()
+	if ok && b != nil {
+		b.Stop()
+	}
+}
+
+func (m *Manager) StopAll() {
+	m.mu.Lock()
+	all := make([]*Bot, 0, len(m.bots))
+	for id, b := range m.bots {
+		all = append(all, b)
+		delete(m.bots, id)
+	}
+	m.mu.Unlock()
+	for _, b := range all {
+		b.Stop()
+	}
+}
+
+func (m *Manager) Status(botID int64) BotStatus {
+	return m.getOrCreate(botID).Status()
+}
+
+func (m *Manager) ListStatuses() map[int64]BotStatus {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make(map[int64]BotStatus, len(m.bots))
+	for id, b := range m.bots {
+		out[id] = b.Status()
+	}
+	return out
+}
+
+func (m *Manager) SendMessage(botID, chatID int64, html string) {
+	m.getOrCreate(botID).SendMessage(chatID, html)
+}
+
+func (m *Manager) NotifySuperAdmins(botID int64, html string) {
+	m.getOrCreate(botID).NotifySuperAdmins(html)
+}
+
+func (m *Manager) DeliverOrderCard(botID, orderID int64) {
+	m.getOrCreate(botID).DeliverOrderCard(orderID)
+}
+
+func (m *Manager) TestConnection(botID int64, token string, targetChatID int64) (string, bool, error) {
+	return m.getOrCreate(botID).TestConnection(token, targetChatID)
+}
+
+func (m *Manager) Broadcast(botID int64, html string) (int, error) {
+	return m.getOrCreate(botID).Broadcast(html)
+}
+
+func (m *Manager) SyncProfile(botID int64) error {
+	return m.getOrCreate(botID).SyncProfile()
+}
+
+func (m *Manager) SendDatabaseBackup(botID int64, reason string) error {
+	if botID <= 0 {
+		botID = 1
+	}
+	b := m.getOrCreate(botID)
+	if b == nil {
+		return fmt.Errorf("bot #%d unavailable", botID)
+	}
+	return b.SendDatabaseBackup(reason)
+}

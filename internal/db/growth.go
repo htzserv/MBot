@@ -6,10 +6,10 @@ import (
 	"time"
 )
 
-// ── Coupons ──
+// ── Coupons (Scoped by bot_id) ──
 
-func (s *Store) ListCoupons() ([]Coupon, error) {
-	rows, err := s.db.Query("SELECT id, code, kind, value, max_uses, used_count, expires_at, enabled, created_at FROM coupons ORDER BY id DESC")
+func (s *Store) ListCoupons(botID int64) ([]Coupon, error) {
+	rows, err := s.db.Query("SELECT id, bot_id, code, kind, value, max_uses, used_count, expires_at, enabled, created_at FROM coupons WHERE bot_id=? ORDER BY id DESC", normBotID(botID))
 	if err != nil {
 		return nil, err
 	}
@@ -18,7 +18,7 @@ func (s *Store) ListCoupons() ([]Coupon, error) {
 	for rows.Next() {
 		var c Coupon
 		var en int
-		if rows.Scan(&c.ID, &c.Code, &c.Kind, &c.Value, &c.MaxUses, &c.UsedCount, &c.ExpiresAt, &en, &c.CreatedAt) == nil {
+		if rows.Scan(&c.ID, &c.BotID, &c.Code, &c.Kind, &c.Value, &c.MaxUses, &c.UsedCount, &c.ExpiresAt, &en, &c.CreatedAt) == nil {
 			c.Enabled = en == 1
 			out = append(out, c)
 		}
@@ -27,6 +27,7 @@ func (s *Store) ListCoupons() ([]Coupon, error) {
 }
 
 func (s *Store) CreateCoupon(c *Coupon) (int64, error) {
+	c.BotID = normBotID(c.BotID)
 	c.Code = strings.ToUpper(strings.TrimSpace(c.Code))
 	if c.Code == "" || c.Value <= 0 {
 		return 0, errors.New("coupon code and positive value are required")
@@ -37,44 +38,40 @@ func (s *Store) CreateCoupon(c *Coupon) (int64, error) {
 			c.Value = 100
 		}
 	}
-	en := 1
-	if !c.Enabled {
-		en = 0
-	}
-	res, err := s.db.Exec("INSERT INTO coupons(code, kind, value, max_uses, used_count, expires_at, enabled, created_at) VALUES(?,?,?,?,0,?,?,?)",
-		c.Code, c.Kind, c.Value, c.MaxUses, c.ExpiresAt, en, time.Now().Unix())
+	res, err := s.db.Exec("INSERT INTO coupons(bot_id, code, kind, value, max_uses, used_count, expires_at, enabled, created_at) VALUES(?,?,?,?,?,0,?,?,?)",
+		c.BotID, c.Code, c.Kind, c.Value, c.MaxUses, c.ExpiresAt, b2i(c.Enabled), time.Now().Unix())
 	if err != nil {
 		return 0, err
 	}
 	return res.LastInsertId()
 }
 
-func (s *Store) ToggleCoupon(id int64) (bool, error) {
+func (s *Store) ToggleCoupon(botID, id int64) (bool, error) {
 	var en int
-	if err := s.db.QueryRow("SELECT enabled FROM coupons WHERE id=?", id).Scan(&en); err != nil {
+	if err := s.db.QueryRow("SELECT enabled FROM coupons WHERE id=? AND bot_id=?", id, normBotID(botID)).Scan(&en); err != nil {
 		return false, err
 	}
 	next := 1
 	if en == 1 {
 		next = 0
 	}
-	_, err := s.db.Exec("UPDATE coupons SET enabled=? WHERE id=?", next, id)
+	_, err := s.db.Exec("UPDATE coupons SET enabled=? WHERE id=? AND bot_id=?", next, id, normBotID(botID))
 	return next == 1, err
 }
 
-func (s *Store) DeleteCoupon(id int64) error {
+func (s *Store) DeleteCoupon(botID, id int64) error {
 	_, _ = s.db.Exec("DELETE FROM coupon_uses WHERE coupon_id=?", id)
-	_, err := s.db.Exec("DELETE FROM coupons WHERE id=?", id)
+	_, err := s.db.Exec("DELETE FROM coupons WHERE id=? AND bot_id=?", id, normBotID(botID))
 	return err
 }
 
-// ValidateCoupon checks coupon validity for a user and computes the discounted Toman price.
-func (s *Store) ValidateCoupon(code string, userID, origPriceIRR int64) (*Coupon, int64, error) {
+func (s *Store) ValidateCoupon(botID int64, code string, userID, origPriceIRR int64) (*Coupon, int64, error) {
+	botID = normBotID(botID)
 	code = strings.ToUpper(strings.TrimSpace(code))
 	var c Coupon
 	var en int
-	err := s.db.QueryRow("SELECT id, code, kind, value, max_uses, used_count, expires_at, enabled, created_at FROM coupons WHERE code=?", code).
-		Scan(&c.ID, &c.Code, &c.Kind, &c.Value, &c.MaxUses, &c.UsedCount, &c.ExpiresAt, &en, &c.CreatedAt)
+	err := s.db.QueryRow("SELECT id, bot_id, code, kind, value, max_uses, used_count, expires_at, enabled, created_at FROM coupons WHERE bot_id=? AND code=?", botID, code).
+		Scan(&c.ID, &c.BotID, &c.Code, &c.Kind, &c.Value, &c.MaxUses, &c.UsedCount, &c.ExpiresAt, &en, &c.CreatedAt)
 	if err != nil {
 		return nil, origPriceIRR, errors.New("کد تخفیف یافت نشد")
 	}
@@ -121,27 +118,28 @@ func (s *Store) ConsumeCoupon(couponID, userID, orderID int64) error {
 	return nil
 }
 
-// ── Support Tickets ──
+// ── Support Tickets (Scoped by bot_id) ──
 
-func (s *Store) CreateTicket(userID int64, subject, message string) (int64, error) {
+func (s *Store) CreateTicket(botID, userID int64, subject, message string) (int64, error) {
 	now := time.Now().Unix()
-	res, err := s.db.Exec("INSERT INTO tickets(user_id, subject, message, admin_reply, status, created_at, updated_at) VALUES(?,?,?,'','open',?,?)",
-		userID, strings.TrimSpace(subject), strings.TrimSpace(message), now, now)
+	res, err := s.db.Exec("INSERT INTO tickets(bot_id, user_id, subject, message, admin_reply, status, created_at, updated_at) VALUES(?,?,?,?,'','open',?,?)",
+		normBotID(botID), userID, strings.TrimSpace(subject), strings.TrimSpace(message), now, now)
 	if err != nil {
 		return 0, err
 	}
 	return res.LastInsertId()
 }
 
-func (s *Store) ListTickets(status string, limit int) ([]Ticket, error) {
+func (s *Store) ListTickets(botID int64, status string, limit int) ([]Ticket, error) {
+	botID = normBotID(botID)
 	if limit <= 0 || limit > 200 {
 		limit = 60
 	}
-	q := `SELECT t.id, t.user_id, COALESCE(u.username,''), COALESCE(u.full_name,''), t.subject, t.message, t.admin_reply, t.status, t.created_at, t.updated_at
-		FROM tickets t LEFT JOIN users u ON u.id = t.user_id`
-	var args []any
+	q := `SELECT t.id, t.bot_id, t.user_id, COALESCE(u.username,''), COALESCE(u.full_name,''), t.subject, t.message, t.admin_reply, t.status, t.created_at, t.updated_at
+		FROM tickets t LEFT JOIN users u ON u.bot_id = t.bot_id AND u.id = t.user_id WHERE t.bot_id = ?`
+	args := []any{botID}
 	if status != "" {
-		q += " WHERE t.status = ?"
+		q += " AND t.status = ?"
 		args = append(args, status)
 	}
 	q += " ORDER BY t.id DESC LIMIT ?"
@@ -154,7 +152,7 @@ func (s *Store) ListTickets(status string, limit int) ([]Ticket, error) {
 	out := []Ticket{}
 	for rows.Next() {
 		var t Ticket
-		if rows.Scan(&t.ID, &t.UserID, &t.Username, &t.FullName, &t.Subject, &t.Message, &t.AdminReply, &t.Status, &t.CreatedAt, &t.UpdatedAt) == nil {
+		if rows.Scan(&t.ID, &t.BotID, &t.UserID, &t.Username, &t.FullName, &t.Subject, &t.Message, &t.AdminReply, &t.Status, &t.CreatedAt, &t.UpdatedAt) == nil {
 			out = append(out, t)
 		}
 	}
@@ -163,9 +161,9 @@ func (s *Store) ListTickets(status string, limit int) ([]Ticket, error) {
 
 func (s *Store) GetTicket(id int64) (*Ticket, error) {
 	var t Ticket
-	err := s.db.QueryRow(`SELECT t.id, t.user_id, COALESCE(u.username,''), COALESCE(u.full_name,''), t.subject, t.message, t.admin_reply, t.status, t.created_at, t.updated_at
-		FROM tickets t LEFT JOIN users u ON u.id = t.user_id WHERE t.id=?`, id).
-		Scan(&t.ID, &t.UserID, &t.Username, &t.FullName, &t.Subject, &t.Message, &t.AdminReply, &t.Status, &t.CreatedAt, &t.UpdatedAt)
+	err := s.db.QueryRow(`SELECT t.id, t.bot_id, t.user_id, COALESCE(u.username,''), COALESCE(u.full_name,''), t.subject, t.message, t.admin_reply, t.status, t.created_at, t.updated_at
+		FROM tickets t LEFT JOIN users u ON u.bot_id = t.bot_id AND u.id = t.user_id WHERE t.id=?`, id).
+		Scan(&t.ID, &t.BotID, &t.UserID, &t.Username, &t.FullName, &t.Subject, &t.Message, &t.AdminReply, &t.Status, &t.CreatedAt, &t.UpdatedAt)
 	if err != nil {
 		return nil, err
 	}
@@ -186,7 +184,7 @@ func (s *Store) ReplyTicket(id int64, reply, status string) error {
 func (s *Store) ListOrdersExpiringSoon(withinSec int64) ([]Order, error) {
 	now := time.Now().Unix()
 	until := now + withinSec
-	rows, err := s.db.Query(`SELECT id, order_code, user_id, product_id, product_name, product_kind, server_id, amount_irr, status, client_email, client_uuid, sub_id, sub_url, expires_at
+	rows, err := s.db.Query(`SELECT id, bot_id, order_code, user_id, product_id, product_name, product_kind, server_id, amount_irr, status, client_email, client_uuid, sub_id, sub_url, expires_at
 		FROM orders WHERE status='active' AND product_kind='vpn_3xui' AND expires_at > ? AND expires_at <= ? AND expiry_notified = 0 LIMIT 50`, now, until)
 	if err != nil {
 		return nil, err
@@ -195,7 +193,7 @@ func (s *Store) ListOrdersExpiringSoon(withinSec int64) ([]Order, error) {
 	out := []Order{}
 	for rows.Next() {
 		var o Order
-		if rows.Scan(&o.ID, &o.OrderCode, &o.UserID, &o.ProductID, &o.ProductName, &o.ProductKind, &o.ServerID, &o.AmountIRR, &o.Status, &o.ClientEmail, &o.ClientUUID, &o.SubID, &o.SubURL, &o.ExpiresAt) == nil {
+		if rows.Scan(&o.ID, &o.BotID, &o.OrderCode, &o.UserID, &o.ProductID, &o.ProductName, &o.ProductKind, &o.ServerID, &o.AmountIRR, &o.Status, &o.ClientEmail, &o.ClientUUID, &o.SubID, &o.SubURL, &o.ExpiresAt) == nil {
 			out = append(out, o)
 		}
 	}

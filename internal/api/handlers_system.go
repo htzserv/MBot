@@ -14,43 +14,81 @@ import (
 
 	"github.com/htzserv/MBot/internal/db"
 	"github.com/htzserv/MBot/internal/netutil"
+	"github.com/htzserv/MBot/internal/qrgen"
 	"github.com/htzserv/MBot/internal/updater"
 )
 
+func (s *Server) botWelcomePhotoPath(botID int64) string {
+	p := filepath.Join(s.store.DataDir(), fmt.Sprintf("welcome_banner_%d.img", botID))
+	if _, err := os.Stat(p); err == nil {
+		return p
+	}
+	if botID == 1 {
+		p2 := filepath.Join(s.store.DataDir(), "welcome_banner.img")
+		if _, err := os.Stat(p2); err == nil {
+			return p2
+		}
+	}
+	return p
+}
+
+func (s *Server) botQRBgPath(botID int64) string {
+	p := filepath.Join(s.store.DataDir(), fmt.Sprintf("qr_bg_%d.img", botID))
+	if _, err := os.Stat(p); err == nil {
+		return p
+	}
+	if botID == 1 {
+		p2 := filepath.Join(s.store.DataDir(), "qr_bg.img")
+		if _, err := os.Stat(p2); err == nil {
+			return p2
+		}
+	}
+	return p
+}
+
 func (s *Server) handleGetSettings(w http.ResponseWriter, r *http.Request) {
-	st := s.store.GetSettings()
-	_, photoErr := os.Stat(filepath.Join(s.store.DataDir(), "welcome_banner.img"))
+	botID := s.resolveBotID(r)
+	st := s.store.GetBotSettings(botID)
+	_, photoErr := os.Stat(s.botWelcomePhotoPath(botID))
+	_, qrErr := os.Stat(s.botQRBgPath(botID))
 	writeJSON(w, 200, map[string]any{
 		"ok":                true,
+		"bot_id":            botID,
 		"settings":          st,
-		"bot":               s.bot.Status(),
+		"bot":               s.bots.Status(botID),
 		"proxy_alive":       netutil.IsProxyReachable(st.SocksProxy),
 		"has_welcome_photo": photoErr == nil,
+		"has_qr_bg":         qrErr == nil,
 	})
 }
 
 func (s *Server) handleSaveSettings(w http.ResponseWriter, r *http.Request) {
+	botID := s.resolveBotID(r)
 	var st db.Settings
 	if !readJSON(w, r, &st) {
 		return
 	}
-	prev := s.store.GetSettings()
+	prev := s.store.GetBotSettings(botID)
 	if strings.TrimSpace(st.SMSWebhookKey) == "" {
 		st.SMSWebhookKey = prev.SMSWebhookKey
 	}
 	if strings.TrimSpace(st.AdminIDs) == "" {
 		st.AdminIDs = prev.AdminIDs
 	}
-	// Auto-enable bot if user just pasted a brand-new token while bot_enabled was still false
 	if strings.TrimSpace(st.BotToken) != "" && strings.TrimSpace(prev.BotToken) == "" && !st.BotEnabled {
 		st.BotEnabled = true
 	}
-	if err := s.store.SaveSettings(st); err != nil {
+	// Only superadmin can modify system updater repo/token
+	if r.Header.Get("X-MB-Role") != "superadmin" {
+		st.UpdaterRepo = prev.UpdaterRepo
+		st.UpdaterToken = prev.UpdaterToken
+	}
+	if err := s.store.SaveBotSettings(botID, st); err != nil {
 		fail(w, 500, err.Error())
 		return
 	}
-	s.bot.Reload()
-	writeJSON(w, 200, map[string]any{"ok": true, "message": "Settings saved."})
+	s.bots.ReloadBot(botID)
+	writeJSON(w, 200, map[string]any{"ok": true, "message": "تنظیمات ذخیره شد."})
 }
 
 func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
@@ -62,7 +100,7 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	user := r.Header.Get("X-MB-User")
-	if _, _, ok := s.store.VerifyAdmin(user, req.CurrentPassword); !ok {
+	if _, _, _, ok := s.store.VerifyAdmin(user, req.CurrentPassword); !ok {
 		fail(w, 400, "current password is incorrect")
 		return
 	}
@@ -70,8 +108,8 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, err.Error())
 		return
 	}
-	ver, role, _ := s.store.AdminTokenInfo(user)
-	writeJSON(w, 200, map[string]any{"ok": true, "token": s.signToken(user, role, ver), "message": "Password updated."})
+	ver, role, botID, _ := s.store.AdminTokenInfo(user)
+	writeJSON(w, 200, map[string]any{"ok": true, "token": s.signToken(user, role, botID, ver), "message": "Password updated."})
 }
 
 func (s *Server) handleUpdaterSaveConfig(w http.ResponseWriter, r *http.Request) {
@@ -82,14 +120,14 @@ func (s *Server) handleUpdaterSaveConfig(w http.ResponseWriter, r *http.Request)
 	if !readJSON(w, r, &req) {
 		return
 	}
-	st := s.store.GetSettings()
+	st := s.store.GetBotSettings(1)
 	if repo := strings.TrimSpace(req.Repo); repo != "" {
 		st.UpdaterRepo = repo
 	}
 	if req.Token != "__KEEP__" {
 		st.UpdaterToken = strings.TrimSpace(req.Token)
 	}
-	if err := s.store.SaveSettings(st); err != nil {
+	if err := s.store.SaveBotSettings(1, st); err != nil {
 		fail(w, 500, err.Error())
 		return
 	}
@@ -97,7 +135,7 @@ func (s *Server) handleUpdaterSaveConfig(w http.ResponseWriter, r *http.Request)
 }
 
 func (s *Server) handleUpdaterCheck(w http.ResponseWriter, r *http.Request) {
-	st := s.store.GetSettings()
+	st := s.store.GetBotSettings(1)
 	px := ""
 	if st.UseProxyGitHub && netutil.IsProxyReachable(st.SocksProxy) {
 		px = st.SocksProxy
@@ -114,7 +152,7 @@ func (s *Server) handleUpdaterGitHub(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &req) {
 		return
 	}
-	st := s.store.GetSettings()
+	st := s.store.GetBotSettings(1)
 	px := ""
 	if st.UseProxyGitHub && netutil.IsProxyReachable(st.SocksProxy) {
 		px = st.SocksProxy
@@ -183,10 +221,10 @@ func (s *Server) handleDownloadBackup(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(data)
 }
 
-
-// ── Bot Test & Broadcast ──
+// ── Bot Test, Broadcast, Welcome Photo & QR Background ──
 
 func (s *Server) handleBotTest(w http.ResponseWriter, r *http.Request) {
+	botID := s.resolveBotID(r)
 	var req struct {
 		BotToken     string `json:"bot_token"`
 		TargetChatID int64  `json:"target_chat_id"`
@@ -194,9 +232,9 @@ func (s *Server) handleBotTest(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewDecoder(r.Body).Decode(&req)
 	tok := strings.TrimSpace(req.BotToken)
 	if tok == "" {
-		tok = strings.TrimSpace(s.store.GetSettings().BotToken)
+		tok = strings.TrimSpace(s.store.GetBotSettings(botID).BotToken)
 	}
-	uname, viaPx, err := s.bot.TestConnection(tok, req.TargetChatID)
+	uname, viaPx, err := s.bots.TestConnection(botID, tok, req.TargetChatID)
 	if err != nil {
 		fail(w, http.StatusBadGateway, "Telegram test failed: "+err.Error())
 		return
@@ -221,7 +259,7 @@ func (s *Server) handleBotBroadcast(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "broadcast message cannot be empty")
 		return
 	}
-	cnt, err := s.bot.Broadcast(msg)
+	cnt, err := s.bots.Broadcast(s.resolveBotID(r), msg)
 	if err != nil {
 		fail(w, 400, err.Error())
 		return
@@ -230,7 +268,7 @@ func (s *Server) handleBotBroadcast(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleBotSyncProfile(w http.ResponseWriter, r *http.Request) {
-	if err := s.bot.SyncProfile(); err != nil {
+	if err := s.bots.SyncProfile(s.resolveBotID(r)); err != nil {
 		fail(w, http.StatusBadGateway, "Telegram profile sync failed: "+err.Error())
 		return
 	}
@@ -238,8 +276,7 @@ func (s *Server) handleBotSyncProfile(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleGetWelcomePhoto(w http.ResponseWriter, r *http.Request) {
-	p := filepath.Join(s.store.DataDir(), "welcome_banner.img")
-	data, err := os.ReadFile(p)
+	data, err := os.ReadFile(s.botWelcomePhotoPath(s.resolveBotID(r)))
 	if err != nil || len(data) == 0 {
 		http.NotFound(w, r)
 		return
@@ -250,6 +287,63 @@ func (s *Server) handleGetWelcomePhoto(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleUploadWelcomePhoto(w http.ResponseWriter, r *http.Request) {
+	botID := s.resolveBotID(r)
+	r.Body = http.MaxBytesReader(w, r.Body, 6<<20)
+	if err := r.ParseMultipartForm(6 << 20); err != nil {
+		fail(w, 400, "فایل عکس نامعتبر یا بزرگ‌تر از ۵ مگابایت است")
+		return
+	}
+	f, _, err := r.FormFile("photo")
+	if err != nil {
+		fail(w, 400, "فیلد photo ارسال نشده است")
+		return
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, 5<<20))
+	if err != nil || len(data) < 64 {
+		fail(w, 400, "فایل تصویر خالی است")
+		return
+	}
+	if !strings.HasPrefix(http.DetectContentType(data), "image/") {
+		fail(w, 400, "فقط فایل تصویری (JPG / PNG) مجاز است")
+		return
+	}
+	p := filepath.Join(s.store.DataDir(), fmt.Sprintf("welcome_banner_%d.img", botID))
+	if err := os.WriteFile(p, data, 0640); err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	st := s.store.GetBotSettings(botID)
+	st.WelcomePhotoEnabled = true
+	_ = s.store.SaveBotSettings(botID, st)
+	writeJSON(w, 200, map[string]any{"ok": true, "message": "بنر خوش‌آمدگویی ذخیره و فعال شد!"})
+}
+
+func (s *Server) handleDeleteWelcomePhoto(w http.ResponseWriter, r *http.Request) {
+	botID := s.resolveBotID(r)
+	_ = os.Remove(filepath.Join(s.store.DataDir(), fmt.Sprintf("welcome_banner_%d.img", botID)))
+	if botID == 1 {
+		_ = os.Remove(filepath.Join(s.store.DataDir(), "welcome_banner.img"))
+	}
+	st := s.store.GetBotSettings(botID)
+	st.WelcomePhotoEnabled = false
+	_ = s.store.SaveBotSettings(botID, st)
+	writeJSON(w, 200, map[string]any{"ok": true, "message": "بنر خوش‌آمدگویی حذف شد."})
+}
+
+func (s *Server) handleGetQRBg(w http.ResponseWriter, r *http.Request) {
+	data, err := os.ReadFile(s.botQRBgPath(s.resolveBotID(r)))
+	if err != nil || len(data) == 0 {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", http.DetectContentType(data))
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(data)
+}
+
+func (s *Server) handleUploadQRBg(w http.ResponseWriter, r *http.Request) {
+	botID := s.resolveBotID(r)
 	r.Body = http.MaxBytesReader(w, r.Body, 6<<20)
 	if err := r.ParseMultipartForm(6 << 20); err != nil {
 		fail(w, 400, "فایل عکس نامعتبر یا بزرگ‌تر از ۵ مگابایت است")
@@ -267,42 +361,80 @@ func (s *Server) handleUploadWelcomePhoto(w http.ResponseWriter, r *http.Request
 		return
 	}
 	ct := http.DetectContentType(data)
-	if !strings.HasPrefix(ct, "image/") {
-		fail(w, 400, "فقط فایل تصویری (JPG / PNG / WEBP) مجاز است")
+	if ct != "image/png" && ct != "image/jpeg" {
+		fail(w, 400, "برای بکگراند QR فقط فرمت JPG یا PNG پشتیبانی می‌شود")
 		return
 	}
-	p := filepath.Join(s.store.DataDir(), "welcome_banner.img")
+	p := filepath.Join(s.store.DataDir(), fmt.Sprintf("qr_bg_%d.img", botID))
 	if err := os.WriteFile(p, data, 0640); err != nil {
 		fail(w, 500, err.Error())
 		return
 	}
-	st := s.store.GetSettings()
-	st.WelcomePhotoEnabled = true
-	_ = s.store.SaveSettings(st)
-	writeJSON(w, 200, map[string]any{"ok": true, "message": "بنر خوش‌آمدگویی ذخیره و فعال شد!"})
+	st := s.store.GetBotSettings(botID)
+	st.QRBgEnabled = true
+	_ = s.store.SaveBotSettings(botID, st)
+	writeJSON(w, 200, map[string]any{"ok": true, "message": "بکگراند QR Code ذخیره و فعال شد!"})
 }
 
-func (s *Server) handleDeleteWelcomePhoto(w http.ResponseWriter, r *http.Request) {
-	_ = os.Remove(filepath.Join(s.store.DataDir(), "welcome_banner.img"))
-	st := s.store.GetSettings()
-	st.WelcomePhotoEnabled = false
-	_ = s.store.SaveSettings(st)
-	writeJSON(w, 200, map[string]any{"ok": true, "message": "بنر خوش‌آمدگویی حذف شد."})
+func (s *Server) handleDeleteQRBg(w http.ResponseWriter, r *http.Request) {
+	botID := s.resolveBotID(r)
+	_ = os.Remove(filepath.Join(s.store.DataDir(), fmt.Sprintf("qr_bg_%d.img", botID)))
+	if botID == 1 {
+		_ = os.Remove(filepath.Join(s.store.DataDir(), "qr_bg.img"))
+	}
+	st := s.store.GetBotSettings(botID)
+	st.QRBgEnabled = false
+	_ = s.store.SaveBotSettings(botID, st)
+	writeJSON(w, 200, map[string]any{"ok": true, "message": "بکگراند QR Code حذف شد."})
+}
+
+func (s *Server) handleQRPreview(w http.ResponseWriter, r *http.Request) {
+	botID := s.resolveBotID(r)
+	st := s.store.GetBotSettings(botID)
+	bgPath := ""
+	if st.QRBgEnabled {
+		p := s.botQRBgPath(botID)
+		if _, err := os.Stat(p); err == nil {
+			bgPath = p
+		}
+	}
+	pos := r.URL.Query().Get("pos")
+	if pos == "" {
+		pos = st.QRPosition
+	}
+	sizePct := st.QRSizePct
+	if v := r.URL.Query().Get("size"); v != "" {
+		_, _ = fmt.Sscanf(v, "%d", &sizePct)
+	}
+	pngBytes, err := qrgen.GeneratePNG("https://sub.example.com/sub/mbot-preview-demo", qrgen.Options{
+		BgPath:   bgPath,
+		Position: pos,
+		SizePct:  sizePct,
+		Padding:  st.QRPadding,
+	})
+	if err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(pngBytes)
 }
 
 func (s *Server) handleRegenSMSKey(w http.ResponseWriter, r *http.Request) {
+	botID := s.resolveBotID(r)
 	b := make([]byte, 16)
 	_, _ = io.ReadFull(rand.Reader, b)
-	st := s.store.GetSettings()
+	st := s.store.GetBotSettings(botID)
 	st.SMSWebhookKey = hex.EncodeToString(b)
-	if err := s.store.SaveSettings(st); err != nil {
+	if err := s.store.SaveBotSettings(botID, st); err != nil {
 		fail(w, 500, err.Error())
 		return
 	}
 	writeJSON(w, 200, map[string]any{"ok": true, "sms_webhook_key": st.SMSWebhookKey})
 }
 
-// ── Web Admins CRUD ──
+// ── Web Admins CRUD (Superadmin assigns optional BotID for isolated Sub-Bot Admin) ──
 
 func (s *Server) handleListWebAdmins(w http.ResponseWriter, r *http.Request) {
 	list, err := s.store.ListWebAdmins()
@@ -318,15 +450,16 @@ func (s *Server) handleCreateWebAdmin(w http.ResponseWriter, r *http.Request) {
 		Username string `json:"username"`
 		Password string `json:"password"`
 		Role     string `json:"role"`
+		BotID    int64  `json:"bot_id"`
 	}
 	if !readJSON(w, r, &req) {
 		return
 	}
-	if err := s.store.CreateAdminWithRole(req.Username, req.Password, req.Role); err != nil {
+	if err := s.store.CreateAdminWithRole(req.Username, req.Password, req.Role, req.BotID); err != nil {
 		fail(w, 400, err.Error())
 		return
 	}
-	writeJSON(w, 200, map[string]any{"ok": true, "message": "Web admin created."})
+	writeJSON(w, 200, map[string]any{"ok": true, "message": "ادمین پنل وب ساخته شد."})
 }
 
 func (s *Server) handleUpdateWebAdmin(w http.ResponseWriter, r *http.Request) {
@@ -336,16 +469,17 @@ func (s *Server) handleUpdateWebAdmin(w http.ResponseWriter, r *http.Request) {
 	}
 	var req struct {
 		Role        string `json:"role"`
+		BotID       int64  `json:"bot_id"`
 		NewPassword string `json:"new_password"`
 	}
 	if !readJSON(w, r, &req) {
 		return
 	}
-	if err := s.store.UpdateWebAdmin(id, req.Role, req.NewPassword); err != nil {
+	if err := s.store.UpdateWebAdmin(id, req.Role, req.BotID, req.NewPassword); err != nil {
 		fail(w, 400, err.Error())
 		return
 	}
-	writeJSON(w, 200, map[string]any{"ok": true, "message": "Web admin updated."})
+	writeJSON(w, 200, map[string]any{"ok": true, "message": "ادمین پنل وب بروزرسانی شد."})
 }
 
 func (s *Server) handleDeleteWebAdmin(w http.ResponseWriter, r *http.Request) {
@@ -357,13 +491,13 @@ func (s *Server) handleDeleteWebAdmin(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, err.Error())
 		return
 	}
-	writeJSON(w, 200, map[string]any{"ok": true, "message": "Web admin deleted."})
+	writeJSON(w, 200, map[string]any{"ok": true, "message": "ادمین پنل وب حذف شد."})
 }
 
-// ── Telegram Admins CRUD ──
+// ── Telegram Admins CRUD (Scoped by active bot) ──
 
 func (s *Server) handleListTGAdmins(w http.ResponseWriter, r *http.Request) {
-	list, err := s.store.ListTGAdmins()
+	list, err := s.store.ListTGAdmins(s.resolveBotID(r))
 	if err != nil {
 		fail(w, 500, err.Error())
 		return
@@ -379,11 +513,11 @@ func (s *Server) handleSaveTGAdmin(w http.ResponseWriter, r *http.Request) {
 	if !req.Enabled && req.CreatedAt == 0 {
 		req.Enabled = true
 	}
-	if err := s.store.UpsertTGAdmin(req); err != nil {
+	if err := s.store.UpsertTGAdmin(s.resolveBotID(r), req); err != nil {
 		fail(w, 400, err.Error())
 		return
 	}
-	writeJSON(w, 200, map[string]any{"ok": true, "message": "Telegram admin saved."})
+	writeJSON(w, 200, map[string]any{"ok": true, "message": "ادمین تلگرام ذخیره شد."})
 }
 
 func (s *Server) handleDeleteTGAdmin(w http.ResponseWriter, r *http.Request) {
@@ -391,9 +525,9 @@ func (s *Server) handleDeleteTGAdmin(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := s.store.DeleteTGAdmin(id); err != nil {
+	if err := s.store.DeleteTGAdmin(s.resolveBotID(r), id); err != nil {
 		fail(w, 500, err.Error())
 		return
 	}
-	writeJSON(w, 200, map[string]any{"ok": true, "message": "Telegram admin removed."})
+	writeJSON(w, 200, map[string]any{"ok": true, "message": "ادمین تلگرام حذف شد."})
 }

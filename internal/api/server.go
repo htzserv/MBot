@@ -21,7 +21,7 @@ import (
 
 type Server struct {
 	store      *db.Store
-	bot        *bot.Bot
+	bots       *bot.Manager
 	fulfiller  *fulfill.Service
 	webFS      embed.FS
 	listenPort string
@@ -32,10 +32,10 @@ type Server struct {
 	rl   map[string][]time.Time
 }
 
-func NewServer(store *db.Store, tgBot *bot.Bot, fulfiller *fulfill.Service, webFS embed.FS, listenPort string, useTLS bool, onRestart func()) *Server {
+func NewServer(store *db.Store, botMgr *bot.Manager, fulfiller *fulfill.Service, webFS embed.FS, listenPort string, useTLS bool, onRestart func()) *Server {
 	return &Server{
 		store:      store,
-		bot:        tgBot,
+		bots:       botMgr,
 		fulfiller:  fulfiller,
 		webFS:      webFS,
 		listenPort: listenPort,
@@ -53,14 +53,20 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/setup", s.handleSetup)
 	mux.HandleFunc("POST /api/login", s.handleLogin)
 
-	// Public Payment Webhooks (signature / API key authenticated internally)
+	// Public Payment Webhooks
 	mux.HandleFunc("POST /api/payments/nowpayments-ipn", s.handleNOWPaymentsIPN)
 	mux.HandleFunc("POST /api/payments/sms-webhook", s.handleBankSMSWebhook)
 
-	// Protected Dashboard & Web App APIs
+	// Protected Dashboard & Web App APIs (tenant-scoped by resolveBotID)
 	mux.HandleFunc("GET /api/overview", s.auth(s.handleOverview))
 
-	// 3X-UI Servers + Smart 2-Step Wizard
+	// Multi-Bot Management (Master + Sub-Bots — Superadmin only for create/edit/delete)
+	mux.HandleFunc("GET /api/bots", s.auth(s.handleListBots))
+	mux.HandleFunc("POST /api/bots", s.authSuper(s.handleCreateBot))
+	mux.HandleFunc("PUT /api/bots/{id}", s.authSuper(s.handleUpdateBot))
+	mux.HandleFunc("DELETE /api/bots/{id}", s.authSuper(s.handleDeleteBot))
+
+	// 3X-UI Servers + Smart 2-Step Wizard (scoped to active bot)
 	mux.HandleFunc("GET /api/servers", s.auth(s.handleListServers))
 	mux.HandleFunc("GET /api/servers/{id}", s.auth(s.handleGetServer))
 	mux.HandleFunc("PUT /api/servers/{id}", s.auth(s.handleUpdateServer))
@@ -71,7 +77,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/servers/{id}/test", s.auth(s.handleTestServer))
 	mux.HandleFunc("DELETE /api/servers/{id}", s.auth(s.handleDeleteServer))
 
-	// Catalog: Categories, Multi-Type Products & Digital Stock
+	// Catalog: Categories, Products & Digital Stock (scoped to active bot)
 	mux.HandleFunc("GET /api/categories", s.auth(s.handleListCategories))
 	mux.HandleFunc("POST /api/categories", s.auth(s.handleCreateCategory))
 	mux.HandleFunc("DELETE /api/categories/{id}", s.auth(s.handleDeleteCategory))
@@ -84,37 +90,52 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/products/{id}/stock", s.auth(s.handleAddStock))
 	mux.HandleFunc("DELETE /api/stock/{id}", s.auth(s.handleDeleteStock))
 
-	// Commerce: Users, Orders, Payments
+	// Presets & User Groups (scoped to active bot)
+	mux.HandleFunc("GET /api/presets", s.auth(s.handleListPresets))
+	mux.HandleFunc("POST /api/presets", s.authBotAdmin(s.handleCreatePreset))
+	mux.HandleFunc("POST /api/presets/{id}/apply", s.authBotAdmin(s.handleApplyPreset))
+	mux.HandleFunc("DELETE /api/presets/{id}", s.authBotAdmin(s.handleDeletePreset))
+
+	mux.HandleFunc("GET /api/groups", s.auth(s.handleListUserGroups))
+	mux.HandleFunc("POST /api/groups", s.authBotAdmin(s.handleCreateUserGroup))
+	mux.HandleFunc("DELETE /api/groups/{id}", s.authBotAdmin(s.handleDeleteUserGroup))
+
+	// Commerce: Users, Orders, Payments (scoped to active bot)
 	mux.HandleFunc("GET /api/users", s.auth(s.handleListUsers))
 	mux.HandleFunc("POST /api/users/{id}/balance", s.auth(s.handleAdjustBalance))
 	mux.HandleFunc("POST /api/users/{id}/block", s.auth(s.handleToggleBlock))
+	mux.HandleFunc("POST /api/users/{id}/group", s.auth(s.handleSetUserGroup))
 	mux.HandleFunc("GET /api/orders", s.auth(s.handleListOrders))
 	mux.HandleFunc("POST /api/orders/{id}/deliver", s.auth(s.handleManualDeliverOrder))
 	mux.HandleFunc("GET /api/payments", s.auth(s.handleListPayments))
 	mux.HandleFunc("POST /api/payments/{id}/approve", s.auth(s.handleApprovePayment))
 	mux.HandleFunc("POST /api/payments/{id}/reject", s.auth(s.handleRejectPayment))
 
-	// Bot Live Test & Broadcast
+	// Bot Operations, Welcome Photo & Branded QR Background (scoped to active bot)
 	mux.HandleFunc("POST /api/bot/test", s.auth(s.handleBotTest))
-	mux.HandleFunc("POST /api/bot/broadcast", s.authSuper(s.handleBotBroadcast))
-	mux.HandleFunc("POST /api/bot/sync-profile", s.authSuper(s.handleBotSyncProfile))
+	mux.HandleFunc("POST /api/bot/broadcast", s.authBotAdmin(s.handleBotBroadcast))
+	mux.HandleFunc("POST /api/bot/sync-profile", s.authBotAdmin(s.handleBotSyncProfile))
 	mux.HandleFunc("GET /api/bot/welcome-photo", s.auth(s.handleGetWelcomePhoto))
-	mux.HandleFunc("POST /api/bot/welcome-photo", s.authSuper(s.handleUploadWelcomePhoto))
-	mux.HandleFunc("DELETE /api/bot/welcome-photo", s.authSuper(s.handleDeleteWelcomePhoto))
+	mux.HandleFunc("POST /api/bot/welcome-photo", s.authBotAdmin(s.handleUploadWelcomePhoto))
+	mux.HandleFunc("DELETE /api/bot/welcome-photo", s.authBotAdmin(s.handleDeleteWelcomePhoto))
+	mux.HandleFunc("GET /api/bot/qr-bg", s.auth(s.handleGetQRBg))
+	mux.HandleFunc("POST /api/bot/qr-bg", s.authBotAdmin(s.handleUploadQRBg))
+	mux.HandleFunc("DELETE /api/bot/qr-bg", s.authBotAdmin(s.handleDeleteQRBg))
+	mux.HandleFunc("GET /api/bot/qr-preview", s.auth(s.handleQRPreview))
 
-	// Web Admins & Telegram Admins Management (Superadmin only)
+	// Admins Management
 	mux.HandleFunc("GET /api/admins/web", s.authSuper(s.handleListWebAdmins))
 	mux.HandleFunc("POST /api/admins/web", s.authSuper(s.handleCreateWebAdmin))
 	mux.HandleFunc("PUT /api/admins/web/{id}", s.authSuper(s.handleUpdateWebAdmin))
 	mux.HandleFunc("DELETE /api/admins/web/{id}", s.authSuper(s.handleDeleteWebAdmin))
-	mux.HandleFunc("GET /api/admins/telegram", s.authSuper(s.handleListTGAdmins))
-	mux.HandleFunc("POST /api/admins/telegram", s.authSuper(s.handleSaveTGAdmin))
-	mux.HandleFunc("DELETE /api/admins/telegram/{id}", s.authSuper(s.handleDeleteTGAdmin))
+	mux.HandleFunc("GET /api/admins/telegram", s.authBotAdmin(s.handleListTGAdmins))
+	mux.HandleFunc("POST /api/admins/telegram", s.authBotAdmin(s.handleSaveTGAdmin))
+	mux.HandleFunc("DELETE /api/admins/telegram/{id}", s.authBotAdmin(s.handleDeleteTGAdmin))
 
-	// Settings, MControl Ecosystem, Updater (GitHub + Upload) & Backup
+	// Settings, MControl Ecosystem, Updater & Backup
 	mux.HandleFunc("GET /api/settings", s.auth(s.handleGetSettings))
-	mux.HandleFunc("POST /api/settings", s.authSuper(s.handleSaveSettings))
-	mux.HandleFunc("POST /api/settings/regen-sms-key", s.authSuper(s.handleRegenSMSKey))
+	mux.HandleFunc("POST /api/settings", s.authBotAdmin(s.handleSaveSettings))
+	mux.HandleFunc("POST /api/settings/regen-sms-key", s.authBotAdmin(s.handleRegenSMSKey))
 	mux.HandleFunc("POST /api/password", s.auth(s.handleChangePassword))
 	mux.HandleFunc("GET /api/updater/check", s.authSuper(s.handleUpdaterCheck))
 	mux.HandleFunc("POST /api/updater/config", s.authSuper(s.handleUpdaterSaveConfig))
@@ -123,15 +144,15 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/backup/db", s.authSuper(s.handleDownloadBackup))
 	mux.HandleFunc("POST /api/backup/telegram", s.authSuper(s.handleSendBackupTelegram))
 
-	// Coupons & Support Tickets
+	// Coupons & Support Tickets (scoped to active bot)
 	mux.HandleFunc("GET /api/coupons", s.auth(s.handleListCoupons))
-	mux.HandleFunc("POST /api/coupons", s.authSuper(s.handleCreateCoupon))
-	mux.HandleFunc("POST /api/coupons/{id}/toggle", s.authSuper(s.handleToggleCoupon))
-	mux.HandleFunc("DELETE /api/coupons/{id}", s.authSuper(s.handleDeleteCoupon))
+	mux.HandleFunc("POST /api/coupons", s.authBotAdmin(s.handleCreateCoupon))
+	mux.HandleFunc("POST /api/coupons/{id}/toggle", s.authBotAdmin(s.handleToggleCoupon))
+	mux.HandleFunc("DELETE /api/coupons/{id}", s.authBotAdmin(s.handleDeleteCoupon))
 	mux.HandleFunc("GET /api/tickets", s.auth(s.handleListTickets))
 	mux.HandleFunc("POST /api/tickets/{id}/reply", s.auth(s.handleReplyTicket))
 
-	// Domain & SSL (Let's Encrypt ACME, Custom PEM, Self-Signed, Download & Disable)
+	// Domain & SSL (Master / System-level — Superadmin only)
 	mux.HandleFunc("GET /api/ssl/status", s.authSuper(s.handleSSLStatus))
 	mux.HandleFunc("POST /api/ssl/acme", s.authSuper(s.handleSSLACME))
 	mux.HandleFunc("POST /api/ssl/custom", s.authSuper(s.handleSSLCustom))
@@ -139,7 +160,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("DELETE /api/ssl", s.authSuper(s.handleSSLDisable))
 	mux.HandleFunc("GET /api/ssl/download", s.authSuper(s.handleSSLDownload))
 
-	// Embedded Web Dashboard (MLicense NOC) & Mobile Web App (PWA)
+	// Embedded Web Dashboard & Mobile Web App
 	subFS, _ := fs.Sub(s.webFS, "web")
 	fileSrv := http.FileServer(http.FS(subFS))
 	mux.HandleFunc("GET /app", func(w http.ResponseWriter, r *http.Request) {
@@ -168,47 +189,48 @@ func (s *Server) Routes() http.Handler {
 	return mux
 }
 
-// ── Auth & JSON Helpers ──
+// ── Auth, Role & Multi-Bot Tenant Context Helpers ──
 
 type authClaims struct {
 	U string `json:"u"`
 	R string `json:"r"`
+	B int64  `json:"b"`
 	V int    `json:"v"`
 	E int64  `json:"e"`
 }
 
-func (s *Server) signToken(user, role string, ver int) string {
-	b, _ := json.Marshal(authClaims{U: user, R: role, V: ver, E: time.Now().Add(7 * 24 * time.Hour).Unix()})
+func (s *Server) signToken(user, role string, botID int64, ver int) string {
+	b, _ := json.Marshal(authClaims{U: user, R: role, B: botID, V: ver, E: time.Now().Add(7 * 24 * time.Hour).Unix()})
 	p := base64.RawURLEncoding.EncodeToString(b)
 	mac := hmac.New(sha256.New, s.store.SignKey())
 	mac.Write([]byte(p))
 	return p + "." + base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 }
 
-func (s *Server) verifyToken(tok string) (string, string, bool) {
+func (s *Server) verifyToken(tok string) (string, string, int64, bool) {
 	parts := strings.Split(tok, ".")
 	if len(parts) != 2 {
-		return "", "", false
+		return "", "", 0, false
 	}
 	mac := hmac.New(sha256.New, s.store.SignKey())
 	mac.Write([]byte(parts[0]))
 	want := base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 	if !hmac.Equal([]byte(want), []byte(parts[1])) {
-		return "", "", false
+		return "", "", 0, false
 	}
 	raw, err := base64.RawURLEncoding.DecodeString(parts[0])
 	if err != nil {
-		return "", "", false
+		return "", "", 0, false
 	}
 	var c authClaims
 	if json.Unmarshal(raw, &c) != nil || c.E < time.Now().Unix() {
-		return "", "", false
+		return "", "", 0, false
 	}
-	ver, role, ok := s.store.AdminTokenInfo(c.U)
+	ver, role, botID, ok := s.store.AdminTokenInfo(c.U)
 	if !ok || ver != c.V {
-		return "", "", false
+		return "", "", 0, false
 	}
-	return c.U, role, true
+	return c.U, role, botID, true
 }
 
 func (s *Server) auth(next http.HandlerFunc) http.HandlerFunc {
@@ -217,13 +239,14 @@ func (s *Server) auth(next http.HandlerFunc) http.HandlerFunc {
 		if tok == "" {
 			tok = r.URL.Query().Get("token")
 		}
-		user, role, ok := s.verifyToken(tok)
+		user, role, assignedBotID, ok := s.verifyToken(tok)
 		if !ok {
 			writeJSON(w, http.StatusUnauthorized, map[string]any{"ok": false, "error": "unauthorized"})
 			return
 		}
 		r.Header.Set("X-MB-User", user)
 		r.Header.Set("X-MB-Role", role)
+		r.Header.Set("X-MB-Assigned-Bot", strconv.FormatInt(assignedBotID, 10))
 		next(w, r)
 	}
 }
@@ -236,6 +259,40 @@ func (s *Server) authSuper(next http.HandlerFunc) http.HandlerFunc {
 		}
 		next(w, r)
 	})
+}
+
+// authBotAdmin allows superadmin OR bot_admin (each scoped to their own bot via resolveBotID).
+func (s *Server) authBotAdmin(next http.HandlerFunc) http.HandlerFunc {
+	return s.auth(func(w http.ResponseWriter, r *http.Request) {
+		role := r.Header.Get("X-MB-Role")
+		if role != "superadmin" && role != "bot_admin" {
+			fail(w, http.StatusForbidden, "bot admin or superadmin privileges required")
+			return
+		}
+		next(w, r)
+	})
+}
+
+// resolveBotID enforces strict tenant isolation:
+// - Sub-bot admins are ALWAYS locked to their assigned bot_id.
+// - Superadmins can switch context via X-Bot-ID header or ?bot_id= query param (defaults to Master Bot #1).
+func (s *Server) resolveBotID(r *http.Request) int64 {
+	role := r.Header.Get("X-MB-Role")
+	assigned, _ := strconv.ParseInt(r.Header.Get("X-MB-Assigned-Bot"), 10, 64)
+	if role != "superadmin" {
+		if assigned > 0 {
+			return assigned
+		}
+		return 1
+	}
+	reqStr := strings.TrimSpace(r.Header.Get("X-Bot-ID"))
+	if reqStr == "" {
+		reqStr = strings.TrimSpace(r.URL.Query().Get("bot_id"))
+	}
+	if reqID, err := strconv.ParseInt(reqStr, 10, 64); err == nil && reqID > 0 {
+		return reqID
+	}
+	return 1
 }
 
 func (s *Server) checkRateLimit(ip string) bool {
@@ -285,7 +342,7 @@ func pathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 }
 
 func (s *Server) handleMeta(w http.ResponseWriter, r *http.Request) {
-	st := s.store.GetSettings()
+	st := s.store.GetBotSettings(1)
 	writeJSON(w, 200, map[string]any{
 		"ok":         true,
 		"version":    version.Current,
@@ -312,11 +369,11 @@ func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &req) {
 		return
 	}
-	if err := s.store.CreateAdminWithRole(req.Username, req.Password, "superadmin"); err != nil {
+	if err := s.store.CreateAdminWithRole(req.Username, req.Password, "superadmin", 0); err != nil {
 		fail(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	st := s.store.GetSettings()
+	st := s.store.GetBotSettings(1)
 	if strings.TrimSpace(req.BrandName) != "" {
 		st.BrandName = strings.TrimSpace(req.BrandName)
 	}
@@ -334,19 +391,19 @@ func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) {
 		st.AdminIDs = idsRaw
 		for _, part := range strings.FieldsFunc(idsRaw, func(r rune) bool { return r == ',' || r == ' ' || r == '\n' || r == ';' }) {
 			if tid, err := strconv.ParseInt(strings.TrimSpace(part), 10, 64); err == nil && tid > 0 {
-				_ = s.store.UpsertTGAdmin(db.TGAdmin{
-					TelegramID: tid, Name: "SuperAdmin", SuperAdmin: true,
+				_ = s.store.UpsertTGAdmin(1, db.TGAdmin{
+					BotID: 1, TelegramID: tid, Name: "SuperAdmin", SuperAdmin: true,
 					CanPayments: true, CanOrders: true, CanUsers: true, CanBroadcast: true, Enabled: true,
 				})
 			}
 		}
 	}
-	_ = s.store.SaveSettings(st)
+	_ = s.store.SaveBotSettings(1, st)
 	if st.BotEnabled && st.BotToken != "" {
-		s.bot.Reload()
+		s.bots.ReloadBot(1)
 	}
-	tok := s.signToken(strings.TrimSpace(req.Username), "superadmin", 1)
-	writeJSON(w, 200, map[string]any{"ok": true, "token": tok, "username": strings.TrimSpace(req.Username), "role": "superadmin"})
+	tok := s.signToken(strings.TrimSpace(req.Username), "superadmin", 0, 1)
+	writeJSON(w, 200, map[string]any{"ok": true, "token": tok, "username": strings.TrimSpace(req.Username), "role": "superadmin", "bot_id": 1})
 }
 
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
@@ -361,28 +418,36 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &req) {
 		return
 	}
-	ver, role, ok := s.store.VerifyAdmin(req.Username, req.Password)
+	ver, role, botID, ok := s.store.VerifyAdmin(req.Username, req.Password)
 	if !ok {
 		fail(w, http.StatusUnauthorized, "invalid username or password")
 		return
 	}
-	tok := s.signToken(strings.TrimSpace(req.Username), role, ver)
-	writeJSON(w, 200, map[string]any{"ok": true, "token": tok, "username": strings.TrimSpace(req.Username), "role": role})
+	tok := s.signToken(strings.TrimSpace(req.Username), role, botID, ver)
+	activeBot := botID
+	if activeBot <= 0 {
+		activeBot = 1
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "token": tok, "username": strings.TrimSpace(req.Username), "role": role, "bot_id": activeBot})
 }
 
 func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
-	stats := s.store.GetDashboardStats()
-	srvs, _ := s.store.ListServers(false)
-	ords, _ := s.store.ListOrders(0, 8)
-	pays, _ := s.store.ListPayments("waiting", 8)
+	botID := s.resolveBotID(r)
+	stats := s.store.GetDashboardStats(botID)
+	srvs, _ := s.store.ListServers(botID, false)
+	ords, _ := s.store.ListOrders(botID, 0, 8)
+	pays, _ := s.store.ListPayments(botID, "waiting", 8)
+	botInfo, _ := s.store.GetBot(botID, false)
 	writeJSON(w, 200, map[string]any{
 		"ok":                 true,
 		"version":            version.Current,
 		"current_user":       r.Header.Get("X-MB-User"),
 		"current_role":       r.Header.Get("X-MB-Role"),
+		"active_bot_id":      botID,
+		"active_bot":         botInfo,
 		"needs_first_server": stats.ServersTotal == 0,
 		"stats":              stats,
-		"bot":                s.bot.Status(),
+		"bot":                s.bots.Status(botID),
 		"servers":            srvs,
 		"recent_orders":      ords,
 		"waiting_payments":   pays,

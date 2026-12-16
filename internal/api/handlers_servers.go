@@ -11,13 +11,13 @@ import (
 	"github.com/htzserv/MBot/internal/xui"
 )
 
-func (s *Server) listInboundsWithFallback(panelURL, authMode, username, password, apiToken string) ([]xui.InboundInfo, error) {
+func (s *Server) listInboundsWithFallback(botID int64, panelURL, authMode, username, password, apiToken string) ([]xui.InboundInfo, error) {
 	cli := xui.NewClientWithMode(panelURL, authMode, username, password, apiToken, "")
 	inbs, err := cli.ListInbounds()
 	if err == nil {
 		return inbs, nil
 	}
-	st := s.store.GetSettings()
+	st := s.store.GetBotSettings(botID)
 	if st.SocksProxy != "" && netutil.IsProxyReachable(st.SocksProxy) {
 		cliPx := xui.NewClientWithMode(panelURL, authMode, username, password, apiToken, st.SocksProxy)
 		if inbsPx, errPx := cliPx.ListInbounds(); errPx == nil {
@@ -28,7 +28,7 @@ func (s *Server) listInboundsWithFallback(panelURL, authMode, username, password
 }
 
 func (s *Server) handleListServers(w http.ResponseWriter, r *http.Request) {
-	list, err := s.store.ListServers(false)
+	list, err := s.store.ListServers(s.resolveBotID(r), false)
 	if err != nil {
 		fail(w, 500, err.Error())
 		return
@@ -36,9 +36,8 @@ func (s *Server) handleListServers(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"ok": true, "servers": list})
 }
 
-// Step 1 of Smart 2-Step 3X-UI Wizard:
-// Enforces NO trailing slash, authenticates against 3x-ui, and fetches live inbounds.
 func (s *Server) handleServerWizardProbe(w http.ResponseWriter, r *http.Request) {
+	botID := s.resolveBotID(r)
 	var req struct {
 		ServerID  int64  `json:"server_id"`
 		PanelURL  string `json:"panel_url"`
@@ -62,7 +61,7 @@ func (s *Server) handleServerWizardProbe(w http.ResponseWriter, r *http.Request)
 	}
 	secret := strings.TrimSpace(req.SecretAPI)
 	if secret == "" && req.ServerID > 0 {
-		if existing, gerr := s.store.GetServer(req.ServerID, true); gerr == nil {
+		if existing, gerr := s.store.GetServer(req.ServerID, true); gerr == nil && existing.BotID == botID {
 			secret = existing.Password
 			if secret == "" {
 				secret = existing.APIToken
@@ -70,7 +69,7 @@ func (s *Server) handleServerWizardProbe(w http.ResponseWriter, r *http.Request)
 		}
 	}
 	xui.ClearSessionCache(cleanURL)
-	inbounds, err := s.listInboundsWithFallback(cleanURL, req.AuthMode, req.Username, secret, secret)
+	inbounds, err := s.listInboundsWithFallback(botID, cleanURL, req.AuthMode, req.Username, secret, secret)
 	probeOK := err == nil
 	msg := "Connected to 3X-UI and loaded live inbounds."
 	if err != nil {
@@ -95,8 +94,6 @@ func (s *Server) handleServerWizardProbe(w http.ResponseWriter, r *http.Request)
 	})
 }
 
-// Step 2 of Smart 2-Step 3X-UI Wizard:
-// Parses a sample config URI or subscription URL, extracts sub_base_url, and auto-matches inbounds.
 func (s *Server) handleServerWizardAnalyze(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		SampleConfig string            `json:"sample_config"`
@@ -130,7 +127,6 @@ func (s *Server) handleServerWizardAnalyze(w http.ResponseWriter, r *http.Reques
 	if len(req.LiveInbounds) > 0 {
 		resultInbounds = xui.MatchInbounds(req.LiveInbounds, configs)
 	} else {
-		// Synthesize selectable items from parsed configs if live probe failed
 		for i, c := range configs {
 			rem := c.Remark
 			if rem == "" {
@@ -168,6 +164,7 @@ func (s *Server) handleServerWizardAnalyze(w http.ResponseWriter, r *http.Reques
 }
 
 func (s *Server) handleServerWizardSave(w http.ResponseWriter, r *http.Request) {
+	botID := s.resolveBotID(r)
 	var req struct {
 		Name        string            `json:"name"`
 		PanelURL    string            `json:"panel_url"`
@@ -209,11 +206,12 @@ func (s *Server) handleServerWizardSave(w http.ResponseWriter, r *http.Request) 
 	}
 
 	initStatus, initErr := "online", ""
-	if _, perr := s.listInboundsWithFallback(cleanURL, req.AuthMode, strings.TrimSpace(req.Username), strings.TrimSpace(req.SecretAPI), strings.TrimSpace(req.SecretAPI)); perr != nil {
+	if _, perr := s.listInboundsWithFallback(botID, cleanURL, req.AuthMode, strings.TrimSpace(req.Username), strings.TrimSpace(req.SecretAPI), strings.TrimSpace(req.SecretAPI)); perr != nil {
 		initStatus = "offline"
 		initErr = perr.Error()
 	}
 	srv := &db.Server3XUI{
+		BotID:        botID,
 		Name:         name,
 		PanelURL:     cleanURL,
 		SubBaseURL:   subBase,
@@ -243,6 +241,11 @@ func (s *Server) handleToggleServer(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	srv, err := s.store.GetServer(id, false)
+	if err != nil || srv.BotID != s.resolveBotID(r) {
+		fail(w, 404, "server not found")
+		return
+	}
 	en, err := s.store.ToggleServer(id)
 	if err != nil {
 		fail(w, 404, err.Error())
@@ -257,7 +260,7 @@ func (s *Server) handleGetServer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	srv, err := s.store.GetServer(id, false)
-	if err != nil {
+	if err != nil || srv.BotID != s.resolveBotID(r) {
 		fail(w, 404, "server not found")
 		return
 	}
@@ -267,12 +270,13 @@ func (s *Server) handleGetServer(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleUpdateServer(w http.ResponseWriter, r *http.Request) {
+	botID := s.resolveBotID(r)
 	id, ok := pathID(w, r)
 	if !ok {
 		return
 	}
 	existing, err := s.store.GetServer(id, true)
-	if err != nil {
+	if err != nil || existing.BotID != botID {
 		fail(w, 404, "server not found")
 		return
 	}
@@ -331,6 +335,7 @@ func (s *Server) handleUpdateServer(w http.ResponseWriter, r *http.Request) {
 	xui.ClearSessionCache(cleanURL)
 	upd := &db.Server3XUI{
 		ID:           id,
+		BotID:        botID,
 		Name:         name,
 		PanelURL:     cleanURL,
 		SubBaseURL:   subBase,
@@ -349,7 +354,6 @@ func (s *Server) handleUpdateServer(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, "failed to update server: "+err.Error())
 		return
 	}
-	// Immediately probe updated credentials and store live status + exact error
 	checkSec := newSec
 	if checkSec == "" {
 		checkSec = existing.Password
@@ -357,7 +361,7 @@ func (s *Server) handleUpdateServer(w http.ResponseWriter, r *http.Request) {
 			checkSec = existing.APIToken
 		}
 	}
-	inbs, perr := s.listInboundsWithFallback(cleanURL, upd.AuthMode, upd.Username, checkSec, checkSec)
+	inbs, perr := s.listInboundsWithFallback(botID, cleanURL, upd.AuthMode, upd.Username, checkSec, checkSec)
 	if perr != nil {
 		_ = s.store.UpdateServerStatus(id, "offline", perr.Error())
 		writeJSON(w, 200, map[string]any{
@@ -379,16 +383,17 @@ func (s *Server) handleUpdateServer(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleTestServer(w http.ResponseWriter, r *http.Request) {
+	botID := s.resolveBotID(r)
 	id, ok := pathID(w, r)
 	if !ok {
 		return
 	}
 	srv, err := s.store.GetServer(id, true)
-	if err != nil {
+	if err != nil || srv.BotID != botID {
 		fail(w, 404, "server not found")
 		return
 	}
-	inbs, err := s.listInboundsWithFallback(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken)
+	inbs, err := s.listInboundsWithFallback(botID, srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken)
 	if err != nil {
 		_ = s.store.UpdateServerStatus(id, "offline", err.Error())
 		fail(w, http.StatusBadGateway, err.Error())
@@ -401,6 +406,11 @@ func (s *Server) handleTestServer(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleDeleteServer(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
+		return
+	}
+	srv, err := s.store.GetServer(id, false)
+	if err != nil || srv.BotID != s.resolveBotID(r) {
+		fail(w, 404, "server not found")
 		return
 	}
 	if err := s.store.DeleteServer(id); err != nil {
