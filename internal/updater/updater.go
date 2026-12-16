@@ -37,6 +37,33 @@ type ReleaseInfo struct {
 	Error          string `json:"error,omitempty"`
 }
 
+type releaseAsset struct {
+	Name               string `json:"name"`
+	BrowserDownloadURL string `json:"browser_download_url"`
+}
+
+// selectReleaseAssets strictly pairs the chosen binary/zip with its exact matching .sha256 file.
+func selectReleaseAssets(assets []releaseAsset, arch string) (dlURL, shaURL string) {
+	wantBin := "mbot-linux-" + arch
+	var binURL, binSHA, zipURL, zipSHA string
+	for _, a := range assets {
+		switch strings.ToLower(strings.TrimSpace(a.Name)) {
+		case wantBin:
+			binURL = a.BrowserDownloadURL
+		case wantBin + ".sha256":
+			binSHA = a.BrowserDownloadURL
+		case wantBin + ".zip":
+			zipURL = a.BrowserDownloadURL
+		case wantBin + ".zip.sha256":
+			zipSHA = a.BrowserDownloadURL
+		}
+	}
+	if binURL != "" {
+		return binURL, binSHA
+	}
+	return zipURL, zipSHA
+}
+
 func hostArch() string {
 	if runtime.GOARCH == "arm64" {
 		return "arm64"
@@ -146,29 +173,17 @@ func CheckGitHub(repo, ghToken, socksProxy string) ReleaseInfo {
 		}
 	}
 	var rel struct {
-		TagName     string `json:"tag_name"`
-		PublishedAt string `json:"published_at"`
-		Body        string `json:"body"`
-		Assets      []struct {
-			Name               string `json:"name"`
-			BrowserDownloadURL string `json:"browser_download_url"`
-		} `json:"assets"`
+		TagName     string         `json:"tag_name"`
+		PublishedAt string         `json:"published_at"`
+		Body        string         `json:"body"`
+		Assets      []releaseAsset `json:"assets"`
 	}
 	if err := json.Unmarshal(raw, &rel); err != nil || rel.TagName == "" {
 		info.Error = "no published GitHub releases found yet"
 		return info
 	}
 
-	wantBin := "mbot-linux-" + hostArch()
-	for _, a := range rel.Assets {
-		low := strings.ToLower(a.Name)
-		if low == wantBin || low == wantBin+".zip" {
-			info.DownloadURL = a.BrowserDownloadURL
-		}
-		if low == wantBin+".sha256" {
-			info.SHA256URL = a.BrowserDownloadURL
-		}
-	}
+	info.DownloadURL, info.SHA256URL = selectReleaseAssets(rel.Assets, hostArch())
 	info.LatestTag = rel.TagName
 	info.LatestVersion = strings.TrimLeft(rel.TagName, "vV")
 	info.PublishedAt = rel.PublishedAt
