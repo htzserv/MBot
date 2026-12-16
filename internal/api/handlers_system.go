@@ -72,6 +72,28 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"ok": true, "token": s.signToken(user, role, ver), "message": "Password updated."})
 }
 
+func (s *Server) handleUpdaterSaveConfig(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Repo  string `json:"repo"`
+		Token string `json:"token"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	st := s.store.GetSettings()
+	if repo := strings.TrimSpace(req.Repo); repo != "" {
+		st.UpdaterRepo = repo
+	}
+	if req.Token != "__KEEP__" {
+		st.UpdaterToken = strings.TrimSpace(req.Token)
+	}
+	if err := s.store.SaveSettings(st); err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "repo": st.UpdaterRepo, "has_token": st.UpdaterToken != ""})
+}
+
 func (s *Server) handleUpdaterCheck(w http.ResponseWriter, r *http.Request) {
 	st := s.store.GetSettings()
 	px := ""

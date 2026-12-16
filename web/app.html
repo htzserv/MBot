@@ -46,6 +46,10 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
 .wa-logo { width: 35px; height: 35px; border-radius: 11px; background: linear-gradient(135deg, var(--ac), var(--ac2)); display: grid; place-items: center; color: #fff; font-weight: 800; }
 .wa-ibtn { width: 36px; height: 36px; border-radius: 11px; border: 1px solid var(--bd); background: var(--sf); color: var(--tx); display: grid; place-items: center; cursor: pointer; }
 .wa-ibtn.pri { border-color: var(--bd-hi); color: var(--ac); background: color-mix(in srgb, var(--ac) 14%, var(--sf)); }
+.wa-upd-pill { height: 34px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--bd); background: var(--sf); color: var(--tx); display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 800; cursor: pointer; }
+.wa-upd-pill .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+.wa-upd-pill.has-upd { border: 1.6px solid #facc15; color: #facc15; background: rgba(250,204,21,.15); box-shadow: 0 0 16px rgba(250,204,21,.35); }
+.wa-upd-pill.has-upd .dot { background: #facc15; }
 
 .wa-main { max-width: 680px; margin: 0 auto; padding: calc(var(--top) + env(safe-area-inset-top) + 14px) 14px calc(var(--bot) + env(safe-area-inset-bottom) + 18px); }
 .wa-view { display: none; } .wa-view.active { display: block; }
@@ -110,7 +114,8 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
       <div class="mono" style="font-size:11px;color:var(--mut);" id="wa-ver">v0.1.0 · Go</div>
     </div>
   </div>
-  <div style="display:flex;gap:7px;">
+  <div style="display:flex;gap:7px;align-items:center;">
+    <button class="wa-upd-pill" id="wa-top-upd" onclick="waGo('updater');waChkGH()" title="بروزرسانی"><span class="dot"></span><span class="mono" id="wa-top-ver">v0.1.2</span></button>
     <button class="wa-ibtn pri" onclick="waOpenWiz()" title="افزودن سرور">+</button>
     <button class="wa-ibtn" onclick="waTogTheme()" title="تم">◐</button>
     <button class="wa-ibtn" onclick="waDrawer(true)" title="منو">≡</button>
@@ -377,7 +382,8 @@ waLoadHome();
 async function waLoadHome() {
   const r = await api('/api/overview');
   if (!r.ok) return;
-  $('wa-ver').textContent = 'v' + (r.version || '0.1.0') + ' · Go';
+  $('wa-ver').textContent = 'v' + (r.version || '0.1.2') + ' · Go';
+  if ($('wa-top-ver')) $('wa-top-ver').textContent = 'v' + (r.version || '0.1.2');
   const s = r.stats || {};
   $('wk-s').textContent = (s.servers_online || 0) + '/' + (s.servers_total || 0);
   $('wk-u').textContent = fmt(s.users_total);
@@ -478,6 +484,13 @@ async function waUpFile() {
 }
 
 waLoadHome();
+api('/api/updater/check').then(r => {
+  const rel = r && r.release;
+  if (rel && rel.available && $('wa-top-upd')) {
+    $('wa-top-upd').classList.add('has-upd');
+    $('wa-top-ver').textContent = '↑ ' + (rel.latest_tag || 'آپدیت');
+  }
+}).catch(()=>{});
 </script>
 </body>
 </html>

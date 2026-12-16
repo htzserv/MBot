@@ -186,6 +186,70 @@ tr:last-child td { border-bottom: 0; }
   .main { margin-inline-start: 0; }
   .content { padding: 14px; }
 }
+
+/* MControl-Style Topbar Version & Update Bubble */
+.ver-bubble {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  height: 36px; padding: 0 13px; border-radius: 999px;
+  background: var(--sf2); color: var(--tx);
+  border: 1px solid var(--bd);
+  font-size: 12px; font-weight: 800; cursor: pointer;
+  white-space: nowrap; flex-shrink: 0; overflow: hidden;
+  transition: transform .2s ease, border-color .3s ease, box-shadow .3s ease, background .3s ease;
+}
+.ver-bubble:hover { transform: translateY(-1px); border-color: var(--ac); }
+.ver-ico-wrap { position: relative; display: inline-flex; align-items: center; justify-content: center; }
+.ver-dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--ok); box-shadow: 0 0 8px color-mix(in srgb, var(--ok) 75%, transparent);
+  flex-shrink: 0; transition: background .3s ease, box-shadow .3s ease;
+}
+.ver-upd-drawer {
+  display: inline-flex; align-items: center; gap: 4px;
+  max-width: 0; opacity: 0; overflow: hidden;
+  color: #facc15; font-weight: 800;
+  transition: max-width .45s cubic-bezier(.22,1,.36,1), opacity .35s ease;
+}
+.ver-upd-drawer svg { width: 13px; height: 13px; flex-shrink: 0; }
+.ver-bubble.has-upd {
+  border: 1.8px solid #facc15 !important;
+  background: linear-gradient(135deg, rgba(250,204,21,.18), color-mix(in srgb, var(--sf2) 90%, rgba(245,158,11,.2))) !important;
+  box-shadow: 0 6px 20px -4px rgba(250,204,21,.45), inset 0 0 10px rgba(250,204,21,.14) !important;
+  animation: updGlowRing 2.2s ease-in-out infinite;
+}
+.ver-bubble.has-upd .ver-upd-drawer { max-width: 110px; opacity: 1; }
+.ver-bubble.has-upd .ver-dot { background: #facc15; box-shadow: 0 0 10px #facc15; animation: verPulse 1.5s ease-in-out infinite; }
+.ver-bubble.has-upd .ver-upd-drawer svg { animation: updArrowRise 1.45s ease-in-out infinite; }
+@keyframes verPulse { 0%,100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.4); opacity: .65; } }
+@keyframes updGlowRing { 0%,100% { box-shadow: 0 6px 18px -4px rgba(250,204,21,.32); } 50% { box-shadow: 0 8px 24px -2px rgba(250,204,21,.68); } }
+@keyframes updArrowRise { 0% { transform: translateY(8px); opacity: 0; } 25%,75% { opacity: 1; } 100% { transform: translateY(-8px); opacity: 0; } }
+
+/* MControl-Style Update Center Modal Elements */
+.upd-kv {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 10px 13px; border-radius: 10px; background: var(--sf3); border: 1px solid var(--bd);
+  margin-bottom: 8px; font-size: 12.5px;
+}
+.upd-kv span:first-child { color: var(--mut); font-weight: 700; }
+.upd-cl-box {
+  background: var(--sf3); border: 1px solid var(--bd); border-radius: 11px;
+  padding: 11px 13px; margin: 10px 0;
+}
+.upd-cl-box pre {
+  margin: 6px 0 0; white-space: pre-wrap; font-family: var(--mono); font-size: 11.5px;
+  line-height: 1.6; max-height: 165px; overflow-y: auto; color: var(--tx2); direction: ltr; text-align: left;
+}
+.upd-bar-wrap { width: 100%; height: 7px; border-radius: 999px; background: var(--sf3); border: 1px solid var(--bd); overflow: hidden; margin: 7px 0; }
+.upd-bar-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--ac), var(--ok)); transition: width .35s ease; }
+.upd-term {
+  margin: 8px 0 0; padding: 10px 12px; border-radius: 10px; background: #070b14; color: #cbd5e1;
+  border: 1px solid var(--bd); font-family: var(--mono); font-size: 11.5px; line-height: 1.55;
+  max-height: 140px; overflow-y: auto; white-space: pre-wrap; direction: ltr; text-align: left;
+}
+@media (max-width: 620px) {
+  .ver-bubble { height: 32px; padding: 0 9px; font-size: 11px; }
+}
+
 </style>
 </head>
 <body>
@@ -311,7 +375,7 @@ tr:last-child td { border-bottom: 0; }
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
         <span>تنظیمات (تب‌بندی)</span>
       </button>
-      <button class="nav-btn" data-t="updater" onclick="goTab('updater')">
+      <button class="nav-btn" data-t="updater" onclick="openUpdateModal()">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
         <span>آپدیتر (GitHub و ZIP)</span>
       </button>
@@ -332,6 +396,18 @@ tr:last-child td { border-bottom: 0; }
         <span class="pill" id="bot-pill">Bot: OFF</span>
       </div>
       <div class="top-r">
+        <button type="button" class="ver-bubble" id="nav-ver-bubble" onclick="openUpdateModal()" title="نسخه و بروزرسانی MBot">
+          <span class="ver-ico-wrap">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
+          </span>
+          <span class="ver-dot" id="nav-ver-dot"></span>
+          <span class="mono" id="nav-ver-lbl">v0.1.2</span>
+          <span class="ver-upd-drawer" id="nav-ver-drawer">
+            <span style="opacity:.65">•</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
+            <span>آپدیت</span>
+          </span>
+        </button>
         <button class="btn pri sm" onclick="openWizard()">+ افزودن سرور 3X-UI</button>
         <a class="btn sm" href="/app">وب‌اپ</a>
         <button class="btn ic" onclick="toggleTheme()" title="تغییر تم">
@@ -697,7 +773,7 @@ tr:last-child td { border-bottom: 0; }
                 <p style="font-size:12.5px;color:var(--mut);margin-bottom:14px;">دیتابیس SQLite شامل تمام کاربران، سرورهای 3X-UI، محصولات، انبار و سفارش‌ها است. برای بازیابی کامل روی سرور جدید، فایل <code>.secret.key</code> را نیز از <code>/var/lib/mbot/</code> نگه دارید.</p>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;">
                   <button type="button" class="btn pri" onclick="downloadDB()">دانلود بکاپ دیتابیس (.db)</button>
-                  <button type="button" class="btn" onclick="goTab('updater')">باز کردن آپدیتر گیت‌هاب / ZIP</button>
+                  <button type="button" class="btn" onclick="openUpdateModal()">باز کردن مرکز بروزرسانی (GitHub / ZIP)</button>
                 </div>
               </div>
             </div>
@@ -812,6 +888,79 @@ tr:last-child td { border-bottom: 0; }
   </div>
 </div>
 
+
+<!-- MControl-Style Panel Update Center Modal (Opened from Topbar Version Bubble) -->
+<div class="veil" id="update-modal" onclick="if(event.target===this)closeUpdateModal()">
+  <div class="modal" style="width:min(640px,100%);">
+    <div class="modal-h">
+      <div>
+        <div style="font-weight:800;font-size:15px;color:var(--ac);display:flex;align-items:center;gap:8px;">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
+          <span>مرکز بروزرسانی MBot</span>
+        </div>
+        <div style="font-size:11.5px;color:var(--mut);margin-top:2px;">بررسی آخرین نسخه رسمی از گیت‌هاب یا نصب دستی با آپلود فایل ZIP / باینری</div>
+      </div>
+      <button type="button" class="btn bad sm" onclick="closeUpdateModal()">بستن</button>
+    </div>
+
+    <div class="modal-b">
+      <div class="upd-kv"><span>نسخه نصب‌شده</span><span id="updm-cur" class="mono">---</span></div>
+      <div class="upd-kv"><span>آخرین نسخه گیت‌هاب</span><span id="updm-gh" class="mono">---</span></div>
+      <div class="upd-kv"><span>مخزن و معماری CPU</span><span id="updm-meta" class="mono">---</span></div>
+
+      <div id="updm-cl-card" class="upd-cl-box hidden">
+        <div style="font-size:12px;font-weight:800;color:var(--ac);" id="updm-cl-title">تغییرات نسخه جدید</div>
+        <pre id="updm-cl-body"></pre>
+      </div>
+
+      <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin:14px 0 10px;">
+        <button type="button" class="btn" id="updm-btn-chk" onclick="checkUpdatesModal(true)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/></svg>
+          <span>بررسی آپدیت جدید</span>
+        </button>
+        <button type="button" class="btn pri" id="updm-btn-gh" onclick="installGitHubFromModal()" disabled>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span id="updm-gh-lbl">آپدیت از گیت‌هاب</span>
+        </button>
+        <button type="button" class="btn" onclick="$('updm-zip-wrap').classList.toggle('hidden')">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          <span>آپدیت دستی (ZIP / باینری)</span>
+        </button>
+      </div>
+
+      <!-- Manual ZIP / Binary Upload Panel inside Update Modal -->
+      <div id="updm-zip-wrap" class="hidden" style="margin-top:10px;padding-top:12px;border-top:1px solid var(--bd);">
+        <label class="dropzone" for="updm-file-in">
+          <div style="font-weight:800;margin-bottom:4px;" id="updm-file-lbl">فایل .zip یا باینری mbot-linux-amd64 / arm64 را انتخاب کنید</div>
+          <div style="font-size:11.5px;color:var(--mut);">معماری CPU به صورت خودکار قبل از جایگزینی کنترل می‌شود (محافظ ELF).</div>
+          <input type="file" id="updm-file-in" hidden onchange="onPickModalUpdFile(this)">
+        </label>
+        <button type="button" class="btn pri" style="width:100%;margin-top:10px;" id="updm-btn-up" onclick="uploadModalUpdateFile()" disabled>آپلود، بررسی ELF و ریستارت خودکار</button>
+      </div>
+
+      <!-- Quick GitHub Repo Settings inside Modal -->
+      <details style="margin-top:10px;background:var(--sf3);border:1px solid var(--bd);border-radius:11px;padding:9px 12px;">
+        <summary style="cursor:pointer;font-size:12px;font-weight:700;color:var(--mut);">تنظیمات مخزن گیت‌هاب و توکن خصوصی</summary>
+        <div class="grid2" style="margin-top:10px;">
+          <div class="field" style="margin:0;"><label>مخزن (owner/repo)</label><input id="updm-repo" class="inp mono" placeholder="htzserv/MBot"></div>
+          <div class="field" style="margin:0;"><label>توکن گیت‌هاب (اختیاری)</label><input id="updm-tok" type="password" class="inp mono" placeholder="ghp_..."></div>
+        </div>
+        <button type="button" class="btn sm pri" style="margin-top:9px;" onclick="saveModalUpdRepo()">ذخیره مخزن و بررسی مجدد</button>
+      </details>
+
+      <!-- Live Progress Box (MControl Style) -->
+      <div id="updm-prog-box" class="hidden" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--bd);">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+          <b id="updm-stage" style="font-size:12.5px;">در حال آماده‌سازی...</b>
+          <span class="pill ok mono" id="updm-pct">0%</span>
+        </div>
+        <div class="upd-bar-wrap"><div class="upd-bar-fill" id="updm-bar"></div></div>
+        <pre class="upd-term" id="updm-term"></pre>
+      </div>
+    </div>
+  </div>
+</div>
+
 <script>
 const $ = id => document.getElementById(id);
 let TOKEN = localStorage.getItem('mb_token') || '';
@@ -881,9 +1030,10 @@ function goSetupStep(n) {
 
 async function boot() {
   const meta = await fetch('/api/meta').then(r => r.json()).catch(() => ({}));
-  $('auth-ver').textContent = 'v' + (meta.version || '0.1.0') + ' · Go Edition';
-  $('nav-ver').textContent = 'v' + (meta.version || '0.1.0');
-  $('upd-cur-ver').textContent = 'v' + (meta.version || '0.1.0');
+  $('auth-ver').textContent = 'v' + (meta.version || '0.1.2') + ' · Go Edition';
+  $('nav-ver').textContent = 'v' + (meta.version || '0.1.2');
+  if ($('nav-ver-lbl')) $('nav-ver-lbl').textContent = 'v' + (meta.version || '0.1.2');
+  $('upd-cur-ver').textContent = 'v' + (meta.version || '0.1.2');
   if (meta.brand_name) { $('auth-brand').textContent = meta.brand_name; $('nav-brand').textContent = meta.brand_name; }
   SETUP_MODE = !meta.setup_done;
   if (SETUP_MODE || !TOKEN) {
@@ -906,6 +1056,7 @@ async function boot() {
   $('view-auth').classList.add('hidden');
   $('view-app').classList.remove('hidden');
   loadOverview();
+  checkUpdatesModal(false);
 }
 
 async function submitAuth(toApp = false) {
@@ -1440,6 +1591,162 @@ async function uploadUpdateFile() {
   toast(r.message || r.error || 'Done', r.ok ? 'ok' : 'bad');
   if (r.ok) setTimeout(() => location.reload(), 4000);
   $('btn-upd-up').disabled = false;
+}
+
+
+let LAST_UPD_CHECK_AT = 0, LAST_NOTIFIED_VER = '', MODAL_UPD_FILE = null;
+
+function openUpdateModal() {
+  $('update-modal').classList.add('open');
+  checkUpdatesModal(false);
+}
+function closeUpdateModal() {
+  $('update-modal').classList.remove('open');
+}
+function setUpdateProgress(pct, stage, logLine) {
+  $('updm-prog-box').classList.remove('hidden');
+  $('updm-pct').textContent = pct + '%';
+  $('updm-bar').style.width = Math.min(100, pct) + '%';
+  $('updm-stage').textContent = stage;
+  if (logLine) {
+    const t = $('updm-term');
+    t.textContent = (t.textContent ? (t.textContent + '\n') : '') + logLine;
+    t.scrollTop = t.scrollHeight;
+  }
+}
+
+async function checkUpdatesModal(notify = false) {
+  if (!TOKEN) return;
+  LAST_UPD_CHECK_AT = Date.now();
+  const chkBtn = $('updm-btn-chk');
+  if (chkBtn) chkBtn.disabled = true;
+  try {
+    const r = await api('/api/updater/check');
+    if (!r || !r.ok || !r.release) return;
+    const rel = r.release;
+    GH_REL = rel;
+
+    // Update topbar MControl-style floating bubble
+    const vb = $('nav-ver-bubble'), vLbl = $('nav-ver-lbl');
+    if (vb && vLbl) {
+      vLbl.textContent = 'v' + (rel.current_version || '0.1.2');
+      vb.classList.toggle('has-upd', !!rel.available);
+      vb.title = rel.available ? ('نسخه جدید ' + rel.latest_tag + ' آماده نصب است') : ('MBot v' + rel.current_version);
+    }
+    if ($('nav-ver')) $('nav-ver').textContent = 'v' + (rel.current_version || '0.1.2');
+    if ($('upd-cur-ver')) $('upd-cur-ver').textContent = 'v' + (rel.current_version || '0.1.2');
+
+    // Populate modal KV rows
+    if ($('updm-cur')) {
+      $('updm-cur').innerHTML = 'v' + esc(rel.current_version) + ' <span class="pill sky" style="margin-inline-start:6px;">linux/' + esc(rel.arch || 'amd64') + '</span>' + (rel.via_proxy ? ' <span class="pill ok">via Proxy</span>' : '');
+    }
+    if ($('updm-meta')) $('updm-meta').textContent = (rel.repo || 'htzserv/MBot') + ' · linux/' + (rel.arch || 'amd64');
+    if ($('updm-repo') && !$('updm-repo').value) $('updm-repo').value = rel.repo || 'htzserv/MBot';
+
+    if ($('updm-gh')) {
+      if (rel.error) {
+        $('updm-gh').innerHTML = '<span style="color:var(--bad);">' + esc(rel.error) + '</span>';
+      } else if (rel.available) {
+        $('updm-gh').innerHTML = '<span style="color:var(--warn);">' + esc(rel.latest_tag) + ' (نسخه جدید)</span>';
+      } else {
+        $('updm-gh').innerHTML = '<span style="color:var(--ok);">' + esc(rel.latest_tag || ('v' + rel.current_version)) + ' (به‌روز)</span>';
+      }
+    }
+
+    const ghBtn = $('updm-btn-gh'), ghLbl = $('updm-gh-lbl');
+    if (ghBtn && ghLbl) {
+      ghBtn.disabled = !rel.download_url;
+      ghLbl.textContent = rel.download_url ? ((rel.available ? 'نصب ' : 'نصب مجدد ') + (rel.latest_tag || '')) : 'فایل بیلد یافت نشد';
+    }
+
+    if ($('updm-cl-card') && $('updm-cl-body')) {
+      if (rel.notes) {
+        $('updm-cl-card').classList.remove('hidden');
+        $('updm-cl-title').textContent = 'تغییرات ' + (rel.latest_tag || '');
+        $('updm-cl-body').textContent = rel.notes;
+      } else {
+        $('updm-cl-card').classList.add('hidden');
+      }
+    }
+
+    if (rel.available && rel.latest_tag && rel.latest_tag !== LAST_NOTIFIED_VER) {
+      LAST_NOTIFIED_VER = rel.latest_tag;
+      toast('نسخه جدید MBot (' + rel.latest_tag + ') منتشر شده است!', 'ok');
+    } else if (notify) {
+      toast(rel.error ? rel.error : (rel.available ? ('نسخه جدید ' + rel.latest_tag + ' آماده نصب است') : 'شما روی آخرین نسخه هستید'), rel.error ? 'bad' : 'ok');
+    }
+  } finally {
+    if (chkBtn) chkBtn.disabled = false;
+  }
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && TOKEN && (Date.now() - LAST_UPD_CHECK_AT > 30000)) {
+    checkUpdatesModal(false);
+  }
+});
+
+async function saveModalUpdRepo() {
+  const repo = $('updm-repo').value.trim();
+  const tok = $('updm-tok').value.trim();
+  const r = await api('/api/updater/config', 'POST', { repo, token: tok || '__KEEP__' });
+  toast(r.ok ? 'مخزن گیت‌هاب ذخیره شد' : (r.error || 'خطا'), r.ok ? 'ok' : 'bad');
+  if (r.ok) checkUpdatesModal(true);
+}
+
+async function installGitHubFromModal() {
+  if (!GH_REL || !GH_REL.download_url) return;
+  if (!confirm('نسخه ' + (GH_REL.latest_tag || '') + ' از گیت‌هاب دانلود و سرویس MBot ریستارت شود؟')) return;
+  $('updm-btn-gh').disabled = true;
+  $('updm-term').textContent = '';
+  setUpdateProgress(25, 'در حال دانلود از گیت‌هاب...', '[1/3] Downloading ' + GH_REL.download_url);
+  try {
+    const r = await api('/api/updater/github', 'POST', { download_url: GH_REL.download_url, sha256_url: GH_REL.sha256_url });
+    if (!r.ok) {
+      setUpdateProgress(100, 'خطا در نصب آپدیت', '[ERR] ' + (r.error || 'Update failed'));
+      toast(r.error || 'خطا در نصب', 'bad');
+      $('updm-btn-gh').disabled = false;
+      return;
+    }
+    setUpdateProgress(90, 'تایید SHA-256 و ELF انجام شد — ریستارت سرویس...', '[2/3] Verified ELF & SHA-256\n[3/3] Restarting mbot.service ... reloading in 4s');
+    toast(r.message || 'آپدیت نصب شد!', 'ok');
+    setTimeout(() => { setUpdateProgress(100, 'بارگذاری مجدد پنل...', ''); location.reload(); }, 4200);
+  } catch (e) {
+    setUpdateProgress(100, 'خطای ارتباط', e.message);
+    $('updm-btn-gh').disabled = false;
+  }
+}
+
+function onPickModalUpdFile(inp) {
+  if (!inp.files || !inp.files[0]) return;
+  MODAL_UPD_FILE = inp.files[0];
+  $('updm-file-lbl').textContent = MODAL_UPD_FILE.name + ' (' + (MODAL_UPD_FILE.size / 1024 / 1024).toFixed(2) + ' MB)';
+  $('updm-btn-up').disabled = false;
+}
+
+async function uploadModalUpdateFile() {
+  if (!MODAL_UPD_FILE) return;
+  if (!confirm('فایل ' + MODAL_UPD_FILE.name + ' بررسی و روی سرویس نصب شود؟')) return;
+  $('updm-btn-up').disabled = true;
+  $('updm-term').textContent = '';
+  setUpdateProgress(35, 'در حال آپلود فایل...', '[1/3] Uploading ' + MODAL_UPD_FILE.name);
+  try {
+    const fd = new FormData();
+    fd.append('file', MODAL_UPD_FILE);
+    const r = await api('/api/updater/upload', 'POST', fd);
+    if (!r.ok) {
+      setUpdateProgress(100, 'خطا در نصب فایل', '[ERR] ' + (r.error || 'Upload failed'));
+      toast(r.error || 'خطا', 'bad');
+      $('updm-btn-up').disabled = false;
+      return;
+    }
+    setUpdateProgress(95, 'تایید ELF انجام شد — ریستارت سرویس...', '[2/3] ELF CPU arch OK\n[3/3] Restarting mbot.service ...');
+    toast(r.message || 'نصب شد!', 'ok');
+    setTimeout(() => location.reload(), 4200);
+  } catch (e) {
+    setUpdateProgress(100, 'خطا', e.message);
+    $('updm-btn-up').disabled = false;
+  }
 }
 
 boot();

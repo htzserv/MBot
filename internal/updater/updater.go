@@ -33,6 +33,7 @@ type ReleaseInfo struct {
 	Notes          string `json:"notes"`
 	DownloadURL    string `json:"download_url"`
 	SHA256URL      string `json:"sha256_url"`
+	ViaProxy       bool   `json:"via_proxy"`
 	Error          string `json:"error,omitempty"`
 }
 
@@ -101,6 +102,7 @@ func CheckGitHub(repo, ghToken, socksProxy string) ReleaseInfo {
 		CurrentVersion: version.Current,
 		Arch:           hostArch(),
 		Repo:           repo,
+		ViaProxy:       strings.TrimSpace(socksProxy) != "",
 	}
 	repo = strings.TrimSpace(repo)
 	if repo == "" || !strings.Contains(repo, "/") {
