@@ -35,6 +35,13 @@ func (s *Server) handleSaveSettings(w http.ResponseWriter, r *http.Request) {
 	if strings.TrimSpace(st.SMSWebhookKey) == "" {
 		st.SMSWebhookKey = prev.SMSWebhookKey
 	}
+	if strings.TrimSpace(st.AdminIDs) == "" {
+		st.AdminIDs = prev.AdminIDs
+	}
+	// Auto-enable bot if user just pasted a brand-new token while bot_enabled was still false
+	if strings.TrimSpace(st.BotToken) != "" && strings.TrimSpace(prev.BotToken) == "" && !st.BotEnabled {
+		st.BotEnabled = true
+	}
 	if err := s.store.SaveSettings(st); err != nil {
 		fail(w, 500, err.Error())
 		return

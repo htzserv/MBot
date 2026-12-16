@@ -499,6 +499,7 @@ tr:last-child td { border-bottom: 0; }
                 <span class="pill" id="st-bot-st">OFF</span>
               </div>
               <div class="card-b">
+                <div id="st-bot-err" class="warn-bar" style="margin:0 0 12px;border-color:var(--bad);color:var(--bad);background:var(--bad-s);"></div>
                 <label class="chk"><span>فعال‌سازی ربات تلگرام</span><input type="checkbox" id="st-bot-en"></label>
                 <div class="field"><label>نام فروشگاه (Brand Name)</label><input id="st-brand" class="inp"></div>
                 <div class="field"><label>Bot Token (از @BotFather)</label><input id="st-tok" type="password" class="inp mono" placeholder="123456789:AAH..."></div>
@@ -1326,8 +1327,12 @@ async function loadSettings() {
   $('ipn-ep-hint').textContent = base + '/api/payments/nowpayments-ipn';
 
   const b = r.bot || {};
-  $('st-bot-st').textContent = b.connected ? ('@' + b.bot_username) : (b.last_error || 'OFF');
+  $('st-bot-st').textContent = b.connected ? ('@' + b.bot_username + (b.via_proxy ? ' · Proxy' : '')) : (s.bot_enabled ? 'ERROR' : 'OFF');
   $('st-bot-st').className = 'pill mono ' + (b.connected ? 'ok' : 'bad');
+  if ($('st-bot-err')) {
+    $('st-bot-err').textContent = b.last_error ? ('خطای اتصال ربات: ' + b.last_error) : '';
+    $('st-bot-err').classList.toggle('show', !!b.last_error);
+  }
   $('st-px-st').textContent = r.proxy_alive ? 'SOCKS5 Active' : 'Direct';
   $('st-px-st').className = 'pill mono ' + (r.proxy_alive ? 'ok' : '');
 }

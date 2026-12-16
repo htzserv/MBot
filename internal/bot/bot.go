@@ -53,6 +53,10 @@ func New(store *db.Store, fulfiller *fulfill.Service) *Bot {
 }
 
 func (b *Bot) Reload() {
+	b.mu.Lock()
+	b.connected = false
+	b.lastError = ""
+	b.mu.Unlock()
 	select {
 	case b.reloadCh <- struct{}{}:
 	default:
@@ -170,6 +174,7 @@ func (b *Bot) sendKB(token string, chatID int64, html string, kb [][]map[string]
 	}
 	res, _, err := b.tgAPI(token, "sendMessage", p, 15*time.Second)
 	if err != nil {
+		log.Printf("[bot] sendMessage to %d failed: %v", chatID, err)
 		return 0
 	}
 	if rm, ok := res["result"].(map[string]any); ok {
@@ -294,8 +299,17 @@ func (b *Bot) TestConnection(token string, targetChatID int64) (string, bool, er
 			}
 		}
 	}
+	// Ensure no stale webhook blocks long polling
+	_, _, _ = b.tgAPI(token, "deleteWebhook", map[string]any{"drop_pending_updates": false}, 10*time.Second)
 	if targetChatID > 0 {
-		b.sendKB(token, targetChatID, "✓ <b>اتصال ربات MBot برقرار شد!</b>\nبرای باز کردن منوی فروشگاه و پنل ادمین دستور <code>/start</code> را ارسال کنید.", nil)
+		_, _, serr := b.tgAPI(token, "sendMessage", map[string]any{
+			"chat_id":    targetChatID,
+			"text":       "✓ <b>اتصال ربات MBot برقرار شد!</b>\nبرای باز کردن منوی فروشگاه و پنل ادمین دستور <code>/start</code> را ارسال کنید.",
+			"parse_mode": "HTML",
+		}, 15*time.Second)
+		if serr != nil {
+			return uname, viaPx, fmt.Errorf("connected to @%s, but failed to message admin %d: %w (send /start to the bot first)", uname, targetChatID, serr)
+		}
 	}
 	return uname, viaPx, nil
 }
@@ -360,6 +374,7 @@ func (b *Bot) Start() {
 				}
 				b.mu.Unlock()
 				if err != nil {
+					log.Printf("[bot] getMe failed (via_proxy=%v): %v", viaPx, err)
 					select {
 					case <-b.reloadCh:
 					case <-b.stopCh:
@@ -367,6 +382,10 @@ func (b *Bot) Start() {
 					case <-time.After(8 * time.Second):
 					}
 					continue
+				}
+				// Clear any existing webhook (e.g. from Mirza/PHP) so long polling getUpdates works immediately!
+				if _, _, dwErr := b.tgAPI(st.BotToken, "deleteWebhook", map[string]any{"drop_pending_updates": false}, 10*time.Second); dwErr != nil {
+					log.Printf("[bot] deleteWebhook warning: %v", dwErr)
 				}
 				_, _, _ = b.tgAPI(st.BotToken, "setMyCommands", map[string]any{
 					"commands": []map[string]string{
@@ -376,7 +395,7 @@ func (b *Bot) Start() {
 						{"command": "wallet", "description": "کیف پول و شارژ حساب"},
 					},
 				}, 10*time.Second)
-				log.Printf("[bot] connected as @%s (via_proxy=%v)", b.botUsername, viaPx)
+				log.Printf("[bot] connected as @%s (via_proxy=%v, webhook cleared)", b.botUsername, viaPx)
 			}
 
 			res, viaPx, err := b.tgAPI(st.BotToken, "getUpdates", map[string]any{
@@ -384,6 +403,10 @@ func (b *Bot) Start() {
 				"timeout": 25,
 			}, 35*time.Second)
 			if err != nil {
+				log.Printf("[bot] getUpdates failed (via_proxy=%v): %v", viaPx, err)
+				if strings.Contains(strings.ToLower(err.Error()), "webhook") {
+					_, _, _ = b.tgAPI(st.BotToken, "deleteWebhook", map[string]any{"drop_pending_updates": false}, 10*time.Second)
+				}
 				b.mu.Lock()
 				b.connected = false
 				b.lastError = err.Error()
@@ -517,6 +540,7 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 	}
 	u, err := b.store.UpsertUser(uid, uname, fname, st.Language)
 	if err != nil {
+		log.Printf("[bot] UpsertUser(%d) failed: %v", uid, err)
 		return
 	}
 	admObj, isAdm := b.resolveAdmin(uid, st)
@@ -533,6 +557,9 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 	if strings.HasPrefix(text, "/") {
 		b.setState(uid, nil)
 		cmd := strings.ToLower(strings.Fields(text)[0])
+		if at := strings.Index(cmd, "@"); at > 0 {
+			cmd = cmd[:at]
+		}
 		switch cmd {
 		case "/shop":
 			b.showCategories(token, uid, 0)
@@ -540,6 +567,13 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 			b.showOrders(token, uid, 0)
 		case "/wallet":
 			b.showWallet(token, u, 0, st)
+		case "/admin":
+			if admObj != nil {
+				b.handleCallback(token, u, 0, "mb:admin", admObj, st)
+			} else {
+				txt, kb := b.mainMenu(u, st, false)
+				b.sendKB(token, uid, txt, kb)
+			}
 		default:
 			txt, kb := b.mainMenu(u, st, admObj != nil)
 			b.sendKB(token, uid, txt, kb)
