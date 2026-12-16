@@ -103,7 +103,7 @@ func (s *Service) ProvisionTrial(userID int64) (*db.Order, error) {
 	if len(inbIDs) == 0 {
 		return nil, fmt.Errorf("هیچ اینباندی روی سرور %s انتخاب نشده است", srv.Name)
 	}
-	cli := xui.NewClient(srv.PanelURL, srv.Username, srv.Password, srv.APIToken, "")
+	cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
 	email := fmt.Sprintf("trial_%d_%d", userID, time.Now().Unix()%10000)
 	totalBytes := int64(st.TrialTrafficMB) * 1024 * 1024
 	dur := time.Duration(st.TrialHours) * time.Hour
@@ -158,7 +158,7 @@ func (s *Service) RenewOrder(orderID int64) (*db.Order, error) {
 		return nil, fmt.Errorf("سرور 3X-UI یافت نشد")
 	}
 	inbIDs := ParseInboundIDs(prod.InboundIDs, srv.InboundsJSON)
-	cli := xui.NewClient(srv.PanelURL, srv.Username, srv.Password, srv.APIToken, "")
+	cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
 	newExp, err := cli.RenewClient(inbIDs, ord.ClientUUID, ord.ClientEmail, ord.SubID, prod.TrafficGB, prod.DurationDays, prod.IPLimit, "MBot Renew #"+ord.OrderCode)
 	if err != nil {
 		return nil, err
@@ -190,7 +190,7 @@ func (s *Service) FulfillOrder(orderID int64) (*db.Order, error) {
 			_ = s.Store.UpdateOrderDelivery(ord.ID, "failed", "", "", "", "", "no inbounds configured", 0)
 			return nil, fmt.Errorf("no inbounds configured on %s", srv.Name)
 		}
-		cli := xui.NewClient(srv.PanelURL, srv.Username, srv.Password, srv.APIToken, "")
+		cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
 		email := fmt.Sprintf("mb_%d_%d", ord.UserID, ord.ID)
 		note := fmt.Sprintf("MBot #%s", ord.OrderCode)
 		created, err := cli.AddClientToInbounds(inbIDs, email, prod.TrafficGB, prod.DurationDays, prod.IPLimit, note)

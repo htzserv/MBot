@@ -12,46 +12,185 @@ import (
 	"net/http/cookiejar"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/htzserv/MBot/internal/netutil"
 )
 
+const xuiUserAgent = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
+
+type cachedSession struct {
+	jar       http.CookieJar
+	loggedAt  time.Time
+	bearerOK  bool
+	checkedAt time.Time
+}
+
+var (
+	sessMu    sync.Mutex
+	sessCache = map[string]*cachedSession{}
+)
+
+// ClearSessionCache removes cached cookies/mode for a panel URL (e.g. after editing credentials).
+func ClearSessionCache(panelURL string) {
+	base := strings.TrimRight(strings.TrimSpace(panelURL), "/")
+	sessMu.Lock()
+	for k := range sessCache {
+		if strings.HasPrefix(k, base+"|") {
+			delete(sessCache, k)
+		}
+	}
+	sessMu.Unlock()
+}
+
 type Client struct {
 	BaseURL  string
+	AuthMode string // "auto" | "token" | "password"
 	Username string
 	Password string
 	APIToken string
 	HTTP     *http.Client
+	cacheKey string
 }
 
 func NewClient(panelURL, username, password, apiToken, socksProxy string) *Client {
-	jar, _ := cookiejar.New(nil)
+	return NewClientWithMode(panelURL, "auto", username, password, apiToken, socksProxy)
+}
+
+func NewClientWithMode(panelURL, authMode, username, password, apiToken, socksProxy string) *Client {
+	base := strings.TrimRight(strings.TrimSpace(panelURL), "/")
+	mode := strings.ToLower(strings.TrimSpace(authMode))
+	if mode != "token" && mode != "password" {
+		mode = "auto"
+	}
+	user := strings.TrimSpace(username)
+	pass := strings.TrimSpace(password)
+	tok := strings.TrimSpace(apiToken)
+	key := base + "|" + mode + "|" + user + "|" + socksProxy
+
+	sessMu.Lock()
+	cs, ok := sessCache[key]
+	if !ok || cs.jar == nil {
+		jar, _ := cookiejar.New(nil)
+		cs = &cachedSession{jar: jar}
+		sessCache[key] = cs
+	}
+	jar := cs.jar
+	sessMu.Unlock()
+
 	hc := netutil.MakeHTTPClient(12*time.Second, socksProxy, true)
 	hc.Jar = jar
 	return &Client{
-		BaseURL:  strings.TrimRight(strings.TrimSpace(panelURL), "/"),
-		Username: strings.TrimSpace(username),
-		Password: strings.TrimSpace(password),
-		APIToken: strings.TrimSpace(apiToken),
+		BaseURL:  base,
+		AuthMode: mode,
+		Username: user,
+		Password: pass,
+		APIToken: tok,
 		HTTP:     hc,
+		cacheKey: key,
 	}
 }
 
-func (c *Client) authHeaders(req *http.Request) {
+func (c *Client) originHeader() string {
+	pu, err := url.Parse(c.BaseURL)
+	if err != nil || pu.Scheme == "" || pu.Host == "" {
+		return ""
+	}
+	return pu.Scheme + "://" + pu.Host
+}
+
+func (c *Client) applyHeaders(req *http.Request, useBearer bool) {
 	req.Header.Set("Accept", "application/json")
-	if c.APIToken != "" {
+	req.Header.Set("User-Agent", xuiUserAgent)
+	if req.Header.Get("Content-Type") == "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if orig := c.originHeader(); orig != "" {
+		req.Header.Set("Origin", orig)
+		req.Header.Set("Referer", c.BaseURL+"/")
+	}
+	if useBearer && c.APIToken != "" {
 		req.Header.Set("Authorization", "Bearer "+c.APIToken)
 	}
 }
 
-// Login authenticates against 3x-ui /login using username & password (cookie jar).
-func (c *Client) Login() error {
-	if c.Username == "" || c.Password == "" {
-		if c.APIToken != "" {
-			return nil
+func (c *Client) isBearerMode() bool {
+	if c.AuthMode == "token" {
+		return true
+	}
+	if c.AuthMode == "password" {
+		return false
+	}
+	sessMu.Lock()
+	cs := sessCache[c.cacheKey]
+	ok := cs != nil && cs.bearerOK && time.Since(cs.checkedAt) < 2*time.Hour
+	sessMu.Unlock()
+	return ok
+}
+
+func (c *Client) markBearerOK(ok bool) {
+	sessMu.Lock()
+	if cs := sessCache[c.cacheKey]; cs != nil {
+		cs.bearerOK = ok
+		cs.checkedAt = time.Now()
+	}
+	sessMu.Unlock()
+}
+
+func (c *Client) hasFreshSession() bool {
+	sessMu.Lock()
+	cs := sessCache[c.cacheKey]
+	fresh := cs != nil && !cs.loggedAt.IsZero() && time.Since(cs.loggedAt) < 40*time.Minute
+	sessMu.Unlock()
+	return fresh
+}
+
+func (c *Client) markSessionLoggedIn() {
+	sessMu.Lock()
+	if cs := sessCache[c.cacheKey]; cs != nil {
+		cs.loggedAt = time.Now()
+	}
+	sessMu.Unlock()
+}
+
+func (c *Client) resetSession() {
+	sessMu.Lock()
+	if cs := sessCache[c.cacheKey]; cs != nil {
+		jar, _ := cookiejar.New(nil)
+		cs.jar = jar
+		cs.loggedAt = time.Time{}
+		c.HTTP.Jar = jar
+	}
+	sessMu.Unlock()
+}
+
+func bodySnippet(b []byte) string {
+	s := strings.TrimSpace(string(b))
+	s = strings.ReplaceAll(s, "\n", " ")
+	s = strings.ReplaceAll(s, "\r", " ")
+	if len(s) > 140 {
+		s = s[:140] + "..."
+	}
+	return s
+}
+
+// Login authenticates against 3x-ui /login using username & password and caches the session cookie.
+func (c *Client) Login(force bool) error {
+	if c.AuthMode == "token" {
+		if c.APIToken == "" {
+			return errors.New("API token is empty")
 		}
-		return errors.New("username and password (or API token) are required")
+		return nil
+	}
+	if !force && c.hasFreshSession() {
+		return nil
+	}
+	if c.Username == "" || c.Password == "" {
+		return errors.New("username and password are required for session login")
+	}
+	if force {
+		c.resetSession()
 	}
 	form := url.Values{}
 	form.Set("username", c.Username)
@@ -61,7 +200,8 @@ func (c *Client) Login() error {
 		return err
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("Accept", "application/json")
+	req.Header.Set("X-Requested-With", "XMLHttpRequest")
+	c.applyHeaders(req, false) // NEVER send Bearer token to /login!
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
 		return fmt.Errorf("3x-ui login request failed: %w", err)
@@ -69,36 +209,38 @@ func (c *Client) Login() error {
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if resp.StatusCode != 200 {
-		return fmt.Errorf("3x-ui login HTTP %d at %s/login (check panel URL / web base path)", resp.StatusCode, c.BaseURL)
+		snip := bodySnippet(body)
+		if snip != "" {
+			return fmt.Errorf("3x-ui /login HTTP %d (%s)", resp.StatusCode, snip)
+		}
+		return fmt.Errorf("3x-ui /login HTTP %d at %s/login", resp.StatusCode, c.BaseURL)
 	}
 	var out struct {
 		Success bool   `json:"success"`
 		Msg     string `json:"msg"`
 	}
 	if err := json.Unmarshal(body, &out); err != nil {
-		snip := strings.TrimSpace(string(body))
-		if len(snip) > 120 {
-			snip = snip[:120] + "..."
-		}
-		return fmt.Errorf("3x-ui login returned non-JSON (HTTP %d at %s/login): %s", resp.StatusCode, c.BaseURL, snip)
+		return fmt.Errorf("3x-ui /login returned non-JSON (HTTP %d): %s", resp.StatusCode, bodySnippet(body))
 	}
 	if !out.Success {
 		if out.Msg == "" {
-			out.Msg = "invalid 3x-ui credentials"
+			out.Msg = "invalid 3x-ui username or password"
 		}
 		return errors.New(out.Msg)
 	}
+	c.markSessionLoggedIn()
 	return nil
 }
 
 // ListInbounds fetches live inbounds from 3x-ui (/panel/api/inbounds/list).
+// Supports both Mirza Bearer Token API (no /login) and standard 3x-ui Cookie Session API.
 func (c *Client) ListInbounds() ([]InboundInfo, error) {
-	tryFetch := func() ([]InboundInfo, int, error) {
+	tryFetch := func(useBearer bool) ([]InboundInfo, int, error) {
 		req, err := http.NewRequest("GET", c.BaseURL+"/panel/api/inbounds/list", nil)
 		if err != nil {
 			return nil, 0, err
 		}
-		c.authHeaders(req)
+		c.applyHeaders(req, useBearer)
 		resp, err := c.HTTP.Do(req)
 		if err != nil {
 			return nil, 0, err
@@ -106,7 +248,11 @@ func (c *Client) ListInbounds() ([]InboundInfo, error) {
 		defer resp.Body.Close()
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 		if resp.StatusCode != 200 {
-			return nil, resp.StatusCode, fmt.Errorf("HTTP %d at %s/panel/api/inbounds/list", resp.StatusCode, c.BaseURL)
+			snip := bodySnippet(body)
+			if snip != "" {
+				return nil, resp.StatusCode, fmt.Errorf("HTTP %d (%s)", resp.StatusCode, snip)
+			}
+			return nil, resp.StatusCode, fmt.Errorf("HTTP %d at /panel/api/inbounds/list", resp.StatusCode)
 		}
 		var out struct {
 			Success bool   `json:"success"`
@@ -121,10 +267,12 @@ func (c *Client) ListInbounds() ([]InboundInfo, error) {
 			} `json:"obj"`
 		}
 		if err := json.Unmarshal(body, &out); err != nil {
-			ct := resp.Header.Get("Content-Type")
-			return nil, resp.StatusCode, fmt.Errorf("non-JSON response (%s) from /panel/api/inbounds/list — verify web path & credentials", ct)
+			return nil, resp.StatusCode, fmt.Errorf("non-JSON response (%s): %s", resp.Header.Get("Content-Type"), bodySnippet(body))
 		}
 		if !out.Success {
+			if out.Msg == "" {
+				out.Msg = "panel returned success=false"
+			}
 			return nil, resp.StatusCode, errors.New(out.Msg)
 		}
 		res := make([]InboundInfo, 0, len(out.Obj))
@@ -149,17 +297,64 @@ func (c *Client) ListInbounds() ([]InboundInfo, error) {
 		return res, 200, nil
 	}
 
-	// If API token is provided, try directly first; otherwise login first.
+	// Mode 1: Pure Bearer Token (Mirza x-ui_single API — NEVER calls /login!)
+	if c.AuthMode == "token" {
+		if c.APIToken == "" {
+			return nil, errors.New("API Token is empty")
+		}
+		inbs, _, err := tryFetch(true)
+		if err != nil {
+			return nil, fmt.Errorf("Bearer API failed: %w", err)
+		}
+		c.markBearerOK(true)
+		return inbs, nil
+	}
+
+	// Mode 2: Pure Password Session (NEVER sends Bearer token!)
+	if c.AuthMode == "password" {
+		if c.hasFreshSession() {
+			if inbs, _, err := tryFetch(false); err == nil {
+				return inbs, nil
+			}
+		}
+		if err := c.Login(true); err != nil {
+			return nil, err
+		}
+		inbs, _, err := tryFetch(false)
+		return inbs, err
+	}
+
+	// Mode 3: Auto — try Bearer first (Mirza style), then cached session, then /login.
+	// If all fail, report BOTH errors transparently so the root cause is never hidden!
+	var bearerErr error
 	if c.APIToken != "" {
-		if inbs, _, err := tryFetch(); err == nil {
+		if inbs, _, err := tryFetch(true); err == nil {
+			c.markBearerOK(true)
+			return inbs, nil
+		} else {
+			bearerErr = err
+			c.markBearerOK(false)
+		}
+	}
+	if c.hasFreshSession() {
+		if inbs, _, err := tryFetch(false); err == nil {
 			return inbs, nil
 		}
 	}
-	if err := c.Login(); err != nil {
-		return nil, err
+	if c.Username != "" && c.Password != "" {
+		if lerr := c.Login(true); lerr != nil {
+			if bearerErr != nil {
+				return nil, fmt.Errorf("Bearer API: %v | Session Login: %v", bearerErr, lerr)
+			}
+			return nil, lerr
+		}
+		inbs, _, err := tryFetch(false)
+		return inbs, err
 	}
-	inbs, _, err := tryFetch()
-	return inbs, err
+	if bearerErr != nil {
+		return nil, fmt.Errorf("Bearer API: %v", bearerErr)
+	}
+	return nil, errors.New("neither API Token nor Username/Password provided")
 }
 
 func GenerateUUID() string {
@@ -183,115 +378,6 @@ type CreatedClient struct {
 	ExpiresAt int64
 }
 
-// AddClientToInbounds adds a client across one or more 3x-ui inbounds using the same subId
-// so all selected inbounds appear inside one unified 3x-ui subscription link.
-func (c *Client) AddClientToInbounds(inboundIDs []int, email string, trafficGB, durationDays, ipLimit int, note string) (*CreatedClient, error) {
-	if len(inboundIDs) == 0 {
-		return nil, errors.New("no 3x-ui inbound IDs selected")
-	}
-	if err := c.Login(); err != nil {
-		return nil, err
-	}
-	uuid := GenerateUUID()
-	subID := GenerateSubID()
-	var totalBytes int64
-	if trafficGB > 0 {
-		totalBytes = int64(trafficGB) * 1024 * 1024 * 1024
-	}
-	var expUnix int64
-	var expMs int64
-	if durationDays > 0 {
-		expUnix = time.Now().Add(time.Duration(durationDays) * 24 * time.Hour).Unix()
-		expMs = expUnix * 1000
-	}
-
-	added := 0
-	var lastErr error
-	for idx, inbID := range inboundIDs {
-		clEmail := email
-		if idx > 0 {
-			clEmail = fmt.Sprintf("%s_%d", email, inbID)
-		}
-		clientObj := map[string]any{
-			"id":         uuid,
-			"password":   uuid,
-			"email":      clEmail,
-			"limitIp":    ipLimit,
-			"totalGB":    totalBytes,
-			"expiryTime": expMs,
-			"enable":     true,
-			"tgId":       "",
-			"subId":      subID,
-			"comment":    note,
-		}
-		settingsBytes, _ := json.Marshal(map[string]any{"clients": []any{clientObj}})
-		payload, _ := json.Marshal(map[string]any{
-			"id":       inbID,
-			"settings": string(settingsBytes),
-		})
-		req, err := http.NewRequest("POST", c.BaseURL+"/panel/api/inbounds/addClient", bytes.NewReader(payload))
-		if err != nil {
-			lastErr = err
-			continue
-		}
-		req.Header.Set("Content-Type", "application/json")
-		c.authHeaders(req)
-		resp, err := c.HTTP.Do(req)
-		if err != nil {
-			lastErr = err
-			continue
-		}
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-		resp.Body.Close()
-		var out struct {
-			Success bool   `json:"success"`
-			Msg     string `json:"msg"`
-		}
-		if err := json.Unmarshal(body, &out); err != nil || !out.Success {
-			msg := out.Msg
-			if msg == "" {
-				msg = fmt.Sprintf("HTTP %d", resp.StatusCode)
-			}
-			lastErr = fmt.Errorf("inbound #%d: %s", inbID, msg)
-			continue
-		}
-		added++
-	}
-	if added == 0 {
-		if lastErr == nil {
-			lastErr = errors.New("failed to add client to 3x-ui")
-		}
-		return nil, lastErr
-	}
-	return &CreatedClient{
-		Email:     email,
-		UUID:      uuid,
-		SubID:     subID,
-		ExpiresAt: expUnix,
-	}, nil
-}
-
-// FetchSubscriptionBody downloads a subscription link to analyze its protocols/ports.
-func FetchSubscriptionBody(subURL, socksProxy string) string {
-	hc := netutil.MakeHTTPClient(8*time.Second, socksProxy, true)
-	req, err := http.NewRequest("GET", subURL, nil)
-	if err != nil {
-		return ""
-	}
-	req.Header.Set("User-Agent", "v2rayNG/1.8.5")
-	resp, err := hc.Do(req)
-	if err != nil {
-		return ""
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return ""
-	}
-	b, _ := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
-	return string(b)
-}
-
-
 type ClientTraffic struct {
 	Email      string `json:"email"`
 	Enable     bool   `json:"enable"`
@@ -301,12 +387,42 @@ type ClientTraffic struct {
 	ExpiryTime int64  `json:"expiryTime"` // ms
 }
 
-// AddClientToInboundsCustom supports exact bytes (e.g. 500MB trials) and exact time.Duration (e.g. 24h trials).
+func (c *Client) ensureAuth() (bool, error) {
+	if c.AuthMode == "token" || c.isBearerMode() {
+		return true, nil
+	}
+	if c.AuthMode == "auto" && c.APIToken != "" {
+		// Quick check if Bearer works on /inbounds/list
+		if _, err := c.ListInbounds(); err == nil && c.isBearerMode() {
+			return true, nil
+		}
+	}
+	if err := c.Login(false); err != nil {
+		return false, err
+	}
+	return false, nil
+}
+
+// AddClientToInbounds adds a client across one or more 3x-ui inbounds using the same subId.
+func (c *Client) AddClientToInbounds(inboundIDs []int, email string, trafficGB, durationDays, ipLimit int, note string) (*CreatedClient, error) {
+	var totalBytes int64
+	if trafficGB > 0 {
+		totalBytes = int64(trafficGB) * 1024 * 1024 * 1024
+	}
+	var dur time.Duration
+	if durationDays > 0 {
+		dur = time.Duration(durationDays) * 24 * time.Hour
+	}
+	return c.AddClientToInboundsCustom(inboundIDs, email, totalBytes, dur, ipLimit, note)
+}
+
+// AddClientToInboundsCustom supports BOTH Mirza x-ui_single (/panel/api/clients/add) and classic 3x-ui (/panel/api/inbounds/addClient).
 func (c *Client) AddClientToInboundsCustom(inboundIDs []int, email string, totalBytes int64, duration time.Duration, ipLimit int, note string) (*CreatedClient, error) {
 	if len(inboundIDs) == 0 {
 		return nil, errors.New("no 3x-ui inbound IDs selected")
 	}
-	if err := c.Login(); err != nil {
+	useBearer, err := c.ensureAuth()
+	if err != nil {
 		return nil, err
 	}
 	uuid := GenerateUUID()
@@ -316,6 +432,42 @@ func (c *Client) AddClientToInboundsCustom(inboundIDs []int, email string, total
 		expUnix = time.Now().Add(duration).Unix()
 		expMs = expUnix * 1000
 	}
+
+	// 1. If Bearer Token mode (Mirza x-ui_single fork), try unified /panel/api/clients/add first!
+	if useBearer {
+		cl := map[string]any{
+			"email":      email,
+			"totalGB":    totalBytes,
+			"expiryTime": expMs,
+			"tgId":       0,
+			"comment":    note,
+			"enable":     true,
+			"subId":      subID,
+		}
+		if ipLimit > 0 {
+			cl["limitIp"] = ipLimit
+		}
+		payload, _ := json.Marshal(map[string]any{
+			"inboundIds": inboundIDs,
+			"client":     cl,
+		})
+		if req, rerr := http.NewRequest("POST", c.BaseURL+"/panel/api/clients/add", bytes.NewReader(payload)); rerr == nil {
+			c.applyHeaders(req, true)
+			if resp, derr := c.HTTP.Do(req); derr == nil {
+				body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+				resp.Body.Close()
+				var out struct {
+					Success bool   `json:"success"`
+					Msg     string `json:"msg"`
+				}
+				if resp.StatusCode == 200 && json.Unmarshal(body, &out) == nil && out.Success {
+					return &CreatedClient{Email: email, UUID: uuid, SubID: subID, ExpiresAt: expUnix}, nil
+				}
+			}
+		}
+	}
+
+	// 2. Classic 3X-UI per-inbound /panel/api/inbounds/addClient
 	added := 0
 	var lastErr error
 	for idx, inbID := range inboundIDs {
@@ -345,8 +497,7 @@ func (c *Client) AddClientToInboundsCustom(inboundIDs []int, email string, total
 			lastErr = err
 			continue
 		}
-		req.Header.Set("Content-Type", "application/json")
-		c.authHeaders(req)
+		c.applyHeaders(req, useBearer)
 		resp, err := c.HTTP.Do(req)
 		if err != nil {
 			lastErr = err
@@ -361,7 +512,7 @@ func (c *Client) AddClientToInboundsCustom(inboundIDs []int, email string, total
 		if err := json.Unmarshal(body, &out); err != nil || !out.Success {
 			msg := out.Msg
 			if msg == "" {
-				msg = fmt.Sprintf("HTTP %d", resp.StatusCode)
+				msg = fmt.Sprintf("HTTP %d (%s)", resp.StatusCode, bodySnippet(body))
 			}
 			lastErr = fmt.Errorf("inbound #%d: %s", inbID, msg)
 			continue
@@ -377,43 +528,52 @@ func (c *Client) AddClientToInboundsCustom(inboundIDs []int, email string, total
 	return &CreatedClient{Email: email, UUID: uuid, SubID: subID, ExpiresAt: expUnix}, nil
 }
 
-// GetClientTraffic queries live traffic stats for a client email on 3X-UI.
+// GetClientTraffic queries live traffic stats (supports both Mirza /panel/api/clients/traffic/{email} and classic /panel/api/inbounds/getClientTraffics/{email}).
 func (c *Client) GetClientTraffic(email string) (*ClientTraffic, error) {
 	if strings.TrimSpace(email) == "" {
 		return nil, errors.New("client email is empty")
 	}
-	if err := c.Login(); err != nil {
-		return nil, err
-	}
-	u := c.BaseURL + "/panel/api/inbounds/getClientTraffics/" + url.PathEscape(email)
-	req, err := http.NewRequest("GET", u, nil)
+	useBearer, err := c.ensureAuth()
 	if err != nil {
 		return nil, err
 	}
-	c.authHeaders(req)
-	resp, err := c.HTTP.Do(req)
-	if err != nil {
-		return nil, err
+	endpoints := []string{
+		c.BaseURL + "/panel/api/inbounds/getClientTraffics/" + url.PathEscape(email),
+		c.BaseURL + "/panel/api/clients/traffic/" + url.PathEscape(email),
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	var out struct {
-		Success bool           `json:"success"`
-		Msg     string         `json:"msg"`
-		Obj     *ClientTraffic `json:"obj"`
+	if useBearer {
+		endpoints[0], endpoints[1] = endpoints[1], endpoints[0]
 	}
-	if err := json.Unmarshal(body, &out); err != nil || !out.Success || out.Obj == nil {
-		return nil, errors.New("client traffic not found")
+	for _, u := range endpoints {
+		req, err := http.NewRequest("GET", u, nil)
+		if err != nil {
+			continue
+		}
+		c.applyHeaders(req, useBearer)
+		resp, err := c.HTTP.Do(req)
+		if err != nil {
+			continue
+		}
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+		resp.Body.Close()
+		var out struct {
+			Success bool           `json:"success"`
+			Obj     *ClientTraffic `json:"obj"`
+		}
+		if resp.StatusCode == 200 && json.Unmarshal(body, &out) == nil && out.Success && out.Obj != nil {
+			return out.Obj, nil
+		}
 	}
-	return out.Obj, nil
+	return nil, errors.New("client traffic not found")
 }
 
-// RenewClient resets usage & extends quota/expiry across all specified 3X-UI inbounds for an existing UUID/email.
+// RenewClient resets usage & extends quota/expiry (supports both Mirza x-ui_single API and classic 3x-ui API).
 func (c *Client) RenewClient(inboundIDs []int, uuid, email, subID string, trafficGB, durationDays, ipLimit int, note string) (int64, error) {
-	if len(inboundIDs) == 0 || uuid == "" {
-		return 0, errors.New("missing inbound IDs or client UUID")
+	if len(inboundIDs) == 0 || (uuid == "" && email == "") {
+		return 0, errors.New("missing inbound IDs or client identifier")
 	}
-	if err := c.Login(); err != nil {
+	useBearer, err := c.ensureAuth()
+	if err != nil {
 		return 0, err
 	}
 	var totalBytes int64
@@ -425,6 +585,39 @@ func (c *Client) RenewClient(inboundIDs []int, uuid, email, subID string, traffi
 		expUnix = time.Now().Add(time.Duration(durationDays) * 24 * time.Hour).Unix()
 		expMs = expUnix * 1000
 	}
+
+	// 1. Mirza x-ui_single API (/panel/api/clients/resetTraffic + /panel/api/clients/update)
+	if useBearer && email != "" {
+		if rreq, err := http.NewRequest("POST", c.BaseURL+"/panel/api/clients/resetTraffic/"+url.PathEscape(email), bytes.NewReader([]byte("{}"))); err == nil {
+			c.applyHeaders(rreq, true)
+			if rresp, rerr := c.HTTP.Do(rreq); rerr == nil {
+				rresp.Body.Close()
+			}
+		}
+		updPayload, _ := json.Marshal(map[string]any{
+			"email":      email,
+			"totalGB":    totalBytes,
+			"expiryTime": expMs,
+			"enable":     true,
+			"limitIp":    ipLimit,
+			"comment":    note,
+		})
+		if ureq, err := http.NewRequest("POST", c.BaseURL+"/panel/api/clients/update/"+url.PathEscape(email), bytes.NewReader(updPayload)); err == nil {
+			c.applyHeaders(ureq, true)
+			if uresp, uerr := c.HTTP.Do(ureq); uerr == nil {
+				body, _ := io.ReadAll(io.LimitReader(uresp.Body, 1<<20))
+				uresp.Body.Close()
+				var out struct {
+					Success bool `json:"success"`
+				}
+				if uresp.StatusCode == 200 && json.Unmarshal(body, &out) == nil && out.Success {
+					return expUnix, nil
+				}
+			}
+		}
+	}
+
+	// 2. Classic 3x-ui per-inbound reset + updateClient
 	updated := 0
 	var lastErr error
 	for idx, inbID := range inboundIDs {
@@ -432,10 +625,9 @@ func (c *Client) RenewClient(inboundIDs []int, uuid, email, subID string, traffi
 		if idx > 0 {
 			clEmail = fmt.Sprintf("%s_%d", email, inbID)
 		}
-		// Reset previous traffic counter first (best effort)
 		resetURL := fmt.Sprintf("%s/panel/api/inbounds/%d/resetClientTraffic/%s", c.BaseURL, inbID, url.PathEscape(clEmail))
 		if rreq, err := http.NewRequest("POST", resetURL, nil); err == nil {
-			c.authHeaders(rreq)
+			c.applyHeaders(rreq, useBearer)
 			if rresp, rerr := c.HTTP.Do(rreq); rerr == nil {
 				rresp.Body.Close()
 			}
@@ -463,8 +655,7 @@ func (c *Client) RenewClient(inboundIDs []int, uuid, email, subID string, traffi
 			lastErr = err
 			continue
 		}
-		req.Header.Set("Content-Type", "application/json")
-		c.authHeaders(req)
+		c.applyHeaders(req, useBearer)
 		resp, err := c.HTTP.Do(req)
 		if err != nil {
 			lastErr = err
@@ -489,4 +680,24 @@ func (c *Client) RenewClient(inboundIDs []int, uuid, email, subID string, traffi
 		return 0, lastErr
 	}
 	return expUnix, nil
+}
+
+// FetchSubscriptionBody downloads a subscription link to analyze its protocols/ports.
+func FetchSubscriptionBody(subURL, socksProxy string) string {
+	hc := netutil.MakeHTTPClient(8*time.Second, socksProxy, true)
+	req, err := http.NewRequest("GET", subURL, nil)
+	if err != nil {
+		return ""
+	}
+	req.Header.Set("User-Agent", "v2rayNG/1.8.5")
+	resp, err := hc.Do(req)
+	if err != nil {
+		return ""
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return ""
+	}
+	b, _ := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
+	return string(b)
 }

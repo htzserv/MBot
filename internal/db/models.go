@@ -5,6 +5,7 @@ type Server3XUI struct {
 	Name          string `json:"name"`
 	PanelURL      string `json:"panel_url"`       // strictly NO trailing slash
 	SubBaseURL    string `json:"sub_base_url"`    // extracted subscription base URL (no trailing slash)
+	AuthMode      string `json:"auth_mode"` // "auto" | "token" (Mirza Bearer) | "password" (3x-ui session)
 	Username      string `json:"username"`
 	Password      string `json:"password,omitempty"`
 	APIToken      string `json:"api_token,omitempty"`

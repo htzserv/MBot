@@ -1602,7 +1602,7 @@ func (b *Bot) showOrderDetail(token string, uid, msgID, oid int64) {
 	// Live 3X-UI traffic lookup
 	if o.ProductKind == "vpn_3xui" && o.ServerID > 0 && o.ClientEmail != "" {
 		if srv, serr := b.store.GetServer(o.ServerID, true); serr == nil {
-			cli := xui.NewClient(srv.PanelURL, srv.Username, srv.Password, srv.APIToken, "")
+			cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
 			if tr, terr := cli.GetClientTraffic(o.ClientEmail); terr == nil {
 				used := tr.Up + tr.Down
 				txt += fmt.Sprintf("▪ مصرف حجم: <b>%s</b> / <b>%s</b>\n▪ نمودار: <code>%s</code>\n",

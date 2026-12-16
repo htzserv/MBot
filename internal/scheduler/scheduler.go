@@ -66,10 +66,10 @@ func (r *Runner) tick() {
 				continue
 			}
 			prev := srv.Status
-			cli := xui.NewClient(srv.PanelURL, srv.Username, srv.Password, srv.APIToken, "")
+			cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
 			_, perr := cli.ListInbounds()
 			if perr != nil && st.SocksProxy != "" && netutil.IsProxyReachable(st.SocksProxy) {
-				cliPx := xui.NewClient(srv.PanelURL, srv.Username, srv.Password, srv.APIToken, st.SocksProxy)
+				cliPx := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, st.SocksProxy)
 				if _, errPx := cliPx.ListInbounds(); errPx == nil {
 					perr = nil
 				}

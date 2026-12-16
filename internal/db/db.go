@@ -292,6 +292,7 @@ func (s *Store) migrate() error {
 	_, _ = s.db.Exec("ALTER TABLE users ADD COLUMN referred_by INTEGER NOT NULL DEFAULT 0")
 	_, _ = s.db.Exec("ALTER TABLE users ADD COLUMN referral_earnings_irr INTEGER NOT NULL DEFAULT 0")
 	_, _ = s.db.Exec("ALTER TABLE orders ADD COLUMN expiry_notified INTEGER NOT NULL DEFAULT 0")
+	_, _ = s.db.Exec("ALTER TABLE servers_3xui ADD COLUMN auth_mode TEXT NOT NULL DEFAULT 'auto'")
 	return nil
 }
 
@@ -623,8 +624,17 @@ func (s *Store) SaveSettings(st Settings) error {
 
 // ── 3X-UI Servers ──
 
+func normAuthMode(m string) string {
+	switch strings.ToLower(strings.TrimSpace(m)) {
+	case "token", "password", "auto":
+		return strings.ToLower(strings.TrimSpace(m))
+	default:
+		return "auto"
+	}
+}
+
 func (s *Store) ListServers(withSecrets bool) ([]Server3XUI, error) {
-	rows, err := s.db.Query(`SELECT id, name, panel_url, sub_base_url, username, password_enc, api_token_enc, inbounds_json, enabled, status, last_error, last_checked_at, created_at FROM servers_3xui ORDER BY id DESC`)
+	rows, err := s.db.Query(`SELECT id, name, panel_url, sub_base_url, auth_mode, username, password_enc, api_token_enc, inbounds_json, enabled, status, last_error, last_checked_at, created_at FROM servers_3xui ORDER BY id DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -634,9 +644,10 @@ func (s *Store) ListServers(withSecrets bool) ([]Server3XUI, error) {
 		var r Server3XUI
 		var en int
 		var pEnc, tEnc string
-		if err := rows.Scan(&r.ID, &r.Name, &r.PanelURL, &r.SubBaseURL, &r.Username, &pEnc, &tEnc, &r.InboundsJSON, &en, &r.Status, &r.LastError, &r.LastCheckedAt, &r.CreatedAt); err != nil {
+		if err := rows.Scan(&r.ID, &r.Name, &r.PanelURL, &r.SubBaseURL, &r.AuthMode, &r.Username, &pEnc, &tEnc, &r.InboundsJSON, &en, &r.Status, &r.LastError, &r.LastCheckedAt, &r.CreatedAt); err != nil {
 			continue
 		}
+		r.AuthMode = normAuthMode(r.AuthMode)
 		r.Enabled = en == 1
 		if withSecrets {
 			r.Password = s.Decrypt(pEnc)
@@ -651,11 +662,12 @@ func (s *Store) GetServer(id int64, withSecrets bool) (*Server3XUI, error) {
 	var r Server3XUI
 	var en int
 	var pEnc, tEnc string
-	err := s.db.QueryRow(`SELECT id, name, panel_url, sub_base_url, username, password_enc, api_token_enc, inbounds_json, enabled, status, last_error, last_checked_at, created_at FROM servers_3xui WHERE id = ?`, id).
-		Scan(&r.ID, &r.Name, &r.PanelURL, &r.SubBaseURL, &r.Username, &pEnc, &tEnc, &r.InboundsJSON, &en, &r.Status, &r.LastError, &r.LastCheckedAt, &r.CreatedAt)
+	err := s.db.QueryRow(`SELECT id, name, panel_url, sub_base_url, auth_mode, username, password_enc, api_token_enc, inbounds_json, enabled, status, last_error, last_checked_at, created_at FROM servers_3xui WHERE id = ?`, id).
+		Scan(&r.ID, &r.Name, &r.PanelURL, &r.SubBaseURL, &r.AuthMode, &r.Username, &pEnc, &tEnc, &r.InboundsJSON, &en, &r.Status, &r.LastError, &r.LastCheckedAt, &r.CreatedAt)
 	if err != nil {
 		return nil, err
 	}
+	r.AuthMode = normAuthMode(r.AuthMode)
 	r.Enabled = en == 1
 	if withSecrets {
 		r.Password = s.Decrypt(pEnc)
@@ -670,9 +682,9 @@ func (s *Store) AddServer(srv *Server3XUI) (int64, error) {
 	if srv.Enabled {
 		en = 1
 	}
-	res, err := s.db.Exec(`INSERT INTO servers_3xui(name, panel_url, sub_base_url, username, password_enc, api_token_enc, inbounds_json, enabled, status, last_error, last_checked_at, created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
+	res, err := s.db.Exec(`INSERT INTO servers_3xui(name, panel_url, sub_base_url, auth_mode, username, password_enc, api_token_enc, inbounds_json, enabled, status, last_error, last_checked_at, created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		srv.Name, strings.TrimRight(srv.PanelURL, "/"), strings.TrimRight(srv.SubBaseURL, "/"),
-		srv.Username, s.Encrypt(srv.Password), s.Encrypt(srv.APIToken),
+		normAuthMode(srv.AuthMode), srv.Username, s.Encrypt(srv.Password), s.Encrypt(srv.APIToken),
 		srv.InboundsJSON, en, srv.Status, srv.LastError, now, now)
 	if err != nil {
 		return 0, err
@@ -686,14 +698,14 @@ func (s *Store) UpdateServer(srv *Server3XUI) error {
 		en = 1
 	}
 	if srv.Password != "" || srv.APIToken != "" {
-		_, err := s.db.Exec(`UPDATE servers_3xui SET name=?, panel_url=?, sub_base_url=?, username=?, password_enc=?, api_token_enc=?, inbounds_json=?, enabled=? WHERE id=?`,
+		_, err := s.db.Exec(`UPDATE servers_3xui SET name=?, panel_url=?, sub_base_url=?, auth_mode=?, username=?, password_enc=?, api_token_enc=?, inbounds_json=?, enabled=? WHERE id=?`,
 			srv.Name, strings.TrimRight(srv.PanelURL, "/"), strings.TrimRight(srv.SubBaseURL, "/"),
-			srv.Username, s.Encrypt(srv.Password), s.Encrypt(srv.APIToken), srv.InboundsJSON, en, srv.ID)
+			normAuthMode(srv.AuthMode), srv.Username, s.Encrypt(srv.Password), s.Encrypt(srv.APIToken), srv.InboundsJSON, en, srv.ID)
 		return err
 	}
-	_, err := s.db.Exec(`UPDATE servers_3xui SET name=?, panel_url=?, sub_base_url=?, username=?, inbounds_json=?, enabled=? WHERE id=?`,
+	_, err := s.db.Exec(`UPDATE servers_3xui SET name=?, panel_url=?, sub_base_url=?, auth_mode=?, username=?, inbounds_json=?, enabled=? WHERE id=?`,
 		srv.Name, strings.TrimRight(srv.PanelURL, "/"), strings.TrimRight(srv.SubBaseURL, "/"),
-		srv.Username, srv.InboundsJSON, en, srv.ID)
+		normAuthMode(srv.AuthMode), srv.Username, srv.InboundsJSON, en, srv.ID)
 	return err
 }
 

@@ -472,7 +472,7 @@ tr:last-child td { border-bottom: 0; }
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
           </span>
           <span class="ver-dot" id="nav-ver-dot"></span>
-          <span class="mono" id="nav-ver-lbl">v0.2.1</span>
+          <span class="mono" id="nav-ver-lbl">v0.2.2</span>
           <span class="ver-upd-drawer" id="nav-ver-drawer">
             <span style="opacity:.65">•</span>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
@@ -1109,9 +1109,17 @@ tr:last-child td { border-bottom: 0; }
             <button type="button" class="btn sm" onclick="wFixSlash()">حذف خودکار /</button>
           </div>
         </div>
+        <div class="field">
+          <label>روش احراز هویت 3X-UI</label>
+          <select id="w-mode" class="sel">
+            <option value="token">توکن API (Bearer — دقیقاً مثل میرزابات / x-ui_single)</option>
+            <option value="password">نام کاربری و رمز عبور پنل (سشن 3X-UI استاندارد)</option>
+            <option value="auto">خودکار (ابتدا توکن API سپس لاگین)</option>
+          </select>
+        </div>
         <div class="grid2">
-          <div class="field"><label>۲. نام کاربری (Username)</label><input id="w-user" class="inp mono" placeholder="admin"></div>
-          <div class="field"><label>۳. رمز عبور / Secret API</label><input id="w-sec" type="password" class="inp mono" placeholder="Password / API Secret"></div>
+          <div class="field"><label>۲. نام کاربری (برای حالت پسورد)</label><input id="w-user" class="inp mono" placeholder="admin"></div>
+          <div class="field"><label>۳. توکن API یا رمز عبور پنل</label><input id="w-sec" type="password" class="inp mono" placeholder="API Token or Password"></div>
         </div>
         <div class="field"><label>نام نمایشی سرور (اختیاری)</label><input id="w-name" class="inp" placeholder="مثلاً: آلمان ۱"></div>
       </div>
@@ -1173,9 +1181,17 @@ tr:last-child td { border-bottom: 0; }
         <input id="es-sub" class="inp mono" placeholder="https://sub.domain.com:2096/sub">
       </div>
 
+      <div class="field">
+        <label>روش احراز هویت 3X-UI</label>
+        <select id="es-mode" class="sel">
+          <option value="token">توکن API (Bearer — مثل میرزابات / بدون لاگین)</option>
+          <option value="password">نام کاربری و رمز عبور (سشن کوکی 3X-UI)</option>
+          <option value="auto">خودکار (ابتدا توکن API سپس لاگین)</option>
+        </select>
+      </div>
       <div class="grid2">
-        <div class="field"><label>نام کاربری پنل (Username)</label><input id="es-user" class="inp mono"></div>
-        <div class="field"><label>رمز عبور / Secret API جدید (خالی = بدون تغییر)</label><input id="es-sec" type="password" class="inp mono" placeholder="برای حفظ رمز فعلی خالی بگذارید"></div>
+        <div class="field"><label>نام کاربری پنل (برای حالت پسورد)</label><input id="es-user" class="inp mono"></div>
+        <div class="field"><label>توکن API یا رمز جدید (خالی = بدون تغییر)</label><input id="es-sec" type="password" class="inp mono" placeholder="برای حفظ مقدار فعلی خالی بگذارید"></div>
       </div>
 
       <div class="field">
@@ -1353,10 +1369,10 @@ function goSetupStep(n) {
 
 async function boot() {
   const meta = await fetch('/api/meta').then(r => r.json()).catch(() => ({}));
-  $('auth-ver').textContent = 'v' + (meta.version || '0.2.1') + ' · Go Edition';
-  $('nav-ver').textContent = 'v' + (meta.version || '0.2.1');
-  if ($('nav-ver-lbl')) $('nav-ver-lbl').textContent = 'v' + (meta.version || '0.2.1');
-  $('upd-cur-ver').textContent = 'v' + (meta.version || '0.2.1');
+  $('auth-ver').textContent = 'v' + (meta.version || '0.2.2') + ' · Go Edition';
+  $('nav-ver').textContent = 'v' + (meta.version || '0.2.2');
+  if ($('nav-ver-lbl')) $('nav-ver-lbl').textContent = 'v' + (meta.version || '0.2.2');
+  $('upd-cur-ver').textContent = 'v' + (meta.version || '0.2.2');
   if (meta.brand_name) { $('auth-brand').textContent = meta.brand_name; $('nav-brand').textContent = meta.brand_name; }
   SETUP_MODE = !meta.setup_done;
   if (SETUP_MODE || !TOKEN) {
@@ -1547,7 +1563,7 @@ async function wProbe() {
   $('w-btn-next').disabled = true;
   try {
     const r = await api('/api/servers/wizard/probe', 'POST', {
-      panel_url: u, username: $('w-user').value.trim(), secret_api: $('w-sec').value.trim(), name: $('w-name').value.trim()
+      panel_url: u, auth_mode: $('w-mode').value, username: $('w-user').value.trim(), secret_api: $('w-sec').value.trim(), name: $('w-name').value.trim()
     });
     if (!r.ok) return toast(r.error || 'خطای بررسی', 'bad');
     if (!$('w-name').value.trim() && r.suggested_name) $('w-name').value = r.suggested_name;
@@ -1580,6 +1596,7 @@ async function wSave() {
       name: $('w-name').value.trim() || '3X-UI',
       panel_url: $('w-url').value.trim().replace(/\/+$/, ''),
       sub_base_url: $('w-sub').value.trim().replace(/\/+$/, ''),
+      auth_mode: $('w-mode').value,
       username: $('w-user').value.trim(),
       secret_api: $('w-sec').value.trim(),
       inbounds: W_INBS
@@ -2070,12 +2087,12 @@ async function checkUpdatesModal(notify = false) {
     // Update topbar MControl-style floating bubble
     const vb = $('nav-ver-bubble'), vLbl = $('nav-ver-lbl');
     if (vb && vLbl) {
-      vLbl.textContent = 'v' + (rel.current_version || '0.2.1');
+      vLbl.textContent = 'v' + (rel.current_version || '0.2.2');
       vb.classList.toggle('has-upd', !!rel.available);
       vb.title = rel.available ? ('نسخه جدید ' + rel.latest_tag + ' آماده نصب است') : ('MBot v' + rel.current_version);
     }
-    if ($('nav-ver')) $('nav-ver').textContent = 'v' + (rel.current_version || '0.2.1');
-    if ($('upd-cur-ver')) $('upd-cur-ver').textContent = 'v' + (rel.current_version || '0.2.1');
+    if ($('nav-ver')) $('nav-ver').textContent = 'v' + (rel.current_version || '0.2.2');
+    if ($('upd-cur-ver')) $('upd-cur-ver').textContent = 'v' + (rel.current_version || '0.2.2');
 
     // Populate modal KV rows
     if ($('updm-cur')) {
@@ -2360,6 +2377,7 @@ async function openEditSrv(id) {
   $('es-name').value = s.name || '';
   $('es-url').value = s.panel_url || '';
   $('es-sub').value = s.sub_base_url || '';
+  if ($('es-mode')) $('es-mode').value = s.auth_mode || 'auto';
   $('es-user').value = s.username || '';
   $('es-sec').value = '';
   $('es-en').checked = !!s.enabled;
@@ -2384,6 +2402,7 @@ async function esFetchLiveInbounds() {
     const r = await api('/api/servers/wizard/probe', 'POST', {
       server_id: ES_ID,
       panel_url: u,
+      auth_mode: $('es-mode').value,
       username: $('es-user').value.trim(),
       secret_api: $('es-sec').value.trim()
     });
@@ -2410,6 +2429,7 @@ async function saveEditSrv() {
       name: $('es-name').value.trim(),
       panel_url: u,
       sub_base_url: $('es-sub').value.trim().replace(/\/+$/, ''),
+      auth_mode: $('es-mode').value,
       username: $('es-user').value.trim(),
       secret_api: $('es-sec').value.trim(),
       enabled: $('es-en').checked,

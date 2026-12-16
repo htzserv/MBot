@@ -11,15 +11,15 @@ import (
 	"github.com/htzserv/MBot/internal/xui"
 )
 
-func (s *Server) listInboundsWithFallback(panelURL, username, password, apiToken string) ([]xui.InboundInfo, error) {
-	cli := xui.NewClient(panelURL, username, password, apiToken, "")
+func (s *Server) listInboundsWithFallback(panelURL, authMode, username, password, apiToken string) ([]xui.InboundInfo, error) {
+	cli := xui.NewClientWithMode(panelURL, authMode, username, password, apiToken, "")
 	inbs, err := cli.ListInbounds()
 	if err == nil {
 		return inbs, nil
 	}
 	st := s.store.GetSettings()
 	if st.SocksProxy != "" && netutil.IsProxyReachable(st.SocksProxy) {
-		cliPx := xui.NewClient(panelURL, username, password, apiToken, st.SocksProxy)
+		cliPx := xui.NewClientWithMode(panelURL, authMode, username, password, apiToken, st.SocksProxy)
 		if inbsPx, errPx := cliPx.ListInbounds(); errPx == nil {
 			return inbsPx, nil
 		}
@@ -42,6 +42,7 @@ func (s *Server) handleServerWizardProbe(w http.ResponseWriter, r *http.Request)
 	var req struct {
 		ServerID  int64  `json:"server_id"`
 		PanelURL  string `json:"panel_url"`
+		AuthMode  string `json:"auth_mode"`
 		Username  string `json:"username"`
 		SecretAPI string `json:"secret_api"`
 		Name      string `json:"name"`
@@ -68,7 +69,8 @@ func (s *Server) handleServerWizardProbe(w http.ResponseWriter, r *http.Request)
 			}
 		}
 	}
-	inbounds, err := s.listInboundsWithFallback(cleanURL, req.Username, secret, secret)
+	xui.ClearSessionCache(cleanURL)
+	inbounds, err := s.listInboundsWithFallback(cleanURL, req.AuthMode, req.Username, secret, secret)
 	probeOK := err == nil
 	msg := "Connected to 3X-UI and loaded live inbounds."
 	if err != nil {
@@ -170,6 +172,7 @@ func (s *Server) handleServerWizardSave(w http.ResponseWriter, r *http.Request) 
 		Name       string            `json:"name"`
 		PanelURL   string            `json:"panel_url"`
 		SubBaseURL string            `json:"sub_base_url"`
+		AuthMode   string            `json:"auth_mode"`
 		Username   string            `json:"username"`
 		SecretAPI  string            `json:"secret_api"`
 		Inbounds   []xui.InboundInfo `json:"inbounds"`
@@ -202,7 +205,7 @@ func (s *Server) handleServerWizardSave(w http.ResponseWriter, r *http.Request) 
 	}
 
 	initStatus, initErr := "online", ""
-	if _, perr := s.listInboundsWithFallback(cleanURL, strings.TrimSpace(req.Username), strings.TrimSpace(req.SecretAPI), strings.TrimSpace(req.SecretAPI)); perr != nil {
+	if _, perr := s.listInboundsWithFallback(cleanURL, req.AuthMode, strings.TrimSpace(req.Username), strings.TrimSpace(req.SecretAPI), strings.TrimSpace(req.SecretAPI)); perr != nil {
 		initStatus = "offline"
 		initErr = perr.Error()
 	}
@@ -210,6 +213,7 @@ func (s *Server) handleServerWizardSave(w http.ResponseWriter, r *http.Request) 
 		Name:         name,
 		PanelURL:     cleanURL,
 		SubBaseURL:   subBase,
+		AuthMode:     req.AuthMode,
 		Username:     strings.TrimSpace(req.Username),
 		Password:     strings.TrimSpace(req.SecretAPI),
 		APIToken:     strings.TrimSpace(req.SecretAPI),
@@ -268,6 +272,7 @@ func (s *Server) handleUpdateServer(w http.ResponseWriter, r *http.Request) {
 		Name       string            `json:"name"`
 		PanelURL   string            `json:"panel_url"`
 		SubBaseURL string            `json:"sub_base_url"`
+		AuthMode   string            `json:"auth_mode"`
 		Username   string            `json:"username"`
 		SecretAPI  string            `json:"secret_api"`
 		Enabled    *bool             `json:"enabled"`
@@ -306,11 +311,18 @@ func (s *Server) handleUpdateServer(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	newSec := strings.TrimSpace(req.SecretAPI)
+	mode := strings.TrimSpace(req.AuthMode)
+	if mode == "" {
+		mode = existing.AuthMode
+	}
+	xui.ClearSessionCache(existing.PanelURL)
+	xui.ClearSessionCache(cleanURL)
 	upd := &db.Server3XUI{
 		ID:           id,
 		Name:         name,
 		PanelURL:     cleanURL,
 		SubBaseURL:   subBase,
+		AuthMode:     mode,
 		Username:     strings.TrimSpace(req.Username),
 		Password:     newSec,
 		APIToken:     newSec,
@@ -329,7 +341,7 @@ func (s *Server) handleUpdateServer(w http.ResponseWriter, r *http.Request) {
 			checkSec = existing.APIToken
 		}
 	}
-	inbs, perr := s.listInboundsWithFallback(cleanURL, upd.Username, checkSec, checkSec)
+	inbs, perr := s.listInboundsWithFallback(cleanURL, upd.AuthMode, upd.Username, checkSec, checkSec)
 	if perr != nil {
 		_ = s.store.UpdateServerStatus(id, "offline", perr.Error())
 		writeJSON(w, 200, map[string]any{
@@ -360,7 +372,7 @@ func (s *Server) handleTestServer(w http.ResponseWriter, r *http.Request) {
 		fail(w, 404, "server not found")
 		return
 	}
-	inbs, err := s.listInboundsWithFallback(srv.PanelURL, srv.Username, srv.Password, srv.APIToken)
+	inbs, err := s.listInboundsWithFallback(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken)
 	if err != nil {
 		_ = s.store.UpdateServerStatus(id, "offline", err.Error())
 		fail(w, http.StatusBadGateway, err.Error())
