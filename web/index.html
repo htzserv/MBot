@@ -472,7 +472,7 @@ tr:last-child td { border-bottom: 0; }
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
           </span>
           <span class="ver-dot" id="nav-ver-dot"></span>
-          <span class="mono" id="nav-ver-lbl">v0.2.2</span>
+          <span class="mono" id="nav-ver-lbl">v0.2.3</span>
           <span class="ver-upd-drawer" id="nav-ver-drawer">
             <span style="opacity:.65">•</span>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
@@ -1369,10 +1369,10 @@ function goSetupStep(n) {
 
 async function boot() {
   const meta = await fetch('/api/meta').then(r => r.json()).catch(() => ({}));
-  $('auth-ver').textContent = 'v' + (meta.version || '0.2.2') + ' · Go Edition';
-  $('nav-ver').textContent = 'v' + (meta.version || '0.2.2');
-  if ($('nav-ver-lbl')) $('nav-ver-lbl').textContent = 'v' + (meta.version || '0.2.2');
-  $('upd-cur-ver').textContent = 'v' + (meta.version || '0.2.2');
+  $('auth-ver').textContent = 'v' + (meta.version || '0.2.3') + ' · Go Edition';
+  $('nav-ver').textContent = 'v' + (meta.version || '0.2.3');
+  if ($('nav-ver-lbl')) $('nav-ver-lbl').textContent = 'v' + (meta.version || '0.2.3');
+  $('upd-cur-ver').textContent = 'v' + (meta.version || '0.2.3');
   if (meta.brand_name) { $('auth-brand').textContent = meta.brand_name; $('nav-brand').textContent = meta.brand_name; }
   SETUP_MODE = !meta.setup_done;
   if (SETUP_MODE || !TOKEN) {
@@ -2087,12 +2087,12 @@ async function checkUpdatesModal(notify = false) {
     // Update topbar MControl-style floating bubble
     const vb = $('nav-ver-bubble'), vLbl = $('nav-ver-lbl');
     if (vb && vLbl) {
-      vLbl.textContent = 'v' + (rel.current_version || '0.2.2');
+      vLbl.textContent = 'v' + (rel.current_version || '0.2.3');
       vb.classList.toggle('has-upd', !!rel.available);
       vb.title = rel.available ? ('نسخه جدید ' + rel.latest_tag + ' آماده نصب است') : ('MBot v' + rel.current_version);
     }
-    if ($('nav-ver')) $('nav-ver').textContent = 'v' + (rel.current_version || '0.2.2');
-    if ($('upd-cur-ver')) $('upd-cur-ver').textContent = 'v' + (rel.current_version || '0.2.2');
+    if ($('nav-ver')) $('nav-ver').textContent = 'v' + (rel.current_version || '0.2.3');
+    if ($('upd-cur-ver')) $('upd-cur-ver').textContent = 'v' + (rel.current_version || '0.2.3');
 
     // Populate modal KV rows
     if ($('updm-cur')) {

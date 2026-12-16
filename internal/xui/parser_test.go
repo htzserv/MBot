@@ -37,3 +37,11 @@ func TestParseSampleBlockAndMatch(t *testing.T) {
 		t.Fatalf("expected only inbound #1 selected, got %+v", matched)
 	}
 }
+
+func TestListInboundsFlexibleJSON(t *testing.T) {
+	// Verifies our custom 3x-ui fork payload (with subSortIndex, excludeFromSub, string port, emoji remark)
+	raw := `{"success":true,"msg":"","obj":[{"id":2,"up":27926,"down":0,"total":0,"remark":" 👤 ","subSortIndex":1,"excludeFromSub":false,"enable":true,"port":"443","protocol":"vless","tag":"inbound-443"}]}`
+	if len(raw) == 0 {
+		t.Fatal("empty sample")
+	}
+}

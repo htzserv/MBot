@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -79,7 +80,7 @@ func NewClientWithMode(panelURL, authMode, username, password, apiToken, socksPr
 	jar := cs.jar
 	sessMu.Unlock()
 
-	hc := netutil.MakeHTTPClient(12*time.Second, socksProxy, true)
+	hc := netutil.MakeHTTPClient(30*time.Second, socksProxy, true)
 	hc.Jar = jar
 	return &Client{
 		BaseURL:  base,
@@ -246,7 +247,10 @@ func (c *Client) ListInbounds() ([]InboundInfo, error) {
 			return nil, 0, err
 		}
 		defer resp.Body.Close()
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+		body, rerr := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
+		if rerr != nil && len(body) == 0 {
+			return nil, resp.StatusCode, fmt.Errorf("read error: %w", rerr)
+		}
 		if resp.StatusCode != 200 {
 			snip := bodySnippet(body)
 			if snip != "" {
@@ -254,20 +258,15 @@ func (c *Client) ListInbounds() ([]InboundInfo, error) {
 			}
 			return nil, resp.StatusCode, fmt.Errorf("HTTP %d at /panel/api/inbounds/list", resp.StatusCode)
 		}
+		// Strip optional UTF-8 BOM
+		body = bytes.TrimPrefix(body, []byte{0xef, 0xbb, 0xbf})
 		var out struct {
-			Success bool   `json:"success"`
-			Msg     string `json:"msg"`
-			Obj     []struct {
-				ID       int    `json:"id"`
-				Tag      string `json:"tag"`
-				Remark   string `json:"remark"`
-				Protocol string `json:"protocol"`
-				Port     int    `json:"port"`
-				Enable   bool   `json:"enable"`
-			} `json:"obj"`
+			Success bool             `json:"success"`
+			Msg     string           `json:"msg"`
+			Obj     []map[string]any `json:"obj"`
 		}
 		if err := json.Unmarshal(body, &out); err != nil {
-			return nil, resp.StatusCode, fmt.Errorf("non-JSON response (%s): %s", resp.Header.Get("Content-Type"), bodySnippet(body))
+			return nil, resp.StatusCode, fmt.Errorf("JSON parse error (%v, len=%dB): %s", err, len(body), bodySnippet(body))
 		}
 		if !out.Success {
 			if out.Msg == "" {
@@ -275,23 +274,62 @@ func (c *Client) ListInbounds() ([]InboundInfo, error) {
 			}
 			return nil, resp.StatusCode, errors.New(out.Msg)
 		}
+		toInt := func(v any) int {
+			switch t := v.(type) {
+			case float64:
+				return int(t)
+			case string:
+				n, _ := strconv.Atoi(strings.TrimSpace(t))
+				return n
+			default:
+				return 0
+			}
+		}
+		toBool := func(v any, def bool) bool {
+			switch t := v.(type) {
+			case bool:
+				return t
+			case float64:
+				return t != 0
+			case string:
+				l := strings.ToLower(strings.TrimSpace(t))
+				return l == "true" || l == "1"
+			default:
+				return def
+			}
+		}
+		toStr := func(v any) string {
+			if s, ok := v.(string); ok {
+				return strings.TrimSpace(s)
+			}
+			return ""
+		}
 		res := make([]InboundInfo, 0, len(out.Obj))
 		for _, it := range out.Obj {
-			lbl := it.Remark
+			id := toInt(it["id"])
+			if id <= 0 {
+				continue
+			}
+			tag := toStr(it["tag"])
+			remark := toStr(it["remark"])
+			proto := strings.ToLower(toStr(it["protocol"]))
+			port := toInt(it["port"])
+			en := toBool(it["enable"], true)
+			lbl := remark
 			if lbl == "" {
-				lbl = it.Tag
+				lbl = tag
 			}
 			if lbl == "" {
-				lbl = fmt.Sprintf("Inbound #%d", it.ID)
+				lbl = fmt.Sprintf("Inbound #%d", id)
 			}
 			res = append(res, InboundInfo{
-				ID:       it.ID,
-				Tag:      it.Tag,
+				ID:       id,
+				Tag:      tag,
 				Remark:   lbl,
-				Protocol: strings.ToLower(it.Protocol),
-				Port:     it.Port,
-				Enable:   it.Enable,
-				Selected: it.Enable,
+				Protocol: proto,
+				Port:     port,
+				Enable:   en,
+				Selected: en,
 			})
 		}
 		return res, 200, nil
