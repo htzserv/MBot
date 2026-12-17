@@ -1327,7 +1327,7 @@ func (b *Bot) showAdminOrdersList(token string, u *db.User, msgID int64, page in
 	if len(list) == 0 {
 		var srvs []db.Server3XUI
 		if op != nil && op.AssignedServerID > 0 {
-			if sv, err := b.store.GetServer(op.AssignedServerID); err == nil && sv != nil && sv.Enabled {
+			if sv, err := b.store.GetServer(op.AssignedServerID, true); err == nil && sv != nil && sv.Enabled {
 				srvs = append(srvs, *sv)
 			}
 		} else {
