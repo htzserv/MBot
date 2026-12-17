@@ -101,6 +101,51 @@ func (c *Client) originHeader() string {
 	return pu.Scheme + "://" + pu.Host
 }
 
+func (c *Client) effectiveBaseURL() string {
+	b := strings.TrimRight(strings.TrimSpace(c.BaseURL), "/")
+	if strings.HasSuffix(strings.ToLower(b), "/panel") {
+		return strings.TrimSuffix(b, "/panel")
+	}
+	return b
+}
+
+func (c *Client) candidateBases() []string {
+	b1 := strings.TrimRight(strings.TrimSpace(c.BaseURL), "/")
+	b2 := c.effectiveBaseURL()
+	if b2 != "" && b2 != b1 {
+		return []string{b1, b2}
+	}
+	return []string{b1}
+}
+
+func (c *Client) doPanelJSONPost(apiPath string, jsonBody []byte, useBearer bool) ([]byte, int, error) {
+	var lastBody []byte
+	var lastCode int
+	var lastErr error
+	for _, base := range c.candidateBases() {
+		req, err := http.NewRequest("POST", base+apiPath, bytes.NewReader(jsonBody))
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		c.applyHeaders(req, useBearer)
+		resp, err := c.HTTP.Do(req)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		body, rerr := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
+		resp.Body.Close()
+		lastBody = body
+		lastCode = resp.StatusCode
+		lastErr = rerr
+		if resp.StatusCode != 404 {
+			return body, resp.StatusCode, rerr
+		}
+	}
+	return lastBody, lastCode, lastErr
+}
+
 func (c *Client) applyHeaders(req *http.Request, useBearer bool) {
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", xuiUserAgent)
@@ -530,27 +575,19 @@ func (c *Client) AddClientToInboundsCustom(inboundIDs []int, email string, total
 			"id":       inbID,
 			"settings": string(settingsBytes),
 		})
-		req, err := http.NewRequest("POST", c.BaseURL+"/panel/api/inbounds/addClient", bytes.NewReader(payload))
+		body, statusCode, err := c.doPanelJSONPost("/panel/api/inbounds/addClient", payload, useBearer)
 		if err != nil {
 			lastErr = err
 			continue
 		}
-		c.applyHeaders(req, useBearer)
-		resp, err := c.HTTP.Do(req)
-		if err != nil {
-			lastErr = err
-			continue
-		}
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-		resp.Body.Close()
 		var out struct {
 			Success bool   `json:"success"`
 			Msg     string `json:"msg"`
 		}
-		if err := json.Unmarshal(body, &out); err != nil || !out.Success {
+		if uerr := json.Unmarshal(body, &out); uerr != nil || !out.Success {
 			msg := out.Msg
 			if msg == "" {
-				msg = fmt.Sprintf("HTTP %d (%s)", resp.StatusCode, bodySnippet(body))
+				msg = fmt.Sprintf("HTTP %d (%s)", statusCode, bodySnippet(body))
 			}
 			lastErr = fmt.Errorf("inbound #%d: %s", inbID, msg)
 			continue
@@ -832,27 +869,19 @@ func (c *Client) AddClientToInboundsFull(inboundIDs []int, email string, totalBy
 			"id":       inbID,
 			"settings": string(settingsBytes),
 		})
-		req, err := http.NewRequest("POST", c.BaseURL+"/panel/api/inbounds/addClient", bytes.NewReader(payload))
+		body, statusCode, err := c.doPanelJSONPost("/panel/api/inbounds/addClient", payload, useBearer)
 		if err != nil {
 			lastErr = err
 			continue
 		}
-		c.applyHeaders(req, useBearer)
-		resp, err := c.HTTP.Do(req)
-		if err != nil {
-			lastErr = err
-			continue
-		}
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-		resp.Body.Close()
 		var out struct {
 			Success bool   `json:"success"`
 			Msg     string `json:"msg"`
 		}
-		if err := json.Unmarshal(body, &out); err != nil || !out.Success {
+		if uerr := json.Unmarshal(body, &out); uerr != nil || !out.Success {
 			msg := out.Msg
 			if msg == "" {
-				msg = fmt.Sprintf("HTTP %d (%s)", resp.StatusCode, bodySnippet(body))
+				msg = fmt.Sprintf("HTTP %d (%s)", statusCode, bodySnippet(body))
 			}
 			lastErr = fmt.Errorf("inbound #%d: %s", inbID, msg)
 			continue
