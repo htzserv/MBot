@@ -27,6 +27,12 @@ curl -fsSL "$DL_URL" -o "$TMP_BIN"
 chmod 755 "$TMP_BIN"
 mv -f "$TMP_BIN" "$BIN"
 
+cat > /usr/local/bin/mbot-cli <<'CLIWRAP'
+#!/usr/bin/env bash
+exec /usr/local/bin/mbot menu "$@"
+CLIWRAP
+chmod 755 /usr/local/bin/mbot-cli
+
 cat > "$SERVICE" <<EOF
 [Unit]
 Description=MBot — Lightweight Go VPN & Digital Shop Bot + NOC Dashboard
@@ -52,3 +58,4 @@ echo ""
 echo "[MBot] Installed & running!"
 echo "  Desktop NOC Dashboard : http://${IP}:${PORT}/"
 echo "  Mobile Web App (PWA)  : http://${IP}:${PORT}/app"
+echo "  Interactive CLI Menu  : sudo mbot-cli  (or: mbot menu)"

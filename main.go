@@ -11,11 +11,13 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
 	"github.com/htzserv/MBot/internal/api"
 	"github.com/htzserv/MBot/internal/bot"
+	"github.com/htzserv/MBot/internal/cli"
 	"github.com/htzserv/MBot/internal/db"
 	"github.com/htzserv/MBot/internal/fulfill"
 	"github.com/htzserv/MBot/internal/scheduler"
@@ -26,6 +28,17 @@ import (
 var webFS embed.FS
 
 func main() {
+	// Dispatch CLI subcommands before flag parsing (e.g. mbot menu | status | update | reset-password)
+	if len(os.Args) > 1 && !strings.HasPrefix(os.Args[1], "-") {
+		cliData := "/var/lib/mbot"
+		if envData := os.Getenv("MBOT_DATA"); envData != "" {
+			cliData = envData
+		}
+		if cli.Dispatch(os.Args[1:], cliData) {
+			return
+		}
+	}
+
 	port := flag.String("port", "2083", "HTTP/HTTPS listen port")
 	dataDir := flag.String("data", "/var/lib/mbot", "Data directory for SQLite DB, TLS certs & secret key")
 	showVer := flag.Bool("version", false, "Print version and exit")

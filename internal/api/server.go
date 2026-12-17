@@ -48,10 +48,13 @@ func NewServer(store *db.Store, botMgr *bot.Manager, fulfiller *fulfill.Service,
 func (s *Server) Routes() http.Handler {
 	mux := http.NewServeMux()
 
-	// Public / Auth endpoints
+	// Public / Auth & Password Recovery endpoints
 	mux.HandleFunc("GET /api/meta", s.handleMeta)
 	mux.HandleFunc("POST /api/setup", s.handleSetup)
 	mux.HandleFunc("POST /api/login", s.handleLogin)
+	mux.HandleFunc("POST /api/auth/forgot/init", s.handleForgotInit)
+	mux.HandleFunc("POST /api/auth/forgot/send-otp", s.handleForgotSendOTP)
+	mux.HandleFunc("POST /api/auth/forgot/reset", s.handleForgotReset)
 
 	// Public Payment Webhooks
 	mux.HandleFunc("POST /api/payments/nowpayments-ipn", s.handleNOWPaymentsIPN)
@@ -59,6 +62,13 @@ func (s *Server) Routes() http.Handler {
 
 	// Protected Dashboard & Web App APIs (tenant-scoped by resolveBotID)
 	mux.HandleFunc("GET /api/overview", s.auth(s.handleOverview))
+	mux.HandleFunc("GET /api/analytics", s.auth(s.handleAnalytics))
+	mux.HandleFunc("GET /api/audit", s.authBotAdmin(s.handleListAuditLogs))
+	mux.HandleFunc("GET /api/giftcards", s.auth(s.handleListGiftCards))
+	mux.HandleFunc("POST /api/giftcards", s.authBotAdmin(s.handleCreateGiftCards))
+	mux.HandleFunc("DELETE /api/giftcards/{id}", s.authBotAdmin(s.handleDeleteGiftCard))
+	mux.HandleFunc("GET /api/export/orders.csv", s.authBotAdmin(s.handleExportOrdersCSV))
+	mux.HandleFunc("GET /api/export/users.csv", s.authBotAdmin(s.handleExportUsersCSV))
 
 	// Multi-Bot Management (Master + Sub-Bots — Superadmin only for create/edit/delete)
 	mux.HandleFunc("GET /api/bots", s.auth(s.handleListBots))
@@ -137,6 +147,8 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/settings", s.authBotAdmin(s.handleSaveSettings))
 	mux.HandleFunc("POST /api/settings/regen-sms-key", s.authBotAdmin(s.handleRegenSMSKey))
 	mux.HandleFunc("POST /api/password", s.auth(s.handleChangePassword))
+	mux.HandleFunc("GET /api/account/recovery", s.auth(s.handleGetAccountRecovery))
+	mux.HandleFunc("POST /api/account/recovery", s.auth(s.handleSaveAccountRecovery))
 	mux.HandleFunc("GET /api/updater/check", s.authSuper(s.handleUpdaterCheck))
 	mux.HandleFunc("POST /api/updater/config", s.authSuper(s.handleUpdaterSaveConfig))
 	mux.HandleFunc("POST /api/updater/github", s.authSuper(s.handleUpdaterGitHub))
@@ -358,13 +370,19 @@ func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Username    string `json:"username"`
-		Password    string `json:"password"`
-		BrandName   string `json:"brand_name"`
-		BotToken    string `json:"bot_token"`
-		AdminTGIDs  string `json:"admin_tg_ids"`
-		SocksProxy  string `json:"socks_proxy"`
-		SupportUser string `json:"support_user"`
+		Username      string `json:"username"`
+		Password      string `json:"password"`
+		BrandName     string `json:"brand_name"`
+		RecoveryEmail string `json:"recovery_email"`
+		RecoveryTGID  int64  `json:"recovery_tg_id"`
+		SecQ1         string `json:"sec_q1"`
+		SecA1         string `json:"sec_a1"`
+		SecQ2         string `json:"sec_q2"`
+		SecA2         string `json:"sec_a2"`
+		BotToken      string `json:"bot_token"`
+		AdminTGIDs    string `json:"admin_tg_ids"`
+		SocksProxy    string `json:"socks_proxy"`
+		SupportUser   string `json:"support_user"`
 	}
 	if !readJSON(w, r, &req) {
 		return
@@ -373,6 +391,16 @@ func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	recTG := req.RecoveryTGID
+	if recTG == 0 && strings.TrimSpace(req.AdminTGIDs) != "" {
+		for _, part := range strings.FieldsFunc(req.AdminTGIDs, func(r rune) bool { return r == ',' || r == ' ' || r == '\n' || r == ';' }) {
+			if tid, perr := strconv.ParseInt(strings.TrimSpace(part), 10, 64); perr == nil && tid > 0 {
+				recTG = tid
+				break
+			}
+		}
+	}
+	_ = s.store.UpdateAdminRecovery(req.Username, req.RecoveryEmail, recTG, req.SecQ1, req.SecA1, req.SecQ2, req.SecA2)
 	st := s.store.GetBotSettings(1)
 	if strings.TrimSpace(req.BrandName) != "" {
 		st.BrandName = strings.TrimSpace(req.BrandName)
@@ -428,6 +456,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	if activeBot <= 0 {
 		activeBot = 1
 	}
+	s.store.AddAuditLog(activeBot, strings.TrimSpace(req.Username), "auth.login", "Web dashboard login ("+role+")", r.RemoteAddr)
 	writeJSON(w, 200, map[string]any{"ok": true, "token": tok, "username": strings.TrimSpace(req.Username), "role": role, "bot_id": activeBot})
 }
 

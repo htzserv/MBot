@@ -1651,6 +1651,12 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 	case data == "mb:wallet":
 		b.showWallet(token, u, msgID, st)
 
+	case data == "mb:gift:redeem":
+		b.setState(uid, &tgState{Step: "gift_code", MenuMsgID: msgID})
+		b.render(token, uid, msgID, "<b>◈ شارژ کیف پول با کارت هدیه</b>\n────────────────────\nکد کارت هدیه خود را ارسال کنید (مثلاً <code>GIFT-A1B2-C3D4</code>):", [][]map[string]string{
+			{btn("‹ بازگشت به کیف پول", "mb:wallet")},
+		})
+
 	case data == "mb:topup:card":
 		b.setState(uid, &tgState{Step: "topup_amt", MenuMsgID: msgID})
 		b.render(token, uid, msgID, "<b>◈ شارژ کیف پول (کارت‌به‌کارت)</b>\n────────────────────\nمبلغ شارژ را به <b>تومان</b> وارد و ارسال کنید (مثلاً <code>150000</code>):", [][]map[string]string{
@@ -1875,16 +1881,28 @@ func (b *Bot) showProductDetail(token string, u *db.User, msgID, pid int64, st d
 	canBuy := p.Kind != "digital_stock" || p.StockAvail > 0
 	if canBuy {
 		colOn := db.BoolVal(st.ColoredButtons, true)
-		if u.BalanceIRR >= finalIRR {
-			kb = append(kb, []map[string]string{btnS("✓ پرداخت از کیف پول (آنی)", fmt.Sprintf("mb:buy:wallet:%d", p.ID), "success", colOn)})
+		if finalIRR == 0 {
+			kb = append(kb, []map[string]string{btnS("✓ دریافت رایگان (آنی)", fmt.Sprintf("mb:buy:wallet:%d", p.ID), "success", colOn)})
+		} else if u.BalanceIRR >= finalIRR {
+			kb = append(kb, []map[string]string{btnS("✓ خرید و پرداخت از کیف پول (آنی)", fmt.Sprintf("mb:buy:wallet:%d", p.ID), "success", colOn)})
+		} else {
+			diff := finalIRR - u.BalanceIRR
+			kb = append(kb, []map[string]string{btnS(fmt.Sprintf("◈ شارژ کیف پول و خرید (کسری: %d ت)", diff), "mb:wallet", "success", colOn)})
 		}
-		if finalIRR > 0 && st.CardEnabled && st.CardNumber != "" {
-			kb = append(kb, []map[string]string{btnS("▪ پرداخت کارت‌به‌کارت", fmt.Sprintf("mb:buy:card:%d", p.ID), "primary", colOn)})
+		hasGateway := false
+		if finalIRR > 0 && st.CardEnabled && strings.TrimSpace(st.CardNumber) != "" {
+			hasGateway = true
+			kb = append(kb, []map[string]string{btnS("▪ خرید با کارت‌به‌کارت", fmt.Sprintf("mb:buy:card:%d", p.ID), "primary", colOn)})
 		}
-		if finalIRR > 0 && st.CryptoEnabled && (st.NOWPaymentsAPIKey != "" || (st.ManualCryptoEnabled && st.ManualCryptoWallet != "")) {
-			kb = append(kb, []map[string]string{btn("◈ پرداخت ارزی (Crypto / USDT)", fmt.Sprintf("mb:buy:crypto:%d", p.ID))})
+		if finalIRR > 0 && st.CryptoEnabled && (strings.TrimSpace(st.NOWPaymentsAPIKey) != "" || (st.ManualCryptoEnabled && strings.TrimSpace(st.ManualCryptoWallet) != "")) {
+			hasGateway = true
+			kb = append(kb, []map[string]string{btn("◈ خرید با درگاه ارزی (Crypto / USDT)", fmt.Sprintf("mb:buy:crypto:%d", p.ID))})
 		}
-		if db.BoolVal(st.ShowCoupons, true) && ac == nil {
+		if finalIRR > 0 && !hasGateway && u.BalanceIRR < finalIRR {
+			txt += "\n\n<i>▪ برای شارژ کیف پول یا هماهنگی پرداخت، با پشتیبانی در ارتباط باشید.</i>"
+			kb = append(kb, []map[string]string{btnS("≡ هماهنگی خرید با پشتیبانی", "mb:support", "primary", colOn)})
+		}
+		if db.BoolVal(st.ShowCoupons, true) && ac == nil && finalIRR > 0 {
 			kb = append(kb, []map[string]string{btn("▫ اعمال کد تخفیف", fmt.Sprintf("mb:coupon:%d", p.ID))})
 		}
 	} else {
@@ -2140,6 +2158,19 @@ func (b *Bot) startCryptoPayment(token string, u *db.User, msgID, pid, customAmo
 func (b *Bot) handleWizardInput(token string, u *db.User, userMsgID int64, active *tgState, text, caption string, hasPhoto bool, st db.Settings) {
 	colOn := db.BoolVal(st.ColoredButtons, true)
 	switch active.Step {
+	case "gift_code":
+		b.deleteMsg(token, u.ID, userMsgID)
+		amt, newBal, gerr := b.store.RedeemGiftCard(b.botID, u.ID, text)
+		if gerr != nil {
+			b.render(token, u.ID, active.MenuMsgID, "✕ "+esc(gerr.Error())+"\n\nکد دیگری ارسال کنید یا بازگردید:", [][]map[string]string{{btn("‹ بازگشت به کیف پول", "mb:wallet")}})
+			return
+		}
+		b.setState(u.ID, nil)
+		b.render(token, u.ID, active.MenuMsgID, fmt.Sprintf("✓ <b>کارت هدیه با موفقیت اعمال شد!</b>\n────────────────────\n▪ مبلغ هدیه: <b>%d تومان</b>\n▪ موجودی فعلی کیف پول: <b>%d تومان</b>", amt, newBal), [][]map[string]string{
+			{btnS("◆ رفتن به فروشگاه", "mb:shop", "primary", colOn)},
+			{btn("‹ منوی اصلی", "mb:home")},
+		})
+
 	case "topup_amt":
 		b.deleteMsg(token, u.ID, userMsgID)
 		clean := strings.NewReplacer(",", "", "٬", "", " ", "").Replace(text)
@@ -2576,6 +2607,7 @@ func (b *Bot) showWallet(token string, u *db.User, msgID int64, st db.Settings) 
 	if st.CardEnabled && st.CardNumber != "" {
 		kb = append(kb, []map[string]string{btnS("▪ شارژ با کارت‌به‌کارت", "mb:topup:card", "success", db.BoolVal(st.ColoredButtons, true))})
 	}
+	kb = append(kb, []map[string]string{btnS("◈ شارژ با کارت هدیه", "mb:gift:redeem", "primary", db.BoolVal(st.ColoredButtons, true))})
 	kb = append(kb, []map[string]string{btn("‹ منوی اصلی", "mb:home")})
 	grpLine := ""
 	if u.GroupName != "" {

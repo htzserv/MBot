@@ -234,7 +234,7 @@ func (c *Client) Login(force bool) error {
 }
 
 // ListInbounds fetches live inbounds from 3x-ui (/panel/api/inbounds/list).
-// Supports both Mirza Bearer Token API (no /login) and standard 3x-ui Cookie Session API.
+// Supports both Bearer Token API (no /login) and standard 3x-ui Cookie Session API.
 func (c *Client) ListInbounds() ([]InboundInfo, error) {
 	tryFetch := func(useBearer bool) ([]InboundInfo, int, error) {
 		req, err := http.NewRequest("GET", c.BaseURL+"/panel/api/inbounds/list", nil)
@@ -335,7 +335,7 @@ func (c *Client) ListInbounds() ([]InboundInfo, error) {
 		return res, 200, nil
 	}
 
-	// Mode 1: Pure Bearer Token (Mirza x-ui_single API — NEVER calls /login!)
+	// Mode 1: Pure Bearer Token (Bearer Token API — NEVER calls /login!)
 	if c.AuthMode == "token" {
 		if c.APIToken == "" {
 			return nil, errors.New("API Token is empty")
@@ -362,7 +362,7 @@ func (c *Client) ListInbounds() ([]InboundInfo, error) {
 		return inbs, err
 	}
 
-	// Mode 3: Auto — try Bearer first (Mirza style), then cached session, then /login.
+	// Mode 3: Auto — try Bearer first (Bearer Token), then cached session, then /login.
 	// If all fail, report BOTH errors transparently so the root cause is never hidden!
 	var bearerErr error
 	if c.APIToken != "" {
@@ -454,7 +454,7 @@ func (c *Client) AddClientToInbounds(inboundIDs []int, email string, trafficGB, 
 	return c.AddClientToInboundsCustom(inboundIDs, email, totalBytes, dur, ipLimit, note)
 }
 
-// AddClientToInboundsCustom supports BOTH Mirza x-ui_single (/panel/api/clients/add) and classic 3x-ui (/panel/api/inbounds/addClient).
+// AddClientToInboundsCustom supports BOTH Bearer Token API (/panel/api/clients/add) and classic 3x-ui (/panel/api/inbounds/addClient).
 func (c *Client) AddClientToInboundsCustom(inboundIDs []int, email string, totalBytes int64, duration time.Duration, ipLimit int, note string) (*CreatedClient, error) {
 	if len(inboundIDs) == 0 {
 		return nil, errors.New("no 3x-ui inbound IDs selected")
@@ -471,7 +471,7 @@ func (c *Client) AddClientToInboundsCustom(inboundIDs []int, email string, total
 		expMs = expUnix * 1000
 	}
 
-	// 1. If Bearer Token mode (Mirza x-ui_single fork), try unified /panel/api/clients/add first!
+	// 1. If Bearer Token mode (Bearer Token API), try unified /panel/api/clients/add first!
 	if useBearer {
 		cl := map[string]any{
 			"email":      email,
@@ -566,7 +566,7 @@ func (c *Client) AddClientToInboundsCustom(inboundIDs []int, email string, total
 	return &CreatedClient{Email: email, UUID: uuid, SubID: subID, ExpiresAt: expUnix}, nil
 }
 
-// GetClientTraffic queries live traffic stats (supports both Mirza /panel/api/clients/traffic/{email} and classic /panel/api/inbounds/getClientTraffics/{email}).
+// GetClientTraffic queries live traffic stats (supports both Bearer /panel/api/clients/traffic/{email} and classic /panel/api/inbounds/getClientTraffics/{email}).
 func (c *Client) GetClientTraffic(email string) (*ClientTraffic, error) {
 	if strings.TrimSpace(email) == "" {
 		return nil, errors.New("client email is empty")
@@ -605,7 +605,7 @@ func (c *Client) GetClientTraffic(email string) (*ClientTraffic, error) {
 	return nil, errors.New("client traffic not found")
 }
 
-// RenewClient resets usage & extends quota/expiry (supports both Mirza x-ui_single API and classic 3x-ui API).
+// RenewClient resets usage & extends quota/expiry (supports both Bearer Token API and classic 3x-ui API).
 func (c *Client) RenewClient(inboundIDs []int, uuid, email, subID string, trafficGB, durationDays, ipLimit int, note string) (int64, error) {
 	if len(inboundIDs) == 0 || (uuid == "" && email == "") {
 		return 0, errors.New("missing inbound IDs or client identifier")
@@ -624,7 +624,7 @@ func (c *Client) RenewClient(inboundIDs []int, uuid, email, subID string, traffi
 		expMs = expUnix * 1000
 	}
 
-	// 1. Mirza x-ui_single API (/panel/api/clients/resetTraffic + /panel/api/clients/update)
+	// 1. Bearer Token API (/panel/api/clients/resetTraffic + /panel/api/clients/update)
 	if useBearer && email != "" {
 		if rreq, err := http.NewRequest("POST", c.BaseURL+"/panel/api/clients/resetTraffic/"+url.PathEscape(email), bytes.NewReader([]byte("{}"))); err == nil {
 			c.applyHeaders(rreq, true)
@@ -868,7 +868,7 @@ func (c *Client) AddClientToInboundsFull(inboundIDs []int, email string, totalBy
 	return &CreatedClient{Email: email, UUID: uuid, SubID: subID, ExpiresAt: expUnix}, nil
 }
 
-// ModifyClientParams updates totalBytes, expMs, subID, resetDays, and/or resets traffic on 3X-UI (both Mirza Bearer & standard).
+// ModifyClientParams updates totalBytes, expMs, subID, resetDays, and/or resets traffic on 3X-UI (both Bearer Token & standard).
 func (c *Client) ModifyClientParams(inboundIDs []int, uuid, email, newSubID string, totalBytes, expMs int64, ipLimit, resetDays int, resetTraffic bool, note string) error {
 	if len(inboundIDs) == 0 || (uuid == "" && email == "") {
 		return errors.New("missing inbound IDs or client identifier")

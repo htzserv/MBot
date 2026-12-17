@@ -36,6 +36,7 @@ func (s *Server) handleAdjustBalance(w http.ResponseWriter, r *http.Request) {
 		fail(w, 404, err.Error())
 		return
 	}
+	s.store.AddAuditLog(s.resolveBotID(r), r.Header.Get("X-MB-User"), "user.balance", fmt.Sprintf("User %d delta %+d T -> %d T", id, req.Delta, bal), r.RemoteAddr)
 	writeJSON(w, 200, map[string]any{"ok": true, "balance_irr": bal})
 }
 
@@ -117,6 +118,7 @@ func (s *Server) handleApprovePayment(w http.ResponseWriter, r *http.Request) {
 		fail(w, 500, err.Error())
 		return
 	}
+	s.store.AddAuditLog(botID, r.Header.Get("X-MB-User"), "payment.approve", fmt.Sprintf("Ref %s (%d T)", pay.RefCode, pay.AmountIRR), r.RemoteAddr)
 	writeJSON(w, 200, map[string]any{"ok": true, "payment": pay})
 }
 

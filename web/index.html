@@ -414,7 +414,7 @@ tr:last-child td { border-bottom: 0; }
 }
 
 
-/* v0.3.2 Airy Single-Focus Page Polish */
+/* v0.4.1 Airy Single-Focus Page Polish */
 .page-wrap { max-width: 1120px; }
 .page-narrow { max-width: 780px; }
 .page-desc { font-size: 12.5px; color: var(--mut); margin: -4px 0 16px; line-height: 1.7; }
@@ -423,6 +423,18 @@ tr:last-child td { border-bottom: 0; }
 .nav-btn { font-size: 12.6px; padding: 8px 10px; }
 .filter-pills { display: flex; gap: 6px; flex-wrap: wrap; }
 .filter-pills .btn.active { background: var(--ac-s); color: var(--ac); border-color: var(--bd-hi); }
+
+
+/* v0.4.1 Analytics Chart & Ctrl+K Command Palette */
+.an-chart { display: flex; align-items: flex-end; gap: 8px; height: 140px; padding: 14px 8px 4px; background: var(--sf3); border: 1px solid var(--bd); border-radius: 12px; }
+.an-col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 5px; height: 100%; justify-content: flex-end; min-width: 0; }
+.an-bar-wrap { width: 100%; max-width: 34px; flex: 1; display: flex; align-items: flex-end; }
+.an-bar { width: 100%; min-height: 4px; border-radius: 6px 6px 2px 2px; background: linear-gradient(180deg, var(--ac), var(--ac2)); transition: height .35s ease; }
+.an-val { font-size: 10px; font-family: var(--mono); color: var(--tx2); white-space: nowrap; }
+.an-day { font-size: 10.5px; font-family: var(--mono); color: var(--mut); }
+.cmdk-list { max-height: 300px; overflow-y: auto; margin-top: 10px; display: flex; flex-direction: column; gap: 4px; }
+.cmdk-item { width: 100%; display: flex; align-items: center; justify-content: space-between; padding: 9px 12px; border: 1px solid transparent; border-radius: 9px; background: var(--sf3); color: var(--tx); font-size: 12.8px; font-weight: 600; cursor: pointer; text-align: start; }
+.cmdk-item:hover { background: var(--ac-s); border-color: var(--bd-hi); color: var(--ac); }
 
 </style>
 </head>
@@ -436,7 +448,7 @@ tr:last-child td { border-bottom: 0; }
       <div class="brand-ic">M</div>
       <div>
         <div style="font-weight:800;font-size:16px;" id="auth-brand">MBot NOC</div>
-        <div class="mono" style="font-size:11px;color:var(--mut);" id="auth-ver">v0.3.2 · Go Edition</div>
+        <div class="mono" style="font-size:11px;color:var(--mut);" id="auth-ver">v0.4.1 · Go Edition</div>
       </div>
     </div>
 
@@ -454,9 +466,23 @@ tr:last-child td { border-bottom: 0; }
     <form id="login-form" name="mbot-login-form" method="post" action="./" autocomplete="on" onsubmit="event.preventDefault(); handleAuthFormSubmit(); return false;">
       <!-- Login / Setup Step 1 -->
       <div id="auth-step-1">
-        <div id="setup-extra" class="field hidden">
-          <label for="au-brand">نام فروشگاه (Brand Name)</label>
-          <input id="au-brand" name="organization" type="text" class="inp" value="MBot Store" autocomplete="organization">
+        <div id="setup-extra" class="hidden">
+          <div class="field">
+            <label for="au-brand">نام فروشگاه (Brand Name)</label>
+            <input id="au-brand" name="organization" type="text" class="inp" value="MBot Store" autocomplete="organization">
+          </div>
+          <div class="grid2">
+            <div class="field"><label>ایمیل بازیابی (اختیاری)</label><input id="su-rec-em" type="email" class="inp mono" placeholder="you@domain.com"></div>
+            <div class="field"><label>آیدی تلگرام بازیابی (اختیاری)</label><input id="su-rec-tg" type="number" class="inp mono" placeholder="123456789"></div>
+          </div>
+          <div class="grid2">
+            <div class="field"><label>سوال امنیتی ۱ (برای بازیابی رمز)</label><input id="su-q1" class="inp" value="نام اولین مدرسه شما چیست؟"></div>
+            <div class="field"><label>پاسخ سوال ۱</label><input id="su-a1" class="inp" placeholder="پاسخ محرمانه اول"></div>
+          </div>
+          <div class="grid2">
+            <div class="field"><label>سوال امنیتی ۲</label><input id="su-q2" class="inp" value="شهر محل تولد شما کجاست؟"></div>
+            <div class="field"><label>پاسخ سوال ۲</label><input id="su-a2" class="inp" placeholder="پاسخ محرمانه دوم"></div>
+          </div>
         </div>
         <div class="field">
           <label for="au-user">نام کاربری (Username)</label>
@@ -481,6 +507,9 @@ tr:last-child td { border-bottom: 0; }
         <div style="display:flex;gap:8px;margin-top:14px;" id="login-btns">
           <button type="submit" class="btn pri" style="flex:1;" id="btn-auth-go" onclick="LOGIN_TO_APP=false">ورود به داشبورد</button>
           <button type="submit" class="btn" style="flex:1;" id="btn-auth-app" onclick="LOGIN_TO_APP=true">ورود به وب‌اپ</button>
+        </div>
+        <div id="forgot-link-wrap" style="text-align:center;margin-top:10px;">
+          <button type="button" class="btn sm" style="border:0;background:transparent;color:var(--ac);" onclick="openForgotModal()">فراموشی رمز عبور؟ (بازیابی با سوالات امنیتی، تلگرام یا ایمیل)</button>
         </div>
         <div style="margin-top:14px;" id="setup-next-wrap" class="hidden">
           <button type="button" class="btn pri" style="width:100%;" onclick="goSetupStep(2)">مرحله بعد: تنظیم ربات و ادمین‌ها</button>
@@ -519,7 +548,7 @@ tr:last-child td { border-bottom: 0; }
   </div>
 </div>
 
-<!-- Main MLicense NOC Shell -->
+<!-- Main MBot NOC Shell -->
 <div id="view-app" class="shell hidden">
   <div class="rail-backdrop" id="rail-bd" onclick="toggleRail(false)"></div>
   <aside class="rail" id="rail">
@@ -528,7 +557,7 @@ tr:last-child td { border-bottom: 0; }
         <div class="brand-ic" style="width:34px;height:34px;font-size:15px;">M</div>
         <div>
           <div style="font-weight:800;font-size:14px;" id="nav-brand">MBot NOC</div>
-          <div class="mono" style="font-size:10.5px;color:var(--mut);" id="nav-ver">v0.3.2</div>
+          <div class="mono" style="font-size:10.5px;color:var(--mut);" id="nav-ver">v0.4.1</div>
         </div>
       </div>
       <button type="button" class="btn ic sm" id="btn-rail-all" onclick="toggleAllRailGroups()" title="باز / بسته کردن همه دسته‌ها">
@@ -645,7 +674,7 @@ tr:last-child td { border-bottom: 0; }
     <!-- Group 4: Finance & Gateways -->
     <div class="rail-grp" data-grp="finance">
       <button type="button" class="rail-h-btn" onclick="toggleRailGroup('finance')">
-        <span class="rail-h-l"><span>مالی و درگاه‌ها</span><span class="rail-h-cnt">4</span></span>
+        <span class="rail-h-l"><span>مالی و درگاه‌ها</span><span class="rail-h-cnt">5</span></span>
         <svg class="rail-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
       </button>
       <div class="rail-items"><div class="rail-items-in">
@@ -656,6 +685,10 @@ tr:last-child td { border-bottom: 0; }
         <button class="nav-btn" data-t="coupons" onclick="goTab('coupons')">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
           <span>کدهای تخفیف</span>
+        </button>
+        <button class="nav-btn" data-t="giftcards" onclick="goTab('giftcards')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg>
+          <span>کارت‌های هدیه</span>
         </button>
         <button class="nav-btn" data-t="set:card" onclick="goSettingsTab('card')">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
@@ -705,7 +738,7 @@ tr:last-child td { border-bottom: 0; }
     <!-- Group 6: Security & System -->
     <div class="rail-grp" data-grp="system">
       <button type="button" class="rail-h-btn" onclick="toggleRailGroup('system')">
-        <span class="rail-h-l"><span>امنیت و سیستم</span><span class="rail-h-cnt">4</span></span>
+        <span class="rail-h-l"><span>امنیت و سیستم</span><span class="rail-h-cnt">5</span></span>
         <svg class="rail-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
       </button>
       <div class="rail-items"><div class="rail-items-in">
@@ -715,7 +748,11 @@ tr:last-child td { border-bottom: 0; }
         </button>
         <button class="nav-btn" data-t="set:security" onclick="goSettingsTab('security')">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-          <span>تغییر رمز عبور</span>
+          <span>تغییر رمز و بازیابی</span>
+        </button>
+        <button class="nav-btn" data-t="set:audit" onclick="goSettingsTab('audit')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          <span>لاگ فعالیت‌ها (Audit)</span>
         </button>
         <button class="nav-btn super-only" data-t="updater" onclick="openUpdateModal()">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
@@ -745,13 +782,14 @@ tr:last-child td { border-bottom: 0; }
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
           </span>
           <span class="ver-dot" id="nav-ver-dot"></span>
-          <span class="mono" id="nav-ver-lbl">v0.3.2</span>
+          <span class="mono" id="nav-ver-lbl">v0.4.1</span>
           <span class="ver-upd-drawer" id="nav-ver-drawer">
             <span style="opacity:.65">•</span>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
             <span>آپدیت</span>
           </span>
         </button>
+        <button type="button" class="btn sm" onclick="openCmdK()" title="جستجوی سریع (Ctrl+K)">⌘K</button>
         <button class="btn pri sm" onclick="openWizard()">+ افزودن سرور 3X-UI</button>
         <a class="btn sm" href="/app">وب‌اپ</a>
         <button class="btn ic" onclick="toggleTheme()" title="تغییر تم">
@@ -778,6 +816,17 @@ tr:last-child td { border-bottom: 0; }
           <div class="kpi ok"><div class="kpi-l">کاربران و سفارش فعال</div><div class="kpi-v mono" id="k-users">0</div><div class="kpi-s" id="k-ords">0 سفارش فعال</div></div>
           <div class="kpi warn"><div class="kpi-l">در انتظار تایید مالی</div><div class="kpi-v mono" id="k-wait">0</div><div class="kpi-s" id="k-stock">0 موجودی انبار دیجیتال</div></div>
           <div class="kpi ok"><div class="kpi-l">فروش کل (تومان)</div><div class="kpi-v mono" id="k-rev">0</div><div class="kpi-s">تراکنش‌های تاییدشده</div></div>
+        </div>
+
+        <div class="card">
+          <div class="card-h">
+            <div class="card-t">نمودار فروش ۷ روز اخیر</div>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <span class="pill ok mono" id="an-rev-7d">0 T</span>
+              <span class="pill mono" id="an-ord-7d">0 سفارش</span>
+            </div>
+          </div>
+          <div class="card-b"><div id="an-chart" class="an-chart"></div></div>
         </div>
 
         <div class="grid2">
@@ -920,6 +969,42 @@ tr:last-child td { border-bottom: 0; }
         </div>
       </section>
 
+
+      <!-- 3D. GIFT CARDS / VOUCHERS -->
+      <section id="tab-giftcards" class="hidden">
+        <div class="page-wrap">
+          <div class="grid2">
+            <div class="card">
+              <div class="card-h"><div class="card-t">ساخت کارت هدیه / شارژ کیف پول</div></div>
+              <div class="card-b">
+                <div class="grid2">
+                  <div class="field"><label>مبلغ هر کارت (تومان)</label><input id="gc-amt" type="number" class="inp mono" value="100000"></div>
+                  <div class="field"><label>تعداد کارت (۱ تا ۵۰)</label><input id="gc-cnt" type="number" min="1" max="50" class="inp mono" value="5"></div>
+                </div>
+                <div class="field"><label>توضیح / یادداشت (اختیاری)</label><input id="gc-note" class="inp" placeholder="مثلاً: کمپین تخفیف یا هدیه VIP"></div>
+                <button type="button" class="btn pri" onclick="createGiftCards()">ساخت کارت‌های هدیه</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-h">
+                <div class="card-t">لیست کارت‌های هدیه</div>
+                <div style="display:flex;gap:6px;">
+                  <button type="button" class="btn sm" onclick="copyUnusedGiftCards()">کپی کدهای فعال</button>
+                  <button type="button" class="btn sm" onclick="loadGiftCards()">↻</button>
+                </div>
+              </div>
+              <div class="tbl-wrap">
+                <table>
+                  <thead><tr><th>کد کارت</th><th>مبلغ</th><th>وضعیت</th><th>عملیات</th></tr></thead>
+                  <tbody id="tb-giftcards"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- 4A. PAYMENTS (Dedicated Finance Page) -->
       <section id="tab-payments" class="hidden">
         <div class="page-wrap">
@@ -943,7 +1028,7 @@ tr:last-child td { border-bottom: 0; }
       <section id="tab-orders" class="hidden">
         <div class="page-wrap">
           <div class="card">
-            <div class="card-h"><div class="card-t">سفارش‌ها و سرویس‌های فعال</div><button type="button" class="btn sm" onclick="loadOrders()">↻ بروزرسانی</button></div>
+            <div class="card-h"><div class="card-t">سفارش‌ها و سرویس‌های فعال</div><div style="display:flex;gap:6px;"><button type="button" class="btn sm ok" onclick="exportCSV('orders')">خروجی Excel (CSV)</button><button type="button" class="btn sm" onclick="loadOrders()">↻</button></div></div>
             <div class="tbl-wrap"><table><thead><tr><th>کد</th><th>کاربر</th><th>محصول</th><th>مبلغ</th><th>وضعیت</th><th>تحویل / لینک ساب</th></tr></thead><tbody id="tb-ords"></tbody></table></div>
           </div>
         </div>
@@ -973,7 +1058,7 @@ tr:last-child td { border-bottom: 0; }
               <div class="card-t">کاربران تلگرام</div>
               <div style="display:flex;gap:7px;align-items:center;">
                 <input id="usr-search" class="inp" style="width:220px;height:32px;padding:0 10px;font-size:12px;" placeholder="جستجو با آیدی یا نام..." onkeydown="if(event.key==='Enter')loadUsers()">
-                <button type="button" class="btn pri sm" onclick="loadUsers()">جستجو</button>
+                <button type="button" class="btn pri sm" onclick="loadUsers()">جستجو</button><button type="button" class="btn sm ok" onclick="exportCSV('users')">CSV</button>
               </div>
             </div>
             <div class="tbl-wrap"><table><thead><tr><th>آیدی</th><th>نام / یوزرنیم</th><th>موجودی (تومان)</th><th>سفارش</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody id="tb-users"></tbody></table></div>
@@ -1100,7 +1185,7 @@ tr:last-child td { border-bottom: 0; }
                       <div class="field">
                         <label>مدل نمایش دکمه‌ها</label>
                         <select id="st-menu-mode" class="sel" onchange="renderBotPreview()">
-                          <option value="reply">کیبورد ثابت پایین صفحه (مدل ملوبات / Grid)</option>
+                          <option value="reply">کیبورد ثابت پایین صفحه (مدل شبکه‌ای / Grid)</option>
                           <option value="hybrid">ترکیبی حرفه‌ای (کیبورد پایین + شیشه‌ای)</option>
                           <option value="inline">تک‌پیامی شیشه‌ای (Inline Keyboard)</option>
                         </select>
@@ -1108,7 +1193,7 @@ tr:last-child td { border-bottom: 0; }
                       <div class="field">
                         <label>چیدمان ستون‌ها</label>
                         <select id="st-menu-layout" class="sel" onchange="renderBotPreview()">
-                          <option value="grid3">۳ ستونه منظم (مدل ملوبات)</option>
+                          <option value="grid3">۳ ستونه منظم (Grid 3-Col)</option>
                           <option value="hero3">دکمه اول تمام‌عرض + ۳ ستونه</option>
                           <option value="grid2">۲ ستونه استاندارد</option>
                           <option value="hero2">دکمه اول تمام‌عرض + ۲ ستونه</option>
@@ -1789,19 +1874,80 @@ tr:last-child td { border-bottom: 0; }
           </div>
         </div>
 
-        <!-- 5.21 Security & Password Change (Dedicated Page) -->
+        <!-- 5.21 Security, Password Change, Security Questions & Recovery (Dedicated Page) -->
         <div id="st-pane-security" class="st-pane">
-          <div class="page-narrow">
-            <div class="card">
-              <div class="card-h"><div class="card-t">تغییر رمز عبور حساب فعلی</div></div>
-              <div class="card-b">
-                <div class="field"><label>رمز عبور فعلی</label><input id="pw-cur" type="password" class="inp mono"></div>
-                <div class="field"><label>رمز عبور جدید (حداقل ۶ کاراکتر)</label><input id="pw-new" type="password" class="inp mono"></div>
-                <button type="button" class="btn pri" onclick="changeMyPassword()">تغییر رمز عبور</button>
+          <div class="page-wrap">
+            <div class="grid2">
+              <div class="card">
+                <div class="card-h">
+                  <div class="card-t">تنظیمات بازیابی حساب و ۲ سوال امنیتی</div>
+                  <span class="pill" id="rec-q-badge">تنظیم نشده</span>
+                </div>
+                <div class="card-b">
+                  <div class="grid2">
+                    <div class="field"><label>ایمیل بازیابی</label><input id="rec-email" type="email" class="inp mono" placeholder="admin@domain.com"></div>
+                    <div class="field"><label>آیدی عددی تلگرام بازیابی</label><input id="rec-tg" type="number" class="inp mono" placeholder="123456789"></div>
+                  </div>
+                  <div class="grid2">
+                    <div class="field"><label>سوال امنیتی اول</label><input id="rec-q1" class="inp" value="نام اولین مدرسه شما چیست؟"></div>
+                    <div class="field"><label>پاسخ جدید سوال ۱ (خالی = بدون تغییر)</label><input id="rec-a1" class="inp" placeholder="پاسخ سوال اول"></div>
+                  </div>
+                  <div class="grid2">
+                    <div class="field"><label>سوال امنیتی دوم</label><input id="rec-q2" class="inp" value="شهر محل تولد شما کجاست؟"></div>
+                    <div class="field"><label>پاسخ جدید سوال ۲ (خالی = بدون تغییر)</label><input id="rec-a2" class="inp" placeholder="پاسخ سوال دوم"></div>
+                  </div>
+                  <button type="button" class="btn pri" onclick="saveAccountRecovery()">ذخیره اطلاعات بازیابی و سوالات امنیتی</button>
+                </div>
+              </div>
+
+              <div>
+                <div class="card">
+                  <div class="card-h"><div class="card-t">تغییر رمز عبور حساب فعلی</div></div>
+                  <div class="card-b">
+                    <div class="field"><label>رمز عبور فعلی</label><input id="pw-cur" type="password" class="inp mono"></div>
+                    <div class="field"><label>رمز عبور جدید (حداقل ۶ کاراکتر)</label><input id="pw-new" type="password" class="inp mono"></div>
+                    <button type="button" class="btn pri" onclick="changeMyPassword()">تغییر رمز عبور</button>
+                  </div>
+                </div>
+
+                <div class="card super-only">
+                  <div class="card-h"><div class="card-t">تنظیمات SMTP (برای ارسال ایمیل بازیابی رمز)</div></div>
+                  <div class="card-b">
+                    <div class="grid2">
+                      <div class="field"><label>SMTP Host</label><input id="smtp-host" class="inp mono" placeholder="smtp.gmail.com"></div>
+                      <div class="field"><label>Port</label><input id="smtp-port" type="number" class="inp mono" value="587"></div>
+                    </div>
+                    <div class="grid2">
+                      <div class="field"><label>SMTP Username</label><input id="smtp-user" class="inp mono" placeholder="you@gmail.com"></div>
+                      <div class="field"><label>SMTP Password / App Password</label><input id="smtp-pass" type="password" class="inp mono"></div>
+                    </div>
+                    <div class="field"><label>آدرس فرستنده (From Email)</label><input id="smtp-from" class="inp mono" placeholder="noreply@domain.com"></div>
+                    <button type="button" class="btn pri sm" onclick="saveAccountRecovery()">ذخیره تنظیمات SMTP</button>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
         </div>
+
+        <!-- 5.22 Audit Log (Dedicated Page) -->
+        <div id="st-pane-audit" class="st-pane">
+          <div class="page-wrap">
+            <div class="card">
+              <div class="card-h">
+                <div class="card-t">لاگ فعالیت‌ها و امنیت (Audit Log)</div>
+                <button type="button" class="btn sm" onclick="loadAuditLogs()">↻ بروزرسانی</button>
+              </div>
+              <div class="tbl-wrap">
+                <table>
+                  <thead><tr><th>زمان</th><th>کاربر</th><th>عملیات</th><th>جزئیات</th><th>IP</th></tr></thead>
+                  <tbody id="tb-audit"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
       </section>
 
       <!-- 6. UPDATER (GitHub + Binary/ZIP Upload — MControl Style) -->
@@ -1862,7 +2008,7 @@ tr:last-child td { border-bottom: 0; }
         <div class="field">
           <label>روش احراز هویت 3X-UI</label>
           <select id="w-mode" class="sel">
-            <option value="token">توکن API (Bearer — دقیقاً مثل میرزابات / x-ui_single)</option>
+            <option value="token">توکن API (Bearer — بدون نیاز به لاگین)</option>
             <option value="password">نام کاربری و رمز عبور پنل (سشن 3X-UI استاندارد)</option>
             <option value="auto">خودکار (ابتدا توکن API سپس لاگین)</option>
           </select>
@@ -1943,7 +2089,7 @@ tr:last-child td { border-bottom: 0; }
       <div class="field">
         <label>روش احراز هویت 3X-UI</label>
         <select id="es-mode" class="sel">
-          <option value="token">توکن API (Bearer — مثل میرزابات / بدون لاگین)</option>
+          <option value="token">توکن API (Bearer — بدون نیاز به لاگین)</option>
           <option value="password">نام کاربری و رمز عبور (سشن کوکی 3X-UI)</option>
           <option value="auto">خودکار (ابتدا توکن API سپس لاگین)</option>
         </select>
@@ -1974,6 +2120,63 @@ tr:last-child td { border-bottom: 0; }
     <div class="modal-f">
       <button type="button" class="btn" onclick="closeEditSrv()">انصراف</button>
       <button type="button" class="btn ok" id="es-btn-save" onclick="saveEditSrv()">ذخیره و تست اتصال</button>
+    </div>
+  </div>
+</div>
+
+
+<!-- Forgot Password / Account Recovery Modal -->
+<div class="veil" id="forgot-veil" onclick="if(event.target===this)closeForgotModal()">
+  <div class="modal" style="width:min(480px,100%);">
+    <div class="modal-h">
+      <b>بازیابی رمز عبور (Forgot Password)</b>
+      <button type="button" class="btn ic sm" onclick="closeForgotModal()">×</button>
+    </div>
+    <div class="modal-b">
+      <div id="fg-step-1">
+        <p style="font-size:12px;color:var(--mut);margin-bottom:12px;">نام کاربری حساب پنل خود را وارد کنید تا روش‌های بازیابی (سوالات امنیتی، تلگرام یا ایمیل) نمایش داده شوند.</p>
+        <div class="field"><label>نام کاربری (Username)</label><input id="fg-user" class="inp mono" placeholder="admin" onkeydown="if(event.key==='Enter')forgotInit()"></div>
+        <button type="button" class="btn pri" style="width:100%;" id="fg-btn-init" onclick="forgotInit()">ادامه و بررسی روش‌های بازیابی</button>
+      </div>
+
+      <div id="fg-step-2" class="hidden">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">
+          <button type="button" class="btn sm pri hidden" id="fg-tab-q" onclick="setForgotMethod('questions')">پاسخ به سوالات امنیتی</button>
+          <button type="button" class="btn sm ok hidden" id="fg-tab-tg" onclick="sendForgotOTP('telegram')">ارسال کد به تلگرام</button>
+          <button type="button" class="btn sm hidden" id="fg-tab-em" onclick="sendForgotOTP('email')">ارسال کد به ایمیل</button>
+        </div>
+
+        <div id="fg-box-q" class="hidden">
+          <div class="field"><label id="fg-q1-lbl">سوال امنیتی اول</label><input id="fg-a1" class="inp" placeholder="پاسخ سوال اول"></div>
+          <div class="field"><label id="fg-q2-lbl">سوال امنیتی دوم</label><input id="fg-a2" class="inp" placeholder="پاسخ سوال دوم"></div>
+        </div>
+
+        <div id="fg-box-otp" class="hidden">
+          <div class="field"><label>کد تایید ۶ رقمی ارسال‌شده</label><input id="fg-otp" class="inp mono" placeholder="123456" maxlength="6"></div>
+        </div>
+
+        <div id="fg-none-msg" class="hidden" style="font-size:12px;color:var(--warn);margin-bottom:10px;">هیچ روش بازیابی برای این حساب تنظیم نشده است. می‌توانید از طریق SSH دستور <code class="mono">sudo mbot reset-password</code> را اجرا کنید.</div>
+
+        <div id="fg-newpw-wrap" class="hidden">
+          <div class="field"><label>رمز عبور جدید (حداقل ۶ کاراکتر)</label><input id="fg-newpw" type="password" class="inp mono" placeholder="••••••••"></div>
+          <button type="button" class="btn ok" style="width:100%;" id="fg-btn-reset" onclick="submitForgotReset()">تایید و تغییر رمز عبور</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<!-- Quick Command Palette Modal (Ctrl+K) -->
+<div class="veil" id="cmdk-veil" onclick="if(event.target===this)closeCmdK()">
+  <div class="modal" style="width:min(520px,100%);">
+    <div class="modal-h">
+      <b>جستجوی سریع و دستورات (Ctrl + K)</b>
+      <button type="button" class="btn ic sm" onclick="closeCmdK()">×</button>
+    </div>
+    <div class="modal-b">
+      <input id="cmdk-in" class="inp" placeholder="نام صفحه یا عملیات را تایپ کنید (مثلاً: سرور، کارت هدیه، SSL، لاگ...)" oninput="renderCmdK(this.value)">
+      <div id="cmdk-list" class="cmdk-list"></div>
     </div>
   </div>
 </div>
@@ -2133,10 +2336,10 @@ function goSetupStep(n) {
 
 async function boot() {
   const meta = await fetch('/api/meta').then(r => r.json()).catch(() => ({}));
-  $('auth-ver').textContent = 'v' + (meta.version || '0.3.2') + ' · Go Edition';
-  $('nav-ver').textContent = 'v' + (meta.version || '0.3.2');
-  if ($('nav-ver-lbl')) $('nav-ver-lbl').textContent = 'v' + (meta.version || '0.3.2');
-  $('upd-cur-ver').textContent = 'v' + (meta.version || '0.3.2');
+  $('auth-ver').textContent = 'v' + (meta.version || '0.4.1') + ' · Go Edition';
+  $('nav-ver').textContent = 'v' + (meta.version || '0.4.1');
+  if ($('nav-ver-lbl')) $('nav-ver-lbl').textContent = 'v' + (meta.version || '0.4.1');
+  $('upd-cur-ver').textContent = 'v' + (meta.version || '0.4.1');
   if (meta.brand_name) { $('auth-brand').textContent = meta.brand_name; $('nav-brand').textContent = meta.brand_name; }
   SETUP_MODE = !meta.setup_done;
   if (SETUP_MODE || !TOKEN) {
@@ -2145,6 +2348,7 @@ async function boot() {
     $('setup-steps-bar').classList.toggle('hidden', !SETUP_MODE);
     $('setup-extra').classList.toggle('hidden', !SETUP_MODE);
     $('login-btns').classList.toggle('hidden', SETUP_MODE);
+    if ($('forgot-link-wrap')) $('forgot-link-wrap').classList.toggle('hidden', SETUP_MODE);
     $('setup-next-wrap').classList.toggle('hidden', !SETUP_MODE);
     $('auth-step-1').classList.remove('hidden');
     $('auth-step-2').classList.add('hidden');
@@ -2188,6 +2392,12 @@ async function submitAuth(toApp = false) {
       username: uVal,
       password: pVal,
       brand_name: $('au-brand').value.trim(),
+      recovery_email: $('su-rec-em')?.value.trim() || '',
+      recovery_tg_id: parseInt($('su-rec-tg')?.value || '0', 10) || 0,
+      sec_q1: $('su-q1')?.value.trim() || '',
+      sec_a1: $('su-a1')?.value.trim() || '',
+      sec_q2: $('su-q2')?.value.trim() || '',
+      sec_a2: $('su-a2')?.value.trim() || '',
       bot_token: $('su-tok').value.trim(),
       admin_tg_ids: $('su-adms').value.trim(),
       support_user: $('su-sup').value.trim(),
@@ -2250,6 +2460,7 @@ function goTab(name) {
     tickets: 'تیکت‌های پشتیبانی',
     payments: 'تراکنش‌ها و تایید فیش',
     coupons: 'کدهای تخفیف',
+    giftcards: 'کارت‌های هدیه و شارژ',
     settings: 'تنظیمات سیستم',
     updater: 'مرکز بروزرسانی'
   };
@@ -2258,6 +2469,7 @@ function goTab(name) {
   if (name === 'servers') loadServers();
   if (name === 'categories' || name === 'products') loadCatalog();
   if (name === 'coupons') loadCoupons();
+  if (name === 'giftcards') loadGiftCards();
   if (name === 'payments') loadPayments();
   if (name === 'orders') loadOrders();
   if (name === 'tickets') loadTickets();
@@ -2296,7 +2508,8 @@ function goSettingsTab(sub) {
     ssl: 'دامنه و گواهی SSL',
     mcontrol: 'اکوسیستم MControl',
     backup: 'بکاپ خودکار و هشدارها',
-    security: 'تغییر رمز عبور'
+    security: 'تغییر رمز و بازیابی حساب',
+    audit: 'لاگ فعالیت‌ها و امنیت (Audit Log)'
   };
   $('page-title').textContent = subTitles[sub] || 'تنظیمات';
   if (sub === 'ui_theme') { applyUIPrefs(); return; }
@@ -2306,6 +2519,8 @@ function goSettingsTab(sub) {
   if (sub === 'presets' || sub === 'groups') loadPresetsAndGroups();
   if (sub === 'bots') loadBotsList();
   if (sub === 'qr_studio') setTimeout(refreshQRPreview, 150);
+  if (sub === 'security') loadAccountRecovery();
+  if (sub === 'audit') loadAuditLogs();
 }
 
 async function loadOverview() {
@@ -2331,6 +2546,7 @@ async function loadOverview() {
       <td><button class="btn ok sm" onclick="approvePay(${p.id})">تایید</button> <button class="btn bad sm" onclick="rejectPay(${p.id})">رد</button></td>
     </tr>`).join('') || '<tr><td colspan="4" style="text-align:center;color:var(--mut);">موردی در انتظار نیست</td></tr>';
 
+  loadAnalyticsChart();
   $('tb-dash-ord').innerHTML = (r.recent_orders || []).map(o => `
     <tr>
       <td class="mono">${esc(o.order_code)}</td>
@@ -2477,7 +2693,7 @@ async function loadCatalog() {
   const srvs = (sr && sr.servers) || [];
   const prods = (pr && pr.products) || [];
   $('pr-cat').innerHTML = '<option value="0">بدون دسته</option>' + cats.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
-  $('pr-srv').innerHTML = '<option value="0">انتخاب سرور...</option>' + srvs.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('');
+  $('pr-srv').innerHTML = '<option value="0">خودکار (توزیع بار هوشمند بین سرورها)</option>' + srvs.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('');
   $('cat-list').innerHTML = cats.map(c => `<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--bd);"><b>${esc(c.name)}</b><button class="btn bad sm" onclick="delCategory(${c.id})">حذف</button></div>`).join('') || '<div style="color:var(--mut);">دسته‌بندی ثبت نشده</div>';
   $('tb-prods').innerHTML = prods.map(p => `
     <tr>
@@ -3055,12 +3271,12 @@ async function checkUpdatesModal(notify = false) {
     // Update topbar MControl-style floating bubble
     const vb = $('nav-ver-bubble'), vLbl = $('nav-ver-lbl');
     if (vb && vLbl) {
-      vLbl.textContent = 'v' + (rel.current_version || '0.3.2');
+      vLbl.textContent = 'v' + (rel.current_version || '0.4.1');
       vb.classList.toggle('has-upd', !!rel.available);
       vb.title = rel.available ? ('نسخه جدید ' + rel.latest_tag + ' آماده نصب است') : ('MBot v' + rel.current_version);
     }
-    if ($('nav-ver')) $('nav-ver').textContent = 'v' + (rel.current_version || '0.3.2');
-    if ($('upd-cur-ver')) $('upd-cur-ver').textContent = 'v' + (rel.current_version || '0.3.2');
+    if ($('nav-ver')) $('nav-ver').textContent = 'v' + (rel.current_version || '0.4.1');
+    if ($('upd-cur-ver')) $('upd-cur-ver').textContent = 'v' + (rel.current_version || '0.4.1');
 
     // Populate modal KV rows
     if ($('updm-cur')) {
@@ -3888,6 +4104,248 @@ async function deleteQRBg() {
     updateQRBgUI();
   }
 }
+
+
+/* ── Forgot Password & Account Recovery (Questions + Telegram OTP + Email SMTP OTP) ── */
+let FG_USER = '', FG_METHOD = 'questions';
+
+function openForgotModal() {
+  $('fg-step-1').classList.remove('hidden');
+  $('fg-step-2').classList.add('hidden');
+  $('fg-user').value = ($('au-user')?.value || '').trim();
+  $('forgot-veil').classList.add('open');
+}
+function closeForgotModal() { $('forgot-veil').classList.remove('open'); }
+
+function setForgotMethod(m) {
+  FG_METHOD = m;
+  $('fg-box-q').classList.toggle('hidden', m !== 'questions');
+  $('fg-box-otp').classList.toggle('hidden', m !== 'otp');
+  $('fg-newpw-wrap').classList.remove('hidden');
+}
+
+async function forgotInit() {
+  const u = $('fg-user').value.trim();
+  if (!u) return toast('نام کاربری را وارد کنید', 'bad');
+  $('fg-btn-init').disabled = true;
+  try {
+    const r = await api('/api/auth/forgot/init', 'POST', { username: u });
+    if (!r.ok) return toast(r.error || 'حساب یافت نشد', 'bad');
+    FG_USER = r.username;
+    $('fg-step-1').classList.add('hidden');
+    $('fg-step-2').classList.remove('hidden');
+    $('fg-tab-q').classList.toggle('hidden', !r.has_sec_q);
+    $('fg-tab-tg').classList.toggle('hidden', !r.has_telegram);
+    $('fg-tab-em').classList.toggle('hidden', !r.has_email);
+    if (r.has_email && r.masked_email) $('fg-tab-em').textContent = 'ارسال کد به ایمیل (' + r.masked_email + ')';
+    if (r.has_sec_q) {
+      $('fg-q1-lbl').textContent = '۱. ' + r.sec_q1;
+      $('fg-q2-lbl').textContent = '۲. ' + r.sec_q2;
+    }
+    const anyMethod = r.has_sec_q || r.has_telegram || r.has_email;
+    $('fg-none-msg').classList.toggle('hidden', anyMethod);
+    $('fg-newpw-wrap').classList.toggle('hidden', !anyMethod);
+    if (r.has_sec_q) setForgotMethod('questions');
+    else if (anyMethod) { $('fg-box-q').classList.add('hidden'); $('fg-box-otp').classList.remove('hidden'); FG_METHOD = 'otp'; }
+  } finally { $('fg-btn-init').disabled = false; }
+}
+
+async function sendForgotOTP(channel) {
+  const r = await api('/api/auth/forgot/send-otp', 'POST', { username: FG_USER, channel });
+  toast(r.message || r.error || 'Done', r.ok ? 'ok' : 'bad');
+  if (r.ok) setForgotMethod('otp');
+}
+
+async function submitForgotReset() {
+  const np = $('fg-newpw').value;
+  if (np.length < 6) return toast('رمز جدید باید حداقل ۶ کاراکتر باشد', 'bad');
+  $('fg-btn-reset').disabled = true;
+  try {
+    const r = await api('/api/auth/forgot/reset', 'POST', {
+      username: FG_USER,
+      method: FG_METHOD,
+      answer1: $('fg-a1').value.trim(),
+      answer2: $('fg-a2').value.trim(),
+      otp_code: $('fg-otp').value.trim(),
+      new_password: np
+    });
+    toast(r.message || r.error || 'Done', r.ok ? 'ok' : 'bad');
+    if (r.ok) {
+      closeForgotModal();
+      if ($('au-user')) $('au-user').value = FG_USER;
+      if ($('au-pass')) $('au-pass').value = '';
+    }
+  } finally { $('fg-btn-reset').disabled = false; }
+}
+
+async function loadAccountRecovery() {
+  const r = await api('/api/account/recovery');
+  if (!r || !r.ok) return;
+  if ($('rec-email')) $('rec-email').value = r.recovery_email || '';
+  if ($('rec-tg')) $('rec-tg').value = r.recovery_tg_id || '';
+  if ($('rec-q1')) $('rec-q1').value = r.sec_q1 || 'نام اولین مدرسه شما چیست؟';
+  if ($('rec-q2')) $('rec-q2').value = r.sec_q2 || 'شهر محل تولد شما کجاست؟';
+  if ($('rec-q-badge')) {
+    $('rec-q-badge').textContent = r.has_sec_q ? 'فعال ✓' : 'تنظیم نشده';
+    $('rec-q-badge').className = 'pill ' + (r.has_sec_q ? 'ok' : 'warn');
+  }
+  if ($('smtp-host') && r.smtp_host !== undefined) {
+    $('smtp-host').value = r.smtp_host || '';
+    $('smtp-port').value = r.smtp_port || 587;
+    $('smtp-user').value = r.smtp_user || '';
+    $('smtp-pass').value = r.smtp_pass || '';
+    $('smtp-from').value = r.smtp_from || '';
+  }
+}
+
+async function saveAccountRecovery() {
+  const r = await api('/api/account/recovery', 'POST', {
+    recovery_email: $('rec-email')?.value.trim() || '',
+    recovery_tg_id: parseInt($('rec-tg')?.value || '0', 10) || 0,
+    sec_q1: $('rec-q1')?.value.trim() || '',
+    sec_a1: $('rec-a1')?.value.trim() || '',
+    sec_q2: $('rec-q2')?.value.trim() || '',
+    sec_a2: $('rec-a2')?.value.trim() || '',
+    smtp_host: $('smtp-host')?.value.trim() || '',
+    smtp_port: parseInt($('smtp-port')?.value || '587', 10) || 587,
+    smtp_user: $('smtp-user')?.value.trim() || '',
+    smtp_pass: $('smtp-pass')?.value || '',
+    smtp_from: $('smtp-from')?.value.trim() || ''
+  });
+  toast(r.message || r.error || 'Done', r.ok ? 'ok' : 'bad');
+  if (r.ok) {
+    if ($('rec-a1')) $('rec-a1').value = '';
+    if ($('rec-a2')) $('rec-a2').value = '';
+    loadAccountRecovery();
+  }
+}
+
+
+/* ── v0.4.1 Pro Features: Analytics Chart, Gift Cards, Audit Log, CSV Export & Ctrl+K ── */
+let LAST_GIFTCARDS = [];
+
+async function loadAnalyticsChart() {
+  const r = await api('/api/analytics?days=7');
+  if (!r || !r.ok || !r.analytics) return;
+  const an = r.analytics;
+  if ($('an-rev-7d')) $('an-rev-7d').textContent = fmt(an.total_rev_7d) + ' T';
+  if ($('an-ord-7d')) $('an-ord-7d').textContent = fmt(an.total_orders_7d) + ' سفارش · ' + fmt(an.new_users_7d) + ' کاربر جدید';
+  const days = an.days || [];
+  const maxRev = Math.max(1, ...days.map(d => d.revenue_irr || 0));
+  if ($('an-chart')) {
+    $('an-chart').innerHTML = days.map(d => {
+      const pct = Math.max(4, Math.round(((d.revenue_irr || 0) / maxRev) * 100));
+      const shortVal = d.revenue_irr >= 1000000 ? ((d.revenue_irr / 1000000).toFixed(1) + 'M') : (d.revenue_irr >= 1000 ? (Math.round(d.revenue_irr / 1000) + 'K') : String(d.revenue_irr || 0));
+      return `<div class="an-col" title="${d.day}: ${fmt(d.revenue_irr)} تومان (${d.orders} سفارش)">
+        <div class="an-val">${shortVal}</div>
+        <div class="an-bar-wrap"><div class="an-bar" style="height:${pct}%;"></div></div>
+        <div class="an-day">${esc(d.day)}</div>
+      </div>`;
+    }).join('');
+  }
+}
+
+async function loadGiftCards() {
+  const r = await api('/api/giftcards');
+  const list = (r && r.cards) || [];
+  LAST_GIFTCARDS = list;
+  if ($('tb-giftcards')) {
+    $('tb-giftcards').innerHTML = list.map(g => `
+      <tr>
+        <td class="mono"><b>${esc(g.code)}</b>${g.note ? `<div style="font-size:10.5px;color:var(--mut);">${esc(g.note)}</div>` : ''}</td>
+        <td class="mono">${fmt(g.amount_irr)} T</td>
+        <td><span class="pill ${g.used ? '' : 'ok'}">${g.used ? ('استفاده توسط ' + g.used_by) : 'فعال'}</span></td>
+        <td style="white-space:nowrap;">
+          <button class="btn sm" onclick="copyText('${esc(g.code)}')">کپی</button>
+          ${!g.used ? `<button class="btn bad sm" onclick="api('/api/giftcards/${g.id}','DELETE').then(loadGiftCards)">حذف</button>` : ''}
+        </td>
+      </tr>`).join('') || '<tr><td colspan="4" style="text-align:center;color:var(--mut);padding:20px;">کارت هدیه‌ای ثبت نشده</td></tr>';
+  }
+}
+
+async function createGiftCards() {
+  const r = await api('/api/giftcards', 'POST', {
+    amount_irr: parseInt($('gc-amt').value || '0', 10),
+    count: parseInt($('gc-cnt').value || '1', 10),
+    note: $('gc-note').value.trim()
+  });
+  toast(r.message || r.error || 'Done', r.ok ? 'ok' : 'bad');
+  if (r.ok) { $('gc-note').value = ''; loadGiftCards(); }
+}
+
+function copyUnusedGiftCards() {
+  const codes = (LAST_GIFTCARDS || []).filter(g => !g.used).map(g => g.code).join('\n');
+  if (!codes) return toast('کد فعالی برای کپی وجود ندارد', 'bad');
+  copyText(codes);
+}
+
+async function loadAuditLogs() {
+  const r = await api('/api/audit');
+  const list = (r && r.logs) || [];
+  if ($('tb-audit')) {
+    $('tb-audit').innerHTML = list.map(a => `
+      <tr>
+        <td class="mono" style="font-size:11px;white-space:nowrap;">${new Date((a.created_at || 0) * 1000).toLocaleString('fa-IR')}</td>
+        <td class="mono"><b>${esc(a.actor || '—')}</b></td>
+        <td><span class="pill sky mono">${esc(a.action)}</span></td>
+        <td style="font-size:12px;">${esc(a.detail || '—')}</td>
+        <td class="mono" style="font-size:11px;color:var(--mut);">${esc(a.ip || '—')}</td>
+      </tr>`).join('') || '<tr><td colspan="5" style="text-align:center;color:var(--mut);padding:24px;">لاگی ثبت نشده است</td></tr>';
+  }
+}
+
+function exportCSV(kind) {
+  location.href = '/api/export/' + kind + '.csv?token=' + encodeURIComponent(TOKEN) + '&bot_id=' + ACTIVE_BOT_ID;
+}
+
+const CMDK_ITEMS = [
+  { t: 'داشبورد و نمودار فروش', g: 'نمای کلی', fn: () => goTab('dash') },
+  { t: 'سرورهای 3X-UI', g: 'فروشگاه', fn: () => goTab('servers') },
+  { t: 'افزودن سرور 3X-UI جدید (ویزارد)', g: 'عملیات', fn: () => openWizard() },
+  { t: 'محصولات و انبار دیجیتال', g: 'فروشگاه', fn: () => goTab('products') },
+  { t: 'کاربران تلگرام', g: 'فروشگاه', fn: () => goTab('users') },
+  { t: 'سفارش‌ها و سرویس‌ها', g: 'فروشگاه', fn: () => goTab('orders') },
+  { t: 'تیکت‌های پشتیبانی', g: 'فروشگاه', fn: () => goTab('tickets') },
+  { t: 'تراکنش‌ها و تایید فیش', g: 'مالی', fn: () => goTab('payments') },
+  { t: 'کارت‌های هدیه (Gift Cards)', g: 'مالی', fn: () => goTab('giftcards') },
+  { t: 'کدهای تخفیف', g: 'مالی', fn: () => goTab('coupons') },
+  { t: 'اتصال و توکن ربات', g: 'ربات', fn: () => goSettingsTab('bot') },
+  { t: 'کیبورد، دکمه‌ها و رنگ ربات', g: 'ربات', fn: () => goSettingsTab('keyboard') },
+  { t: 'ساخت یوزر و امکانات کلاینت', g: 'ربات', fn: () => goSettingsTab('provisioning') },
+  { t: 'بکگراند QR Code', g: 'ربات', fn: () => goSettingsTab('qr_studio') },
+  { t: 'پریست‌های آماده', g: 'ربات', fn: () => goSettingsTab('presets') },
+  { t: 'گروه‌بندی کاربران', g: 'ربات', fn: () => goSettingsTab('groups') },
+  { t: 'مدیریت ربات‌ها (مستر و زیرمجموعه)', g: 'پنل', fn: () => goSettingsTab('bots') },
+  { t: 'ظاهر و تم داشبورد', g: 'پنل', fn: () => goSettingsTab('ui_theme') },
+  { t: 'دامنه و گواهی SSL', g: 'پنل', fn: () => goSettingsTab('ssl') },
+  { t: 'لاگ فعالیت‌ها (Audit Log)', g: 'امنیت', fn: () => goSettingsTab('audit') },
+  { t: 'تغییر رمز و بازیابی حساب', g: 'امنیت', fn: () => goSettingsTab('security') },
+  { t: 'مرکز بروزرسانی (GitHub / ZIP)', g: 'سیستم', fn: () => openUpdateModal() }
+];
+
+function openCmdK() {
+  $('cmdk-in').value = '';
+  renderCmdK('');
+  $('cmdk-veil').classList.add('open');
+  setTimeout(() => $('cmdk-in')?.focus(), 40);
+}
+function closeCmdK() { $('cmdk-veil').classList.remove('open'); }
+function renderCmdK(q) {
+  const s = (q || '').trim().toLowerCase();
+  const filtered = CMDK_ITEMS.filter(it => !s || it.t.toLowerCase().includes(s) || it.g.toLowerCase().includes(s));
+  $('cmdk-list').innerHTML = filtered.map((it, idx) => `
+    <button type="button" class="cmdk-item" onclick="closeCmdK();CMDK_ITEMS[${CMDK_ITEMS.indexOf(it)}].fn()">
+      <span>${esc(it.t)}</span><span class="pill">${esc(it.g)}</span>
+    </button>`).join('') || '<div style="text-align:center;color:var(--mut);padding:14px;">نتیجه‌ای یافت نشد</div>';
+}
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && TOKEN) {
+    e.preventDefault();
+    openCmdK();
+  } else if (e.key === 'Escape') {
+    closeCmdK();
+  }
+});
 
 applyUIPrefs();
 boot();

@@ -379,6 +379,26 @@ func (s *Store) migrate() error {
 			created_at INTEGER NOT NULL,
 			PRIMARY KEY (bot_id, telegram_id)
 		);`,
+		`CREATE TABLE IF NOT EXISTS audit_logs (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			bot_id INTEGER NOT NULL DEFAULT 1,
+			actor TEXT NOT NULL DEFAULT '',
+			action TEXT NOT NULL,
+			detail TEXT NOT NULL DEFAULT '',
+			ip TEXT NOT NULL DEFAULT '',
+			created_at INTEGER NOT NULL
+		);`,
+		`CREATE TABLE IF NOT EXISTS gift_cards (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			bot_id INTEGER NOT NULL DEFAULT 1,
+			code TEXT UNIQUE NOT NULL,
+			amount_irr INTEGER NOT NULL DEFAULT 0,
+			note TEXT NOT NULL DEFAULT '',
+			used INTEGER NOT NULL DEFAULT 0,
+			used_by INTEGER NOT NULL DEFAULT 0,
+			used_at INTEGER NOT NULL DEFAULT 0,
+			created_at INTEGER NOT NULL
+		);`,
 	}
 	for _, q := range stmts {
 		if _, err := s.db.Exec(q); err != nil {
@@ -390,6 +410,12 @@ func (s *Store) migrate() error {
 	alters := []string{
 		"ALTER TABLE admins ADD COLUMN role TEXT NOT NULL DEFAULT 'superadmin'",
 		"ALTER TABLE admins ADD COLUMN bot_id INTEGER NOT NULL DEFAULT 0",
+		"ALTER TABLE admins ADD COLUMN recovery_email TEXT NOT NULL DEFAULT ''",
+		"ALTER TABLE admins ADD COLUMN recovery_tg_id INTEGER NOT NULL DEFAULT 0",
+		"ALTER TABLE admins ADD COLUMN sec_q1 TEXT NOT NULL DEFAULT ''",
+		"ALTER TABLE admins ADD COLUMN sec_a1_hash TEXT NOT NULL DEFAULT ''",
+		"ALTER TABLE admins ADD COLUMN sec_q2 TEXT NOT NULL DEFAULT ''",
+		"ALTER TABLE admins ADD COLUMN sec_a2_hash TEXT NOT NULL DEFAULT ''",
 		"ALTER TABLE servers_3xui ADD COLUMN bot_id INTEGER NOT NULL DEFAULT 1",
 		"ALTER TABLE servers_3xui ADD COLUMN auth_mode TEXT NOT NULL DEFAULT 'auto'",
 		"ALTER TABLE servers_3xui ADD COLUMN show_qr INTEGER NOT NULL DEFAULT 1",
@@ -547,6 +573,78 @@ func (s *Store) AdminTokenInfo(username string) (int, string, int64, bool) {
 		role = "superadmin"
 	}
 	return ver, role, botID, true
+}
+
+func (s *Store) GetAdminRecoveryInfo(username string) (*WebAdmin, error) {
+	var a WebAdmin
+	var h1, h2 string
+	err := s.db.QueryRow(`SELECT id, username, role, bot_id, COALESCE(recovery_email,''), COALESCE(recovery_tg_id,0), COALESCE(sec_q1,''), COALESCE(sec_q2,''), COALESCE(sec_a1_hash,''), COALESCE(sec_a2_hash,''), created_at FROM admins WHERE username=?`,
+		strings.TrimSpace(username)).Scan(&a.ID, &a.Username, &a.Role, &a.BotID, &a.RecoveryEmail, &a.RecoveryTGID, &a.SecQ1, &a.SecQ2, &h1, &h2, &a.CreatedAt)
+	if err != nil {
+		return nil, err
+	}
+	a.HasSecQ = a.SecQ1 != "" && a.SecQ2 != "" && h1 != "" && h2 != ""
+	return &a, nil
+}
+
+func (s *Store) UpdateAdminRecovery(username, email string, tgID int64, q1, a1, q2, a2 string) error {
+	username = strings.TrimSpace(username)
+	email = strings.TrimSpace(email)
+	q1 = strings.TrimSpace(q1)
+	q2 = strings.TrimSpace(q2)
+	a1 = strings.ToLower(strings.TrimSpace(a1))
+	a2 = strings.ToLower(strings.TrimSpace(a2))
+
+	if a1 != "" && a2 != "" {
+		if q1 == "" || q2 == "" {
+			return errors.New("هر دو سوال امنیتی و پاسخ آن‌ها الزامی است")
+		}
+		h1, err := bcrypt.GenerateFromPassword([]byte(a1), 10)
+		if err != nil {
+			return err
+		}
+		h2, err := bcrypt.GenerateFromPassword([]byte(a2), 10)
+		if err != nil {
+			return err
+		}
+		_, err = s.db.Exec("UPDATE admins SET recovery_email=?, recovery_tg_id=?, sec_q1=?, sec_a1_hash=?, sec_q2=?, sec_a2_hash=? WHERE username=?",
+			email, tgID, q1, string(h1), q2, string(h2), username)
+		return err
+	}
+	_, err := s.db.Exec("UPDATE admins SET recovery_email=?, recovery_tg_id=? WHERE username=?", email, tgID, username)
+	return err
+}
+
+func (s *Store) VerifyAdminSecurityAnswers(username, a1, a2 string) bool {
+	var h1, h2 string
+	err := s.db.QueryRow("SELECT COALESCE(sec_a1_hash,''), COALESCE(sec_a2_hash,'') FROM admins WHERE username=?", strings.TrimSpace(username)).Scan(&h1, &h2)
+	if err != nil || h1 == "" || h2 == "" {
+		return false
+	}
+	n1 := strings.ToLower(strings.TrimSpace(a1))
+	n2 := strings.ToLower(strings.TrimSpace(a2))
+	return bcrypt.CompareHashAndPassword([]byte(h1), []byte(n1)) == nil &&
+		bcrypt.CompareHashAndPassword([]byte(h2), []byte(n2)) == nil
+}
+
+func (s *Store) ResetSuperAdminCredentialsCLI(newUser, newPass string) error {
+	newUser = strings.TrimSpace(newUser)
+	if newUser == "" || len(newPass) < 6 {
+		return errors.New("username required and password must be at least 6 characters")
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(newPass), 11)
+	if err != nil {
+		return err
+	}
+	var id int64
+	if err := s.db.QueryRow("SELECT id FROM admins WHERE role='superadmin' ORDER BY id ASC LIMIT 1").Scan(&id); err != nil {
+		// No admin exists yet: create one
+		_, err = s.db.Exec("INSERT INTO admins(username, password_hash, role, bot_id, token_ver, created_at) VALUES(?,?,'superadmin',0,1,?)",
+			newUser, string(hash), time.Now().Unix())
+		return err
+	}
+	_, err = s.db.Exec("UPDATE admins SET username=?, password_hash=?, token_ver=token_ver+1 WHERE id=?", newUser, string(hash), id)
+	return err
 }
 
 func (s *Store) UpdateAdminPassword(username, newPass string) error {

@@ -428,10 +428,15 @@ func (s *Service) FulfillOrderOpts(orderID int64, sendNotify bool, customName st
 
 	switch prod.Kind {
 	case "vpn_3xui":
-		srv, err := s.Store.GetServer(prod.ServerID, true)
+		var srv *db.Server3XUI
+		if prod.ServerID > 0 {
+			srv, err = s.Store.GetServer(prod.ServerID, true)
+		} else {
+			srv, err = s.Store.PickLeastLoadedServer(ord.BotID)
+		}
 		if err != nil {
 			_ = s.Store.UpdateOrderDelivery(ord.ID, "failed", "", "", "", "", "3x-ui server not found", 0)
-			return nil, fmt.Errorf("3x-ui server #%d not found", prod.ServerID)
+			return nil, fmt.Errorf("no available 3x-ui server: %w", err)
 		}
 		inbIDs := ParseInboundIDs(prod.InboundIDs, srv.InboundsJSON)
 		if len(inbIDs) == 0 {

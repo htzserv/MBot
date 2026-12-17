@@ -1,0 +1,364 @@
+package cli
+
+import (
+	"bufio"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/htzserv/MBot/internal/db"
+	"github.com/htzserv/MBot/internal/netutil"
+	"github.com/htzserv/MBot/internal/updater"
+	"github.com/htzserv/MBot/internal/version"
+)
+
+const (
+	cReset  = "\033[0m"
+	cBold   = "\033[1m"
+	cCyan   = "\033[36m"
+	cGreen  = "\033[32m"
+	cYellow = "\033[33m"
+	cRed    = "\033[31m"
+	cDim    = "\033[2m"
+)
+
+// Dispatch checks os.Args[1] for CLI subcommands. Returns true if handled.
+func Dispatch(args []string, dataDir string) bool {
+	if len(args) == 0 {
+		return false
+	}
+	cmd := strings.ToLower(strings.TrimSpace(args[0]))
+	if strings.HasPrefix(cmd, "-") {
+		return false
+	}
+	switch cmd {
+	case "menu", "cli":
+		RunInteractiveMenu(dataDir)
+		return true
+	case "status", "report":
+		PrintStatusReport(dataDir)
+		return true
+	case "update":
+		RunUpdate(dataDir)
+		return true
+	case "reset-password", "reset-pass", "passwd":
+		RunResetPassword(dataDir, bufio.NewReader(os.Stdin))
+		return true
+	case "backup":
+		RunBackup(dataDir)
+		return true
+	case "logs":
+		RunLogs()
+		return true
+	case "restart":
+		runSystemctl("restart")
+		return true
+	case "stop":
+		runSystemctl("stop")
+		return true
+	case "start":
+		runSystemctl("start")
+		return true
+	case "install":
+		port := "2083"
+		if len(args) > 1 && strings.TrimSpace(args[1]) != "" {
+			port = strings.TrimSpace(args[1])
+		}
+		RunInstallService(port, dataDir)
+		return true
+	case "help":
+		PrintHelp()
+		return true
+	default:
+		return false
+	}
+}
+
+func PrintHelp() {
+	fmt.Printf("%s%sMBot v%s — Command Line Interface%s\n\n", cBold, cCyan, version.Current, cReset)
+	fmt.Println("Usage:")
+	fmt.Println("  mbot menu                 Open interactive management menu (or: mbot-cli)")
+	fmt.Println("  mbot status               Show service status, bots, servers & revenue report")
+	fmt.Println("  mbot update               Check & install latest GitHub release (SHA-256 + ELF)")
+	fmt.Println("  mbot reset-password       Reset SuperAdmin username & password")
+	fmt.Println("  mbot install [port]       Install or reconfigure systemd service")
+	fmt.Println("  mbot backup               Create instant SQLite backup in /root/")
+	fmt.Println("  mbot logs                 Show recent systemd service logs")
+	fmt.Println("  mbot restart|stop|start   Control mbot.service")
+}
+
+func promptLine(r *bufio.Reader, label string) string {
+	fmt.Print(label)
+	line, _ := r.ReadString('\n')
+	return strings.TrimSpace(line)
+}
+
+func runSystemctl(action string) {
+	cmd := exec.Command("systemctl", action, "mbot.service")
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	if err := cmd.Run(); err != nil {
+		fmt.Printf("%s[ERR] systemctl %s mbot.service failed: %v%s\n", cRed, action, err, cReset)
+	} else {
+		fmt.Printf("%s[OK] mbot.service %s completed.%s\n", cGreen, action, cReset)
+	}
+}
+
+func serviceActiveState() string {
+	out, err := exec.Command("systemctl", "is-active", "mbot.service").Output()
+	if err != nil {
+		return "inactive"
+	}
+	return strings.TrimSpace(string(out))
+}
+
+func PrintStatusReport(dataDir string) {
+	svc := serviceActiveState()
+	svcCol := cGreen
+	if svc != "active" {
+		svcCol = cRed
+	}
+	_, tlsErr := os.Stat(filepath.Join(dataDir, "tls.crt"))
+	tlsStr := "HTTP (No SSL)"
+	if tlsErr == nil {
+		tlsStr = "HTTPS (TLS Active)"
+	}
+
+	fmt.Printf("\n%s%s═══ MBot v%s — System Report ═══%s\n", cBold, cCyan, version.Current, cReset)
+	fmt.Printf("  Service : %s%s%s | Mode: %s | Data: %s\n", svcCol, svc, cReset, tlsStr, dataDir)
+
+	store, err := db.Open(dataDir)
+	if err != nil {
+		fmt.Printf("  %sDatabase unavailable: %v%s\n\n", cRed, err, cReset)
+		return
+	}
+	defer store.Close()
+
+	bots, _ := store.ListBots(false)
+	fmt.Printf("  Bots    : %d instance(s)\n", len(bots))
+	for _, b := range bots {
+		ds := store.GetDashboardStats(b.ID)
+		tag := "Sub-Bot"
+		if b.IsMaster {
+			tag = "Master"
+		}
+		fmt.Printf("   - [#%d %s] %s (@%s) | Servers: %d/%d | Users: %d | Active Orders: %d | Revenue: %d T\n",
+			b.ID, tag, b.Name, b.BotUsername, ds.ServersOnline, ds.ServersTotal, ds.UsersTotal, ds.OrdersActive, ds.RevenueIRR)
+	}
+	fmt.Println()
+}
+
+func RunUpdate(dataDir string) {
+	store, err := db.Open(dataDir)
+	if err != nil {
+		fmt.Printf("%s[ERR] cannot open DB: %v%s\n", cRed, err, cReset)
+		return
+	}
+	st := store.GetBotSettings(1)
+	store.Close()
+
+	px := ""
+	if st.UseProxyGitHub && netutil.IsProxyReachable(st.SocksProxy) {
+		px = st.SocksProxy
+	}
+	fmt.Printf("%sChecking latest GitHub release (%s)...%s\n", cCyan, st.UpdaterRepo, cReset)
+	rel := updater.CheckGitHub(st.UpdaterRepo, st.UpdaterToken, px)
+	if rel.Error != "" {
+		fmt.Printf("%s[ERR] %s%s\n", cRed, rel.Error, cReset)
+		return
+	}
+	fmt.Printf("  Current : v%s (linux/%s)\n  Latest  : %s\n", rel.CurrentVersion, rel.Arch, rel.LatestTag)
+	if rel.DownloadURL == "" {
+		fmt.Printf("%s[ERR] No matching binary asset found for linux/%s%s\n", cRed, rel.Arch, cReset)
+		return
+	}
+	if !rel.Available {
+		fmt.Printf("%sYou are already on the latest version.%s\n", cGreen, cReset)
+		return
+	}
+	fmt.Printf("%sDownloading & verifying %s ...%s\n", cYellow, rel.LatestTag, cReset)
+	if err := updater.InstallFromGitHub(rel.DownloadURL, rel.SHA256URL, st.UpdaterToken, px); err != nil {
+		fmt.Printf("%s[ERR] Update failed: %v%s\n", cRed, err, cReset)
+		return
+	}
+	fmt.Printf("%s[OK] Binary updated! Restarting mbot.service...%s\n", cGreen, cReset)
+	runSystemctl("restart")
+}
+
+func RunResetPassword(dataDir string, r *bufio.Reader) {
+	store, err := db.Open(dataDir)
+	if err != nil {
+		fmt.Printf("%s[ERR] cannot open DB: %v%s\n", cRed, err, cReset)
+		return
+	}
+	defer store.Close()
+
+	user := promptLine(r, "New SuperAdmin Username (default: admin): ")
+	if user == "" {
+		user = "admin"
+	}
+	pass := promptLine(r, "New SuperAdmin Password (min 6 chars): ")
+	if len(pass) < 6 {
+		fmt.Printf("%s[ERR] Password must be at least 6 characters.%s\n", cRed, cReset)
+		return
+	}
+	if err := store.ResetSuperAdminCredentialsCLI(user, pass); err != nil {
+		fmt.Printf("%s[ERR] %v%s\n", cRed, err, cReset)
+		return
+	}
+	fmt.Printf("%s[OK] SuperAdmin credentials updated (%s). All previous sessions revoked.%s\n", cGreen, user, cReset)
+}
+
+func RunQuickConfig(dataDir string, r *bufio.Reader) {
+	store, err := db.Open(dataDir)
+	if err != nil {
+		fmt.Printf("%s[ERR] cannot open DB: %v%s\n", cRed, err, cReset)
+		return
+	}
+	defer store.Close()
+
+	st := store.GetBotSettings(1)
+	fmt.Printf("\n%sQuick Master Bot Settings (leave blank to keep current):%s\n", cCyan, cReset)
+	if tok := promptLine(r, "  Master Bot Token: "); tok != "" {
+		st.BotToken = tok
+		st.BotEnabled = true
+	}
+	if px := promptLine(r, fmt.Sprintf("  SOCKS5 Proxy [%s]: ", st.SocksProxy)); px != "" {
+		st.SocksProxy = px
+	}
+	if pub := promptLine(r, fmt.Sprintf("  Public URL [%s]: ", st.PublicURL)); pub != "" {
+		st.PublicURL = strings.TrimRight(pub, "/")
+	}
+	if err := store.SaveBotSettings(1, st); err != nil {
+		fmt.Printf("%s[ERR] %v%s\n", cRed, err, cReset)
+		return
+	}
+	if tgStr := promptLine(r, "  SuperAdmin Recovery Telegram ID (optional): "); tgStr != "" {
+		if tid, perr := strconv.ParseInt(tgStr, 10, 64); perr == nil && tid > 0 {
+			if adms, _ := store.ListWebAdmins(); len(adms) > 0 {
+				_ = store.UpdateAdminRecovery(adms[0].Username, adms[0].RecoveryEmail, tid, "", "", "", "")
+			}
+		}
+	}
+	fmt.Printf("%s[OK] Settings saved. Restarting service to apply...%s\n", cGreen, cReset)
+	runSystemctl("restart")
+}
+
+func RunInstallService(port, dataDir string) {
+	exe, err := os.Executable()
+	if err != nil {
+		exe = "/usr/local/bin/mbot"
+	}
+	if realExe, rerr := filepath.EvalSymlinks(exe); rerr == nil {
+		exe = realExe
+	}
+	unit := fmt.Sprintf(`[Unit]
+Description=MBot — Lightweight Go VPN & Digital Shop Bot + NOC Dashboard
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=%s -port %s -data %s
+Restart=always
+RestartSec=3
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target
+`, exe, port, dataDir)
+
+	if err := os.WriteFile("/etc/systemd/system/mbot.service", []byte(unit), 0644); err != nil {
+		fmt.Printf("%s[ERR] Cannot write systemd unit (run as root): %v%s\n", cRed, err, cReset)
+		return
+	}
+	_ = exec.Command("systemctl", "daemon-reload").Run()
+	_ = exec.Command("systemctl", "enable", "mbot.service").Run()
+	runSystemctl("restart")
+	fmt.Printf("%s[OK] MBot service configured on port %s!%s\n", cGreen, port, cReset)
+}
+
+func RunBackup(dataDir string) {
+	src := filepath.Join(dataDir, "mbot.db")
+	data, err := os.ReadFile(src)
+	if err != nil {
+		fmt.Printf("%s[ERR] Cannot read %s: %v%s\n", cRed, src, err, cReset)
+		return
+	}
+	dst := fmt.Sprintf("/root/mbot-backup-%s.db", time.Now().Format("20060102-150405"))
+	if err := os.WriteFile(dst, data, 0600); err != nil {
+		dst = fmt.Sprintf("./mbot-backup-%s.db", time.Now().Format("20060102-150405"))
+		if err2 := os.WriteFile(dst, data, 0600); err2 != nil {
+			fmt.Printf("%s[ERR] Backup write failed: %v%s\n", cRed, err2, cReset)
+			return
+		}
+	}
+	fmt.Printf("%s[OK] Backup saved to %s (%d bytes)%s\n", cGreen, dst, len(data), cReset)
+}
+
+func RunLogs() {
+	cmd := exec.Command("journalctl", "-u", "mbot.service", "-n", "40", "--no-pager")
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	_ = cmd.Run()
+}
+
+func RunInteractiveMenu(dataDir string) {
+	r := bufio.NewReader(os.Stdin)
+	for {
+		svc := serviceActiveState()
+		svcCol := cGreen
+		if svc != "active" {
+			svcCol = cRed
+		}
+		fmt.Printf("\n%s%s╔══════════════════════════════════════════════╗%s\n", cBold, cCyan, cReset)
+		fmt.Printf("%s%s║       MBot v%s — Interactive CLI Menu       ║%s\n", cBold, cCyan, version.Current, cReset)
+		fmt.Printf("%s%s╚══════════════════════════════════════════════╝%s\n", cBold, cCyan, cReset)
+		fmt.Printf("  Service: %s%s%s | Data: %s%s%s\n\n", svcCol, svc, cReset, cDim, dataDir, cReset)
+		fmt.Println("  1) Status & Full Report (گزارش کامل ربات‌ها، سرورها و فروش)")
+		fmt.Println("  2) Install / Change Port (نصب سرویس و تغییر پورت)")
+		fmt.Println("  3) Update from GitHub (آپدیت خودکار از گیت‌هاب)")
+		fmt.Println("  4) Reset Admin Username & Password (ریست یوزر و پسورد)")
+		fmt.Println("  5) Quick Settings (تنظیمات سریع توکن، پروکسی و بازیابی)")
+		fmt.Println("  6) View Service Logs (مشاهده لاگ‌های سرویس)")
+		fmt.Println("  7) Backup Database Now (بکاپ فوری دیتابیس)")
+		fmt.Println("  8) Restart Service (ریستارت سرویس)")
+		fmt.Println("  9) Stop Service (توقف سرویس)")
+		fmt.Println("  0) Exit (خروج)")
+		fmt.Println()
+
+		choice := promptLine(r, fmt.Sprintf("%sSelect [0-9]: %s", cBold, cReset))
+		switch choice {
+		case "1":
+			PrintStatusReport(dataDir)
+		case "2":
+			port := promptLine(r, "Enter panel port [2083]: ")
+			if port == "" {
+				port = "2083"
+			}
+			RunInstallService(port, dataDir)
+		case "3":
+			RunUpdate(dataDir)
+		case "4":
+			RunResetPassword(dataDir, r)
+		case "5":
+			RunQuickConfig(dataDir, r)
+		case "6":
+			RunLogs()
+		case "7":
+			RunBackup(dataDir)
+		case "8":
+			runSystemctl("restart")
+		case "9":
+			runSystemctl("stop")
+		case "0", "q", "exit":
+			return
+		default:
+			fmt.Printf("%sInvalid option.%s\n", cYellow, cReset)
+		}
+	}
+}

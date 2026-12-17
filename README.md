@@ -5,10 +5,10 @@
   <a href="README.fa.md">🇮🇷 فارسی</a>
 </p>
 
-<h1>MBot (v0.3.2)</h1>
+<h1>MBot (v0.4.1)</h1>
 
 <p>
-  <b>Lightweight Single-Binary Go VPN &amp; Digital Store Bot + MLicense NOC Dashboard &amp; Mobile Web App (PWA)</b><br/>
+  <b>Lightweight Single-Binary Go VPN &amp; Digital Store Bot + NOC Dashboard &amp; Mobile Web App (PWA)</b><br/>
   Built natively for <b>3X-UI</b>, <b>Digital Stock (Datacenter Accounts / VPS / Licenses)</b>, and the <b>MControl Ecosystem</b><br/>
   (Linux Ubuntu / Debian / RHEL · <code>amd64</code> &amp; <code>arm64</code>)
 </p>
@@ -39,7 +39,7 @@ After installation finishes, open your browser:
 
 | Interface | URL |
 | :--- | :--- |
-| **Desktop NOC Dashboard (MLicense Style)** | `http://<SERVER-IP>:2083/` |
+| **Desktop NOC Dashboard** | `http://<SERVER-IP>:2083/` |
 | **Mobile Web App (MControl PWA Style)** | `http://<SERVER-IP>:2083/app` |
 
 ---
