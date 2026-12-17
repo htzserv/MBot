@@ -20,7 +20,7 @@ esac
 # Clear screen immediately
 printf "\033[H\033[2J\033[3J"
 
-VER="v0.7.1.5"
+VER="v0.7.1.6"
 IP="detecting..."
 
 draw_ui() {
