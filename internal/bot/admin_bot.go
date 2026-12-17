@@ -5,12 +5,12 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/htzserv/MBot/internal/db"
 	"github.com/htzserv/MBot/internal/fulfill"
 	"github.com/htzserv/MBot/internal/qrgen"
-	"github.com/htzserv/MBot/internal/version"
 	"github.com/htzserv/MBot/internal/xui"
 )
 
@@ -36,7 +36,7 @@ type adminClientTarget struct {
 }
 
 type adminWizard struct {
-	Step          string // "adm_search" | "adm_clone_link" | "adm_new_name" | "adm_new_gb" | "adm_new_days" | "adm_new_ip" | "adm_add_vol" | "adm_add_days"
+	Step          string // "adm_search" | "adm_clone_link" | "adm_new_name" | "adm_new_gb" | "adm_new_days" | "adm_add_vol" | "adm_add_days"
 	ServerID      int64
 	SuggestedName string
 	Name          string
@@ -145,6 +145,99 @@ func (b *Bot) shouldAutoOpenAdminBot(uid int64, op *db.AdminBotOperator, st db.S
 		return false
 	}
 	return true
+}
+
+// matchAdminBotButton resolves a reply-keyboard button text directly against st.AdminBotButtons
+// (both Persian & English labels, with or without icon or pending count) so admin buttons work
+// immediately even right after a service restart when in-memory replyMap is empty.
+func (b *Bot) matchAdminBotButton(text string, u *db.User, op *db.AdminBotOperator, st db.Settings) (string, bool) {
+	t := strings.TrimSpace(text)
+	if t == "" || op == nil {
+		return "", false
+	}
+	btns := st.AdminBotButtons
+	if len(btns) == 0 {
+		btns = db.DefaultAdminBotButtons()
+	}
+	enLabels := map[string]string{
+		"ab_search":   "Search / Lookup Client & Link",
+		"ab_create":   "Quick Create Client",
+		"ab_clone":    "Clone / Import Link",
+		"ab_list":     "All 3X-UI Panel Clients",
+		"ab_payments": "Payments & Receipts",
+		"ab_mystats":  "My 7-Day Report",
+		"ab_stats":    "Servers Status",
+		"ab_backup":   "Instant Backup (.zip)",
+		"ab_lang":     "Language / تغییر زبان",
+	}
+	actionToCB := func(idx int, act string) string {
+		switch act {
+		case "ab_search":
+			return "ab:search"
+		case "ab_create":
+			return "ab:create"
+		case "ab_clone":
+			return "ab:clone"
+		case "ab_list":
+			return "ab:list:0"
+		case "ab_payments":
+			return "mb:adm:pays"
+		case "ab_mystats":
+			return "ab:mystats"
+		case "ab_stats":
+			return "ab:stats"
+		case "ab_backup":
+			return "mb:adm:backup"
+		case "ab_lang":
+			return "mb:lang:pick"
+		case "custom_url":
+			return ""
+		default:
+			return fmt.Sprintf("ab:btn:%d", idx)
+		}
+	}
+	stripCount := func(s string) string {
+		s = strings.TrimSpace(s)
+		if idx := strings.LastIndex(s, " ("); idx > 0 && strings.HasSuffix(s, ")") {
+			inner := s[idx+2 : len(s)-1]
+			if _, err := strconv.Atoi(inner); err == nil {
+				return strings.TrimSpace(s[:idx])
+			}
+		}
+		return s
+	}
+	tBase := stripCount(t)
+	for idx, mb := range btns {
+		if !mb.Enabled || (mb.AdminOnly && !op.SuperAdmin) {
+			continue
+		}
+		cb := actionToCB(idx, mb.Action)
+		if cb == "" {
+			continue
+		}
+		icon := strings.TrimSpace(mb.Icon)
+		cands := []string{strings.TrimSpace(mb.Label)}
+		if el, ok := enLabels[mb.Action]; ok {
+			cands = append(cands, el)
+		}
+		for _, c := range cands {
+			if c == "" {
+				continue
+			}
+			full := c
+			if icon != "" && !strings.HasPrefix(full, icon) {
+				full = icon + " " + full
+			}
+			if t == full || t == c || tBase == full || tBase == c {
+				return cb, true
+			}
+		}
+	}
+	// Also catch common cancel / home reply buttons even if replyMap was cleared
+	if t == "× انصراف" || t == "× انصراف و بازگشت" || t == "‹ منوی ربات ادمین" || t == "‹ Admin Menu" || t == "‹ پنل ادمین" {
+		return "ab:home", true
+	}
+	return "", false
 }
 
 func (b *Bot) showAdminBotHome(token string, u *db.User, msgID int64, op *db.AdminBotOperator, st db.Settings) {
@@ -403,7 +496,7 @@ func (b *Bot) handleAdminBotCallback(token string, u *db.User, msgID int64, data
 		b.openAdminOrderTarget(token, uid, msgID, oid, op, st)
 
 	case data == "ab:stats":
-		b.showAdminStatsReport(token, uid, msgID, st)
+		b.showAdminStatsReport(token, uid, msgID, op, st)
 
 	case data == "ab:mystats":
 		b.showAdminMyStats(token, uid, msgID, op, st)
@@ -456,6 +549,7 @@ func (b *Bot) handleAdminBotCallback(token string, u *db.User, msgID int64, data
 		}
 		t := b.getAdminTarget(uid)
 		if t == nil {
+			b.render(token, uid, msgID, "✕ جلسه مدیریت این کاربر منقضی شده است؛ لطفاً دوباره جستجو کنید.", [][]map[string]string{{btn("🔍 جستجوی کاربر", "ab:search"), btn("‹ منوی ربات ادمین", "ab:home")}})
 			return true
 		}
 		b.render(token, uid, msgID, fmt.Sprintf(
@@ -488,6 +582,7 @@ func (b *Bot) handleAdminBotCallback(token string, u *db.User, msgID int64, data
 		}
 		t := b.getAdminTarget(uid)
 		if t == nil {
+			b.render(token, uid, msgID, "✕ جلسه مدیریت این کاربر منقضی شده است؛ لطفاً دوباره جستجو کنید.", [][]map[string]string{{btn("🔍 جستجوی کاربر", "ab:search"), btn("‹ منوی ربات ادمین", "ab:home")}})
 			return true
 		}
 		b.render(token, uid, msgID, fmt.Sprintf(
@@ -526,7 +621,7 @@ func (b *Bot) handleAdminWizardInput(token string, u *db.User, userMsgID int64, 
 		w.Step = "adm_new_gb"
 		b.setAdminWiz(uid, w)
 		b.render(token, uid, w.MenuMsgID,
-			"<b>➕ ساخت یوزر (۲/۴ — حجم)</b>\n────────────────────\nحجم را به <b>گیگابایت (GB)</b> ارسال کنید (عدد <code>0</code> برای نامحدود):",
+			"<b>➕ ساخت یوزر (۲/۳ — حجم)</b>\n────────────────────\nحجم را به <b>گیگابایت (GB)</b> ارسال کنید (عدد <code>0</code> برای نامحدود):",
 			[][]map[string]string{{btn("× انصراف", "ab:home")}})
 
 	case "adm_new_gb":
@@ -539,7 +634,7 @@ func (b *Bot) handleAdminWizardInput(token string, u *db.User, userMsgID int64, 
 		w.Step = "adm_new_days"
 		b.setAdminWiz(uid, w)
 		b.render(token, uid, w.MenuMsgID,
-			fmt.Sprintf("<b>➕ ساخت یوزر (۳/۴ — مدت اعتبار)</b>\n────────────────────\n▪ حجم: <b>%d GB</b>\nتعداد روز اعتبار را ارسال کنید (عدد <code>0</code> برای نامحدود):", gb),
+			fmt.Sprintf("<b>➕ ساخت یوزر (۳/۳ — مدت اعتبار)</b>\n────────────────────\n▪ حجم: <b>%d GB</b>\nتعداد روز اعتبار را ارسال کنید (عدد <code>0</code> برای نامحدود):", gb),
 			[][]map[string]string{{btn("× انصراف", "ab:home")}})
 
 	case "adm_new_days":
@@ -548,21 +643,8 @@ func (b *Bot) handleAdminWizardInput(token string, u *db.User, userMsgID int64, 
 			b.render(token, uid, w.MenuMsgID, "✕ تعداد روز معتبر (۰ تا ۳۶۵۰) ارسال کنید:", [][]map[string]string{{btn("× انصراف", "ab:home")}})
 			return
 		}
-		w.Days = days
-		w.Step = "adm_new_ip"
-		b.setAdminWiz(uid, w)
-		b.render(token, uid, w.MenuMsgID,
-			fmt.Sprintf("<b>➕ ساخت یوزر (۴/۴ — محدودیت IP)</b>\n────────────────────\n▪ حجم: <b>%d GB</b> | مدت: <b>%d روز</b>\nمحدودیت تعداد کاربر هم‌زمان (IP Limit) را بفرستید (مثلاً <code>2</code> یا <code>0</code> برای نامحدود):", w.GB, days),
-			[][]map[string]string{{btn("× انصراف", "ab:home")}})
-
-	case "adm_new_ip":
-		ipLim, err := strconv.Atoi(strings.TrimSpace(text))
-		if err != nil || ipLim < 0 || ipLim > 100 {
-			b.render(token, uid, w.MenuMsgID, "✕ عدد معتبر ۰ تا ۱۰۰ برای محدودیت IP ارسال کنید:", [][]map[string]string{{btn("× انصراف", "ab:home")}})
-			return
-		}
 		b.setAdminWiz(uid, nil)
-		b.executeAdminCreateUser(token, uid, w.MenuMsgID, w.ServerID, w.Name, w.GB, w.Days, ipLim, op, st)
+		b.executeAdminCreateUser(token, uid, w.MenuMsgID, w.ServerID, w.Name, w.GB, days, 0, op, st)
 
 	case "adm_add_vol":
 		b.setAdminWiz(uid, nil)
@@ -665,10 +747,13 @@ func (b *Bot) runAdminSearchOrClone(token string, uid, msgID int64, raw string, 
 		return
 	}
 
-	// 2. Search LIVE across ALL enabled 3X-UI servers belonging to this bot!
+	// 2. Search LIVE across enabled 3X-UI server(s) allowed for this admin
 	srvs, _ := b.store.ListServers(b.botID, true)
 	for _, srv := range srvs {
 		if !srv.Enabled {
+			continue
+		}
+		if op != nil && op.AssignedServerID > 0 && srv.ID != op.AssignedServerID {
 			continue
 		}
 		cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
@@ -856,7 +941,7 @@ func (b *Bot) renderAdminTargetCard(token string, uid, msgID int64, t *adminClie
 		fmt.Sprintf("▪ مصرف: <code>%s / %s</code>", fmtBytesGB(used), totStr),
 		fmt.Sprintf("▪ نمودار: <code>%s</code>", usageBar(used, t.Total)),
 		fmt.Sprintf("▪ اعتبار: <b>%s</b>", expStr),
-		fmt.Sprintf("▪ محدودیت IP: <b>%d</b> | اینباندها: <code>%d</code>", t.IPLimit, len(t.InboundIDs)),
+		fmt.Sprintf("▪ اینباندها: <code>%d</code>", len(t.InboundIDs)),
 	}
 	if t.UUID != "" {
 		lines = append(lines, fmt.Sprintf("▪ UUID: <code>%s</code>", esc(t.UUID)))
@@ -1143,13 +1228,20 @@ func (b *Bot) adminActionDeleteClient(token string, uid, msgID int64, op *db.Adm
 	if t == nil {
 		return
 	}
+	var delErr error
 	if t.OrderID > 0 {
-		_ = b.fulfiller.DeleteOrderService(b.botID, t.OrderID)
+		delErr = b.fulfiller.DeleteOrderService(b.botID, t.OrderID)
 	} else if t.ServerID > 0 {
 		if srv, err := b.store.GetServer(t.ServerID, true); err == nil {
 			cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
-			_ = cli.DeleteClient(t.InboundIDs, t.UUID, t.Email)
+			delErr = cli.DeleteClient(t.InboundIDs, t.UUID, t.Email)
+		} else {
+			delErr = err
 		}
+	}
+	if delErr != nil {
+		b.render(token, uid, msgID, "✕ خطا در حذف کاربر روی 3X-UI:\n<code>"+esc(delErr.Error())+"</code>", [][]map[string]string{{btn("‹ بازگشت", "ab:cl:refresh")}})
+		return
 	}
 	b.store.RecordAdminActivity(db.AdminActivity{BotID: b.botID, AdminID: op.ID, AdminTGID: uid, AdminName: op.Name, Action: "delete_client", TargetEmail: t.Email, ServerID: t.ServerID, ServerName: t.ServerName, Note: "حذف کلاینت"})
 	b.store.AddAuditLog(b.botID, op.Name, "adminbot.delete", t.Email, "telegram")
@@ -1201,7 +1293,7 @@ func (b *Bot) askAdminCreateName(token string, uid, msgID, serverID int64, sugge
 	if suggestedName != "" {
 		hint = fmt.Sprintf("نام انگلیسی کاربر را ارسال کنید (پیشنهاد استخراج‌شده از لینک: <code>%s</code> — یا <code>-</code> برای نام خودکار):", esc(suggestedName))
 	}
-	b.render(token, uid, msgID, "<b>➕ ساخت یوزر (۱/۴ — نام کاربر)</b>\n────────────────────\n"+hint, [][]map[string]string{{btn("× انصراف", "ab:home")}})
+	b.render(token, uid, msgID, "<b>➕ ساخت یوزر (۱/۳ — نام کاربر)</b>\n────────────────────\n"+hint, [][]map[string]string{{btn("× انصراف", "ab:home")}})
 }
 
 func (b *Bot) executeAdminCreateUser(token string, uid, msgID, serverID int64, customName string, gb, days, ipLimit int, op *db.AdminBotOperator, st db.Settings) {
@@ -1409,32 +1501,121 @@ func (b *Bot) showAdminOrdersList(token string, u *db.User, msgID int64, page in
 	b.render(token, uid, msgID, title, kb)
 }
 
-func (b *Bot) showAdminStatsReport(token string, uid, msgID int64, st db.Settings) {
-	ds := b.store.GetDashboardStats(b.botID)
-	srvs, _ := b.store.ListServers(b.botID, false)
-	lines := []string{
-		fmt.Sprintf("▪ نسخه سیستم: <code>v%s</code> | ربات: <b>#%d</b>", version.Current, b.botID),
-		fmt.Sprintf("▪ کل کاربران: <b>%d</b> | سرویس فعال: <b>%d</b>", ds.UsersTotal, ds.OrdersActive),
-		fmt.Sprintf("▪ کل فروش تاییدشده: <b>%d تومان</b>", ds.RevenueIRR),
-		fmt.Sprintf("▪ فیش در انتظار: <b>%d</b> | تیکت باز: <b>%d</b>", ds.PaymentsWait, ds.TicketsOpen),
-	}
-	for _, s := range srvs {
-		ic := "● آنلاین"
-		if !s.Enabled {
-			ic = "⏸ خاموش"
-		} else if s.Status != "online" {
-			ic = "○ آفلاین"
+func (b *Bot) showAdminStatsReport(token string, uid, msgID int64, op *db.AdminBotOperator, st db.Settings) {
+	b.sendChatAction(token, uid, "typing")
+	var srvs []db.Server3XUI
+	if op != nil && op.AssignedServerID > 0 {
+		if sv, err := b.store.GetServer(op.AssignedServerID, true); err == nil && sv != nil {
+			srvs = append(srvs, *sv)
 		}
-		lines = append(lines, fmt.Sprintf("▪ سرور <b>%s</b>: %s", esc(s.Name), ic))
+	} else {
+		srvs, _ = b.store.ListServers(b.botID, true)
 	}
-	b.render(token, uid, msgID, b.formatCard(st, "آمار و وضعیت لحظه‌ای", lines), [][]map[string]string{
-		{btn("↻ بروزرسانی", "ab:stats"), btn("‹ منوی ربات ادمین", "ab:home")},
+	if len(srvs) == 0 {
+		b.render(token, uid, msgID, "✕ هیچ سرور 3X-UI برای این ربات ثبت نشده است.", [][]map[string]string{
+			{btn("↻ بروزرسانی", "ab:stats"), btn("‹ منوی ربات ادمین", "ab:home")},
+		})
+		return
+	}
+
+	type probeOut struct {
+		srv db.Server3XUI
+		rep xui.PanelHealthReport
+	}
+	results := make([]probeOut, len(srvs))
+	px := b.activeProxy(st)
+	var wg sync.WaitGroup
+	for i := range srvs {
+		results[i].srv = srvs[i]
+		if !srvs[i].Enabled {
+			continue
+		}
+		wg.Add(1)
+		go func(idx int, sv db.Server3XUI) {
+			defer wg.Done()
+			cli := xui.NewClientWithMode(sv.PanelURL, sv.AuthMode, sv.Username, sv.Password, sv.APIToken, "")
+			rep := cli.FetchLivePanelHealth()
+			if !rep.Online && px != "" {
+				cliPx := xui.NewClientWithMode(sv.PanelURL, sv.AuthMode, sv.Username, sv.Password, sv.APIToken, px)
+				if repPx := cliPx.FetchLivePanelHealth(); repPx.Online {
+					rep = repPx
+				}
+			}
+			if rep.Online {
+				_ = b.store.UpdateServerStatus(sv.ID, "online", "")
+			} else {
+				_ = b.store.UpdateServerStatus(sv.ID, "offline", rep.Error)
+			}
+			results[idx].rep = rep
+		}(i, srvs[i])
+	}
+	wg.Wait()
+
+	var lines []string
+	totalPanels, onlinePanels := 0, 0
+	totalNodes, onlineNodes := 0, 0
+
+	for _, r := range results {
+		s := r.srv
+		if !s.Enabled {
+			lines = append(lines, fmt.Sprintf("⏸ <b>%s</b> — خاموش", esc(s.Name)))
+			continue
+		}
+		totalPanels++
+		if r.rep.Online {
+			onlinePanels++
+			meta := fmt.Sprintf("<code>%dms</code>", r.rep.LatencyMs)
+			if r.rep.CPUPercent > 0 || r.rep.MemPercent > 0 {
+				meta += fmt.Sprintf(" · CPU <code>%.0f%%</code> · RAM <code>%.0f%%</code>", r.rep.CPUPercent, r.rep.MemPercent)
+			}
+			if r.rep.InboundsCount > 0 {
+				meta += fmt.Sprintf(" · <code>%d</code> اینباند", r.rep.InboundsCount)
+			}
+			lines = append(lines, fmt.Sprintf("🟢 <b>%s</b> — آنلاین (%s)", esc(s.Name), meta))
+			for _, nd := range r.rep.Nodes {
+				if !nd.Enabled {
+					lines = append(lines, fmt.Sprintf("   ⏸ %s — غیرفعال", esc(nd.Name)))
+					continue
+				}
+				totalNodes++
+				if nd.Online {
+					onlineNodes++
+					ndMeta := ""
+					if nd.CPUPercent > 0 || nd.MemPercent > 0 {
+						ndMeta = fmt.Sprintf(" (CPU <code>%.0f%%</code> · RAM <code>%.0f%%</code>)", nd.CPUPercent, nd.MemPercent)
+					}
+					lines = append(lines, fmt.Sprintf("   🟢 <b>%s</b> — آنلاین%s", esc(nd.Name), ndMeta))
+				} else {
+					lines = append(lines, fmt.Sprintf("   🔴 <b>%s</b> — آفلاین", esc(nd.Name)))
+				}
+			}
+		} else {
+			errMsg := strings.TrimSpace(r.rep.Error)
+			if len(errMsg) > 60 {
+				errMsg = errMsg[:60] + "..."
+			}
+			if errMsg != "" {
+				lines = append(lines, fmt.Sprintf("🔴 <b>%s</b> — آفلاین (<code>%s</code>)", esc(s.Name), esc(errMsg)))
+			} else {
+				lines = append(lines, fmt.Sprintf("🔴 <b>%s</b> — آفلاین", esc(s.Name)))
+			}
+		}
+	}
+
+	summary := fmt.Sprintf("▪ پنل‌های آنلاین: <b>%d/%d</b>", onlinePanels, totalPanels)
+	if totalNodes > 0 {
+		summary += fmt.Sprintf(" | نودهای آنلاین: <b>%d/%d</b>", onlineNodes, totalNodes)
+	}
+	lines = append([]string{summary, "────────────────────"}, lines...)
+
+	b.render(token, uid, msgID, b.formatCard(st, "وضعیت زنده سرورها و نودهای پنل", lines), [][]map[string]string{
+		{btn("↻ بررسی مجدد زنده", "ab:stats"), btn("‹ منوی ربات ادمین", "ab:home")},
 	})
 }
 
 func (b *Bot) showAdminMyStats(token string, uid, msgID int64, op *db.AdminBotOperator, st db.Settings) {
 	if op.ID <= 0 {
-		b.showAdminStatsReport(token, uid, msgID, st)
+		b.showAdminStatsReport(token, uid, msgID, op, st)
 		return
 	}
 	rep, err := b.store.GetAdminOperatorReport(b.botID, op.ID, 7)

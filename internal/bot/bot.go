@@ -1421,6 +1421,10 @@ func (b *Bot) qrBgPath() string {
 }
 
 func (b *Bot) sendMainMenu(token string, u *db.User, msgID int64, st db.Settings, isAdmin bool) {
+	if admOp, ok := b.resolveAdminOperator(u.ID, st); ok && db.BoolVal(st.AdminBotEnabled, true) {
+		b.showAdminBotHome(token, u, msgID, admOp, st)
+		return
+	}
 	hdr, inlineKB, replyKB := b.mainMenu(u, st, isAdmin)
 	var banner []byte
 	if st.WelcomePhotoEnabled && msgID == 0 {
@@ -1514,6 +1518,17 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 			return
 		}
 		admObj, isAdm := b.resolveAdmin(uid, st)
+		admOp, isOp := b.resolveAdminOperator(uid, st)
+		if isOp && db.BoolVal(st.AdminBotEnabled, true) {
+			isAdm = true
+			if admObj == nil {
+				admObj = &db.TGAdmin{
+					BotID: b.botID, TelegramID: uid, Name: admOp.Name,
+					SuperAdmin: admOp.SuperAdmin, CanPayments: admOp.CanPayments,
+					CanOrders: admOp.CanOrders, CanUsers: admOp.CanUsers, CanBroadcast: admOp.CanBroadcast,
+				}
+			}
+		}
 		if u != nil && u.Blocked && !isAdm {
 			b.answerCB(token, cbID, "حساب شما مسدود است")
 			return
@@ -1612,6 +1627,18 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 		return
 	}
 	admObj, isAdm := b.resolveAdmin(uid, st)
+	admOp, isOp := b.resolveAdminOperator(uid, st)
+	adminBotActive := isOp && db.BoolVal(st.AdminBotEnabled, true)
+	if adminBotActive {
+		isAdm = true
+		if admObj == nil {
+			admObj = &db.TGAdmin{
+				BotID: b.botID, TelegramID: uid, Name: admOp.Name,
+				SuperAdmin: admOp.SuperAdmin, CanPayments: admOp.CanPayments,
+				CanOrders: admOp.CanOrders, CanUsers: admOp.CanUsers, CanBroadcast: admOp.CanBroadcast,
+			}
+		}
+	}
 	if u.Blocked && !isAdm {
 		b.sendKB(token, uid, "✕ دسترسی حساب شما توسط مدیریت محدود شده است.", nil)
 		return
@@ -1653,9 +1680,19 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 
 	if strings.HasPrefix(text, "/") {
 		b.setState(uid, nil)
+		b.setAdminWiz(uid, nil)
 		cmd := strings.ToLower(strings.Fields(text)[0])
 		if at := strings.Index(cmd, "@"); at > 0 {
 			cmd = cmd[:at]
+		}
+		if adminBotActive {
+			switch cmd {
+			case "/lang", "/language":
+				b.sendLanguagePicker(token, uid, 0)
+			default:
+				b.showAdminBotHome(token, u, 0, admOp, st)
+			}
+			return
 		}
 		switch cmd {
 		case "/shop":
@@ -1727,6 +1764,45 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 			}
 			b.sendMainMenu(token, u, 0, st, false)
 		}
+		return
+	}
+
+	// Strict Admin-Only message & reply-keyboard router: admins NEVER touch customer MenuButtons or sendMainMenu!
+	if adminBotActive {
+		if cbData, ok := b.lookupReplyAction(uid, text); ok {
+			if strings.HasPrefix(cbData, "ab:") {
+				if cbData == "ab:home" || cbData == "ab:cl:refresh" {
+					b.setAdminWiz(uid, nil)
+				}
+				b.handleAdminBotCallback(token, u, 0, cbData, admOp, st)
+				return
+			}
+			if strings.HasPrefix(cbData, "mb:adm:") || strings.HasPrefix(cbData, "mb:lang:") || cbData == "mb:admin" {
+				b.setAdminWiz(uid, nil)
+				b.handleCallback(token, u, 0, cbData, admObj, st)
+				return
+			}
+			b.showAdminBotHome(token, u, 0, admOp, st)
+			return
+		}
+		if cbData, ok := b.matchAdminBotButton(text, u, admOp, st); ok {
+			b.setAdminWiz(uid, nil)
+			if strings.HasPrefix(cbData, "ab:") {
+				b.handleAdminBotCallback(token, u, 0, cbData, admOp, st)
+			} else {
+				b.handleCallback(token, u, 0, cbData, admObj, st)
+			}
+			return
+		}
+		if aw := b.getAdminWiz(uid); aw != nil {
+			b.handleAdminWizardInput(token, u, userMsgID, aw, text, admOp, st)
+			return
+		}
+		if active := b.getState(uid); active != nil {
+			b.handleWizardInput(token, u, userMsgID, active, text, caption, hasPhoto, st)
+			return
+		}
+		b.showAdminBotHome(token, u, 0, admOp, st)
 		return
 	}
 
@@ -2475,16 +2551,24 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 		if !isAdmin || !adm.SuperAdmin {
 			return
 		}
+		backCB := "mb:admin"
+		if _, ok := b.resolveAdminOperator(uid, st); ok && db.BoolVal(st.AdminBotEnabled, true) {
+			backCB = "ab:home"
+		}
 		b.render(token, uid, msgID, "▸ در حال ساخت و ارسال بکاپ...", nil)
 		if err := b.SendDatabaseBackup("Admin Manual"); err != nil {
-			b.render(token, uid, msgID, "✕ خطا در بکاپ: <code>"+esc(err.Error())+"</code>", [][]map[string]string{{btn("‹ پنل ادمین", "mb:admin")}})
+			b.render(token, uid, msgID, "✕ خطا در بکاپ: <code>"+esc(err.Error())+"</code>", [][]map[string]string{{btn("‹ منوی ربات ادمین", backCB)}})
 			return
 		}
-		b.render(token, uid, msgID, "✓ فایل بکاپ (.zip) ارسال شد.", [][]map[string]string{{btn("‹ پنل ادمین", "mb:admin")}})
+		b.render(token, uid, msgID, "✓ فایل بکاپ (.zip) ارسال شد.", [][]map[string]string{{btn("‹ منوی ربات ادمین", backCB)}})
 
 	case data == "mb:adm:pays":
+		backCB := "mb:admin"
+		if _, ok := b.resolveAdminOperator(uid, st); ok && db.BoolVal(st.AdminBotEnabled, true) {
+			backCB = "ab:home"
+		}
 		if !isAdmin || (!adm.SuperAdmin && !adm.CanPayments) {
-			b.render(token, uid, msgID, "✕ شما مجوز تایید تراکنش‌های مالی را ندارید.", [][]map[string]string{{btn("‹ پنل ادمین", "mb:admin")}})
+			b.render(token, uid, msgID, "✕ شما مجوز تایید تراکنش‌های مالی را ندارید.", [][]map[string]string{{btn("‹ منوی ربات ادمین", backCB)}})
 			return
 		}
 		pays, _ := b.store.ListPayments(b.botID, "waiting", 10)
@@ -2501,7 +2585,7 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 				btnS(fmt.Sprintf("× رد %s", p.RefCode), fmt.Sprintf("mb:adm:no:%d", p.ID), "danger", colOn),
 			})
 		}
-		kb = append(kb, []map[string]string{btn("‹ پنل ادمین", "mb:admin")})
+		kb = append(kb, []map[string]string{btn("‹ منوی ربات ادمین", backCB)})
 		b.render(token, uid, msgID, sb.String(), kb)
 
 	case strings.HasPrefix(data, "mb:adm:ok:"):

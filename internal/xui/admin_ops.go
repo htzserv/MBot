@@ -10,6 +10,9 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
+
+	"github.com/htzserv/MBot/internal/netutil"
 )
 
 type LiveClientRecord struct {
@@ -625,4 +628,260 @@ func (c *Client) SetClientEnabled(inboundIDs []int, uuid, email, subID string, t
 		return lastErr
 	}
 	return nil
+}
+
+
+type PanelNodeStatus struct {
+	ID         int64
+	Name       string
+	Address    string
+	Enabled    bool
+	Online     bool
+	StatusText string
+	CPUPercent float64
+	MemPercent float64
+}
+
+type PanelHealthReport struct {
+	Online        bool
+	LatencyMs     int64
+	CPUPercent    float64
+	MemPercent    float64
+	XrayState     string
+	InboundsCount int
+	Nodes         []PanelNodeStatus
+	Error         string
+}
+
+func jsonFloat64(v any) float64 {
+	switch t := v.(type) {
+	case float64:
+		return t
+	case int:
+		return float64(t)
+	case int64:
+		return float64(t)
+	case string:
+		s := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(t), "%"))
+		f, _ := strconv.ParseFloat(s, 64)
+		return f
+	default:
+		return 0
+	}
+}
+
+func parseNodeItems(arr []any) []PanelNodeStatus {
+	var out []PanelNodeStatus
+	for _, it := range arr {
+		m, ok := it.(map[string]any)
+		if !ok {
+			continue
+		}
+		name := jsonStr(m["name"])
+		if name == "" {
+			name = jsonStr(m["remark"])
+		}
+		if name == "" {
+			name = jsonStr(m["tag"])
+		}
+		if name == "" {
+			name = jsonStr(m["address"])
+		}
+		if name == "" {
+			continue
+		}
+		en := true
+		if _, has := m["enabled"]; has {
+			en = jsonBool(m["enabled"], true)
+		} else if _, has := m["enable"]; has {
+			en = jsonBool(m["enable"], true)
+		}
+		stStr := strings.ToLower(strings.TrimSpace(jsonStr(m["status"])))
+		online := false
+		if stStr != "" {
+			online = stStr == "online" || stStr == "connected" || stStr == "up" || stStr == "active" || stStr == "running" || stStr == "ok" || stStr == "true"
+		} else if _, has := m["online"]; has {
+			online = jsonBool(m["online"], false)
+		} else if _, has := m["isOnline"]; has {
+			online = jsonBool(m["isOnline"], false)
+		} else if _, has := m["connected"]; has {
+			online = jsonBool(m["connected"], false)
+		} else if _, has := m["isConnected"]; has {
+			online = jsonBool(m["isConnected"], false)
+		}
+		cpu := jsonFloat64(m["cpu"])
+		if cpu == 0 {
+			cpu = jsonFloat64(m["cpuPercent"])
+		}
+		mem := jsonFloat64(m["memPercent"])
+		if mem == 0 {
+			if mm, ok := m["mem"].(map[string]any); ok {
+				cur, tot := jsonFloat64(mm["current"]), jsonFloat64(mm["total"])
+				if tot > 0 {
+					mem = (cur / tot) * 100
+				}
+			} else {
+				mem = jsonFloat64(m["memory"])
+				if mem == 0 {
+					mem = jsonFloat64(m["mem"])
+				}
+			}
+		}
+		out = append(out, PanelNodeStatus{
+			ID:         jsonInt64(m["id"]),
+			Name:       name,
+			Address:    jsonStr(m["address"]),
+			Enabled:    en,
+			Online:     online,
+			StatusText: stStr,
+			CPUPercent: cpu,
+			MemPercent: mem,
+		})
+	}
+	return out
+}
+
+func extractNodesFromBody(body []byte) []PanelNodeStatus {
+	body = bytes.TrimPrefix(body, []byte{0xef, 0xbb, 0xbf})
+	var generic map[string]any
+	if json.Unmarshal(body, &generic) == nil && generic != nil {
+		if arr, ok := generic["obj"].([]any); ok {
+			if nodes := parseNodeItems(arr); len(nodes) > 0 {
+				return nodes
+			}
+		}
+		if objMap, ok := generic["obj"].(map[string]any); ok {
+			for _, k := range []string{"nodes", "list", "items", "servers"} {
+				if arr, ok := objMap[k].([]any); ok {
+					if nodes := parseNodeItems(arr); len(nodes) > 0 {
+						return nodes
+					}
+				}
+			}
+		}
+		for _, k := range []string{"nodes", "data", "list", "items"} {
+			if arr, ok := generic[k].([]any); ok {
+				if nodes := parseNodeItems(arr); len(nodes) > 0 {
+					return nodes
+				}
+			}
+		}
+	}
+	var rawArr []any
+	if json.Unmarshal(body, &rawArr) == nil {
+		if nodes := parseNodeItems(rawArr); len(nodes) > 0 {
+			return nodes
+		}
+	}
+	return nil
+}
+
+// FetchLivePanelHealth probes the 3X-UI master panel live (status + inbounds) and also queries
+// multi-node 3X-UI node endpoints so "وضعیت سرورها" shows real online/offline status for every node.
+func (c *Client) FetchLivePanelHealth() PanelHealthReport {
+	var rep PanelHealthReport
+	start := time.Now()
+	useBearer, authErr := c.ensureAuth()
+	if authErr != nil {
+		rep.Error = authErr.Error()
+		return rep
+	}
+	fastHC := netutil.MakeHTTPClient(7*time.Second, c.socksProxy, true)
+	if !useBearer && c.HTTP != nil && c.HTTP.Jar != nil {
+		fastHC.Jar = c.HTTP.Jar
+	}
+
+	doGet := func(apiPath string) ([]byte, int, error) {
+		var lastB []byte
+		var lastSt int
+		var lastErr error
+		for _, base := range c.candidateBases() {
+			req, err := http.NewRequest("GET", base+apiPath, nil)
+			if err != nil {
+				lastErr = err
+				continue
+			}
+			c.applyHeaders(req, useBearer)
+			resp, err := fastHC.Do(req)
+			if err != nil {
+				lastErr = err
+				continue
+			}
+			b, rerr := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+			resp.Body.Close()
+			lastB, lastSt, lastErr = b, resp.StatusCode, rerr
+			if resp.StatusCode != 404 {
+				return b, resp.StatusCode, rerr
+			}
+		}
+		return lastB, lastSt, lastErr
+	}
+
+	// 1. Live master server status (/panel/api/server/status)
+	if b, st, err := doGet("/panel/api/server/status"); err == nil && st == 200 {
+		b = bytes.TrimPrefix(b, []byte{0xef, 0xbb, 0xbf})
+		var out struct {
+			Success bool           `json:"success"`
+			Obj     map[string]any `json:"obj"`
+		}
+		if json.Unmarshal(b, &out) == nil && out.Success && out.Obj != nil {
+			rep.Online = true
+			rep.LatencyMs = time.Since(start).Milliseconds()
+			rep.CPUPercent = jsonFloat64(out.Obj["cpu"])
+			if mm, ok := out.Obj["mem"].(map[string]any); ok {
+				cur, tot := jsonFloat64(mm["current"]), jsonFloat64(mm["total"])
+				if tot > 0 {
+					rep.MemPercent = (cur / tot) * 100
+				}
+			}
+			if xr, ok := out.Obj["xray"].(map[string]any); ok {
+				rep.XrayState = jsonStr(xr["state"])
+			}
+			if nodes := extractNodesFromBody(b); len(nodes) > 0 {
+				rep.Nodes = nodes
+			}
+		}
+	}
+
+	// 2. Fallback / complement with /panel/api/inbounds/list
+	if b, st, err := doGet("/panel/api/inbounds/list"); err == nil && st == 200 {
+		b = bytes.TrimPrefix(b, []byte{0xef, 0xbb, 0xbf})
+		var out struct {
+			Success bool             `json:"success"`
+			Obj     []map[string]any `json:"obj"`
+		}
+		if json.Unmarshal(b, &out) == nil && out.Success {
+			if !rep.Online {
+				rep.Online = true
+				rep.LatencyMs = time.Since(start).Milliseconds()
+			}
+			rep.InboundsCount = len(out.Obj)
+		}
+	} else if !rep.Online {
+		if err != nil {
+			rep.Error = err.Error()
+		} else {
+			rep.Error = fmt.Sprintf("HTTP %d", st)
+		}
+		return rep
+	}
+
+	// 3. Probe multi-node 3X-UI node list endpoints if not already included in status
+	if len(rep.Nodes) == 0 {
+		for _, ep := range []string{
+			"/panel/api/nodes/list",
+			"/panel/api/nodes",
+			"/panel/api/node/list",
+			"/panel/api/server/nodes",
+			"/panel/api/server/nodes/list",
+		} {
+			if b, st, err := doGet(ep); err == nil && st == 200 {
+				if nodes := extractNodesFromBody(b); len(nodes) > 0 {
+					rep.Nodes = nodes
+					break
+				}
+			}
+		}
+	}
+	return rep
 }

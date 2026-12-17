@@ -242,7 +242,7 @@ func (s *Service) ProvisionCustomPlan(botID, userID int64, gb, days int, customN
 		dur = time.Duration(days) * 24 * time.Hour
 	}
 	resetDays := xui.ResetDaysFromPolicy(st.TrafficResetPolicy)
-	created, err := cli.AddClientToInboundsFull(inbIDs, email, totalBytes, dur, st.DefaultIPLimit, resetDays, "MBot Custom #"+ord.OrderCode)
+	created, err := cli.AddClientToInboundsFull(inbIDs, email, totalBytes, dur, 0, resetDays, "MBot Custom #"+ord.OrderCode)
 	if err != nil {
 		_ = s.Store.UpdateOrderDelivery(oid, "failed", email, "", "", "", err.Error(), 0)
 		return nil, err
@@ -275,7 +275,7 @@ func (s *Service) RenewOrder(orderID int64) (*db.Order, error) {
 	}
 	inbIDs := ParseInboundIDs(prod.InboundIDs, srv.InboundsJSON)
 	cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
-	newExp, err := cli.RenewClient(inbIDs, ord.ClientUUID, ord.ClientEmail, ord.SubID, prod.TrafficGB, prod.DurationDays, prod.IPLimit, "MBot Renew #"+ord.OrderCode)
+	newExp, err := cli.RenewClient(inbIDs, ord.ClientUUID, ord.ClientEmail, ord.SubID, prod.TrafficGB, prod.DurationDays, 0, "MBot Renew #"+ord.OrderCode)
 	if err != nil {
 		return nil, err
 	}
@@ -312,7 +312,7 @@ func (s *Service) AddOrderVolume(orderID int64, addGB int) (*db.Order, error) {
 	}
 	newTotal := curTotal + int64(addGB)*1024*1024*1024
 	st := s.Store.GetBotSettings(ord.BotID)
-	if err := cli.ModifyClientParams(inbIDs, ord.ClientUUID, ord.ClientEmail, ord.SubID, newTotal, curExpMs, st.DefaultIPLimit, xui.ResetDaysFromPolicy(st.TrafficResetPolicy), false, "MBot +"+strconv.Itoa(addGB)+"GB"); err != nil {
+	if err := cli.ModifyClientParams(inbIDs, ord.ClientUUID, ord.ClientEmail, ord.SubID, newTotal, curExpMs, 0, xui.ResetDaysFromPolicy(st.TrafficResetPolicy), false, "MBot +"+strconv.Itoa(addGB)+"GB"); err != nil {
 		return nil, err
 	}
 	return s.Store.GetOrder(ord.ID)
@@ -345,7 +345,7 @@ func (s *Service) AddOrderDays(orderID int64, addDays int) (*db.Order, error) {
 		curTotal = tr.Total
 	}
 	st := s.Store.GetBotSettings(ord.BotID)
-	if err := cli.ModifyClientParams(inbIDs, ord.ClientUUID, ord.ClientEmail, ord.SubID, curTotal, newExp*1000, st.DefaultIPLimit, xui.ResetDaysFromPolicy(st.TrafficResetPolicy), false, "MBot +"+strconv.Itoa(addDays)+"d"); err != nil {
+	if err := cli.ModifyClientParams(inbIDs, ord.ClientUUID, ord.ClientEmail, ord.SubID, curTotal, newExp*1000, 0, xui.ResetDaysFromPolicy(st.TrafficResetPolicy), false, "MBot +"+strconv.Itoa(addDays)+"d"); err != nil {
 		return nil, err
 	}
 	_ = s.Store.UpdateOrderExpiry(ord.ID, newExp)
@@ -379,7 +379,7 @@ func (s *Service) RevokeOrderSub(orderID int64) (*db.Order, error) {
 		}
 	}
 	st := s.Store.GetBotSettings(ord.BotID)
-	if err := cli.ModifyClientParams(inbIDs, ord.ClientUUID, ord.ClientEmail, newSubID, curTotal, curExpMs, st.DefaultIPLimit, -1, false, "MBot RevokeSub"); err != nil {
+	if err := cli.ModifyClientParams(inbIDs, ord.ClientUUID, ord.ClientEmail, newSubID, curTotal, curExpMs, 0, -1, false, "MBot RevokeSub"); err != nil {
 		return nil, err
 	}
 	subBase := strings.TrimRight(srv.SubBaseURL, "/")
@@ -459,10 +459,7 @@ func (s *Service) FulfillOrderOpts(orderID int64, sendNotify bool, customName st
 		if prod.DurationDays > 0 {
 			dur = time.Duration(prod.DurationDays) * 24 * time.Hour
 		}
-		ipLim := prod.IPLimit
-		if ipLim <= 0 {
-			ipLim = st.DefaultIPLimit
-		}
+		ipLim := 0
 		resetDays := xui.ResetDaysFromPolicy(st.TrafficResetPolicy)
 		created, err := cli.AddClientToInboundsFull(inbIDs, email, totalBytes, dur, ipLim, resetDays, note)
 		if err != nil {
