@@ -1069,8 +1069,7 @@ func (b *Bot) adminActionRotateCreds(token string, uid, msgID int64, op *db.Admi
 	b.store.RecordAdminActivity(db.AdminActivity{BotID: b.botID, AdminID: op.ID, AdminTGID: uid, AdminName: op.Name, Action: "rotate_creds", TargetEmail: t.Email, ServerID: srv.ID, ServerName: srv.Name, Note: "تعویض UUID + SubID"})
 	b.store.AddAuditLog(b.botID, op.Name, "adminbot.rotate", fmt.Sprintf("%s newSub=%s", t.Email, newSubID), "telegram")
 	b.setAdminTarget(uid, t)
-	b.adminActionSendCustomerCard(token, uid, st)
-	b.renderAdminTargetCard(token, uid, 0, t, op, st)
+	b.renderAdminTargetCard(token, uid, msgID, t, op, st)
 }
 
 func (b *Bot) adminActionToggleEnable(token string, uid, msgID int64, op *db.AdminBotOperator, st db.Settings) {
@@ -1296,8 +1295,7 @@ func (b *Bot) executeAdminCreateUser(token string, uid, msgID, serverID int64, c
 		InboundIDs: inbIDs,
 	}
 	b.setAdminTarget(uid, t)
-	b.adminActionSendCustomerCard(token, uid, st)
-	b.renderAdminTargetCard(token, uid, 0, t, op, st)
+	b.renderAdminTargetCard(token, uid, msgID, t, op, st)
 }
 
 // showAdminOrdersList fetches ALL live clients directly from the admin's 3X-UI panel(s)

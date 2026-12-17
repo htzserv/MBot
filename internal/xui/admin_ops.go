@@ -410,14 +410,29 @@ func (c *Client) RotateClientCredentials(inboundIDs []int, oldUUID, email string
 		if resetDays >= 0 {
 			upd["reset"] = resetDays
 		}
-		payload, _ := json.Marshal(upd)
-		body, status, postErr := c.doPanelJSONPost("/panel/api/clients/update/"+url.PathEscape(email), payload, true)
-		if postErr != nil {
-			if isTimeoutErr(postErr) {
-				if rec := c.verifyClientOnMaster(email); rec != nil && (rec.UUID == newUUID || rec.SubID == newSubID) {
-					return rec.UUID, rec.SubID, nil
+		payload, _ := json.Marshal(c.buildMirzaBearerUpdatePayload(email, upd))
+		body, status, masterCL, masterOK, postErr := c.doBearerWriteAsync(
+			"/panel/api/clients/update/"+url.PathEscape(email),
+			payload,
+			email,
+			func(cl map[string]any, exists bool) bool {
+				if !exists || cl == nil {
+					return false
 				}
+				return jsonStr(cl["id"]) == newUUID || jsonStr(cl["subId"]) == newSubID
+			},
+		)
+		if masterOK {
+			u, s := newUUID, newSubID
+			if v := jsonStr(masterCL["id"]); v != "" {
+				u = v
 			}
+			if v := jsonStr(masterCL["subId"]); v != "" {
+				s = v
+			}
+			return u, s, nil
+		}
+		if postErr != nil {
 			return "", "", fmt.Errorf("Bearer rotate request failed (HTTP %d): %w", status, postErr)
 		}
 		var out struct {
@@ -521,14 +536,19 @@ func (c *Client) SetClientEnabled(inboundIDs []int, uuid, email, subID string, t
 		if subID != "" {
 			upd["subId"] = subID
 		}
-		payload, _ := json.Marshal(upd)
-		body, status, postErr := c.doPanelJSONPost("/panel/api/clients/update/"+url.PathEscape(email), payload, true)
+		payload, _ := json.Marshal(c.buildMirzaBearerUpdatePayload(email, upd))
+		body, status, _, masterOK, postErr := c.doBearerWriteAsync(
+			"/panel/api/clients/update/"+url.PathEscape(email),
+			payload,
+			email,
+			func(cl map[string]any, exists bool) bool {
+				return exists && cl != nil && jsonBool(cl["enable"], !enable) == enable
+			},
+		)
+		if masterOK {
+			return nil
+		}
 		if postErr != nil {
-			if isTimeoutErr(postErr) {
-				if rec := c.verifyClientOnMaster(email); rec != nil && rec.Enable == enable {
-					return nil
-				}
-			}
 			return fmt.Errorf("Bearer toggle request failed (HTTP %d): %w", status, postErr)
 		}
 		var out struct {

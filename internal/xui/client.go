@@ -49,13 +49,14 @@ func ClearSessionCache(panelURL string) {
 }
 
 type Client struct {
-	BaseURL  string
-	AuthMode string // "auto" | "token" | "password"
-	Username string
-	Password string
-	APIToken string
-	HTTP     *http.Client
-	cacheKey string
+	BaseURL    string
+	AuthMode   string // "auto" | "token" | "password"
+	Username   string
+	Password   string
+	APIToken   string
+	HTTP       *http.Client
+	socksProxy string
+	cacheKey   string
 }
 
 func NewClient(panelURL, username, password, apiToken, socksProxy string) *Client {
@@ -89,13 +90,14 @@ func NewClientWithMode(panelURL, authMode, username, password, apiToken, socksPr
 	hc := netutil.MakeHTTPClient(90*time.Second, socksProxy, true)
 	hc.Jar = jar
 	return &Client{
-		BaseURL:  base,
-		AuthMode: mode,
-		Username: user,
-		Password: pass,
-		APIToken: tok,
-		HTTP:     hc,
-		cacheKey: key,
+		BaseURL:    base,
+		AuthMode:   mode,
+		Username:   user,
+		Password:   pass,
+		APIToken:   tok,
+		HTTP:       hc,
+		socksProxy: socksProxy,
+		cacheKey:   key,
 	}
 }
 
@@ -214,25 +216,188 @@ func (c *Client) verifyClientOnMaster(email string) *LiveClientRecord {
 	if rec, err := c.FindClientLive(email); err == nil && rec != nil {
 		return rec
 	}
-	time.Sleep(1500 * time.Millisecond)
+	time.Sleep(1200 * time.Millisecond)
 	if rec, err := c.FindClientLive(email); err == nil && rec != nil {
 		return rec
 	}
 	return nil
 }
 
+// getClientRawBearer performs a fast, cookie-less GET /panel/api/clients/get/{email} directly on the Master panel.
+// Returns (clientMap, inboundIDs, exists, reqOK). reqOK is true only when Master returned valid HTTP 200 JSON.
+func (c *Client) getClientRawBearer(email string) (map[string]any, []int, bool, bool) {
+	email = strings.TrimSpace(email)
+	if email == "" || strings.TrimSpace(c.APIToken) == "" {
+		return nil, nil, false, false
+	}
+	fastHC := netutil.MakeHTTPClient(6*time.Second, c.socksProxy, true)
+	for _, base := range c.candidateBases() {
+		req, err := http.NewRequest("GET", base+"/panel/api/clients/get/"+url.PathEscape(email), nil)
+		if err != nil {
+			continue
+		}
+		c.applyHeaders(req, true)
+		resp, err := fastHC.Do(req)
+		if err != nil {
+			continue
+		}
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
+		resp.Body.Close()
+		if resp.StatusCode == 404 {
+			continue
+		}
+		if resp.StatusCode != 200 {
+			return nil, nil, false, false
+		}
+		var out struct {
+			Success bool   `json:"success"`
+			Msg     string `json:"msg"`
+			Obj     struct {
+				Client     map[string]any `json:"client"`
+				InboundIDs []int          `json:"inboundIds"`
+			} `json:"obj"`
+		}
+		if json.Unmarshal(body, &out) != nil {
+			return nil, nil, false, false
+		}
+		if out.Success && len(out.Obj.Client) > 0 {
+			return out.Obj.Client, out.Obj.InboundIDs, true, true
+		}
+		return nil, nil, false, true
+	}
+	return nil, nil, false, false
+}
+
+// doPanelJSONPostWithClient posts JSON using an explicit http.Client (used for background node-sync completion).
+func (c *Client) doPanelJSONPostWithClient(hc *http.Client, apiPath string, jsonBody []byte, useBearer bool) ([]byte, int, error) {
+	var lastBody []byte
+	var lastCode int
+	var lastErr error
+	for _, base := range c.candidateBases() {
+		req, err := http.NewRequest("POST", base+apiPath, bytes.NewReader(jsonBody))
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		c.applyHeaders(req, useBearer)
+		resp, err := hc.Do(req)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		body, rerr := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
+		resp.Body.Close()
+		lastBody = body
+		lastCode = resp.StatusCode
+		lastErr = rerr
+		if resp.StatusCode != 404 {
+			return body, resp.StatusCode, rerr
+		}
+	}
+	return lastBody, lastCode, lastErr
+}
+
+// doBearerWriteAsync executes a Bearer write POST in a background goroutine (keeping the connection open up to 120s
+// so the Master server finishes syncing all remote nodes in the background) while simultaneously polling the Master
+// panel every 1s. As soon as EITHER the POST responds OR checkMaster confirms the change is committed on Master,
+// this returns immediately (typically 1.5-3s instead of waiting 30-90s for slow remote nodes!).
+func (c *Client) doBearerWriteAsync(apiPath string, jsonBody []byte, email string, checkMaster func(cl map[string]any, exists bool) bool) (body []byte, status int, masterCL map[string]any, masterConfirmed bool, err error) {
+	type postRes struct {
+		body   []byte
+		status int
+		err    error
+	}
+	resCh := make(chan postRes, 1)
+	bgHC := netutil.MakeHTTPClient(120*time.Second, c.socksProxy, true)
+	go func() {
+		b, st, e := c.doPanelJSONPostWithClient(bgHC, apiPath, jsonBody, true)
+		resCh <- postRes{body: b, status: st, err: e}
+	}()
+
+	if checkMaster == nil || strings.TrimSpace(email) == "" {
+		r := <-resCh
+		return r.body, r.status, nil, false, r.err
+	}
+
+	// First give fast Master responses 1.2s to win directly without any extra poll.
+	firstTimer := time.NewTimer(1200 * time.Millisecond)
+	defer firstTimer.Stop()
+	select {
+	case r := <-resCh:
+		return r.body, r.status, nil, false, r.err
+	case <-firstTimer.C:
+	}
+
+	// Poll Master panel every 1s up to 25s while the background POST continues syncing remote nodes.
+	ticker := time.NewTicker(1000 * time.Millisecond)
+	defer ticker.Stop()
+	maxPoll := time.NewTimer(25 * time.Second)
+	defer maxPoll.Stop()
+
+	checkNow := func() (map[string]any, bool) {
+		cl, _, exists, ok := c.getClientRawBearer(email)
+		if ok && checkMaster(cl, exists) {
+			return cl, true
+		}
+		return nil, false
+	}
+
+	if cl, ok := checkNow(); ok {
+		return nil, 200, cl, true, nil
+	}
+	for {
+		select {
+		case r := <-resCh:
+			return r.body, r.status, nil, false, r.err
+		case <-ticker.C:
+			if cl, ok := checkNow(); ok {
+				return nil, 200, cl, true, nil
+			}
+		case <-maxPoll.C:
+			// Fall back to awaiting the background POST result (up to its 120s timeout)
+			r := <-resCh
+			if r.err != nil {
+				if cl, ok := checkNow(); ok {
+					return nil, 200, cl, true, nil
+				}
+			}
+			return r.body, r.status, nil, false, r.err
+		}
+	}
+}
+
+// buildMirzaBearerUpdatePayload merges changes onto the existing client fields (matching Mirza XuiSingle::modify)
+// so limitIp, limitHwid, flow, comment, tgId, group, reset, and subId are preserved cleanly.
+func (c *Client) buildMirzaBearerUpdatePayload(email string, patchFields map[string]any) map[string]any {
+	upd := map[string]any{}
+	if cur, _, exists, ok := c.getClientRawBearer(email); ok && exists && cur != nil {
+		for _, k := range []string{"limitIp", "limitHwid", "flow", "comment", "tgId", "group", "reset", "totalGB", "expiryTime", "subId"} {
+			if v, has := cur[k]; has && v != nil {
+				upd[k] = v
+			}
+		}
+	}
+	upd["email"] = email
+	for k, v := range patchFields {
+		upd[k] = v
+	}
+	return upd
+}
+
 func (c *Client) applyHeaders(req *http.Request, useBearer bool) {
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", xuiUserAgent)
 	if req.Header.Get("Content-Type") == "" {
 		req.Header.Set("Content-Type", "application/json")
 	}
+	if useBearer && c.APIToken != "" {
+		// Match Mirza clean Bearer API headers (no Origin/Referer/CSRF interference)
+		req.Header.Set("Authorization", "Bearer "+c.APIToken)
+		return
+	}
+	req.Header.Set("User-Agent", xuiUserAgent)
 	if orig := c.originHeader(); orig != "" {
 		req.Header.Set("Origin", orig)
 		req.Header.Set("Referer", c.BaseURL+"/")
-	}
-	if useBearer && c.APIToken != "" {
-		req.Header.Set("Authorization", "Bearer "+c.APIToken)
 	}
 }
 
@@ -659,24 +824,40 @@ func (c *Client) RenewClient(inboundIDs []int, uuid, email, subID string, traffi
 		expMs = expUnix * 1000
 	}
 
-	// 1. Bearer Token API (/panel/api/clients/resetTraffic + /panel/api/clients/update)
+	// 1. Bearer Token API (Instant Master-First Async + Mirza field preservation)
 	if useBearer && email != "" {
-		_, _, _ = c.doPanelJSONPost("/panel/api/clients/resetTraffic/"+url.PathEscape(email), []byte("{}"), true)
-		updPayload, _ := json.Marshal(map[string]any{
-			"email":      email,
+		// Fire resetTraffic asynchronously in background so it never stalls renewal
+		go func() {
+			bgHC := netutil.MakeHTTPClient(60*time.Second, c.socksProxy, true)
+			_, _, _ = c.doPanelJSONPostWithClient(bgHC, "/panel/api/clients/resetTraffic/"+url.PathEscape(email), nil, true)
+		}()
+		patchFields := map[string]any{
 			"totalGB":    totalBytes,
 			"expiryTime": expMs,
 			"enable":     true,
-			"limitIp":    ipLimit,
-			"comment":    note,
-		})
-		body, status, postErr := c.doPanelJSONPost("/panel/api/clients/update/"+url.PathEscape(email), updPayload, true)
-		if postErr != nil {
-			if isTimeoutErr(postErr) {
-				if rec := c.verifyClientOnMaster(email); rec != nil && rec.Total == totalBytes && (expMs == 0 || rec.ExpiryTime == expMs) {
-					return expUnix, nil
+		}
+		if ipLimit > 0 {
+			patchFields["limitIp"] = ipLimit
+		}
+		if strings.TrimSpace(note) != "" {
+			patchFields["comment"] = note
+		}
+		updPayload, _ := json.Marshal(c.buildMirzaBearerUpdatePayload(email, patchFields))
+		body, status, _, masterOK, postErr := c.doBearerWriteAsync(
+			"/panel/api/clients/update/"+url.PathEscape(email),
+			updPayload,
+			email,
+			func(cl map[string]any, exists bool) bool {
+				if !exists || cl == nil {
+					return false
 				}
-			}
+				return jsonInt64(cl["totalGB"]) == totalBytes && (expMs == 0 || jsonInt64(cl["expiryTime"]) == expMs)
+			},
+		)
+		if masterOK {
+			return expUnix, nil
+		}
+		if postErr != nil {
 			return 0, fmt.Errorf("Bearer renew request failed (HTTP %d): %w", status, postErr)
 		}
 		var out struct {
@@ -766,7 +947,7 @@ func (c *Client) RenewClient(inboundIDs []int, uuid, email, subID string, traffi
 
 // FetchSubscriptionBody downloads a subscription link to analyze its protocols/ports.
 func FetchSubscriptionBody(subURL, socksProxy string) string {
-	hc := netutil.MakeHTTPClient(8*time.Second, socksProxy, true)
+	hc := netutil.MakeHTTPClient(3*time.Second, socksProxy, true)
 	req, err := http.NewRequest("GET", subURL, nil)
 	if err != nil {
 		return ""
@@ -818,9 +999,9 @@ func (c *Client) AddClientToInboundsFull(inboundIDs []int, email string, totalBy
 		expMs = expUnix * 1000
 	}
 
-	// Master-first Bearer API (/panel/api/clients/add).
-	// If the master panel takes longer than our HTTP timeout while syncing busy remote nodes,
-	// verify directly on the master panel: if the client is already saved on master, succeed immediately!
+	// Master-first Instant Async Bearer API (/panel/api/clients/add — Mirza-compatible).
+	// Runs POST in background (so Master finishes syncing remote nodes undisturbed) and returns INSTANTLY
+	// as soon as Master commits the client to its DB (usually 1.5-3 seconds!).
 	if useBearer {
 		cl := map[string]any{"email": email, "totalGB": totalBytes, "expiryTime": expMs,
 			"tgId": 0, "comment": note, "enable": true, "subId": subID}
@@ -830,48 +1011,87 @@ func (c *Client) AddClientToInboundsFull(inboundIDs []int, email string, totalBy
 		if resetDays > 0 {
 			cl["reset"] = resetDays
 		}
-		payload, _ := json.Marshal(map[string]any{"inboundIds": inboundIDs, "client": cl})
-		body, status, postErr := c.doPanelJSONPost("/panel/api/clients/add", payload, true)
-		if postErr != nil {
-			if isTimeoutErr(postErr) {
-				if rec := c.verifyClientOnMaster(email); rec != nil {
-					realUUID := rec.UUID
-					if realUUID == "" {
-						realUUID = uuid
-					}
-					realSub := rec.SubID
-					if realSub == "" {
-						realSub = subID
-					}
-					return &CreatedClient{Email: rec.Email, UUID: realUUID, SubID: realSub, ExpiresAt: expUnix}, nil
-				}
-			}
-			return nil, fmt.Errorf("Bearer create request failed (HTTP %d): %w", status, postErr)
-		}
-		var out struct {
-			Success bool           `json:"success"`
-			Msg     string         `json:"msg"`
-			Obj     map[string]any `json:"obj"`
-		}
-		if status == 200 && json.Unmarshal(body, &out) == nil && out.Success {
-			realUUID, realSub := uuid, subID
-			if out.Obj != nil {
-				if s := jsonStr(out.Obj["id"]); s != "" {
+		sendAdd := func(ids []int) (*CreatedClient, int, string, error) {
+			payload, _ := json.Marshal(map[string]any{"inboundIds": ids, "client": cl})
+			body, status, masterCL, masterOK, postErr := c.doBearerWriteAsync(
+				"/panel/api/clients/add",
+				payload,
+				email,
+				func(mcl map[string]any, exists bool) bool {
+					return exists && mcl != nil
+				},
+			)
+			if masterOK {
+				realUUID, realSub := uuid, subID
+				if s := jsonStr(masterCL["id"]); s != "" {
 					realUUID = s
-				} else if s := jsonStr(out.Obj["uuid"]); s != "" {
+				} else if s := jsonStr(masterCL["password"]); s != "" {
 					realUUID = s
 				}
-				if s := jsonStr(out.Obj["subId"]); s != "" {
+				if s := jsonStr(masterCL["subId"]); s != "" {
 					realSub = s
 				}
+				return &CreatedClient{Email: email, UUID: realUUID, SubID: realSub, ExpiresAt: expUnix}, 200, "", nil
 			}
-			return &CreatedClient{Email: email, UUID: realUUID, SubID: realSub, ExpiresAt: expUnix}, nil
-		}
-		if c.AuthMode == "token" || (status != 404 && status != 405) {
+			if postErr != nil {
+				return nil, status, "", fmt.Errorf("Bearer create request failed (HTTP %d): %w", status, postErr)
+			}
+			var out struct {
+				Success bool           `json:"success"`
+				Msg     string         `json:"msg"`
+				Obj     map[string]any `json:"obj"`
+			}
+			if status == 200 && json.Unmarshal(body, &out) == nil && out.Success {
+				realUUID, realSub := uuid, subID
+				if out.Obj != nil {
+					if s := jsonStr(out.Obj["id"]); s != "" {
+						realUUID = s
+					} else if s := jsonStr(out.Obj["uuid"]); s != "" {
+						realUUID = s
+					}
+					if s := jsonStr(out.Obj["subId"]); s != "" {
+						realSub = s
+					}
+				}
+				return &CreatedClient{Email: email, UUID: realUUID, SubID: realSub, ExpiresAt: expUnix}, 200, "", nil
+			}
 			msg := out.Msg
 			if msg == "" {
 				msg = bodySnippet(body)
 			}
+			return nil, status, msg, nil
+		}
+
+		cc, status, msg, reqErr := sendAdd(inboundIDs)
+		if cc != nil {
+			return cc, nil
+		}
+		// Mirza-style auto-filter: if add failed due to stale/deleted inbound IDs, fetch alive IDs and retry!
+		if status != 404 && status != 405 {
+			if aliveInbs, lerr := c.ListInbounds(); lerr == nil && len(aliveInbs) > 0 {
+				aliveSet := map[int]bool{}
+				for _, inb := range aliveInbs {
+					aliveSet[inb.ID] = true
+				}
+				var kept []int
+				for _, id := range inboundIDs {
+					if aliveSet[id] {
+						kept = append(kept, id)
+					}
+				}
+				if len(kept) > 0 && len(kept) < len(inboundIDs) {
+					cc2, st2, msg2, reqErr2 := sendAdd(kept)
+					if cc2 != nil {
+						return cc2, nil
+					}
+					status, msg, reqErr = st2, msg2, reqErr2
+				}
+			}
+		}
+		if reqErr != nil {
+			return nil, reqErr
+		}
+		if c.AuthMode == "token" || (status != 404 && status != 405) {
 			return nil, fmt.Errorf("Bearer create rejected (HTTP %d): %s", status, msg)
 		}
 		if lerr := c.Login(false); lerr != nil {
@@ -936,52 +1156,77 @@ func (c *Client) ModifyClientParams(inboundIDs []int, uuid, email, newSubID stri
 		return err
 	}
 	if useBearer && email != "" {
-		if resetTraffic {
-			_, _, rerr := c.doPanelJSONPost("/panel/api/clients/resetTraffic/"+url.PathEscape(email), []byte("{}"), true)
-			if totalBytes < 0 && expMs < 0 && newSubID == "" {
-				if rerr == nil {
+		if resetTraffic && totalBytes < 0 && expMs < 0 && newSubID == "" {
+			body, status, _, masterOK, rerr := c.doBearerWriteAsync(
+				"/panel/api/clients/resetTraffic/"+url.PathEscape(email),
+				nil,
+				email,
+				func(_ map[string]any, exists bool) bool {
+					if !exists {
+						return false
+					}
+					tr, terr := c.GetClientTraffic(email)
+					return terr == nil && tr != nil && (tr.Up+tr.Down) == 0
+				},
+			)
+			if masterOK {
+				return nil
+			}
+			if rerr == nil && status == 200 {
+				var out struct{ Success bool `json:"success"` }
+				if json.Unmarshal(body, &out) == nil && out.Success {
 					return nil
 				}
-				if isTimeoutErr(rerr) {
-					if rec := c.verifyClientOnMaster(email); rec != nil && (rec.Up+rec.Down) == 0 {
-						return nil
-					}
-				}
 			}
+			if rerr != nil {
+				return fmt.Errorf("Bearer resetTraffic failed (HTTP %d): %w", status, rerr)
+			}
+			return fmt.Errorf("Bearer resetTraffic rejected (HTTP %d): %s", status, bodySnippet(body))
 		}
-		upd := map[string]any{
-			"email":   email,
-			"enable":  true,
-			"comment": note,
+		if resetTraffic {
+			go func() {
+				bgHC := netutil.MakeHTTPClient(60*time.Second, c.socksProxy, true)
+				_, _, _ = c.doPanelJSONPostWithClient(bgHC, "/panel/api/clients/resetTraffic/"+url.PathEscape(email), nil, true)
+			}()
+		}
+		patchFields := map[string]any{"enable": true}
+		if strings.TrimSpace(note) != "" {
+			patchFields["comment"] = note
 		}
 		if totalBytes >= 0 {
-			upd["totalGB"] = totalBytes
+			patchFields["totalGB"] = totalBytes
 		}
 		if expMs >= 0 {
-			upd["expiryTime"] = expMs
+			patchFields["expiryTime"] = expMs
 		}
 		if newSubID != "" {
-			upd["subId"] = newSubID
+			patchFields["subId"] = newSubID
 		}
 		if ipLimit > 0 {
-			upd["limitIp"] = ipLimit
+			patchFields["limitIp"] = ipLimit
 		}
 		if resetDays >= 0 {
-			upd["reset"] = resetDays
+			patchFields["reset"] = resetDays
 		}
-		updPayload, _ := json.Marshal(upd)
-		body, status, postErr := c.doPanelJSONPost("/panel/api/clients/update/"+url.PathEscape(email), updPayload, true)
-		if postErr != nil {
-			if isTimeoutErr(postErr) {
-				if rec := c.verifyClientOnMaster(email); rec != nil {
-					okVol := totalBytes < 0 || rec.Total == totalBytes
-					okExp := expMs < 0 || rec.ExpiryTime == expMs
-					okSub := newSubID == "" || rec.SubID == newSubID
-					if okVol && okExp && okSub {
-						return nil
-					}
+		updPayload, _ := json.Marshal(c.buildMirzaBearerUpdatePayload(email, patchFields))
+		body, status, _, masterOK, postErr := c.doBearerWriteAsync(
+			"/panel/api/clients/update/"+url.PathEscape(email),
+			updPayload,
+			email,
+			func(cl map[string]any, exists bool) bool {
+				if !exists || cl == nil {
+					return false
 				}
-			}
+				okVol := totalBytes < 0 || jsonInt64(cl["totalGB"]) == totalBytes
+				okExp := expMs < 0 || jsonInt64(cl["expiryTime"]) == expMs
+				okSub := newSubID == "" || jsonStr(cl["subId"]) == newSubID
+				return okVol && okExp && okSub
+			},
+		)
+		if masterOK {
+			return nil
+		}
+		if postErr != nil {
 			return fmt.Errorf("Bearer update request failed (HTTP %d): %w", status, postErr)
 		}
 		var out struct {
@@ -1110,13 +1355,18 @@ func (c *Client) DeleteClient(inboundIDs []int, uuid, email string) error {
 		return err
 	}
 	if useBearer && strings.TrimSpace(email) != "" {
-		body, status, postErr := c.doPanelJSONPost("/panel/api/clients/del/"+url.PathEscape(email), []byte("{}"), true)
+		body, status, _, masterOK, postErr := c.doBearerWriteAsync(
+			"/panel/api/clients/del/"+url.PathEscape(email),
+			nil,
+			email,
+			func(_ map[string]any, exists bool) bool {
+				return !exists
+			},
+		)
+		if masterOK {
+			return nil
+		}
 		if postErr != nil {
-			if isTimeoutErr(postErr) {
-				if rec := c.verifyClientOnMaster(email); rec == nil {
-					return nil
-				}
-			}
 			return fmt.Errorf("Bearer delete request failed (HTTP %d): %w", status, postErr)
 		}
 		var out struct {
