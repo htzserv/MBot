@@ -374,7 +374,21 @@ func (s *Store) ListOrdersByAdmin(botID, adminID int64, limit int) ([]Order, err
 	return out, nil
 }
 
+func (s *Store) ResetAdminOperatorStats(botID, adminID int64) (int64, error) {
+	botID = normBotID(botID)
+	res, err := s.db.Exec("DELETE FROM admin_activities WHERE bot_id=? AND admin_id=?", botID, adminID)
+	if err != nil {
+		return 0, err
+	}
+	n, _ := res.RowsAffected()
+	return n, nil
+}
+
 func (s *Store) GetAdminOperatorReport(botID, adminID int64, rangeDays int) (*AdminOperatorReport, error) {
+	return s.GetAdminOperatorReportRange(botID, adminID, rangeDays, 0, 0)
+}
+
+func (s *Store) GetAdminOperatorReportRange(botID, adminID int64, rangeDays int, fromTs, toTs int64) (*AdminOperatorReport, error) {
 	botID = normBotID(botID)
 	op, err := s.GetAdminBotOperatorByID(botID, adminID)
 	if err != nil {
@@ -388,20 +402,26 @@ func (s *Store) GetAdminOperatorReport(botID, adminID int64, rangeDays int) (*Ad
 		Orders:     []Order{},
 	}
 
-	var cutoff int64
-	if rangeDays > 0 {
-		cutoff = time.Now().AddDate(0, 0, -rangeDays).Unix()
+	useCustomRange := fromTs > 0 || toTs > 0
+	where := "bot_id=? AND admin_id=?"
+	args := []any{botID, adminID}
+	if useCustomRange {
+		if fromTs > 0 {
+			where += " AND created_at>=?"
+			args = append(args, fromTs)
+		}
+		if toTs > 0 {
+			where += " AND created_at<=?"
+			args = append(args, toTs)
+		}
+	} else if rangeDays > 0 {
+		cutoff := time.Now().AddDate(0, 0, -rangeDays).Unix()
+		where += " AND created_at>=?"
+		args = append(args, cutoff)
 	}
 
-	// Aggregate totals within selected range
-	var rows *sql.Rows
-	if cutoff > 0 {
-		rows, err = s.db.Query(`SELECT id, bot_id, admin_id, admin_tg_id, admin_name, action, target_email, server_id, server_name, volume_gb, days, cost_irr, note, created_at
-			FROM admin_activities WHERE bot_id=? AND admin_id=? AND created_at>=? ORDER BY id DESC LIMIT 200`, botID, adminID, cutoff)
-	} else {
-		rows, err = s.db.Query(`SELECT id, bot_id, admin_id, admin_tg_id, admin_name, action, target_email, server_id, server_name, volume_gb, days, cost_irr, note, created_at
-			FROM admin_activities WHERE bot_id=? AND admin_id=? ORDER BY id DESC LIMIT 200`, botID, adminID)
-	}
+	rows, err := s.db.Query(`SELECT id, bot_id, admin_id, admin_tg_id, admin_name, action, target_email, server_id, server_name, volume_gb, days, cost_irr, note, created_at
+		FROM admin_activities WHERE `+where+` ORDER BY id DESC LIMIT 500`, args...)
 	if err == nil {
 		defer rows.Close()
 		for rows.Next() {
@@ -443,15 +463,41 @@ func (s *Store) GetAdminOperatorReport(botID, adminID int64, rangeDays int) (*Ad
 		}
 	}
 
-	// Build daily breakdown chart (7 days or 14 days)
-	chartDays := rangeDays
-	if chartDays <= 0 || chartDays > 14 {
-		chartDays = 7
-	}
+	// Build daily breakdown chart (supports custom from/to dates, 1d, 3d, 7d, 14d)
 	now := time.Now()
-	todayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
-	for i := chartDays - 1; i >= 0; i-- {
-		d0 := todayStart.AddDate(0, 0, -i)
+	loc := now.Location()
+	todayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, loc)
+	var startDay, endDay time.Time
+	if useCustomRange {
+		if fromTs > 0 {
+			t0 := time.Unix(fromTs, 0).In(loc)
+			startDay = time.Date(t0.Year(), t0.Month(), t0.Day(), 0, 0, 0, 0, loc)
+		} else {
+			startDay = todayStart.AddDate(0, 0, -6)
+		}
+		if toTs > 0 {
+			t1 := time.Unix(toTs, 0).In(loc)
+			endDay = time.Date(t1.Year(), t1.Month(), t1.Day(), 0, 0, 0, 0, loc)
+		} else {
+			endDay = todayStart
+		}
+		if endDay.Before(startDay) {
+			endDay = startDay
+		}
+		if int(endDay.Sub(startDay).Hours()/24) > 30 {
+			startDay = endDay.AddDate(0, 0, -30)
+		}
+	} else {
+		chartDays := rangeDays
+		if chartDays <= 0 {
+			chartDays = 7
+		} else if chartDays > 14 {
+			chartDays = 14
+		}
+		endDay = todayStart
+		startDay = todayStart.AddDate(0, 0, -(chartDays - 1))
+	}
+	for d0 := startDay; !d0.After(endDay); d0 = d0.AddDate(0, 0, 1) {
 		d1 := d0.AddDate(0, 0, 1)
 		ts0, ts1 := d0.Unix(), d1.Unix()
 		var ds AdminDailyStat

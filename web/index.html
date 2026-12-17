@@ -414,7 +414,7 @@ tr:last-child td { border-bottom: 0; }
 }
 
 
-/* v0.7.0.0 Airy Single-Focus Page Polish */
+/* v0.7.0.2 Airy Single-Focus Page Polish */
 .page-wrap { max-width: 1120px; }
 .page-narrow { max-width: 780px; }
 .page-desc { font-size: 12.5px; color: var(--mut); margin: -4px 0 16px; line-height: 1.7; }
@@ -425,7 +425,7 @@ tr:last-child td { border-bottom: 0; }
 .filter-pills .btn.active { background: var(--ac-s); color: var(--ac); border-color: var(--bd-hi); }
 
 
-/* v0.7.0.0 Analytics Chart & Ctrl+K Command Palette */
+/* v0.7.0.2 Analytics Chart & Ctrl+K Command Palette */
 .an-chart { display: flex; align-items: flex-end; gap: 8px; height: 140px; padding: 14px 8px 4px; background: var(--sf3); border: 1px solid var(--bd); border-radius: 12px; }
 .an-col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 5px; height: 100%; justify-content: flex-end; min-width: 0; }
 .an-bar-wrap { width: 100%; max-width: 34px; flex: 1; display: flex; align-items: flex-end; }
@@ -437,7 +437,7 @@ tr:last-child td { border-bottom: 0; }
 .cmdk-item:hover { background: var(--ac-s); border-color: var(--bd-hi); color: var(--ac); }
 
 
-/* v0.7.0.0 Interactive Dynamic Menu Button Builder */
+/* v0.7.0.2 Interactive Dynamic Menu Button Builder */
 .mb-btn-chip {
   cursor: pointer; position: relative; transition: transform .12s ease, box-shadow .15s ease, outline .15s ease;
   user-select: none;
@@ -468,7 +468,7 @@ tr:last-child td { border-bottom: 0; }
 }
 
 
-/* v0.7.0.0 Extended 10 Button Colors, Animations, Message Shape Studio & QR Gallery */
+/* v0.7.0.2 Extended 10 Button Colors, Animations, Message Shape Studio & QR Gallery */
 .tg-sim-btn.st-purple { background: linear-gradient(135deg,#7c3aed,#a855f7) !important; border-color: #a855f7 !important; color: #fff !important; }
 .tg-sim-btn.st-amber  { background: linear-gradient(135deg,#d97706,#f59e0b) !important; border-color: #fbbf24 !important; color: #fff !important; }
 .tg-sim-btn.st-yellow { background: linear-gradient(135deg,#ca8a04,#eab308) !important; border-color: #facc15 !important; color: #0f172a !important; }
@@ -517,7 +517,7 @@ tr:last-child td { border-bottom: 0; }
 @media (max-width: 640px) { .mb-color-grid { grid-template-columns: repeat(2, 1fr); } .qr-tpl-grid { grid-template-columns: repeat(2, 1fr); } }
 
 
-/* v0.7.0.0 Boot Splash & 4-Card Auto/System Theme Grid */
+/* v0.7.0.2 Boot Splash & 4-Card Auto/System Theme Grid */
 .boot-splash {
   position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center;
   background: var(--bg); color: var(--tx); padding: 20px; transition: opacity .2s ease;
@@ -535,7 +535,7 @@ tr:last-child td { border-bottom: 0; }
 .ui-theme-grid { grid-template-columns: repeat(2, 1fr); }
 
 
-/* v0.7.0.0 Unified Telegram Bot Profile Studio */
+/* v0.7.0.2 Unified Telegram Bot Profile Studio */
 .bp-card-sim {
   background: linear-gradient(180deg, #0d1629, #09101f);
   border: 1px solid rgba(148,163,184,.2); border-radius: 16px; padding: 18px; color: #f1f5f9;
@@ -553,7 +553,7 @@ tr:last-child td { border-bottom: 0; }
 .bp-char-cnt { font-size: 10.5px; font-family: var(--mono); color: var(--mut); float: inline-end; }
 
 
-/* v0.7.0.0 Centered Menus, Centered Pages & Clean Merged Sub-Tab Bar */
+/* v0.7.0.2 Centered Menus, Centered Pages & Clean Merged Sub-Tab Bar */
 .content { margin-inline: auto; }
 .page-wrap, .page-narrow { margin-inline: auto; width: 100%; }
 .nav-btn { outline: none; transition: background .15s ease, color .15s ease, border-color .15s ease; }
@@ -575,14 +575,14 @@ tr:last-child td { border-bottom: 0; }
 .st-tab:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--bd-hi); }
 
 
-/* v0.7.0.0 Search Button & Magnifying Glass Icon Polish */
+/* v0.7.0.2 Search Button & Magnifying Glass Icon Polish */
 .search-trig { display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; height: 32px; }
 .search-trig svg { flex-shrink: 0; color: var(--ac); }
 .search-kbd { font-size: 10.5px; color: var(--mut); background: var(--sf3); border: 1px solid var(--bd); border-radius: 5px; padding: 1px 5px; line-height: 1.3; }
 @media (max-width: 640px) { .search-kbd { display: none; } }
 
 
-/* v0.7.0.0 Auto-Growing Spacious Textareas & Smooth Page Scrolling */
+/* v0.7.0.2 Auto-Growing Spacious Textareas & Smooth Page Scrolling */
 html { overflow-y: auto; scroll-behavior: smooth; }
 .content { padding-bottom: 56px; }
 .ta {
@@ -597,6 +597,22 @@ html { overflow-y: auto; scroll-behavior: smooth; }
   max-height: 360px;
   overflow-y: auto;
 }
+
+
+/* v0.7.0.2 Clean Sidebar Focus Ring & Admin Date Range Bar */
+.rail-h-btn { outline: none; }
+.rail-h-btn:focus-visible { box-shadow: 0 0 0 2px var(--bd-hi); }
+.abd-range-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  padding: 12px 18px; border-top: 1px solid var(--bd); background: var(--sf3);
+}
+.abd-date-grp { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.abd-date-grp label { font-size: 11.5px; font-weight: 700; color: var(--mut); }
+.abd-date-in {
+  height: 32px; padding: 0 9px; font-size: 12px; font-family: var(--mono);
+  background: var(--sf); border: 1px solid var(--bd); border-radius: 8px; color: var(--tx); outline: none;
+}
+.abd-date-in:focus { border-color: var(--ac); }
 
 </style>
 </head>
@@ -621,7 +637,7 @@ html { overflow-y: auto; scroll-behavior: smooth; }
       <div class="brand-ic">M</div>
       <div>
         <div style="font-weight:800;font-size:16px;" id="auth-brand">MBot NOC</div>
-        <div class="mono" style="font-size:11px;color:var(--mut);" id="auth-ver">v0.7.0.0 · Go Edition</div>
+        <div class="mono" style="font-size:11px;color:var(--mut);" id="auth-ver">v0.7.0.2 · Go Edition</div>
       </div>
     </div>
 
@@ -730,7 +746,7 @@ html { overflow-y: auto; scroll-behavior: smooth; }
         <div class="brand-ic" style="width:34px;height:34px;font-size:15px;">M</div>
         <div>
           <div style="font-weight:800;font-size:14px;" id="nav-brand">MBot NOC</div>
-          <div class="mono" style="font-size:10.5px;color:var(--mut);" id="nav-ver">v0.7.0.0</div>
+          <div class="mono" style="font-size:10.5px;color:var(--mut);" id="nav-ver">v0.7.0.2</div>
         </div>
       </div>
       <button type="button" class="btn ic sm" id="btn-rail-all" onclick="toggleAllRailGroups()" title="باز / بسته کردن همه دسته‌ها">
@@ -824,6 +840,29 @@ html { overflow-y: auto; scroll-behavior: smooth; }
       </div></div>
     </div>
 
+
+    <!-- Group 3.5: Dedicated Admins Hub -->
+    <div class="rail-grp" data-grp="admins">
+      <button type="button" class="rail-h-btn" onclick="toggleRailGroup('admins')">
+        <span class="rail-h-l"><span>مدیریت ادمین‌ها</span><span class="rail-h-cnt">3</span></span>
+        <svg class="rail-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
+      </button>
+      <div class="rail-items"><div class="rail-items-in">
+        <button class="nav-btn" data-t="set:admin_bot" onclick="goSettingsTab('admin_bot')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><circle cx="12" cy="11" r="3"/></svg>
+          <span>ربات ادمین و گزارش‌ها</span>
+        </button>
+        <button class="nav-btn super-only" data-t="set:web_admins" onclick="goSettingsTab('web_admins')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          <span>ادمین‌های پنل وب</span>
+        </button>
+        <button class="nav-btn" data-t="set:tg_admins" onclick="goSettingsTab('tg_admins')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
+          <span>ادمین‌های تلگرام</span>
+        </button>
+      </div></div>
+    </div>
+
     <!-- Group 4: Finance & Gateways -->
     <div class="rail-grp" data-grp="finance">
       <button type="button" class="rail-h-btn" onclick="toggleRailGroup('finance')">
@@ -854,10 +893,10 @@ html { overflow-y: auto; scroll-behavior: smooth; }
       </div></div>
     </div>
 
-    <!-- Group 5: Panel Settings & Appearance (4 clean items) -->
+    <!-- Group 5: Panel Settings & Appearance (3 clean items) -->
     <div class="rail-grp" data-grp="panel_settings">
       <button type="button" class="rail-h-btn" onclick="toggleRailGroup('panel_settings')">
-        <span class="rail-h-l"><span>تنظیمات و ظاهر پنل</span><span class="rail-h-cnt">4</span></span>
+        <span class="rail-h-l"><span>تنظیمات و ظاهر پنل</span><span class="rail-h-cnt">3</span></span>
         <svg class="rail-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
       </button>
       <div class="rail-items"><div class="rail-items-in">
@@ -865,10 +904,7 @@ html { overflow-y: auto; scroll-behavior: smooth; }
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
           <span>ظاهر و تم داشبورد</span>
         </button>
-        <button class="nav-btn" data-t="set:tg_admins" onclick="goSettingsTab('tg_admins')">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
-          <span>ادمین‌ها و دسترسی‌ها</span>
-        </button>
+
         <button class="nav-btn super-only" data-t="set:ssl" onclick="goSettingsTab('ssl')">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
           <span>دامنه و گواهی SSL</span>
@@ -927,7 +963,7 @@ html { overflow-y: auto; scroll-behavior: smooth; }
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
           </span>
           <span class="ver-dot" id="nav-ver-dot"></span>
-          <span class="mono" id="nav-ver-lbl">v0.7.0.0</span>
+          <span class="mono" id="nav-ver-lbl">v0.7.0.2</span>
           <span class="ver-upd-drawer" id="nav-ver-drawer">
             <span style="opacity:.65">•</span>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
@@ -1249,7 +1285,7 @@ html { overflow-y: auto; scroll-behavior: smooth; }
         </div>
 
 
-        <!-- 5.1B Dedicated Admin Bot Section & Per-Admin Profile/Billing/Analytics (v0.7.0.0) -->
+        <!-- 5.1B Dedicated Admin Bot Section & Per-Admin Profile/Billing/Analytics (v0.7.0.2) -->
         <div id="st-pane-admin_bot" class="st-pane">
           <div class="page-wrap">
 
@@ -1398,11 +1434,24 @@ html { overflow-y: auto; scroll-behavior: smooth; }
                   <div style="display:flex;gap:7px;align-items:center;flex-wrap:wrap;">
                     <span class="pill ok mono" id="abd-bal-pill">موجودی: 0 T</span>
                     <button type="button" class="btn ok sm" onclick="chargeActiveAdmin()">+/- شارژ کیف پول</button>
-                    <div class="filter-pills">
-                      <button type="button" class="btn sm active" data-adr="7" onclick="setAdminReportRange(7)">۷ روز اخیر</button>
-                      <button type="button" class="btn sm" data-adr="30" onclick="setAdminReportRange(30)">۳۰ روز اخیر</button>
-                      <button type="button" class="btn sm" data-adr="0" onclick="setAdminReportRange(0)">کل تاریخچه</button>
-                    </div>
+                    <button type="button" class="btn bad sm" id="btn-abd-reset" onclick="resetActiveAdminStats()">↻ ریست آمار</button>
+                  </div>
+                </div>
+                <div class="abd-range-bar">
+                  <div class="filter-pills">
+                    <button type="button" class="btn sm" data-adr="1" onclick="setAdminReportRange(1)">امروز</button>
+                    <button type="button" class="btn sm" data-adr="3" onclick="setAdminReportRange(3)">۳ روز گذشته</button>
+                    <button type="button" class="btn sm active" data-adr="7" onclick="setAdminReportRange(7)">۷ روز اخیر</button>
+                    <button type="button" class="btn sm" data-adr="30" onclick="setAdminReportRange(30)">۳۰ روز اخیر</button>
+                    <button type="button" class="btn sm" data-adr="0" onclick="setAdminReportRange(0)">کل تاریخچه</button>
+                  </div>
+                  <div class="abd-date-grp">
+                    <label for="abd-from">از تاریخ:</label>
+                    <input type="date" id="abd-from" class="abd-date-in">
+                    <label for="abd-to">تا تاریخ:</label>
+                    <input type="date" id="abd-to" class="abd-date-in">
+                    <button type="button" class="btn pri sm" onclick="applyAdminCustomDates()">اعمال بازه</button>
+                    <button type="button" class="btn sm hidden" id="btn-abd-clr-dt" onclick="clearAdminCustomDates()">پاک کردن</button>
                   </div>
                 </div>
               </div>
@@ -3261,16 +3310,41 @@ window.addEventListener('error', (ev) => {
   }
 });
 
+window.addEventListener('unhandledrejection', (ev) => {
+  const sp = $('boot-splash');
+  if (sp && !sp.classList.contains('hidden')) {
+    if ($('boot-title')) $('boot-title').textContent = 'خطا در اتصال به پنل';
+    if ($('boot-msg')) $('boot-msg').textContent = (ev && ev.reason && ev.reason.message) ? ev.reason.message : 'لطفاً تلاش مجدد یا پاکسازی کش را بزنید';
+    if ($('boot-spin')) $('boot-spin').classList.add('hidden');
+    if ($('boot-err-actions')) $('boot-err-actions').classList.remove('hidden');
+  }
+});
+
+// Safety net: if boot splash is still open after 6s, reveal Retry & Clear Cache buttons automatically
+setTimeout(() => {
+  const sp = $('boot-splash');
+  if (sp && !sp.classList.contains('hidden') && $('boot-err-actions')) {
+    $('boot-err-actions').classList.remove('hidden');
+  }
+}, 6000);
+
 async function boot() {
   try {
-    const res = await fetch('/api/meta?_t=' + Date.now(), { cache: 'no-store' });
+    const ac = new AbortController();
+    const tm = setTimeout(() => ac.abort(), 5000);
+    let res;
+    try {
+      res = await fetch('/api/meta?_t=' + Date.now(), { cache: 'no-store', signal: ac.signal });
+    } finally {
+      clearTimeout(tm);
+    }
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const meta = await res.json();
     BOOT_RETRIES = 0;
-    if ($('auth-ver')) $('auth-ver').textContent = 'v' + (meta.version || '0.7.0.0') + ' · Go Edition';
-    if ($('nav-ver')) $('nav-ver').textContent = 'v' + (meta.version || '0.7.0.0');
-    if ($('nav-ver-lbl')) $('nav-ver-lbl').textContent = 'v' + (meta.version || '0.7.0.0');
-    if ($('upd-cur-ver')) $('upd-cur-ver').textContent = 'v' + (meta.version || '0.7.0.0');
+    if ($('auth-ver')) $('auth-ver').textContent = 'v' + (meta.version || '0.7.0.2') + ' · Go Edition';
+    if ($('nav-ver')) $('nav-ver').textContent = 'v' + (meta.version || '0.7.0.2');
+    if ($('nav-ver-lbl')) $('nav-ver-lbl').textContent = 'v' + (meta.version || '0.7.0.2');
+    if ($('upd-cur-ver')) $('upd-cur-ver').textContent = 'v' + (meta.version || '0.7.0.2');
     if (meta.brand_name) {
       if ($('auth-brand')) $('auth-brand').textContent = meta.brand_name;
       if ($('nav-brand')) $('nav-brand').textContent = meta.brand_name;
@@ -3430,9 +3504,8 @@ const SETTINGS_SUBGROUPS = [
   {
     navKey: 'bot',
     tabs: [
-      { k: 'bots',      l: 'مدیریت ربات‌ها', superOnly: true },
-      { k: 'admin_bot', l: 'ربات ادمین' },
-      { k: 'bot',       l: 'تنظیمات ربات فعال' }
+      { k: 'bots', l: 'مدیریت ربات‌ها', superOnly: true },
+      { k: 'bot',  l: 'تنظیمات ربات فعال' }
     ]
   },
   {
@@ -3469,13 +3542,6 @@ const SETTINGS_SUBGROUPS = [
       { k: 'invite',    l: 'دعوت از دیگران' },
       { k: 'referral',  l: 'زیرمجموعه‌گیری (رفرال)' },
       { k: 'wheel',     l: 'گردونه شانس' }
-    ]
-  },
-  {
-    navKey: 'tg_admins',
-    tabs: [
-      { k: 'tg_admins',  l: 'ادمین‌های تلگرام' },
-      { k: 'web_admins', l: 'ادمین‌های پنل وب', superOnly: true }
     ]
   }
 ];
@@ -4361,12 +4427,12 @@ async function checkUpdatesModal(notify = false) {
     // Update topbar MControl-style floating bubble
     const vb = $('nav-ver-bubble'), vLbl = $('nav-ver-lbl');
     if (vb && vLbl) {
-      vLbl.textContent = 'v' + (rel.current_version || '0.7.0.0');
+      vLbl.textContent = 'v' + (rel.current_version || '0.7.0.2');
       vb.classList.toggle('has-upd', !!rel.available);
       vb.title = rel.available ? ('نسخه جدید ' + rel.latest_tag + ' آماده نصب است') : ('MBot v' + rel.current_version);
     }
-    if ($('nav-ver')) $('nav-ver').textContent = 'v' + (rel.current_version || '0.7.0.0');
-    if ($('upd-cur-ver')) $('upd-cur-ver').textContent = 'v' + (rel.current_version || '0.7.0.0');
+    if ($('nav-ver')) $('nav-ver').textContent = 'v' + (rel.current_version || '0.7.0.2');
+    if ($('upd-cur-ver')) $('upd-cur-ver').textContent = 'v' + (rel.current_version || '0.7.0.2');
 
     // Populate modal KV rows
     if ($('updm-cur')) {
@@ -4652,7 +4718,7 @@ async function syncBotProfile() {
 }
 
 
-/* ── v0.7.0.0 Interactive Dynamic Menu Button Builder ── */
+/* ── v0.7.0.2 Interactive Dynamic Menu Button Builder ── */
 const BOT_OPERATORS = [
   { k: 'shop',        t: 'فروشگاه و خرید سرویس',         d: 'لیست دسته‌بندی‌ها و محصولات فعال (VPN، انبار دیجیتال و سرور) را برای خرید به کاربر نمایش می‌دهد.' },
   { k: 'orders',      t: 'سرویس‌های من',                 d: 'لیست سرویس‌های فعال و سفارش‌های کاربر شامل مصرف زنده، QR Code، پرچم کشورها، تمدید و حذف را باز می‌کند.' },
@@ -5542,7 +5608,7 @@ async function saveAccountRecovery() {
 }
 
 
-/* ── v0.7.0.0 Pro Features: Analytics Chart, Gift Cards, Audit Log, CSV Export & Ctrl+K ── */
+/* ── v0.7.0.2 Pro Features: Analytics Chart, Gift Cards, Audit Log, CSV Export & Ctrl+K ── */
 let LAST_GIFTCARDS = [];
 
 async function loadAnalyticsChart() {
@@ -5741,7 +5807,7 @@ async function deleteOrderSrv(oid, reloadModal = false) {
 }
 
 
-/* ── v0.7.0.0 Button Duplicator, 8-Model QR Picker & Message Shape Live Simulator ── */
+/* ── v0.7.0.2 Button Duplicator, 8-Model QR Picker & Message Shape Live Simulator ── */
 function duplicateSelectedBtn() {
   if (!MENU_BTNS[SEL_BTN_IDX]) return;
   if (MENU_BTNS.length >= 30) return toast('حداکثر ۳۰ دکمه مجاز است', 'bad');
@@ -5822,8 +5888,8 @@ function renderMsgStylePreview(animate = false) {
 }
 
 
-/* ── v0.7.0.0 Dedicated Admin Bot Operators, Billing & Per-Admin Analytics UI ── */
-let ACTIVE_ADM_ID = 0, ACTIVE_ADM_DAYS = 7, AB_LIVE_MAP = {}, AB_SCOPE = 'all', AB_ALL_BOTS = [], AB_ALL_SRVS = [];
+/* ── v0.7.0.2 Dedicated Admin Bot Operators, Billing & Per-Admin Analytics UI ── */
+let ACTIVE_ADM_ID = 0, ACTIVE_ADM_DAYS = 7, ACTIVE_ADM_FROM = '', ACTIVE_ADM_TO = '', AB_LIVE_MAP = {}, AB_SCOPE = 'all', AB_ALL_BOTS = [], AB_ALL_SRVS = [];
 
 function setAdminScope(sc) {
   AB_SCOPE = sc;
@@ -5889,8 +5955,41 @@ function switchAdminSubTab(tab) {
 
 function setAdminReportRange(days) {
   ACTIVE_ADM_DAYS = days;
+  ACTIVE_ADM_FROM = '';
+  ACTIVE_ADM_TO = '';
+  if ($('abd-from')) $('abd-from').value = '';
+  if ($('abd-to')) $('abd-to').value = '';
+  if ($('btn-abd-clr-dt')) $('btn-abd-clr-dt').classList.add('hidden');
   document.querySelectorAll('[data-adr]').forEach(b => b.classList.toggle('active', parseInt(b.dataset.adr, 10) === days));
   if (ACTIVE_ADM_ID > 0) openAdminProfile(ACTIVE_ADM_ID, false);
+}
+
+function applyAdminCustomDates() {
+  const f = ($('abd-from')?.value || '').trim();
+  const t = ($('abd-to')?.value || '').trim();
+  if (!f && !t) return toast('حداقل یکی از تاریخ‌های شروع یا پایان را انتخاب کنید', 'bad');
+  if (f && t && f > t) return toast('تاریخ شروع نباید بعد از تاریخ پایان باشد', 'bad');
+  ACTIVE_ADM_FROM = f;
+  ACTIVE_ADM_TO = t;
+  document.querySelectorAll('[data-adr]').forEach(b => b.classList.remove('active'));
+  if ($('btn-abd-clr-dt')) $('btn-abd-clr-dt').classList.remove('hidden');
+  if (ACTIVE_ADM_ID > 0) openAdminProfile(ACTIVE_ADM_ID, false);
+}
+
+function clearAdminCustomDates() {
+  setAdminReportRange(7);
+}
+
+async function resetActiveAdminStats() {
+  if (!ACTIVE_ADM_ID) return;
+  if (!confirm('آیا مطمئن هستید که کل آمار و تاریخچه فعالیت‌های این ادمین ریست شود؟\n(موجودی کیف پول و سرویس‌های فعال 3X-UI تغییر نمی‌کنند)')) return;
+  const btn = $('btn-abd-reset');
+  if (btn) btn.disabled = true;
+  try {
+    const r = await api(`/api/adminbot/operators/${ACTIVE_ADM_ID}/reset-stats`, 'POST', {});
+    toast(r.message || r.error || 'Done', r.ok ? 'ok' : 'bad');
+    if (r.ok) openAdminProfile(ACTIVE_ADM_ID, false);
+  } finally { if (btn) btn.disabled = false; }
 }
 
 async function loadAdminBotOps() {
@@ -5947,7 +6046,10 @@ async function loadAdminBotOps() {
 async function openAdminProfile(id, resetSub = true) {
   ACTIVE_ADM_ID = id;
   AB_LIVE_MAP = {};
-  const r = await api(`/api/adminbot/operators/${id}/report?days=${ACTIVE_ADM_DAYS}`);
+  let qs = 'days=' + encodeURIComponent(ACTIVE_ADM_DAYS);
+  if (ACTIVE_ADM_FROM) qs += '&from=' + encodeURIComponent(ACTIVE_ADM_FROM);
+  if (ACTIVE_ADM_TO) qs += '&to=' + encodeURIComponent(ACTIVE_ADM_TO);
+  const r = await api(`/api/adminbot/operators/${id}/report?${qs}`);
   if (!r || !r.ok || !r.report) return toast(r.error || 'خطا در دریافت گزارش ادمین', 'bad');
   const rep = r.report;
   const o = rep.operator;
@@ -6191,7 +6293,7 @@ async function addAdminBotOp() {
 }
 
 
-/* ── v0.7.0.0 Unified Bot Profile Studio (Name, Description, Bio, Live Avatar & Slash Commands) ── */
+/* ── v0.7.0.2 Unified Bot Profile Studio (Name, Description, Bio, Live Avatar & Slash Commands) ── */
 let BOT_CMDS = [];
 
 function defaultBotCommandsList() {
@@ -6289,7 +6391,7 @@ async function pullBotProfileFromTG(silent = false) {
 }
 
 
-/* ── v0.7.0.0 Auto-Growing Textareas (No Cramped Inner Scrollbars; Page Scrolls Naturally) ── */
+/* ── v0.7.0.2 Auto-Growing Textareas (No Cramped Inner Scrollbars; Page Scrolls Naturally) ── */
 function autoGrowTA(el) {
   if (!el || el.tagName !== 'TEXTAREA') return;
   if (el.offsetParent === null) return;
@@ -6318,7 +6420,7 @@ window.addEventListener('resize', () => {
 });
 
 
-/* ── v0.7.0.0 Per-Bot & Full System Backup / Restore Helpers ── */
+/* ── v0.7.0.2 Per-Bot & Full System Backup / Restore Helpers ── */
 function downloadBotBackup() {
   location.href = '/api/backup/bot?token=' + encodeURIComponent(TOKEN) + '&bot_id=' + ACTIVE_BOT_ID;
 }

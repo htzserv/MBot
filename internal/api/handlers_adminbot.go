@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/htzserv/MBot/internal/db"
 	"github.com/htzserv/MBot/internal/xui"
@@ -76,7 +77,19 @@ func (s *Server) handleGetAdminBotReport(w http.ResponseWriter, r *http.Request)
 			days = v
 		}
 	}
-	rep, err := s.store.GetAdminOperatorReport(opBotID, id, days)
+	var fromTs, toTs int64
+	loc := time.Now().Location()
+	if fStr := strings.TrimSpace(r.URL.Query().Get("from")); fStr != "" {
+		if t, terr := time.ParseInLocation("2006-01-02", fStr, loc); terr == nil {
+			fromTs = t.Unix()
+		}
+	}
+	if tStr := strings.TrimSpace(r.URL.Query().Get("to")); tStr != "" {
+		if t, terr := time.ParseInLocation("2006-01-02", tStr, loc); terr == nil {
+			toTs = t.Add(24*time.Hour - time.Second).Unix()
+		}
+	}
+	rep, err := s.store.GetAdminOperatorReportRange(opBotID, id, days, fromTs, toTs)
 	if err != nil {
 		fail(w, 404, "ادمین یافت نشد")
 		return
@@ -155,6 +168,29 @@ func (s *Server) handleGetAdminBotLiveTraffic(w http.ResponseWriter, r *http.Req
 		"total_used_gb":     float64(totalUsedBytes) / (1024 * 1024 * 1024),
 		"total_quota_bytes": totalQuotaBytes,
 		"clients":           items,
+	})
+}
+
+func (s *Server) handleResetAdminBotStats(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	op, opBotID, found := s.resolveOperatorScope(r, id)
+	if !found || op == nil {
+		fail(w, 404, "ادمین یافت نشد")
+		return
+	}
+	deleted, err := s.store.ResetAdminOperatorStats(opBotID, id)
+	if err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	s.store.AddAuditLog(opBotID, r.Header.Get("X-MB-User"), "adminbot.reset_stats", fmt.Sprintf("Reset stats for %s (#%d, cleared %d events)", op.Name, id, deleted), r.RemoteAddr)
+	writeJSON(w, 200, map[string]any{
+		"ok":      true,
+		"deleted": deleted,
+		"message": fmt.Sprintf("آمار و تاریخچه فعالیت‌های %s با موفقیت ریست شد (%d رکورد پاک شد).", op.Name, deleted),
 	})
 }
 

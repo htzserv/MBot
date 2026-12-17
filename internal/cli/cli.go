@@ -23,6 +23,7 @@ const (
 	cGreen  = "\033[32m"
 	cYellow = "\033[33m"
 	cRed    = "\033[31m"
+	cWhite  = "\033[97m"
 	cDim    = "\033[2m"
 )
 
@@ -313,9 +314,14 @@ func RunLogs() {
 	_ = cmd.Run()
 }
 
+func clearScreen() {
+	fmt.Print("\033[H\033[2J\033[3J")
+}
+
 func RunInteractiveMenu(dataDir string) {
 	r := bufio.NewReader(os.Stdin)
 	for {
+		clearScreen()
 		svc := serviceActiveState()
 		svcCol := cGreen
 		if svc != "active" {
@@ -323,29 +329,28 @@ func RunInteractiveMenu(dataDir string) {
 		}
 		title := fmt.Sprintf("  MBot v%s — Interactive CLI Menu  ", version.Current)
 		bar := strings.Repeat("═", len([]rune(title)))
-		fmt.Printf("\n%s%s╔%s╗%s\n", cBold, cCyan, bar, cReset)
-		fmt.Printf("%s%s║%s║%s\n", cBold, cCyan, title, cReset)
-		fmt.Printf("%s%s╚%s╝%s\n", cBold, cCyan, bar, cReset)
-		fmt.Printf("  Service: %s%s%s | Data: %s%s%s\n\n", svcCol, svc, cReset, cDim, dataDir, cReset)
-		fmt.Println("  1) Status & Full Report (گزارش کامل ربات‌ها، سرورها و فروش)")
-		fmt.Println("  2) Install / Change Port (نصب سرویس و تغییر پورت)")
-		fmt.Println("  3) Update from GitHub (آپدیت خودکار از گیت‌هاب)")
-		fmt.Println("  4) Reset Admin Username & Password (ریست یوزر و پسورد)")
-		fmt.Println("  5) Quick Settings (تنظیمات سریع توکن، پروکسی و بازیابی)")
-		fmt.Println("  6) View Service Logs (مشاهده لاگ‌های سرویس)")
-		fmt.Println("  7) Backup Database Now (بکاپ فوری دیتابیس)")
-		fmt.Println("  8) Restart Service (ریستارت سرویس)")
-		fmt.Println("  9) Stop Service (توقف سرویس)")
-		fmt.Println(" 10) Start Service (شروع سرویس)")
-		fmt.Println("  0) Exit (خروج)")
-		fmt.Println()
+		fmt.Printf("%s%s╔%s╗%s\n", cBold, cWhite, bar, cReset)
+		fmt.Printf("%s%s║%s║%s\n", cBold, cWhite, title, cReset)
+		fmt.Printf("%s%s╚%s╝%s\n", cBold, cWhite, bar, cReset)
+		fmt.Printf("%s  Service: %s%s%s | Data: %s%s\n\n", cWhite, svcCol, svc, cWhite, dataDir, cReset)
+		fmt.Printf("%s  1) Status & Full Report%s\n", cWhite, cReset)
+		fmt.Printf("%s  2) Install / Change Port%s\n", cWhite, cReset)
+		fmt.Printf("%s  3) Update from GitHub%s\n", cWhite, cReset)
+		fmt.Printf("%s  4) Reset Admin Username & Password%s\n", cWhite, cReset)
+		fmt.Printf("%s  5) Quick Settings%s\n", cWhite, cReset)
+		fmt.Printf("%s  6) View Service Logs%s\n", cWhite, cReset)
+		fmt.Printf("%s  7) Backup Database Now%s\n", cWhite, cReset)
+		fmt.Printf("%s  8) Restart Service%s\n", cWhite, cReset)
+		fmt.Printf("%s  9) Stop Service%s\n", cWhite, cReset)
+		fmt.Printf("%s 10) Start Service%s\n", cWhite, cReset)
+		fmt.Printf("%s  0) Exit%s\n\n", cWhite, cReset)
 
-		choice := promptLine(r, fmt.Sprintf("%sSelect [0-10]: %s", cBold, cReset))
+		choice := promptLine(r, fmt.Sprintf("%s%sSelect [0-10]: %s", cBold, cWhite, cReset))
 		switch choice {
 		case "1":
 			PrintStatusReport(dataDir)
 		case "2":
-			port := promptLine(r, "Enter panel port [2083]: ")
+			port := promptLine(r, cWhite+"Enter panel port [2083]: "+cReset)
 			if port == "" {
 				port = "2083"
 			}
@@ -367,9 +372,11 @@ func RunInteractiveMenu(dataDir string) {
 		case "10":
 			runSystemctl("start")
 		case "0", "q", "exit":
+			clearScreen()
 			return
 		default:
 			fmt.Printf("%sInvalid option.%s\n", cYellow, cReset)
 		}
+		promptLine(r, fmt.Sprintf("\n%sPress Enter to return to menu...%s", cWhite, cReset))
 	}
 }

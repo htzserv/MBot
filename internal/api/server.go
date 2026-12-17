@@ -155,6 +155,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/adminbot/operators/{id}/report", s.authBotAdmin(s.handleGetAdminBotReport))
 	mux.HandleFunc("GET /api/adminbot/operators/{id}/live-traffic", s.authBotAdmin(s.handleGetAdminBotLiveTraffic))
 	mux.HandleFunc("POST /api/adminbot/operators/{id}/credit", s.authBotAdmin(s.handleChargeAdminBotOp))
+	mux.HandleFunc("POST /api/adminbot/operators/{id}/reset-stats", s.authBotAdmin(s.handleResetAdminBotStats))
 	mux.HandleFunc("PUT /api/adminbot/operators/{id}", s.authBotAdmin(s.handleUpdateAdminBotOp))
 	mux.HandleFunc("POST /api/adminbot/operators/{id}/toggle", s.authBotAdmin(s.handleToggleAdminBotOp))
 	mux.HandleFunc("DELETE /api/adminbot/operators/{id}", s.authBotAdmin(s.handleDeleteAdminBotOp))
