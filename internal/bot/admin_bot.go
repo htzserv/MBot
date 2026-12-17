@@ -139,14 +139,24 @@ func (b *Bot) resolveAdminOperator(uid int64, st db.Settings) (*db.AdminBotOpera
 	return nil, false
 }
 
+func (b *Bot) setAdminClientsCache(uid int64, list []*adminClientTarget) {
+	b.mu.Lock()
+	b.admClients[uid] = list
+	b.mu.Unlock()
+}
+
+func (b *Bot) getAdminClientsCache(uid int64) []*adminClientTarget {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.admClients[uid]
+}
+
+// Admins ALWAYS get the dedicated Admin Bot view (no customer view fallback).
 func (b *Bot) shouldAutoOpenAdminBot(uid int64, op *db.AdminBotOperator, st db.Settings) bool {
 	if op == nil || !db.BoolVal(st.AdminBotEnabled, true) {
 		return false
 	}
-	if b.isCustomerView(uid) {
-		return false
-	}
-	return op.AutoOpen && db.BoolVal(st.AdminBotAutoOpen, true)
+	return true
 }
 
 func (b *Bot) showAdminBotHome(token string, u *db.User, msgID int64, op *db.AdminBotOperator, st db.Settings) {
@@ -155,65 +165,160 @@ func (b *Bot) showAdminBotHome(token string, u *db.User, msgID int64, op *db.Adm
 	b.setState(u.ID, nil)
 
 	colOn := db.BoolVal(st.ColoredButtons, true)
+	en := b.isEn(u)
 	ds := b.store.GetDashboardStats(b.botID)
 	tpl := strings.TrimSpace(st.AdminBotWelcome)
-	if tpl == "" {
-		tpl = "<b>⚙️ ربات مدیریت {brand}</b>\n────────────────────\n▪ ادمین: <b>{name}</b>\n▪ بخش مورد نظر را از منوی مدیریت انتخاب کنید:"
+	if en || tpl == "" {
+		if en {
+			tpl = "<b>⚙️ {brand} — Admin Control Bot</b>\n────────────────────\n▪ Admin: <b>{name}</b>\n▪ Choose an action from your management menu:"
+		} else {
+			tpl = "<b>⚙️ ربات مدیریت {brand}</b>\n────────────────────\n▪ ادمین: <b>{name}</b>\n▪ بخش مورد نظر را از منوی مدیریت انتخاب کنید:"
+		}
 	}
 	hdr := b.expandVars(tpl, u, st)
 	if op.PanelName != "" {
-		hdr += fmt.Sprintf("\n▪ پنل اختصاصی: <b>%s</b>", esc(op.PanelName))
+		hdr += fmt.Sprintf("\n▪ %s: <b>%s</b>", b.tr(u, "پنل اختصاصی", "Panel"), esc(op.PanelName))
 	}
 	if op.PanelURL != "" {
-		hdr += fmt.Sprintf("\n▪ آدرس پنل: <code>%s</code>", esc(op.PanelURL))
+		hdr += fmt.Sprintf("\n▪ %s: <code>%s</code>", b.tr(u, "آدرس پنل", "Panel URL"), esc(op.PanelURL))
 	}
 	if op.BillingMode == "prepaid" {
-		hdr += fmt.Sprintf("\n▪ نوع حساب: <b>شارژی (Prepaid)</b> | موجودی: <b>%d تومان</b>\n▪ تعرفه شما: هر GB <code>%d</code> ت | هر روز <code>%d</code> ت",
-			op.BalanceIRR, op.PricePerGBIRR, op.PricePerDayIRR)
+		if en {
+			hdr += fmt.Sprintf("\n▪ Account: <b>Prepaid</b> | Balance: <b>%d T</b>\n▪ Rates: <code>%d</code>/GB | <code>%d</code>/Day",
+				op.BalanceIRR, op.PricePerGBIRR, op.PricePerDayIRR)
+		} else {
+			hdr += fmt.Sprintf("\n▪ نوع حساب: <b>شارژی (Prepaid)</b> | موجودی: <b>%d تومان</b>\n▪ تعرفه شما: هر GB <code>%d</code> ت | هر روز <code>%d</code> ت",
+				op.BalanceIRR, op.PricePerGBIRR, op.PricePerDayIRR)
+		}
 	} else {
-		hdr += "\n▪ نوع حساب: <b>استاندارد (آزاد)</b>"
+		hdr += fmt.Sprintf("\n▪ %s: <b>%s</b>", b.tr(u, "نوع حساب", "Account"), b.tr(u, "استاندارد (آزاد)", "Standard (Unlimited)"))
 	}
-	hdr += fmt.Sprintf(
-		"\n▪ سرورها: <b>%d/%d</b> آنلاین | سرویس فعال: <b>%d</b>\n▪ فیش در انتظار: <b>%d</b> | تیکت باز: <b>%d</b>",
-		ds.ServersOnline, ds.ServersTotal, ds.OrdersActive, ds.PaymentsWait, ds.TicketsOpen,
-	)
+	if en {
+		hdr += fmt.Sprintf("\n▪ Servers: <b>%d/%d</b> Online | Active Services: <b>%d</b>\n▪ Pending Receipts: <b>%d</b> | Open Tickets: <b>%d</b>",
+			ds.ServersOnline, ds.ServersTotal, ds.OrdersActive, ds.PaymentsWait, ds.TicketsOpen)
+	} else {
+		hdr += fmt.Sprintf("\n▪ سرورها: <b>%d/%d</b> آنلاین | سرویس فعال: <b>%d</b>\n▪ فیش در انتظار: <b>%d</b> | تیکت باز: <b>%d</b>",
+			ds.ServersOnline, ds.ServersTotal, ds.OrdersActive, ds.PaymentsWait, ds.TicketsOpen)
+	}
+
+	btns := st.AdminBotButtons
+	if len(btns) == 0 {
+		btns = db.DefaultAdminBotButtons()
+	}
+
+	enLabels := map[string]string{
+		"ab_search":   "Search / Lookup Client & Link",
+		"ab_create":   "Quick Create Client",
+		"ab_clone":    "Clone / Import Link",
+		"ab_list":     "All 3X-UI Panel Clients",
+		"ab_payments": "Payments & Receipts",
+		"ab_mystats":  "My 7-Day Report",
+		"ab_stats":    "Servers Status",
+		"ab_backup":   "Instant Backup (.zip)",
+		"ab_lang":     "Language / تغییر زبان",
+	}
 
 	var kb [][]map[string]string
-	if op.SuperAdmin || op.CanManageClients || op.CanOrders {
-		kb = append(kb, []map[string]string{
-			btnS("🔍 جستجو / استعلام لینک و کاربر", "ab:search", "primary", colOn),
-		})
+	var curRow []map[string]string
+	flush := func() {
+		if len(curRow) > 0 {
+			kb = append(kb, curRow)
+			curRow = nil
+		}
 	}
-	var row2 []map[string]string
-	if op.SuperAdmin || op.CanCreateUsers {
-		row2 = append(row2, btnS("➕ ساخت یوزر سریع", "ab:create", "success", colOn))
-		row2 = append(row2, btnS("🔗 ساخت / کلون از لینک", "ab:clone", "primary", colOn))
+
+	for idx, mb := range btns {
+		if !mb.Enabled {
+			continue
+		}
+		if mb.AdminOnly && !op.SuperAdmin {
+			continue
+		}
+		// Permission check per built-in admin action
+		cb := ""
+		btnURL := ""
+		switch mb.Action {
+		case "ab_search":
+			if !op.SuperAdmin && !op.CanManageClients && !op.CanOrders {
+				continue
+			}
+			cb = "ab:search"
+		case "ab_create":
+			if !op.SuperAdmin && !op.CanCreateUsers {
+				continue
+			}
+			cb = "ab:create"
+		case "ab_clone":
+			if !op.SuperAdmin && !op.CanCreateUsers {
+				continue
+			}
+			cb = "ab:clone"
+		case "ab_list":
+			if !op.SuperAdmin && !op.CanManageClients && !op.CanOrders {
+				continue
+			}
+			cb = "ab:list:0"
+		case "ab_payments":
+			if !op.SuperAdmin && !op.CanPayments {
+				continue
+			}
+			cb = "mb:adm:pays"
+		case "ab_mystats":
+			if op.ID <= 0 {
+				continue
+			}
+			cb = "ab:mystats"
+		case "ab_stats":
+			cb = "ab:stats"
+		case "ab_backup":
+			if !op.SuperAdmin {
+				continue
+			}
+			cb = "mb:adm:backup"
+		case "ab_lang":
+			cb = "mb:lang:pick"
+		case "custom_url":
+			if strings.TrimSpace(mb.Payload) == "" {
+				continue
+			}
+			btnURL = strings.TrimSpace(mb.Payload)
+		default:
+			cb = fmt.Sprintf("ab:btn:%d", idx)
+		}
+
+		lbl := strings.TrimSpace(mb.Label)
+		if en {
+			if el, ok := enLabels[mb.Action]; ok {
+				lbl = el
+			}
+		}
+		if mb.Action == "ab_payments" && ds.PaymentsWait > 0 {
+			lbl = fmt.Sprintf("%s (%d)", lbl, ds.PaymentsWait)
+		}
+		icon := strings.TrimSpace(mb.Icon)
+		if icon != "" && !strings.HasPrefix(lbl, icon) {
+			lbl = icon + " " + lbl
+		}
+		var m map[string]string
+		if btnURL != "" {
+			m = ubtnS(lbl, btnURL, mb.Color, colOn)
+		} else {
+			m = btnS(lbl, cb, mb.Color, colOn)
+		}
+		if ce := strings.TrimSpace(mb.CustomEmojiID); ce != "" {
+			m["icon_custom_emoji_id"] = ce
+		}
+		if mb.FullWidth {
+			flush()
+			kb = append(kb, []map[string]string{m})
+		} else {
+			curRow = append(curRow, m)
+			if len(curRow) >= 2 {
+				flush()
+			}
+		}
 	}
-	if len(row2) > 0 {
-		kb = append(kb, row2)
-	}
-	var row3 []map[string]string
-	if op.SuperAdmin || op.CanManageClients || op.CanOrders {
-		row3 = append(row3, btn("📋 لیست سرویس‌ها و کاربران", "ab:list:0"))
-	}
-	if op.SuperAdmin || op.CanPayments {
-		row3 = append(row3, btn(fmt.Sprintf("💳 تراکنش‌ها (%d)", ds.PaymentsWait), "mb:adm:pays"))
-	}
-	if len(row3) > 0 {
-		kb = append(kb, row3)
-	}
-	var row4 []map[string]string
-	if op.ID > 0 {
-		row4 = append(row4, btn("📈 عملکرد ۷ روزه من", "ab:mystats"))
-	}
-	row4 = append(row4, btn("📊 وضعیت سرورها", "ab:stats"))
-	if op.SuperAdmin {
-		kb = append(kb, row4)
-		kb = append(kb, []map[string]string{btn("💾 بکاپ فوری (.zip)", "mb:adm:backup")})
-	} else {
-		kb = append(kb, row4)
-	}
-	kb = append(kb, []map[string]string{btn("👤 تغییر به نمای مشتری", "ab:custview")})
+	flush()
 
 	b.render(token, u.ID, msgID, hdr, kb)
 }
@@ -234,9 +339,30 @@ func (b *Bot) handleAdminBotCallback(token string, u *db.User, msgID int64, data
 		b.showAdminBotHome(token, u, msgID, op, st)
 
 	case data == "ab:custview":
-		b.setAdminWiz(uid, nil)
-		b.setCustomerView(uid, true)
-		b.sendMainMenu(token, u, msgID, st, true)
+		// Admins stay strictly in Admin Bot view
+		b.showAdminBotHome(token, u, msgID, op, st)
+
+	case strings.HasPrefix(data, "ab:btn:"):
+		idx, _ := strconv.Atoi(strings.TrimPrefix(data, "ab:btn:"))
+		if idx >= 0 && idx < len(st.AdminBotButtons) {
+			mb := st.AdminBotButtons[idx]
+			txt := strings.TrimSpace(mb.Payload)
+			if txt == "" {
+				txt = mb.Label
+			}
+			b.render(token, uid, msgID, b.expandVars(txt, u, st), [][]map[string]string{{btn(b.tr(u, "‹ منوی ربات ادمین", "‹ Admin Menu"), "ab:home")}})
+		}
+
+	case strings.HasPrefix(data, "ab:live:"):
+		idx, _ := strconv.Atoi(strings.TrimPrefix(data, "ab:live:"))
+		cache := b.getAdminClientsCache(uid)
+		if idx >= 0 && idx < len(cache) {
+			t := cache[idx]
+			b.setAdminTarget(uid, t)
+			b.renderAdminTargetCard(token, uid, msgID, t, op, st)
+		} else {
+			b.showAdminOrdersList(token, u, msgID, 0, op, st)
+		}
 
 	case data == "ab:search":
 		if !op.SuperAdmin && !op.CanManageClients && !op.CanOrders {
@@ -283,7 +409,7 @@ func (b *Bot) handleAdminBotCallback(token string, u *db.User, msgID int64, data
 
 	case strings.HasPrefix(data, "ab:list:"):
 		page, _ := strconv.Atoi(strings.TrimPrefix(data, "ab:list:"))
-		b.showAdminOrdersList(token, uid, msgID, page)
+		b.showAdminOrdersList(token, u, msgID, page, op, st)
 
 	case strings.HasPrefix(data, "ab:ord:"):
 		oid, _ := strconv.ParseInt(strings.TrimPrefix(data, "ab:ord:"), 10, 64)
@@ -797,6 +923,29 @@ func (b *Bot) renderAdminTargetCard(token string, uid, msgID int64, t *adminClie
 		kb = append(kb, []map[string]string{btnS("📲 ارسال QR + لینک مشتری", "ab:cl:sendcard", "primary", colOn)})
 	}
 	kb = append(kb, []map[string]string{btn("🔍 جستجوی جدید", "ab:search"), btn("‹ منوی ربات ادمین", "ab:home")})
+
+	// Render as a rich Customer-Style QR Code Photo Card whenever SubURL is present!
+	if t.SubURL != "" {
+		bgPath, tpl := "", ""
+		if st.QRBgEnabled {
+			bgPath = b.qrBgPath()
+			tpl = st.QRTemplate
+		}
+		if pngBytes, err := qrgen.GeneratePNG(t.SubURL, qrgen.Options{
+			BgPath: bgPath, Template: tpl, Position: st.QRPosition, SizePct: st.QRSizePct, Padding: st.QRPadding,
+		}); err == nil && len(pngBytes) > 0 {
+			if msgID > 0 {
+				b.deleteMsg(token, uid, msgID)
+			}
+			capTxt := txt
+			if len([]rune(capTxt)) > 1000 {
+				capTxt = string([]rune(capTxt)[:995]) + "..."
+			}
+			if _, perr := b.sendPhotoKB(token, uid, "qrcode.png", pngBytes, capTxt, kb); perr == nil {
+				return
+			}
+		}
+	}
 	b.render(token, uid, msgID, txt, kb)
 }
 
@@ -1164,41 +1313,115 @@ func (b *Bot) executeAdminCreateUser(token string, uid, msgID, serverID int64, c
 	b.renderAdminTargetCard(token, uid, 0, t, op, st)
 }
 
-func (b *Bot) showAdminOrdersList(token string, uid, msgID int64, page int) {
+// showAdminOrdersList fetches ALL live clients directly from the admin's 3X-UI panel(s)
+// (including clients created before MBot was installed!) so the admin has full panel visibility.
+func (b *Bot) showAdminOrdersList(token string, u *db.User, msgID int64, page int, op *db.AdminBotOperator, st db.Settings) {
+	uid := u.ID
 	if page < 0 {
 		page = 0
 	}
-	ords, _ := b.store.ListOrders(b.botID, 0, 50)
-	const perPage = 8
+	var list []*adminClientTarget
+	if page > 0 {
+		list = b.getAdminClientsCache(uid)
+	}
+	if len(list) == 0 {
+		var srvs []db.Server3XUI
+		if op != nil && op.AssignedServerID > 0 {
+			if sv, err := b.store.GetServer(op.AssignedServerID); err == nil && sv != nil && sv.Enabled {
+				srvs = append(srvs, *sv)
+			}
+		} else {
+			allSrvs, _ := b.store.ListServers(b.botID, true)
+			for _, sv := range allSrvs {
+				if sv.Enabled {
+					srvs = append(srvs, sv)
+				}
+			}
+		}
+		px := b.activeProxy(st)
+		for _, sv := range srvs {
+			cli := xui.NewClientWithMode(sv.PanelURL, sv.AuthMode, sv.Username, sv.Password, sv.APIToken, "")
+			recs, err := cli.ListAllClientsLive()
+			if err != nil && px != "" {
+				cli = xui.NewClientWithMode(sv.PanelURL, sv.AuthMode, sv.Username, sv.Password, sv.APIToken, px)
+				recs, err = cli.ListAllClientsLive()
+			}
+			if err != nil {
+				continue
+			}
+			for _, r := range recs {
+				subURL := ""
+				if sv.SubBaseURL != "" && r.SubID != "" {
+					subURL = strings.TrimRight(sv.SubBaseURL, "/") + "/" + r.SubID
+				}
+				list = append(list, &adminClientTarget{
+					ServerID:   sv.ID,
+					ServerName: sv.Name,
+					Email:      r.Email,
+					UUID:       r.UUID,
+					SubID:      r.SubID,
+					SubURL:     subURL,
+					Enable:     r.Enable,
+					Up:         r.Up,
+					Down:       r.Down,
+					Total:      r.Total,
+					ExpiryMs:   r.ExpiryTime,
+					IPLimit:    r.IPLimit,
+					ResetDays:  r.ResetDays,
+					InboundIDs: r.InboundIDs,
+					Comment:    r.Comment,
+				})
+			}
+		}
+		b.setAdminClientsCache(uid, list)
+	}
+
+	const perPage = 10
 	start := page * perPage
-	if start >= len(ords) {
+	if start >= len(list) {
 		start = 0
 		page = 0
 	}
 	end := start + perPage
-	if end > len(ords) {
-		end = len(ords)
+	if end > len(list) {
+		end = len(list)
 	}
+
 	var kb [][]map[string]string
-	for _, o := range ords[start:end] {
-		nm := o.ClientEmail
-		if nm == "" {
-			nm = o.OrderCode
+	for i := start; i < end; i++ {
+		c := list[i]
+		dot := "●"
+		if !c.Enable {
+			dot = "○"
 		}
-		kb = append(kb, []map[string]string{btn(fmt.Sprintf("▪ %s · %s (%s)", nm, o.ProductName, o.Status), fmt.Sprintf("ab:ord:%d", o.ID))})
+		used := fmtBytesGB(c.Up + c.Down)
+		tot := "∞"
+		if c.Total > 0 {
+			tot = fmtBytesGB(c.Total)
+		}
+		lbl := fmt.Sprintf("%s %s · %s/%s (%s)", dot, c.Email, used, tot, c.ServerName)
+		kb = append(kb, []map[string]string{btn(lbl, fmt.Sprintf("ab:live:%d", i))})
 	}
 	var nav []map[string]string
 	if page > 0 {
-		nav = append(nav, btn("‹ صفحه قبل", fmt.Sprintf("ab:list:%d", page-1)))
+		nav = append(nav, btn(b.tr(u, "‹ صفحه قبل", "‹ Prev"), fmt.Sprintf("ab:list:%d", page-1)))
 	}
-	if end < len(ords) {
-		nav = append(nav, btn("صفحه بعد ›", fmt.Sprintf("ab:list:%d", page+1)))
+	if end < len(list) {
+		nav = append(nav, btn(b.tr(u, "صفحه بعد ›", "Next ›"), fmt.Sprintf("ab:list:%d", page+1)))
 	}
 	if len(nav) > 0 {
 		kb = append(kb, nav)
 	}
-	kb = append(kb, []map[string]string{btn("🔍 جستجو با اسم / لینک", "ab:search"), btn("‹ منوی ربات ادمین", "ab:home")})
-	b.render(token, uid, msgID, fmt.Sprintf("<b>📋 لیست سرویس‌ها و کاربران (%d مورد)</b>\nبرای مدیریت کامل روی هر مورد بزنید:", len(ords)), kb)
+	kb = append(kb, []map[string]string{
+		btn(b.tr(u, "🔍 جستجو با اسم / لینک", "🔍 Search Client / Link"), "ab:search"),
+		btn(b.tr(u, "‹ منوی ربات ادمین", "‹ Admin Menu"), "ab:home"),
+	})
+	title := fmt.Sprintf(
+		b.tr(u, "<b>📋 همه کاربران زنده پنل 3X-UI (%d کاربر)</b>\nشامل کاربران ساخته‌شده از قبل در پنل — برای مشاهده QR و مدیریت روی هر کاربر بزنید:",
+			"<b>📋 All Live 3X-UI Panel Clients (%d users)</b>\nIncludes pre-existing panel clients — tap any user to open QR & management:"),
+		len(list),
+	)
+	b.render(token, uid, msgID, title, kb)
 }
 
 func (b *Bot) showAdminStatsReport(token string, uid, msgID int64, st db.Settings) {

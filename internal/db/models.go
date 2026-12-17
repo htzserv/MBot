@@ -131,6 +131,7 @@ type User struct {
 	BalanceIRR          int64  `json:"balance_irr"`
 	Blocked             bool   `json:"blocked"`
 	Lang                string `json:"lang"`
+	LangChosen          bool   `json:"lang_chosen"`
 	GroupID             int64  `json:"group_id"`
 	GroupName           string `json:"group_name,omitempty"`
 	RulesAccepted       bool   `json:"rules_accepted"`
@@ -224,9 +225,10 @@ type Settings struct {
 	SupportUser string `json:"support_user"`
 
 	// Dedicated Admin Bot Mode (v0.5.0)
-	AdminBotEnabled  *bool  `json:"admin_bot_enabled"`
-	AdminBotAutoOpen *bool  `json:"admin_bot_auto_open"`
-	AdminBotWelcome  string `json:"admin_bot_welcome"`
+	AdminBotEnabled  *bool        `json:"admin_bot_enabled"`
+	AdminBotAutoOpen *bool        `json:"admin_bot_auto_open"`
+	AdminBotWelcome  string       `json:"admin_bot_welcome"`
+	AdminBotButtons  []MenuButton `json:"admin_bot_buttons"`
 
 	// Bot Appearance, Texts & Menu Customization (Bot Studio Pro)
 	MenuMode            string `json:"menu_mode"`

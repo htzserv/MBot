@@ -66,6 +66,7 @@ type Bot struct {
 	replyMap    map[int64]map[string]string
 	admTargets  map[int64]*adminClientTarget
 	admWiz      map[int64]*adminWizard
+	admClients  map[int64][]*adminClientTarget
 	custView    map[int64]bool
 }
 
@@ -84,6 +85,7 @@ func New(botID int64, store *db.Store, fulfiller *fulfill.Service) *Bot {
 		replyMap:   map[int64]map[string]string{},
 		admTargets: map[int64]*adminClientTarget{},
 		admWiz:     map[int64]*adminWizard{},
+		admClients: map[int64][]*adminClientTarget{},
 		custView:   map[int64]bool{},
 	}
 }
@@ -1154,6 +1156,28 @@ func (b *Bot) expandVars(tpl string, u *db.User, st db.Settings) string {
 	return r.Replace(tpl)
 }
 
+func (b *Bot) isEn(u *db.User) bool {
+	return u != nil && strings.EqualFold(strings.TrimSpace(u.Lang), "en")
+}
+
+func (b *Bot) tr(u *db.User, fa, en string) string {
+	if b.isEn(u) {
+		return en
+	}
+	return fa
+}
+
+func (b *Bot) sendLanguagePicker(token string, uid, msgID int64) {
+	txt := "🌐 <b>لطفاً زبان ربات را انتخاب کنید:</b>\n🌐 <b>Please select your preferred language:</b>"
+	kb := [][]map[string]string{
+		{
+			btnS("🇮🇷 فارسی (Persian)", "mb:lang:fa", "primary", true),
+			btnS("🇬🇧 English", "mb:lang:en", "primary", true),
+		},
+	}
+	b.render(token, uid, msgID, txt, kb)
+}
+
 func (b *Bot) formatWelcome(u *db.User, st db.Settings) string {
 	tpl := strings.TrimSpace(st.WelcomeText)
 	if tpl == "" {
@@ -1235,8 +1259,13 @@ func (b *Bot) mainMenu(u *db.User, st db.Settings, isAdmin bool) (string, [][]ma
 		}
 		items = append(items, it)
 	}
+	langLbl := "🌐 تغییر زبان / Language"
+	if b.isEn(u) {
+		langLbl = "🌐 Language / زبان"
+	}
+	items = append(items, item{label: langLbl, cb: "mb:lang:pick", fullWidth: true})
 	if isAdmin && !hasAdminBtn {
-		items = append(items, item{label: "⚙️ پنل مدیریت ادمین", cb: "mb:admin", style: st.BtnAdminStyle, fullWidth: true})
+		items = append(items, item{label: b.tr(u, "⚙️ پنل مدیریت ادمین", "⚙️ Admin Panel"), cb: "mb:admin", style: st.BtnAdminStyle, fullWidth: true})
 	}
 
 	makeInline := func(it item) map[string]string {
@@ -1483,6 +1512,25 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 			return
 		}
 		b.answerCB(token, cbID, "")
+		if data == "mb:lang:pick" {
+			b.sendLanguagePicker(token, uid, msgID)
+			return
+		}
+		if data == "mb:lang:fa" || data == "mb:lang:en" {
+			lang := "fa"
+			if data == "mb:lang:en" {
+				lang = "en"
+			}
+			_ = b.store.SetUserLang(b.botID, uid, lang)
+			u.Lang = lang
+			u.LangChosen = true
+			if admOp, ok := b.resolveAdminOperator(uid, st); ok && db.BoolVal(st.AdminBotEnabled, true) {
+				b.showAdminBotHome(token, u, msgID, admOp, st)
+				return
+			}
+			b.sendMainMenu(token, u, msgID, st, isAdm)
+			return
+		}
 		if data == "mb:fj:check" {
 			if !b.checkForceJoin(token, uid, st) {
 				b.sendForceJoinGate(token, uid, msgID, st)
@@ -1608,6 +1656,8 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 			b.handleCallback(token, u, 0, "mb:quickapp:menu", admObj, st)
 		case "/rules":
 			b.handleCallback(token, u, 0, "mb:rules", admObj, st)
+		case "/lang", "/language":
+			b.sendLanguagePicker(token, uid, 0)
 		case "/activate":
 			arg := strings.TrimSpace(strings.TrimPrefix(text, strings.Fields(text)[0]))
 			if arg == "" {
@@ -1638,6 +1688,10 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 				b.sendMainMenu(token, u, 0, st, false)
 			}
 		default:
+			if !u.LangChosen {
+				b.sendLanguagePicker(token, uid, 0)
+				return
+			}
 			if admOp, ok := b.resolveAdminOperator(uid, st); ok && b.shouldAutoOpenAdminBot(uid, admOp, st) {
 				b.showAdminBotHome(token, u, 0, admOp, st)
 				return

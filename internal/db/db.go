@@ -498,6 +498,7 @@ func (s *Store) migrate() error {
 		"ALTER TABLE admin_bot_users ADD COLUMN can_rotate_creds INTEGER NOT NULL DEFAULT 1",
 		"ALTER TABLE admin_bot_users ADD COLUMN can_delete_clients INTEGER NOT NULL DEFAULT 1",
 		"ALTER TABLE admin_bot_users ADD COLUMN web_admin_id INTEGER NOT NULL DEFAULT 0",
+		"ALTER TABLE users ADD COLUMN lang_chosen INTEGER NOT NULL DEFAULT 0",
 	}
 	for _, q := range alters {
 		_, _ = s.db.Exec(q)
@@ -1240,6 +1241,23 @@ func normalizeSettings(st *Settings) {
 	if len(st.BotCommands) == 0 {
 		st.BotCommands = DefaultBotCommands()
 	}
+	if len(st.AdminBotButtons) == 0 {
+		st.AdminBotButtons = DefaultAdminBotButtons()
+	}
+}
+
+func DefaultAdminBotButtons() []MenuButton {
+	return []MenuButton{
+		{ID: "ab_search", Label: "جستجو / استعلام لینک و کاربر", Icon: "🔍", Action: "ab_search", Color: "primary", FullWidth: true, Enabled: true},
+		{ID: "ab_create", Label: "ساخت یوزر سریع", Icon: "➕", Action: "ab_create", Color: "success", Enabled: true},
+		{ID: "ab_clone", Label: "ساخت / کلون از لینک", Icon: "🔗", Action: "ab_clone", Color: "primary", Enabled: true},
+		{ID: "ab_list", Label: "همه کاربران پنل 3X-UI", Icon: "📋", Action: "ab_list", Enabled: true},
+		{ID: "ab_payments", Label: "تراکنش‌ها و فیش‌ها", Icon: "💳", Action: "ab_payments", Enabled: true},
+		{ID: "ab_mystats", Label: "عملکرد ۷ روزه من", Icon: "📈", Action: "ab_mystats", Enabled: true},
+		{ID: "ab_stats", Label: "وضعیت سرورها", Icon: "📊", Action: "ab_stats", Enabled: true},
+		{ID: "ab_backup", Label: "بکاپ فوری (.zip)", Icon: "💾", Action: "ab_backup", AdminOnly: true, Enabled: true},
+		{ID: "ab_lang", Label: "تغییر زبان / Language", Icon: "🌐", Action: "ab_lang", FullWidth: true, Enabled: true},
+	}
 }
 
 func DefaultBotCommands() []BotCommandItem {
@@ -1685,17 +1703,18 @@ func (s *Store) UpsertUserTracked(botID, id int64, username, fullName, defaultLa
 func (s *Store) GetUser(botID, id int64) (*User, error) {
 	botID = normBotID(botID)
 	var u User
-	var blk, ra int
-	err := s.db.QueryRow(`SELECT u.id, u.bot_id, u.username, u.full_name, u.balance_irr, u.blocked, u.lang, u.group_id, COALESCE(g.name,''), u.rules_accepted, u.trial_used, u.referred_by, u.referral_earnings_irr, u.created_at, u.last_seen_at,
+	var blk, ra, lc int
+	err := s.db.QueryRow(`SELECT u.id, u.bot_id, u.username, u.full_name, u.balance_irr, u.blocked, u.lang, COALESCE(u.lang_chosen,0), u.group_id, COALESCE(g.name,''), u.rules_accepted, u.trial_used, u.referred_by, u.referral_earnings_irr, u.created_at, u.last_seen_at,
 		(SELECT COUNT(*) FROM orders o WHERE o.bot_id = u.bot_id AND o.user_id = u.id),
 		(SELECT COUNT(*) FROM users r WHERE r.bot_id = u.bot_id AND r.referred_by = u.id)
 		FROM users u LEFT JOIN user_groups g ON g.id = u.group_id WHERE u.bot_id = ? AND u.id = ?`, botID, id).
-		Scan(&u.ID, &u.BotID, &u.Username, &u.FullName, &u.BalanceIRR, &blk, &u.Lang, &u.GroupID, &u.GroupName, &ra, &u.TrialUsed, &u.ReferredBy, &u.ReferralEarningsIRR, &u.CreatedAt, &u.LastSeenAt, &u.OrderCount, &u.ReferralCount)
+		Scan(&u.ID, &u.BotID, &u.Username, &u.FullName, &u.BalanceIRR, &blk, &u.Lang, &lc, &u.GroupID, &u.GroupName, &ra, &u.TrialUsed, &u.ReferredBy, &u.ReferralEarningsIRR, &u.CreatedAt, &u.LastSeenAt, &u.OrderCount, &u.ReferralCount)
 	if err != nil {
 		return nil, err
 	}
 	u.Blocked = blk == 1
 	u.RulesAccepted = ra == 1
+	u.LangChosen = lc == 1
 	return &u, nil
 }
 
@@ -1754,6 +1773,14 @@ func (s *Store) ListAllUserIDs(botID int64) []int64 {
 
 func (s *Store) SetUserGroup(botID, userID, groupID int64) error {
 	_, err := s.db.Exec("UPDATE users SET group_id=? WHERE bot_id=? AND id=?", groupID, normBotID(botID), userID)
+	return err
+}
+
+func (s *Store) SetUserLang(botID, id int64, lang string) error {
+	if lang != "en" {
+		lang = "fa"
+	}
+	_, err := s.db.Exec("UPDATE users SET lang=?, lang_chosen=1 WHERE bot_id=? AND id=?", lang, normBotID(botID), id)
 	return err
 }
 

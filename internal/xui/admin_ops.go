@@ -254,6 +254,129 @@ func (c *Client) FindClientLive(query string) (*LiveClientRecord, error) {
 	return matched, nil
 }
 
+// ListAllClientsLive returns every unique client across all inbounds on the 3X-UI server,
+// including clients created directly in 3X-UI before MBot was installed.
+func (c *Client) ListAllClientsLive() ([]LiveClientRecord, error) {
+	inbs, err := c.fetchRawInboundsJSON()
+	if err != nil {
+		return nil, err
+	}
+	type statInfo struct {
+		up, down, total, exp int64
+		en                   bool
+	}
+	statsMap := map[string]statInfo{}
+	for _, inb := range inbs {
+		if csArr, ok := inb["clientStats"].([]any); ok {
+			for _, item := range csArr {
+				m, ok := item.(map[string]any)
+				if !ok {
+					continue
+				}
+				em := strings.ToLower(strings.TrimSpace(jsonStr(m["email"])))
+				if em == "" {
+					continue
+				}
+				cur := statsMap[em]
+				cur.up += jsonInt64(m["up"])
+				cur.down += jsonInt64(m["down"])
+				if t := jsonInt64(m["total"]); t > 0 {
+					cur.total = t
+				}
+				if e := jsonInt64(m["expiryTime"]); e != 0 {
+					cur.exp = e
+				}
+				cur.en = jsonBool(m["enable"], true)
+				statsMap[em] = cur
+			}
+		}
+	}
+
+	byKey := map[string]*LiveClientRecord{}
+	inbSeen := map[string]map[int]bool{}
+	statApplied := map[string]map[string]bool{}
+	var order []string
+
+	for _, inb := range inbs {
+		inbID := int(jsonInt64(inb["id"]))
+		var settings map[string]any
+		switch sv := inb["settings"].(type) {
+		case string:
+			_ = json.Unmarshal([]byte(sv), &settings)
+		case map[string]any:
+			settings = sv
+		}
+		if settings == nil {
+			continue
+		}
+		clients, _ := settings["clients"].([]any)
+		for _, rawC := range clients {
+			cl, ok := rawC.(map[string]any)
+			if !ok {
+				continue
+			}
+			em := strings.TrimSpace(jsonStr(cl["email"]))
+			uid := strings.TrimSpace(jsonStr(cl["id"]))
+			if uid == "" {
+				uid = strings.TrimSpace(jsonStr(cl["password"]))
+			}
+			sid := strings.TrimSpace(jsonStr(cl["subId"]))
+			if em == "" && uid == "" {
+				continue
+			}
+			key := strings.ToLower(sid)
+			if key == "" {
+				key = strings.ToLower(uid)
+			}
+			if key == "" {
+				key = strings.ToLower(em)
+			}
+			rec, exists := byKey[key]
+			if !exists {
+				rec = &LiveClientRecord{
+					Email:      em,
+					UUID:       uid,
+					SubID:      sid,
+					Enable:     jsonBool(cl["enable"], true),
+					Total:      jsonInt64(cl["totalGB"]),
+					ExpiryTime: jsonInt64(cl["expiryTime"]),
+					IPLimit:    int(jsonInt64(cl["limitIp"])),
+					ResetDays:  int(jsonInt64(cl["reset"])),
+					Comment:    jsonStr(cl["comment"]),
+				}
+				byKey[key] = rec
+				inbSeen[key] = map[int]bool{}
+				statApplied[key] = map[string]bool{}
+				order = append(order, key)
+			}
+			if inbID > 0 && !inbSeen[key][inbID] {
+				inbSeen[key][inbID] = true
+				rec.InboundIDs = append(rec.InboundIDs, inbID)
+			}
+			emL := strings.ToLower(em)
+			if emL != "" && !statApplied[key][emL] {
+				statApplied[key][emL] = true
+				if st, ok := statsMap[emL]; ok {
+					rec.Up += st.up
+					rec.Down += st.down
+					if st.total > 0 && rec.Total == 0 {
+						rec.Total = st.total
+					}
+					if st.exp != 0 && rec.ExpiryTime == 0 {
+						rec.ExpiryTime = st.exp
+					}
+				}
+			}
+		}
+	}
+
+	out := make([]LiveClientRecord, 0, len(order))
+	for _, k := range order {
+		out = append(out, *byKey[k])
+	}
+	return out, nil
+}
+
 // RotateClientCredentials replaces BOTH UUID and SubID for a client on 3X-UI while preserving traffic & expiry.
 func (c *Client) RotateClientCredentials(inboundIDs []int, oldUUID, email string, totalBytes, expMs int64, ipLimit, resetDays int, enable bool, note string) (string, string, error) {
 	if len(inboundIDs) == 0 && email == "" {
