@@ -3,6 +3,7 @@ package xui
 import (
 	"bytes"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -68,7 +69,10 @@ func NewClientWithMode(panelURL, authMode, username, password, apiToken, socksPr
 	user := strings.TrimSpace(username)
 	pass := strings.TrimSpace(password)
 	tok := strings.TrimSpace(apiToken)
-	key := base + "|" + mode + "|" + user + "|" + socksProxy
+	// Never keep credentials in the cache key in clear text. Include a digest so
+	// changing a password/token cannot accidentally reuse an old cookie jar.
+	secretDigest := sha256.Sum256([]byte(pass + "\x00" + tok))
+	key := base + "|" + mode + "|" + user + "|" + hex.EncodeToString(secretDigest[:]) + "|" + socksProxy
 
 	sessMu.Lock()
 	cs, ok := sessCache[key]
@@ -471,17 +475,23 @@ type ClientTraffic struct {
 }
 
 func (c *Client) ensureAuth() (bool, error) {
-	if c.AuthMode == "token" || c.isBearerMode() {
+	// Read access does not prove write access. In auto mode, prefer the
+	// traditional 3x-ui session whenever credentials are available; only use
+	// Bearer for mutations when it is the sole configured authentication.
+	if c.AuthMode == "token" {
+		if strings.TrimSpace(c.APIToken) == "" {
+			return false, errors.New("API token is empty")
+		}
 		return true, nil
 	}
-	if c.AuthMode == "auto" && c.APIToken != "" {
-		// Quick check if Bearer works on /inbounds/list
-		if _, err := c.ListInbounds(); err == nil && c.isBearerMode() {
-			return true, nil
+	if c.AuthMode == "auto" && (c.Username == "" || c.Password == "") {
+		if strings.TrimSpace(c.APIToken) == "" {
+			return false, errors.New("configure either API token or 3x-ui username/password")
 		}
+		return true, nil
 	}
 	if err := c.Login(false); err != nil {
-		return false, err
+		return false, fmt.Errorf("3x-ui session authentication failed: %w", err)
 	}
 	return false, nil
 }
@@ -501,106 +511,7 @@ func (c *Client) AddClientToInbounds(inboundIDs []int, email string, trafficGB, 
 
 // AddClientToInboundsCustom supports BOTH Bearer Token API (/panel/api/clients/add) and classic 3x-ui (/panel/api/inbounds/addClient).
 func (c *Client) AddClientToInboundsCustom(inboundIDs []int, email string, totalBytes int64, duration time.Duration, ipLimit int, note string) (*CreatedClient, error) {
-	if len(inboundIDs) == 0 {
-		return nil, errors.New("no 3x-ui inbound IDs selected")
-	}
-	useBearer, err := c.ensureAuth()
-	if err != nil {
-		return nil, err
-	}
-	uuid := GenerateUUID()
-	subID := GenerateSubID()
-	var expUnix, expMs int64
-	if duration > 0 {
-		expUnix = time.Now().Add(duration).Unix()
-		expMs = expUnix * 1000
-	}
-
-	// 1. If Bearer Token mode (Bearer Token API), try unified /panel/api/clients/add first!
-	if useBearer {
-		cl := map[string]any{
-			"email":      email,
-			"totalGB":    totalBytes,
-			"expiryTime": expMs,
-			"tgId":       0,
-			"comment":    note,
-			"enable":     true,
-			"subId":      subID,
-		}
-		if ipLimit > 0 {
-			cl["limitIp"] = ipLimit
-		}
-		payload, _ := json.Marshal(map[string]any{
-			"inboundIds": inboundIDs,
-			"client":     cl,
-		})
-		if req, rerr := http.NewRequest("POST", c.BaseURL+"/panel/api/clients/add", bytes.NewReader(payload)); rerr == nil {
-			c.applyHeaders(req, true)
-			if resp, derr := c.HTTP.Do(req); derr == nil {
-				body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-				resp.Body.Close()
-				var out struct {
-					Success bool   `json:"success"`
-					Msg     string `json:"msg"`
-				}
-				if resp.StatusCode == 200 && json.Unmarshal(body, &out) == nil && out.Success {
-					return &CreatedClient{Email: email, UUID: uuid, SubID: subID, ExpiresAt: expUnix}, nil
-				}
-			}
-		}
-	}
-
-	// 2. Classic 3X-UI per-inbound /panel/api/inbounds/addClient
-	added := 0
-	var lastErr error
-	for idx, inbID := range inboundIDs {
-		clEmail := email
-		if idx > 0 {
-			clEmail = fmt.Sprintf("%s_%d", email, inbID)
-		}
-		clientObj := map[string]any{
-			"id":         uuid,
-			"password":   uuid,
-			"email":      clEmail,
-			"limitIp":    ipLimit,
-			"totalGB":    totalBytes,
-			"expiryTime": expMs,
-			"enable":     true,
-			"tgId":       "",
-			"subId":      subID,
-			"comment":    note,
-		}
-		settingsBytes, _ := json.Marshal(map[string]any{"clients": []any{clientObj}})
-		payload, _ := json.Marshal(map[string]any{
-			"id":       inbID,
-			"settings": string(settingsBytes),
-		})
-		body, statusCode, err := c.doPanelJSONPost("/panel/api/inbounds/addClient", payload, useBearer)
-		if err != nil {
-			lastErr = err
-			continue
-		}
-		var out struct {
-			Success bool   `json:"success"`
-			Msg     string `json:"msg"`
-		}
-		if uerr := json.Unmarshal(body, &out); uerr != nil || !out.Success {
-			msg := out.Msg
-			if msg == "" {
-				msg = fmt.Sprintf("HTTP %d (%s)", statusCode, bodySnippet(body))
-			}
-			lastErr = fmt.Errorf("inbound #%d: %s", inbID, msg)
-			continue
-		}
-		added++
-	}
-	if added == 0 {
-		if lastErr == nil {
-			lastErr = errors.New("failed to add client to 3x-ui")
-		}
-		return nil, lastErr
-	}
-	return &CreatedClient{Email: email, UUID: uuid, SubID: subID, ExpiresAt: expUnix}, nil
+	return c.AddClientToInboundsFull(inboundIDs, email, totalBytes, duration, ipLimit, 0, note)
 }
 
 // GetClientTraffic queries live traffic stats (supports both Bearer /panel/api/clients/traffic/{email} and classic /panel/api/inbounds/getClientTraffics/{email}).
@@ -796,6 +707,9 @@ func (c *Client) AddClientToInboundsFull(inboundIDs []int, email string, totalBy
 	if len(inboundIDs) == 0 {
 		return nil, errors.New("no 3x-ui inbound IDs selected")
 	}
+	if strings.TrimSpace(email) == "" {
+		return nil, errors.New("client email is empty")
+	}
 	useBearer, err := c.ensureAuth()
 	if err != nil {
 		return nil, err
@@ -808,93 +722,71 @@ func (c *Client) AddClientToInboundsFull(inboundIDs []int, email string, totalBy
 		expMs = expUnix * 1000
 	}
 
+	// The unified endpoint belongs to the Bearer API. A successful read on
+	// this API is not treated as proof that it can write; auto mode uses the
+	// classic session endpoint whenever username/password are configured.
 	if useBearer {
-		cl := map[string]any{
-			"email":      email,
-			"totalGB":    totalBytes,
-			"expiryTime": expMs,
-			"tgId":       0,
-			"comment":    note,
-			"enable":     true,
-			"subId":      subID,
-		}
+		cl := map[string]any{"email": email, "totalGB": totalBytes, "expiryTime": expMs,
+			"tgId": 0, "comment": note, "enable": true, "subId": subID}
 		if ipLimit > 0 {
 			cl["limitIp"] = ipLimit
 		}
 		if resetDays > 0 {
 			cl["reset"] = resetDays
 		}
-		payload, _ := json.Marshal(map[string]any{
-			"inboundIds": inboundIDs,
-			"client":     cl,
-		})
-		if req, rerr := http.NewRequest("POST", c.BaseURL+"/panel/api/clients/add", bytes.NewReader(payload)); rerr == nil {
-			c.applyHeaders(req, true)
-			if resp, derr := c.HTTP.Do(req); derr == nil {
-				body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-				resp.Body.Close()
-				var out struct {
-					Success bool   `json:"success"`
-					Msg     string `json:"msg"`
-				}
-				if resp.StatusCode == 200 && json.Unmarshal(body, &out) == nil && out.Success {
-					return &CreatedClient{Email: email, UUID: uuid, SubID: subID, ExpiresAt: expUnix}, nil
-				}
-			}
-		}
-	}
-
-	added := 0
-	var lastErr error
-	for idx, inbID := range inboundIDs {
-		clEmail := email
-		if idx > 0 {
-			clEmail = fmt.Sprintf("%s_%d", email, inbID)
-		}
-		clientObj := map[string]any{
-			"id":         uuid,
-			"password":   uuid,
-			"email":      clEmail,
-			"limitIp":    ipLimit,
-			"totalGB":    totalBytes,
-			"expiryTime": expMs,
-			"enable":     true,
-			"tgId":       "",
-			"subId":      subID,
-			"comment":    note,
-			"reset":      resetDays,
-		}
-		settingsBytes, _ := json.Marshal(map[string]any{"clients": []any{clientObj}})
-		payload, _ := json.Marshal(map[string]any{
-			"id":       inbID,
-			"settings": string(settingsBytes),
-		})
-		body, statusCode, err := c.doPanelJSONPost("/panel/api/inbounds/addClient", payload, useBearer)
-		if err != nil {
-			lastErr = err
-			continue
+		payload, _ := json.Marshal(map[string]any{"inboundIds": inboundIDs, "client": cl})
+		body, status, postErr := c.doPanelJSONPost("/panel/api/clients/add", payload, true)
+		if postErr != nil {
+			return nil, fmt.Errorf("Bearer create request failed (HTTP %d): %w", status, postErr)
 		}
 		var out struct {
 			Success bool   `json:"success"`
 			Msg     string `json:"msg"`
 		}
-		if uerr := json.Unmarshal(body, &out); uerr != nil || !out.Success {
+		if err := json.Unmarshal(body, &out); err != nil {
+			return nil, fmt.Errorf("Bearer create returned invalid JSON (HTTP %d): %s", status, bodySnippet(body))
+		}
+		if !out.Success {
+			return nil, fmt.Errorf("Bearer create rejected (HTTP %d): %s", status, out.Msg)
+		}
+		return &CreatedClient{Email: email, UUID: uuid, SubID: subID, ExpiresAt: expUnix}, nil
+	}
+
+	added := make([]int, 0, len(inboundIDs))
+	for _, inbID := range inboundIDs {
+		clientObj := map[string]any{"id": uuid, "password": uuid, "email": email,
+			"limitIp": ipLimit, "totalGB": totalBytes, "expiryTime": expMs,
+			"enable": true, "tgId": "", "subId": subID, "comment": note, "reset": resetDays}
+		settingsBytes, _ := json.Marshal(map[string]any{"clients": []any{clientObj}})
+		payload, _ := json.Marshal(map[string]any{"id": inbID, "settings": string(settingsBytes)})
+		body, status, postErr := c.doPanelJSONPost("/panel/api/inbounds/addClient", payload, false)
+		if postErr != nil {
+			c.rollbackCreatedClient(added, uuid)
+			return nil, fmt.Errorf("inbound #%d create request failed (HTTP %d): %w", inbID, status, postErr)
+		}
+		var out struct {
+			Success bool   `json:"success"`
+			Msg     string `json:"msg"`
+		}
+		if err := json.Unmarshal(body, &out); err != nil || !out.Success {
 			msg := out.Msg
 			if msg == "" {
-				msg = fmt.Sprintf("HTTP %d (%s)", statusCode, bodySnippet(body))
+				msg = bodySnippet(body)
 			}
-			lastErr = fmt.Errorf("inbound #%d: %s", inbID, msg)
-			continue
+			c.rollbackCreatedClient(added, uuid)
+			return nil, fmt.Errorf("inbound #%d create rejected (HTTP %d): %s", inbID, status, msg)
 		}
-		added++
-	}
-	if added == 0 {
-		if lastErr == nil {
-			lastErr = errors.New("failed to add client to 3x-ui")
-		}
-		return nil, lastErr
+		added = append(added, inbID)
 	}
 	return &CreatedClient{Email: email, UUID: uuid, SubID: subID, ExpiresAt: expUnix}, nil
+}
+
+// rollbackCreatedClient removes any clients created earlier in a multi-inbound operation.
+func (c *Client) rollbackCreatedClient(inboundIDs []int, uuid string) {
+	for _, id := range inboundIDs {
+		path := fmt.Sprintf("/panel/api/inbounds/%d/delClient/%s", id, url.PathEscape(uuid))
+		_, _, _ = c.doPanelJSONPost(path, []byte("{}"), false)
+	}
 }
 
 // ModifyClientParams updates totalBytes, expMs, subID, resetDays, and/or resets traffic on 3X-UI (both Bearer Token & standard).
@@ -972,14 +864,14 @@ func (c *Client) ModifyClientParams(inboundIDs []int, uuid, email, newSubID stri
 			continue
 		}
 		clientObj := map[string]any{
-			"id":      uuid,
+			"id":       uuid,
 			"password": uuid,
-			"email":   clEmail,
-			"limitIp": ipLimit,
-			"enable":  true,
-			"tgId":    "",
-			"subId":   newSubID,
-			"comment": note,
+			"email":    clEmail,
+			"limitIp":  ipLimit,
+			"enable":   true,
+			"tgId":     "",
+			"subId":    newSubID,
+			"comment":  note,
 		}
 		if totalBytes >= 0 {
 			clientObj["totalGB"] = totalBytes

@@ -778,7 +778,9 @@ func (b *Bot) deleteMsg(token string, chatID, msgID int64) {
 	_, _, _ = b.tgAPI(token, "deleteMessage", map[string]any{"chat_id": chatID, "message_id": msgID}, 8*time.Second)
 }
 
-func btn(text, cb string) map[string]string { return map[string]string{"text": text, "callback_data": cb} }
+func btn(text, cb string) map[string]string {
+	return map[string]string{"text": text, "callback_data": cb}
+}
 func ubtn(text, u string) map[string]string { return map[string]string{"text": text, "url": u} }
 func btnS(text, cb, style string, colored bool) map[string]string {
 	m := map[string]string{"text": text, "callback_data": cb}
@@ -808,7 +810,9 @@ func rbtnS(text, style string, colored bool) map[string]string {
 	return m
 }
 
-func esc(s string) string { return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(s) }
+func esc(s string) string {
+	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(s)
+}
 func randCode(pfx string) string {
 	rb := make([]byte, 4)
 	_, _ = io.ReadFull(rand.Reader, rb)
@@ -981,8 +985,6 @@ func (b *Bot) Broadcast(htmlText string) (int, error) {
 	}(st.BotToken, htmlText, ids)
 	return len(ids), nil
 }
-
-
 
 func (b *Bot) Start() {
 	go func() {
@@ -1501,7 +1503,16 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 		if f, ok := msg["message_id"].(float64); ok {
 			msgID = int64(f)
 		}
-		u, _ := b.store.UpsertUser(b.botID, uid, uname, fname, st.Language)
+		if uid <= 0 {
+			b.answerCB(token, cbID, "شناسه کاربر تلگرام نامعتبر است")
+			return
+		}
+		u, _, userErr := b.store.UpsertUserTracked(b.botID, uid, uname, fname, st.Language)
+		if userErr != nil || u == nil {
+			log.Printf("[bot#%d] callback user upsert failed uid=%d: %v", b.botID, uid, userErr)
+			b.answerCB(token, cbID, "خطا در ذخیره اطلاعات کاربر؛ دوباره تلاش کنید")
+			return
+		}
 		admObj, isAdm := b.resolveAdmin(uid, st)
 		if u != nil && u.Blocked && !isAdm {
 			b.answerCB(token, cbID, "حساب شما مسدود است")
@@ -1521,9 +1532,20 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 			if data == "mb:lang:en" {
 				lang = "en"
 			}
-			_ = b.store.SetUserLang(b.botID, uid, lang)
-			u.Lang = lang
-			u.LangChosen = true
+			if err := b.store.SetUserLang(b.botID, uid, lang); err != nil {
+				log.Printf("[bot#%d] save language failed uid=%d lang=%s: %v", b.botID, uid, lang, err)
+				b.sendKB(token, uid, "ذخیره زبان انجام نشد؛ لطفاً دوباره انتخاب کنید.", nil)
+				b.sendLanguagePicker(token, uid, 0)
+				return
+			}
+			savedUser, err := b.store.GetUser(b.botID, uid)
+			if err != nil || savedUser == nil || !savedUser.LangChosen {
+				log.Printf("[bot#%d] verify saved language failed uid=%d: %v", b.botID, uid, err)
+				b.sendKB(token, uid, "تأیید ذخیره زبان ناموفق بود؛ دوباره انتخاب کنید.", nil)
+				b.sendLanguagePicker(token, uid, 0)
+				return
+			}
+			u = savedUser
 			if admOp, ok := b.resolveAdminOperator(uid, st); ok && db.BoolVal(st.AdminBotEnabled, true) {
 				b.showAdminBotHome(token, u, msgID, admOp, st)
 				return
@@ -2075,23 +2097,33 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 		})
 
 	case data == "mb:wheel:spin":
-		if !st.WheelEnabled { return }
+		if !st.WheelEnabled {
+			return
+		}
 		lastAt := b.store.GetUserLastWheelAt(b.botID, uid)
 		cdSec := int64(st.WheelCooldownHours) * 3600
 		if lastAt > 0 && (lastAt+cdSec) > time.Now().Unix() {
 			b.handleCallback(token, u, msgID, "mb:wheel", adm, st)
 			return
 		}
-		type wPrize struct { Label string; Amt int64; Weight int64 }
+		type wPrize struct {
+			Label  string
+			Amt    int64
+			Weight int64
+		}
 		var prizes []wPrize
 		var totalW int64
 		for _, ln := range strings.Split(st.WheelPrizesText, "\n") {
 			parts := strings.Split(strings.TrimSpace(ln), "|")
-			if len(parts) < 2 { continue }
+			if len(parts) < 2 {
+				continue
+			}
 			amt, _ := strconv.ParseInt(strings.TrimSpace(parts[1]), 10, 64)
 			w := int64(10)
 			if len(parts) >= 3 {
-				if pw, _ := strconv.ParseInt(strings.TrimSpace(parts[2]), 10, 64); pw > 0 { w = pw }
+				if pw, _ := strconv.ParseInt(strings.TrimSpace(parts[2]), 10, 64); pw > 0 {
+					w = pw
+				}
 			}
 			prizes = append(prizes, wPrize{Label: strings.TrimSpace(parts[0]), Amt: amt, Weight: w})
 			totalW += w
@@ -2106,7 +2138,10 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 		var acc int64
 		for _, pr := range prizes {
 			acc += pr.Weight
-			if pick < acc { win = pr; break }
+			if pick < acc {
+				win = pr
+				break
+			}
 		}
 		b.store.SetUserLastWheelAt(b.botID, uid, time.Now().Unix())
 		if win.Amt > 0 {
@@ -2153,13 +2188,21 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 		txt := st.HelpText
 		switch osName {
 		case "android":
-			if strings.TrimSpace(st.TutorialAndroid) != "" { txt = st.TutorialAndroid }
+			if strings.TrimSpace(st.TutorialAndroid) != "" {
+				txt = st.TutorialAndroid
+			}
 		case "ios":
-			if strings.TrimSpace(st.TutorialIOS) != "" { txt = st.TutorialIOS }
+			if strings.TrimSpace(st.TutorialIOS) != "" {
+				txt = st.TutorialIOS
+			}
 		case "windows":
-			if strings.TrimSpace(st.TutorialWindows) != "" { txt = st.TutorialWindows }
+			if strings.TrimSpace(st.TutorialWindows) != "" {
+				txt = st.TutorialWindows
+			}
 		case "mac":
-			if strings.TrimSpace(st.TutorialMac) != "" { txt = st.TutorialMac }
+			if strings.TrimSpace(st.TutorialMac) != "" {
+				txt = st.TutorialMac
+			}
 		}
 		tkb := [][]map[string]string{}
 		if db.BoolVal(st.QuickAppEnabled, true) {
@@ -2319,10 +2362,14 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 		return
 
 	case strings.HasPrefix(data, "mb:delord:ask:"):
-		if !db.BoolVal(st.ClientCanDeleteService, true) { return }
+		if !db.BoolVal(st.ClientCanDeleteService, true) {
+			return
+		}
 		oid, _ := strconv.ParseInt(strings.TrimPrefix(data, "mb:delord:ask:"), 10, 64)
 		o, err := b.store.GetOrder(oid)
-		if err != nil || o.UserID != uid { return }
+		if err != nil || o.UserID != uid {
+			return
+		}
 		b.render(token, uid, msgID, fmt.Sprintf(
 			"! <b>تایید حذف سرویس</b>\n────────────────────\nآیا مطمئن هستید که می‌خواهید سرویس <b>%s</b> (کد <code>%s</code>) را به‌صورت دائمی حذف کنید؟\n<i>کانفیگ شما از سرور پاک خواهد شد.</i>",
 			esc(o.ProductName), esc(o.OrderCode),
@@ -2332,10 +2379,14 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 		})
 
 	case strings.HasPrefix(data, "mb:delord:yes:"):
-		if !db.BoolVal(st.ClientCanDeleteService, true) { return }
+		if !db.BoolVal(st.ClientCanDeleteService, true) {
+			return
+		}
 		oid, _ := strconv.ParseInt(strings.TrimPrefix(data, "mb:delord:yes:"), 10, 64)
 		o, err := b.store.GetOrder(oid)
-		if err != nil || o.UserID != uid { return }
+		if err != nil || o.UserID != uid {
+			return
+		}
 		if derr := b.fulfiller.DeleteOrderService(b.botID, oid); derr != nil {
 			b.render(token, uid, msgID, "✕ خطا در حذف سرویس: <code>"+esc(derr.Error())+"</code>", [][]map[string]string{{btn("‹ لیست سفارش‌ها", "mb:orders")}})
 			return
