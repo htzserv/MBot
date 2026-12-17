@@ -46,21 +46,9 @@ type adminWizard struct {
 	CreatedAt     time.Time
 }
 
-func (b *Bot) setCustomerView(uid int64, v bool) {
-	b.mu.Lock()
-	if v {
-		b.custView[uid] = true
-	} else {
-		delete(b.custView, uid)
-	}
-	b.mu.Unlock()
-}
+func (b *Bot) setCustomerView(_ int64, _ bool) {}
 
-func (b *Bot) isCustomerView(uid int64) bool {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.custView[uid]
-}
+func (b *Bot) isCustomerView(_ int64) bool { return false }
 
 func (b *Bot) setAdminTarget(uid int64, t *adminClientTarget) {
 	b.mu.Lock()
@@ -339,7 +327,6 @@ func (b *Bot) handleAdminBotCallback(token string, u *db.User, msgID int64, data
 		b.showAdminBotHome(token, u, msgID, op, st)
 
 	case data == "ab:custview":
-		// Admins stay strictly in Admin Bot view
 		b.showAdminBotHome(token, u, msgID, op, st)
 
 	case strings.HasPrefix(data, "ab:btn:"):

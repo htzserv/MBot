@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="/manifest.json">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&display=swap">
 <title>MBot — Web App</title>
 <style>
 :root {
@@ -115,7 +115,7 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
     </div>
   </div>
   <div style="display:flex;gap:7px;align-items:center;">
-    <button class="wa-upd-pill" id="wa-top-upd" onclick="waGo('updater');waChkGH()" title="بروزرسانی"><span class="dot"></span><span class="mono" id="wa-top-ver">v0.7.0.9</span></button>
+    <button class="wa-upd-pill" id="wa-top-upd" onclick="waGo('updater');waChkGH()" title="بروزرسانی"><span class="dot"></span><span class="mono" id="wa-top-ver">v0.7.0.11</span></button>
     <button class="wa-ibtn pri" onclick="waOpenWiz()" title="افزودن سرور">+</button>
     <button class="wa-ibtn" onclick="waTogTheme()" title="تم">◐</button>
     <button class="wa-ibtn" onclick="waDrawer(true)" title="منو">≡</button>
@@ -479,8 +479,8 @@ waLoadHome();
 async function waLoadHome() {
   const r = await api('/api/overview');
   if (!r.ok) return;
-  $('wa-ver').textContent = 'v' + (r.version || '0.7.0.9') + ' · Go';
-  if ($('wa-top-ver')) $('wa-top-ver').textContent = 'v' + (r.version || '0.7.0.9');
+  $('wa-ver').textContent = 'v' + (r.version || '0.7.0.11') + ' · Go';
+  if ($('wa-top-ver')) $('wa-top-ver').textContent = 'v' + (r.version || '0.7.0.11');
   const s = r.stats || {};
   $('wk-s').textContent = (s.servers_online || 0) + '/' + (s.servers_total || 0);
   $('wk-u').textContent = fmt(s.users_total);

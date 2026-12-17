@@ -1688,18 +1688,22 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 				b.sendMainMenu(token, u, 0, st, false)
 			}
 		default:
-			if !u.LangChosen {
-				b.sendLanguagePicker(token, uid, 0)
+			if admOp, ok := b.resolveAdminOperator(uid, st); ok && db.BoolVal(st.AdminBotEnabled, true) {
+				b.showAdminBotHome(token, u, 0, admOp, st)
 				return
 			}
-			if admOp, ok := b.resolveAdminOperator(uid, st); ok && b.shouldAutoOpenAdminBot(uid, admOp, st) {
-				b.showAdminBotHome(token, u, 0, admOp, st)
+			if isAdm {
+				b.handleCallback(token, u, 0, "mb:admin", admObj, st)
+				return
+			}
+			if !u.LangChosen {
+				b.sendLanguagePicker(token, uid, 0)
 				return
 			}
 			if isNewUser && strings.TrimSpace(st.FirstWelcomeText) != "" {
 				b.sendKB(token, uid, b.expandVars(st.FirstWelcomeText, u, st), nil)
 			}
-			b.sendMainMenu(token, u, 0, st, isAdm)
+			b.sendMainMenu(token, u, 0, st, false)
 		}
 		return
 	}
@@ -1786,7 +1790,7 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 	// Dynamic Reply Keyboard button dispatch (changes bottom keyboard on every click!)
 	if cbData, ok := b.lookupReplyAction(uid, text); ok {
 		if strings.HasPrefix(cbData, "ab:") {
-			if cbData == "ab:home" || cbData == "ab:cl:refresh" || cbData == "ab:custview" {
+			if cbData == "ab:home" || cbData == "ab:cl:refresh" {
 				b.setAdminWiz(uid, nil)
 			}
 			admOp, _ := b.resolveAdminOperator(uid, st)

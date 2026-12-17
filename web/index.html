@@ -5,8 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <meta name="theme-color" id="meta-tc" content="#0b1020">
 <link rel="manifest" href="/manifest.json">
-<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&display=swap">
 <title>MBot — NOC Control Center</title>
 <style>
 :root {
@@ -19,7 +20,7 @@
   --bad: #ef4444; --bad-s: rgba(239,68,68,.10);
   --sh: 0 8px 24px -14px rgba(15,23,42,.14);
   --r: 14px; --r-sm: 10px; --rail: 258px; --top: 58px;
-  --ff: "Vazirmatn", Tahoma, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --ff: "Vazirmatn", -apple-system, BlinkMacSystemFont, "Segoe UI", Tahoma, sans-serif;
   --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 [data-theme="dark"] {
@@ -414,7 +415,7 @@ tr:last-child td { border-bottom: 0; }
 }
 
 
-/* v0.7.0.9 Airy Single-Focus Page Polish */
+/* v0.7.0.11 Airy Single-Focus Page Polish */
 .page-wrap { max-width: 1120px; }
 .page-narrow { max-width: 780px; }
 .page-desc { font-size: 12.5px; color: var(--mut); margin: -4px 0 16px; line-height: 1.7; }
@@ -425,7 +426,7 @@ tr:last-child td { border-bottom: 0; }
 .filter-pills .btn.active { background: var(--ac-s); color: var(--ac); border-color: var(--bd-hi); }
 
 
-/* v0.7.0.9 Analytics Chart & Ctrl+K Command Palette */
+/* v0.7.0.11 Analytics Chart & Ctrl+K Command Palette */
 .an-chart { display: flex; align-items: flex-end; gap: 8px; height: 140px; padding: 14px 8px 4px; background: var(--sf3); border: 1px solid var(--bd); border-radius: 12px; }
 .an-col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 5px; height: 100%; justify-content: flex-end; min-width: 0; }
 .an-bar-wrap { width: 100%; max-width: 34px; flex: 1; display: flex; align-items: flex-end; }
@@ -437,7 +438,7 @@ tr:last-child td { border-bottom: 0; }
 .cmdk-item:hover { background: var(--ac-s); border-color: var(--bd-hi); color: var(--ac); }
 
 
-/* v0.7.0.9 Interactive Dynamic Menu Button Builder */
+/* v0.7.0.11 Interactive Dynamic Menu Button Builder */
 .mb-btn-chip {
   cursor: pointer; position: relative; transition: transform .12s ease, box-shadow .15s ease, outline .15s ease;
   user-select: none;
@@ -468,7 +469,7 @@ tr:last-child td { border-bottom: 0; }
 }
 
 
-/* v0.7.0.9 Extended 10 Button Colors, Animations, Message Shape Studio & QR Gallery */
+/* v0.7.0.11 Extended 10 Button Colors, Animations, Message Shape Studio & QR Gallery */
 .tg-sim-btn.st-purple { background: linear-gradient(135deg,#7c3aed,#a855f7) !important; border-color: #a855f7 !important; color: #fff !important; }
 .tg-sim-btn.st-amber  { background: linear-gradient(135deg,#d97706,#f59e0b) !important; border-color: #fbbf24 !important; color: #fff !important; }
 .tg-sim-btn.st-yellow { background: linear-gradient(135deg,#ca8a04,#eab308) !important; border-color: #facc15 !important; color: #0f172a !important; }
@@ -517,7 +518,7 @@ tr:last-child td { border-bottom: 0; }
 @media (max-width: 640px) { .mb-color-grid { grid-template-columns: repeat(2, 1fr); } .qr-tpl-grid { grid-template-columns: repeat(2, 1fr); } }
 
 
-/* v0.7.0.9 Boot Splash & 4-Card Auto/System Theme Grid */
+/* v0.7.0.11 Boot Splash & 4-Card Auto/System Theme Grid */
 .boot-splash {
   position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center;
   background: var(--bg); color: var(--tx); padding: 20px; transition: opacity .2s ease;
@@ -535,7 +536,7 @@ tr:last-child td { border-bottom: 0; }
 .ui-theme-grid { grid-template-columns: repeat(2, 1fr); }
 
 
-/* v0.7.0.9 Unified Telegram Bot Profile Studio */
+/* v0.7.0.11 Unified Telegram Bot Profile Studio */
 .bp-card-sim {
   background: linear-gradient(180deg, #0d1629, #09101f);
   border: 1px solid rgba(148,163,184,.2); border-radius: 16px; padding: 18px; color: #f1f5f9;
@@ -553,7 +554,7 @@ tr:last-child td { border-bottom: 0; }
 .bp-char-cnt { font-size: 10.5px; font-family: var(--mono); color: var(--mut); float: inline-end; }
 
 
-/* v0.7.0.9 Centered Menus, Centered Pages & Clean Merged Sub-Tab Bar */
+/* v0.7.0.11 Centered Menus, Centered Pages & Clean Merged Sub-Tab Bar */
 .content { margin-inline: auto; }
 .page-wrap, .page-narrow { margin-inline: auto; width: 100%; }
 .nav-btn { outline: none; transition: background .15s ease, color .15s ease, border-color .15s ease; }
@@ -575,14 +576,14 @@ tr:last-child td { border-bottom: 0; }
 .st-tab:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--bd-hi); }
 
 
-/* v0.7.0.9 Search Button & Magnifying Glass Icon Polish */
+/* v0.7.0.11 Search Button & Magnifying Glass Icon Polish */
 .search-trig { display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; height: 32px; }
 .search-trig svg { flex-shrink: 0; color: var(--ac); }
 .search-kbd { font-size: 10.5px; color: var(--mut); background: var(--sf3); border: 1px solid var(--bd); border-radius: 5px; padding: 1px 5px; line-height: 1.3; }
 @media (max-width: 640px) { .search-kbd { display: none; } }
 
 
-/* v0.7.0.9 Auto-Growing Spacious Textareas & Smooth Page Scrolling */
+/* v0.7.0.11 Auto-Growing Spacious Textareas & Smooth Page Scrolling */
 html { overflow-y: auto; scroll-behavior: smooth; }
 .content { padding-bottom: 56px; }
 .ta {
@@ -599,7 +600,7 @@ html { overflow-y: auto; scroll-behavior: smooth; }
 }
 
 
-/* v0.7.0.9 Clean Sidebar Focus Ring & Admin Date Range Bar */
+/* v0.7.0.11 Clean Sidebar Focus Ring & Admin Date Range Bar */
 .rail-h-btn { outline: none; }
 .rail-h-btn:focus-visible { box-shadow: 0 0 0 2px var(--bd-hi); }
 .abd-range-bar {
@@ -615,7 +616,7 @@ html { overflow-y: auto; scroll-behavior: smooth; }
 .abd-date-in:focus { border-color: var(--ac); }
 
 
-/* v0.7.0.9 Clean Persian Typography, Scoped Bot-Admin Hub & Admin Bot Buttons Editor */
+/* v0.7.0.11 Clean Persian Typography, Scoped Bot-Admin Hub & Admin Bot Buttons Editor */
 body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
 .rtl-stat { font-family: var(--ff); direction: rtl; unicode-bidi: isolate; font-size: 12px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .ab-btn-row {
@@ -632,6 +633,57 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
 }
 .ba-quick-btn:hover { border-color: var(--ac); background: var(--ac-s); color: var(--ac); transform: translateY(-1px); }
 .ba-quick-btn small { font-size: 11px; font-weight: 500; color: var(--mut); }
+
+
+/* v0.7.0.11 Crisp Vazirmatn Typography & Redesigned Minimal Admin Bot UI */
+.num { font-family: var(--ff); font-variant-numeric: tabular-nums; direction: ltr; unicode-bidi: isolate; display: inline-block; }
+.ab-top-tabs {
+  display: flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.ab-top-tab {
+  padding: 8px 16px; border-radius: 10px; border: 1px solid var(--bd); background: var(--sf);
+  color: var(--mut); font-size: 12.8px; font-weight: 700; cursor: pointer; transition: all .15s ease;
+}
+.ab-top-tab:hover { background: var(--sf2); color: var(--tx); }
+.ab-top-tab.active { background: var(--ac-s); color: var(--ac); border-color: var(--bd-hi); }
+
+.ab-sec-lbl {
+  font-size: 12px; font-weight: 700; color: var(--tx2); margin: 14px 0 8px;
+  padding-bottom: 6px; border-bottom: 1px solid var(--bd);
+}
+.ab-sec-lbl:first-child { margin-top: 0; }
+
+.ab-row-name { font-weight: 700; font-size: 13.5px; color: var(--tx); cursor: pointer; transition: color .15s; }
+.ab-row-name:hover { color: var(--ac); }
+.ab-row-sub { font-size: 11.5px; color: var(--mut); margin-top: 3px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.ab-dot-sep { opacity: .45; }
+
+.ab-kpis-4 {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px;
+}
+@media (max-width: 900px) { .ab-kpis-4 { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 520px) { .ab-kpis-4 { grid-template-columns: 1fr; } }
+.ab-kpi {
+  background: var(--sf); border: 1px solid var(--bd); border-radius: var(--r);
+  padding: 15px 16px; display: flex; flex-direction: column; gap: 6px;
+}
+.ab-kpi-l { font-size: 11.8px; font-weight: 600; color: var(--mut); display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.ab-kpi-v { font-size: 22px; font-weight: 800; color: var(--tx); font-variant-numeric: tabular-nums; line-height: 1.2; }
+.ab-kpi-s { font-size: 11.5px; color: var(--mut); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+.ab-hdr-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  padding: 14px 18px;
+}
+.ab-hdr-r { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.ab-hdr-l { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+.ab-filter-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  padding: 11px 18px; border-top: 1px solid var(--bd); background: var(--sf3);
+}
+.ab-act-cell { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 
 </style>
 </head>
@@ -656,7 +708,7 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
       <div class="brand-ic">M</div>
       <div>
         <div style="font-weight:800;font-size:16px;" id="auth-brand">MBot NOC</div>
-        <div class="mono" style="font-size:11px;color:var(--mut);" id="auth-ver">v0.7.0.9 · Go Edition</div>
+        <div class="mono" style="font-size:11px;color:var(--mut);" id="auth-ver">v0.7.0.11 · Go Edition</div>
       </div>
     </div>
 
@@ -765,7 +817,7 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
         <div class="brand-ic" style="width:34px;height:34px;font-size:15px;">M</div>
         <div>
           <div style="font-weight:800;font-size:14px;" id="nav-brand">MBot NOC</div>
-          <div class="mono" style="font-size:10.5px;color:var(--mut);" id="nav-ver">v0.7.0.9</div>
+          <div class="mono" style="font-size:10.5px;color:var(--mut);" id="nav-ver">v0.7.0.11</div>
         </div>
       </div>
       <button type="button" class="btn ic sm" id="btn-rail-all" onclick="toggleAllRailGroups()" title="باز / بسته کردن همه دسته‌ها">
@@ -982,7 +1034,7 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
           </span>
           <span class="ver-dot" id="nav-ver-dot"></span>
-          <span class="mono" id="nav-ver-lbl">v0.7.0.9</span>
+          <span class="mono" id="nav-ver-lbl">v0.7.0.11</span>
           <span class="ver-upd-drawer" id="nav-ver-drawer">
             <span style="opacity:.65">•</span>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
@@ -1344,279 +1396,297 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
         </div>
 
 
-        <!-- 5.1B Dedicated Admin Bot Section & Per-Admin Profile/Billing/Analytics (v0.7.0.9) -->
+        <!-- 5.1B Dedicated Admin Bot Section (Clean Minimal Redesign v0.7.0.11) -->
         <div id="st-pane-admin_bot" class="st-pane">
           <div class="page-wrap">
 
-            <!-- VIEW A: Admin Bot Operators List & Creation -->
+            <!-- VIEW A: Clean 3-Tab Hub (Admins | Buttons | General Settings) -->
             <div id="ab-list-view">
-              <div class="card" style="border-color:var(--bd-hi);background:linear-gradient(135deg,var(--ac-s),var(--sf));">
-                <div class="card-b" style="font-size:12.5px;line-height:1.85;">
-                  <b>🤖 مدیریت ادمین‌های ربات (حساب استاندارد آزاد یا شارژی + گزارش کامل عملکرد):</b>
-                  برای هر ادمین می‌توانید <b>اسم و آدرس پنل اختصاصی، سرور اختصاصی، دسترسی‌های مجزا، نوع حساب (آزاد یا نیازمند شارژ با تعرفه اختصاصی هر گیگ و روز)</b> تعریف کنید.
-                  با کلیک روی <b>«ورود به پنل ادمین»</b> در جدول پایین، گزارش کامل عملکرد هر ادمین (یوزرهای ساخته‌شده، تعداد تمدید، حجم تخصیص‌داده‌شده، مصرف واقعی زنده از 3X-UI، نمودار ۷ روزه و ریز فعالیت‌ها) را جداگانه مشاهده و مدیریت کنید.
-                </div>
+              <div class="ab-top-tabs">
+                <button type="button" class="ab-top-tab active" data-abm="ops" onclick="switchAdminMainTab('ops')">ادمین‌ها</button>
+                <button type="button" class="ab-top-tab" data-abm="btns" onclick="switchAdminMainTab('btns')">دکمه‌های ربات ادمین</button>
+                <button type="button" class="ab-top-tab" data-abm="cfg" onclick="switchAdminMainTab('cfg')">تنظیمات عمومی</button>
               </div>
 
-              <!-- Operators Table (Top & Prominent!) -->
-              <div class="card">
-                <div class="card-h">
-                  <div class="card-t">لیست ادمین‌های ربات (برای مشاهده گزارش و مدیریت هر ادمین رویش کلیک کنید)</div>
-                  <div style="display:flex;gap:7px;flex-wrap:wrap;align-items:center;">
-                    <div class="filter-pills super-only">
-                      <button type="button" class="btn sm active" data-absc="all" onclick="setAdminScope('all')">همه ربات‌ها</button>
-                      <button type="button" class="btn sm" data-absc="cur" onclick="setAdminScope('cur')">فقط ربات فعال</button>
+              <!-- MAIN TAB 1: Admins List + Clean Collapsible Create Form -->
+              <div id="ab-main-ops">
+                <div class="card">
+                  <div class="card-h">
+                    <div class="card-t">ادمین‌های ربات</div>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                      <div class="filter-pills super-only">
+                        <button type="button" class="btn sm active" data-absc="all" onclick="setAdminScope('all')">همه ربات‌ها</button>
+                        <button type="button" class="btn sm" data-absc="cur" onclick="setAdminScope('cur')">ربات فعال</button>
+                      </div>
+                      <button type="button" class="btn pri sm" onclick="$('ab-create-card').classList.toggle('hidden')">+ ادمین جدید</button>
+                      <button type="button" class="btn sm" onclick="loadAdminBotOps()" title="بروزرسانی">↻</button>
                     </div>
-                    <button type="button" class="btn pri sm" onclick="$('ab-create-card').classList.toggle('hidden')">+ افزودن ادمین جدید</button>
-                    <button type="button" class="btn sm" onclick="loadAdminBotOps()">↻</button>
+                  </div>
+                  <div class="tbl-wrap">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>ادمین</th>
+                          <th>ربات و سرور</th>
+                          <th>حساب</th>
+                          <th>عملکرد ۷ روز</th>
+                          <th>عملیات</th>
+                        </tr>
+                      </thead>
+                      <tbody id="tb-ab-ops"></tbody>
+                    </table>
                   </div>
                 </div>
-                <div class="tbl-wrap">
-                  <table>
-                    <thead><tr><th>ادمین، ربات و پنل</th><th>حساب و موجودی</th><th>عملکرد ۷ روز اخیر</th><th>آیدی تلگرام / کد</th><th>وضعیت</th><th>عملیات</th></tr></thead>
-                    <tbody id="tb-ab-ops"></tbody>
-                  </table>
-                </div>
-              </div>
 
-              <!-- Add New Admin Bot Operator (Collapsible Clean Form) -->
-              <div id="ab-create-card" class="card hidden">
-                <div class="card-h">
-                  <div class="card-t">افزودن ادمین جدید به ربات ادمین</div>
-                  <button type="button" class="btn sm" onclick="$('ab-create-card').classList.add('hidden')">بستن</button>
-                </div>
-                <div class="card-b">
-                  <div class="grid3">
-                    <div class="field"><label>نام نمایشی ادمین</label><input id="ab-name" class="inp" placeholder="مثلاً: ادمین فروش ۱"></div>
-                    <div class="field"><label>اسم پنل اختصاصی (اختیاری)</label><input id="ab-pname" class="inp" placeholder="مثلاً: DedNet VIP"></div>
-                    <div class="field"><label>آدرس پنل اختصاصی (اختیاری)</label><input id="ab-purl" class="inp mono" placeholder="https://panel1.domain.com"></div>
+                <!-- Clean Collapsible Add Admin Form -->
+                <div id="ab-create-card" class="card hidden">
+                  <div class="card-h">
+                    <div class="card-t">افزودن ادمین جدید</div>
+                    <button type="button" class="btn sm" onclick="$('ab-create-card').classList.add('hidden')">بستن</button>
                   </div>
-                  <div class="grid3">
-                    <div class="field"><label>آیدی عددی تلگرام (اتومات باز می‌شود)</label><input id="ab-tgid" type="number" class="inp mono" placeholder="مثلاً 123456789"></div>
-                    <div class="field"><label>ایمیل فعال‌سازی (اختیاری)</label><input id="ab-email" type="email" class="inp mono" placeholder="staff@domain.com"></div>
-                    <div class="field"><label>کد فعال‌سازی (خالی = خودکار)</label><input id="ab-code" class="inp mono" placeholder="ADM-XXXX-XXXX"></div>
-                  </div>
-                  <div style="padding:12px;border-radius:11px;background:var(--sf3);border:1px solid var(--bd);margin-bottom:12px;">
-                    <div style="font-size:12px;font-weight:800;color:var(--ok);margin-bottom:8px;">اکانت ورود به پنل وب برای این ادمین (اختیاری — دسترسی فقط به بخش‌های ربات خودش)</div>
+                  <div class="card-b">
+                    <div class="ab-sec-lbl">مشخصات ادمین</div>
+                    <div class="grid3">
+                      <div class="field"><label>نام ادمین</label><input id="ab-name" class="inp" placeholder="مثلاً: علی"></div>
+                      <div class="field"><label>آیدی عددی تلگرام</label><input id="ab-tgid" type="number" class="inp mono" placeholder="123456789"></div>
+                      <div class="field"><label>کد فعال‌سازی (خالی = خودکار)</label><input id="ab-code" class="inp mono" placeholder="ADM-XXXX-XXXX"></div>
+                    </div>
+                    <div class="grid3">
+                      <div class="field"><label>نام پنل (اختیاری)</label><input id="ab-pname" class="inp" placeholder="اختیاری"></div>
+                      <div class="field"><label>آدرس پنل (اختیاری)</label><input id="ab-purl" class="inp mono" placeholder="https://panel.domain.com"></div>
+                      <div class="field"><label>ایمیل (اختیاری)</label><input id="ab-email" type="email" class="inp mono" placeholder="اختیاری"></div>
+                    </div>
+
+                    <div class="ab-sec-lbl">ربات، سرور و ورود به پنل وب</div>
                     <div class="grid2">
-                      <div class="field" style="margin:0;"><label>نام کاربری پنل وب (Username)</label><input id="ab-web-u" class="inp mono" placeholder="مثلاً: admin_ali (خالی = بدون پنل وب)" autocomplete="off"></div>
-                      <div class="field" style="margin:0;"><label>رمز عبور پنل وب (حداقل ۶ کاراکتر)</label><input id="ab-web-p" type="password" class="inp mono" placeholder="••••••" autocomplete="new-password"></div>
+                      <div class="field"><label>ربات تلگرام</label><select id="ab-bot" class="sel" onchange="onChangeAbCreateBot()"></select></div>
+                      <div class="field"><label>سرور 3X-UI</label><select id="ab-srv" class="sel" onchange="onPickAbCreateSrv()"><option value="0">همه سرورهای این ربات</option></select></div>
                     </div>
-                  </div>
-                  <div class="grid2" style="padding:12px;border-radius:11px;background:var(--sf3);border:1px solid var(--bd-hi);margin-bottom:12px;">
-                    <div class="field" style="margin:0;">
-                      <label>۱. کدوم ربات تلگرام برای این ادمین؟</label>
-                      <select id="ab-bot" class="sel" onchange="onChangeAbCreateBot()"></select>
+                    <div id="ab-newbot-box" class="hidden" style="padding:12px;border-radius:10px;background:var(--sf3);border:1px solid var(--bd-hi);margin-bottom:12px;">
+                      <div class="grid2">
+                        <div class="field" style="margin:0;"><label>نام ربات جدید</label><input id="ab-nb-name" class="inp" placeholder="نام ربات"></div>
+                        <div class="field" style="margin:0;"><label>توکن ربات (@BotFather)</label><input id="ab-nb-tok" class="inp mono" placeholder="123456789:AAH..."></div>
+                      </div>
                     </div>
-                    <div class="field" style="margin:0;">
-                      <label>۲. کدوم پنل / سرور 3X-UI؟</label>
-                      <select id="ab-srv" class="sel" onchange="onPickAbCreateSrv()"><option value="0">همه سرورهای ربات انتخاب‌شده</option></select>
-                    </div>
-                  </div>
-                  <div id="ab-newbot-box" class="hidden" style="padding:12px;border-radius:11px;background:var(--ac-s);border:1px solid var(--bd-hi);margin-bottom:12px;">
-                    <div style="font-size:12px;font-weight:800;color:var(--ac);margin-bottom:8px;">ساخت ربات تلگرام اختصاصی جدید هم‌زمان با ساخت این ادمین</div>
                     <div class="grid2">
-                      <div class="field" style="margin:0;"><label>نام ربات جدید</label><input id="ab-nb-name" class="inp" placeholder="مثلاً: ربات نماینده رضا"></div>
-                      <div class="field" style="margin:0;"><label>توکن ربات تلگرام (از @BotFather)</label><input id="ab-nb-tok" class="inp mono" placeholder="123456789:AAH..."></div>
+                      <div class="field"><label>نام کاربری پنل وب (اختیاری)</label><input id="ab-web-u" class="inp mono" placeholder="خالی = بدون دسترسی وب" autocomplete="off"></div>
+                      <div class="field"><label>رمز عبور پنل وب (حداقل ۶ کاراکتر)</label><input id="ab-web-p" type="password" class="inp mono" placeholder="••••••" autocomplete="new-password"></div>
                     </div>
-                  </div>
-                  <div class="grid2">
-                    <div class="field">
-                      <label>نوع حساب مالی (نیاز به شارژ یا استاندارد)</label>
-                      <select id="ab-bmode" class="sel" onchange="$('ab-prepaid-box').classList.toggle('hidden', this.value!=='prepaid')">
-                        <option value="standard">استاندارد (آزاد — بدون نیاز به شارژ برای ساخت و تمدید)</option>
-                        <option value="prepaid">شارژی (Prepaid — کسر خودکار از کیف پول ادمین)</option>
-                      </select>
-                    </div>
-                    <div class="field" style="display:flex;align-items:flex-end;">
-                      <label class="chk" style="width:100%;margin:0;"><span>باز شدن خودکار ربات ادمین هنگام /start</span><input type="checkbox" id="ab-auto" checked></label>
-                    </div>
-                  </div>
 
-                  <div id="ab-prepaid-box" class="hidden" style="padding:12px;border-radius:11px;background:var(--sf3);border:1px solid var(--bd-hi);margin-bottom:12px;">
-                    <div style="font-size:12px;font-weight:800;color:var(--ac);margin-bottom:8px;">تعرفه و شارژ اولیه اختصاصی این ادمین (تومان)</div>
-                    <div class="grid4" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;">
-                      <div class="field" style="margin:0;"><label>شارژ اولیه (تومان)</label><input id="ab-bal" type="number" class="inp mono" value="500000"></div>
-                      <div class="field" style="margin:0;"><label>قیمت هر گیگ (GB)</label><input id="ab-pgb" type="number" class="inp mono" value="3000"></div>
-                      <div class="field" style="margin:0;"><label>قیمت هر روز</label><input id="ab-pday" type="number" class="inp mono" value="1000"></div>
-                      <div class="field" style="margin:0;"><label>هزینه پایه ساخت</label><input id="ab-bfee" type="number" class="inp mono" value="0"></div>
+                    <div class="ab-sec-lbl">نوع حساب و دسترسی‌ها</div>
+                    <div class="grid2">
+                      <div class="field">
+                        <label>نوع حساب</label>
+                        <select id="ab-bmode" class="sel" onchange="$('ab-prepaid-box').classList.toggle('hidden', this.value!=='prepaid')">
+                          <option value="standard">استاندارد (آزاد)</option>
+                          <option value="prepaid">شارژی (Prepaid)</option>
+                        </select>
+                      </div>
+                      <div class="field" style="display:flex;align-items:flex-end;">
+                        <label class="chk" style="width:100%;margin:0;"><span>ورود خودکار به منوی ادمین روی /start</span><input type="checkbox" id="ab-auto" checked></label>
+                      </div>
                     </div>
-                  </div>
 
-                  <div class="perm-grid">
-                    <label class="chk" style="margin:0;"><span>مدیر کل (همه دسترسی‌ها)</span><input type="checkbox" id="ab-sa" onchange="toggleAbSuper(this)"></label>
-                    <label class="chk" style="margin:0;"><span>ساخت یوزر / از لینک</span><input type="checkbox" id="ab-p-cr" checked></label>
-                    <label class="chk" style="margin:0;"><span>مدیریت کلاینت‌ها</span><input type="checkbox" id="ab-p-mg" checked></label>
-                    <label class="chk" style="margin:0;"><span>افزودن حجم (GB)</span><input type="checkbox" id="ab-p-vol" checked></label>
-                    <label class="chk" style="margin:0;"><span>افزودن زمان / تمدید</span><input type="checkbox" id="ab-p-day" checked></label>
-                    <label class="chk" style="margin:0;"><span>ریست حجم مصرفی</span><input type="checkbox" id="ab-p-rst" checked></label>
-                    <label class="chk" style="margin:0;"><span>تعویض UUID و لینک</span><input type="checkbox" id="ab-p-rot" checked></label>
-                    <label class="chk" style="margin:0;"><span>حذف کلاینت</span><input type="checkbox" id="ab-p-del" checked></label>
-                    <label class="chk" style="margin:0;"><span>تایید فیش مالی</span><input type="checkbox" id="ab-p-py" checked></label>
-                    <label class="chk" style="margin:0;"><span>مدیریت سفارش‌ها</span><input type="checkbox" id="ab-p-or" checked></label>
-                    <label class="chk" style="margin:0;"><span>مدیریت کاربران</span><input type="checkbox" id="ab-p-us" checked></label>
-                    <label class="chk" style="margin:0;"><span>پیام همگانی</span><input type="checkbox" id="ab-p-bc"></label>
+                    <div id="ab-prepaid-box" class="hidden" style="padding:12px;border-radius:10px;background:var(--sf3);border:1px solid var(--bd);margin-bottom:12px;">
+                      <div class="grid4" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;">
+                        <div class="field" style="margin:0;"><label>شارژ اولیه (تومان)</label><input id="ab-bal" type="number" class="inp mono" value="500000"></div>
+                        <div class="field" style="margin:0;"><label>قیمت هر گیگ</label><input id="ab-pgb" type="number" class="inp mono" value="3000"></div>
+                        <div class="field" style="margin:0;"><label>قیمت هر روز</label><input id="ab-pday" type="number" class="inp mono" value="1000"></div>
+                        <div class="field" style="margin:0;"><label>هزینه پایه ساخت</label><input id="ab-bfee" type="number" class="inp mono" value="0"></div>
+                      </div>
+                    </div>
+
+                    <div class="perm-grid">
+                      <label class="chk" style="margin:0;"><span>مدیر کل</span><input type="checkbox" id="ab-sa" onchange="toggleAbSuper(this)"></label>
+                      <label class="chk" style="margin:0;"><span>ساخت یوزر</span><input type="checkbox" id="ab-p-cr" checked></label>
+                      <label class="chk" style="margin:0;"><span>مدیریت کلاینت</span><input type="checkbox" id="ab-p-mg" checked></label>
+                      <label class="chk" style="margin:0;"><span>افزودن حجم</span><input type="checkbox" id="ab-p-vol" checked></label>
+                      <label class="chk" style="margin:0;"><span>تمدید زمان</span><input type="checkbox" id="ab-p-day" checked></label>
+                      <label class="chk" style="margin:0;"><span>ریست حجم</span><input type="checkbox" id="ab-p-rst" checked></label>
+                      <label class="chk" style="margin:0;"><span>تعویض لینک/UUID</span><input type="checkbox" id="ab-p-rot" checked></label>
+                      <label class="chk" style="margin:0;"><span>حذف کلاینت</span><input type="checkbox" id="ab-p-del" checked></label>
+                      <label class="chk" style="margin:0;"><span>تایید فیش</span><input type="checkbox" id="ab-p-py" checked></label>
+                      <label class="chk" style="margin:0;"><span>سفارش‌ها</span><input type="checkbox" id="ab-p-or" checked></label>
+                      <label class="chk" style="margin:0;"><span>کاربران</span><input type="checkbox" id="ab-p-us" checked></label>
+                      <label class="chk" style="margin:0;"><span>پیام همگانی</span><input type="checkbox" id="ab-p-bc"></label>
+                    </div>
+                    <button type="button" class="btn pri" onclick="addAdminBotOp()">ثبت ادمین</button>
                   </div>
-                  <button type="button" class="btn pri" onclick="addAdminBotOp()">+ ثبت و فعال‌سازی ادمین</button>
                 </div>
               </div>
 
-              <!-- Global Admin Bot Settings Card -->
-              <div class="card">
-                <div class="card-h"><div class="card-t">تنظیمات عمومی ربات ادمین</div></div>
-                <div class="card-b">
-                  <div class="grid2">
-                    <label class="chk"><span>فعال‌سازی حالت ربات ادمین</span><input type="checkbox" id="st-ab-en" checked></label>
-                    <label class="chk"><span>باز شدن خودکار منوی ادمین روی /start</span><input type="checkbox" id="st-ab-auto" checked></label>
+              <!-- MAIN TAB 2: Admin Bot Buttons Customizer -->
+              <div id="ab-main-btns" class="hidden">
+                <div class="card">
+                  <div class="card-h">
+                    <div class="card-t">دکمه‌های منوی ربات ادمین</div>
+                    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                      <button type="button" class="btn ok sm" onclick="addAdminBotBtn()">+ دکمه جدید</button>
+                      <button type="button" class="btn sm" onclick="resetAdminBotBtns()">پیش‌فرض</button>
+                      <button type="button" class="btn pri sm" onclick="saveSettings()">ذخیره</button>
+                    </div>
                   </div>
-                  <div class="field">
-                    <label>پیام خوش‌آمدگویی ربات ادمین (متغیرها: <code>{brand}</code> <code>{name}</code> <code>{id}</code>)</label>
-                    <textarea id="st-ab-wel" class="ta" style="min-height:136px;"></textarea>
+                  <div class="card-b">
+                    <div id="ab-btns-editor"></div>
                   </div>
-                  <button type="button" class="btn pri sm" onclick="saveSettings()">ذخیره تنظیمات عمومی</button>
-                </div>
-              </div>
-              <!-- Admin Bot Buttons & Appearance Customizer (v0.7.0.9) -->
-              <div class="card">
-                <div class="card-h">
-                  <div class="card-t">ویرایشگر دکمه‌ها و ظاهر منوی ربات ادمین</div>
-                  <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                    <button type="button" class="btn ok sm" onclick="addAdminBotBtn()">+ افزودن دکمه</button>
-                    <button type="button" class="btn sm" onclick="resetAdminBotBtns()">بازگردانی پیش‌فرض</button>
-                    <button type="button" class="btn pri sm" onclick="saveSettings()">ذخیره دکمه‌های ادمین</button>
-                  </div>
-                </div>
-                <div class="card-b">
-                  <p style="font-size:12px;color:var(--mut);margin-bottom:12px;line-height:1.7;">
-                    در این بخش می‌توانید دکمه‌های منوی اصلی ربات ادمین را کم یا زیاد کنید، عنوان، آیکون، رنگ و تمام‌عرض بودن آن‌ها را تغییر دهید یا دکمه دلخواه (متن / لینک) اضافه کنید.
-                  </p>
-                  <div id="ab-btns-editor"></div>
                 </div>
               </div>
 
+              <!-- MAIN TAB 3: General Admin Bot Settings -->
+              <div id="ab-main-cfg" class="hidden">
+                <div class="page-narrow">
+                  <div class="card">
+                    <div class="card-h"><div class="card-t">تنظیمات عمومی ربات ادمین</div></div>
+                    <div class="card-b">
+                      <div class="grid2">
+                        <label class="chk"><span>فعال‌سازی ربات ادمین</span><input type="checkbox" id="st-ab-en" checked></label>
+                        <label class="chk"><span>باز شدن خودکار روی /start</span><input type="checkbox" id="st-ab-auto" checked></label>
+                      </div>
+                      <div class="field">
+                        <label>متن خوش‌آمدگویی (متغیرها: <code>{brand}</code> <code>{name}</code> <code>{id}</code>)</label>
+                        <textarea id="st-ab-wel" class="ta" style="min-height:136px;"></textarea>
+                      </div>
+                      <button type="button" class="btn pri" onclick="saveSettings()">ذخیره تنظیمات</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
             </div>
 
-            <!-- VIEW B: Dedicated Per-Admin Profile, 7d/30d/All Analytics, Live Traffic & Settings Tab -->
+            <!-- VIEW B: Clean Redesigned Per-Admin Report & Settings -->
             <div id="ab-detail-view" class="hidden">
-              <div class="card" style="border-color:var(--bd-hi);">
-                <div class="card-h">
-                  <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-                    <button type="button" class="btn sm" onclick="closeAdminProfile()">‹ بازگشت به لیست ادمین‌ها</button>
+              <div class="card">
+                <div class="ab-hdr-bar">
+                  <div class="ab-hdr-r">
+                    <button type="button" class="btn sm" onclick="closeAdminProfile()">‹ بازگشت</button>
                     <div>
-                      <b id="abd-name" style="font-size:15px;">ادمین</b>
-                      <span class="pill sky" id="abd-mode-pill" style="margin-inline-start:6px;">استاندارد</span>
-                      <div class="mono" style="font-size:11px;color:var(--mut);margin-top:2px;" id="abd-meta"></div>
+                      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                        <b id="abd-name" style="font-size:15.5px;">ادمین</b>
+                        <span class="pill sky" id="abd-mode-pill">استاندارد</span>
+                      </div>
+                      <div style="font-size:11.5px;color:var(--mut);margin-top:3px;" id="abd-meta"></div>
                     </div>
                   </div>
-                  <div style="display:flex;gap:7px;align-items:center;flex-wrap:wrap;">
-                    <span class="pill ok mono" id="abd-bal-pill">موجودی: 0 T</span>
-                    <button type="button" class="btn ok sm" onclick="chargeActiveAdmin()">+/- شارژ کیف پول</button>
-                    <button type="button" class="btn bad sm" id="btn-abd-reset" onclick="resetActiveAdminStats()">↻ ریست آمار</button>
+                  <div class="ab-hdr-l">
+                    <span class="pill ok" id="abd-bal-pill">موجودی: ۰ تومان</span>
+                    <button type="button" class="btn ok sm" onclick="chargeActiveAdmin()">شارژ</button>
+                    <button type="button" class="btn bad sm" id="btn-abd-reset" onclick="resetActiveAdminStats()">ریست آمار</button>
                   </div>
                 </div>
-                <div class="abd-range-bar">
+                <div class="ab-filter-row">
                   <div class="filter-pills">
                     <button type="button" class="btn sm" data-adr="1" onclick="setAdminReportRange(1)">امروز</button>
-                    <button type="button" class="btn sm" data-adr="3" onclick="setAdminReportRange(3)">۳ روز گذشته</button>
-                    <button type="button" class="btn sm active" data-adr="7" onclick="setAdminReportRange(7)">۷ روز اخیر</button>
-                    <button type="button" class="btn sm" data-adr="30" onclick="setAdminReportRange(30)">۳۰ روز اخیر</button>
-                    <button type="button" class="btn sm" data-adr="0" onclick="setAdminReportRange(0)">کل تاریخچه</button>
+                    <button type="button" class="btn sm" data-adr="3" onclick="setAdminReportRange(3)">۳ روز</button>
+                    <button type="button" class="btn sm active" data-adr="7" onclick="setAdminReportRange(7)">۷ روز</button>
+                    <button type="button" class="btn sm" data-adr="30" onclick="setAdminReportRange(30)">۳۰ روز</button>
+                    <button type="button" class="btn sm" data-adr="0" onclick="setAdminReportRange(0)">همه</button>
                   </div>
                   <div class="abd-date-grp">
-                    <label for="abd-from">از تاریخ:</label>
+                    <label for="abd-from">از</label>
                     <input type="date" id="abd-from" class="abd-date-in">
-                    <label for="abd-to">تا تاریخ:</label>
+                    <label for="abd-to">تا</label>
                     <input type="date" id="abd-to" class="abd-date-in">
-                    <button type="button" class="btn pri sm" onclick="applyAdminCustomDates()">اعمال بازه</button>
-                    <button type="button" class="btn sm hidden" id="btn-abd-clr-dt" onclick="clearAdminCustomDates()">پاک کردن</button>
+                    <button type="button" class="btn pri sm" onclick="applyAdminCustomDates()">اعمال</button>
+                    <button type="button" class="btn sm hidden" id="btn-abd-clr-dt" onclick="clearAdminCustomDates()">حذف فیلتر</button>
                   </div>
                 </div>
               </div>
 
-              <!-- 6 KPI Cards for THIS Admin -->
-              <div class="kpis" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));margin-bottom:14px;">
-                <div class="kpi"><div class="kpi-l">یوزرهای ساخته‌شده</div><div class="kpi-v mono" id="abd-k-cr">0</div></div>
-                <div class="kpi"><div class="kpi-l">تعداد تمدید / زمان</div><div class="kpi-v mono" id="abd-k-rn">0</div></div>
-                <div class="kpi"><div class="kpi-l">حجم تخصیص‌داده‌شده</div><div class="kpi-v mono" id="abd-k-gb">0 GB</div></div>
-                <div class="kpi">
-                  <div class="kpi-l" style="display:flex;justify-content:space-between;align-items:center;">
-                    <span>مصرف واقعی (3X-UI)</span>
-                    <button type="button" class="btn sm" style="padding:1px 6px;font-size:10px;" id="btn-abd-live" onclick="loadAdminLiveTraffic()">↻ زنده</button>
-                  </div>
-                  <div class="kpi-v mono" id="abd-k-used">—</div>
+              <!-- 4 Clean Spacious KPI Cards -->
+              <div class="ab-kpis-4">
+                <div class="ab-kpi">
+                  <div class="ab-kpi-l"><span>ساخت یوزر</span></div>
+                  <div class="ab-kpi-v" id="abd-k-cr">0</div>
+                  <div class="ab-kpi-s" id="abd-active-cnt">0 سرویس فعال</div>
                 </div>
-                <div class="kpi"><div class="kpi-l">هزینه / شارژ کل</div><div class="kpi-v mono" id="abd-k-sp" style="font-size:16px;">0 T</div></div>
-                <div class="kpi"><div class="kpi-l">عملیات (ریست/لینک/حذف)</div><div class="kpi-v mono" id="abd-k-ops" style="font-size:16px;">0 / 0 / 0</div></div>
+                <div class="ab-kpi">
+                  <div class="ab-kpi-l"><span>تمدید و زمان</span></div>
+                  <div class="ab-kpi-v" id="abd-k-rn">0</div>
+                  <div class="ab-kpi-s" id="abd-k-rn-sub">0 روز اضافه‌شده</div>
+                </div>
+                <div class="ab-kpi">
+                  <div class="ab-kpi-l">
+                    <span>حجم تخصیصی</span>
+                    <button type="button" class="btn sm" style="padding:2px 7px;font-size:10.5px;" id="btn-abd-live" onclick="loadAdminLiveTraffic()">↻ زنده</button>
+                  </div>
+                  <div class="ab-kpi-v"><span class="num" id="abd-k-gb">0 GB</span></div>
+                  <div class="ab-kpi-s">مصرف واقعی: <b class="num" id="abd-k-used">—</b></div>
+                </div>
+                <div class="ab-kpi">
+                  <div class="ab-kpi-l"><span>مالی و عملیات</span></div>
+                  <div class="ab-kpi-v" style="font-size:17px;" id="abd-k-sp">0 تومان</div>
+                  <div class="ab-kpi-s" id="abd-k-ops">ریست: 0 · لینک: 0 · حذف: 0</div>
+                </div>
               </div>
 
-              <!-- 7-Day Daily Bar Chart for THIS Admin -->
+              <!-- Daily Chart -->
               <div class="card">
-                <div class="card-h">
-                  <div class="card-t">نمودار روزانه عملکرد این ادمین (حجم تخصیص‌داده‌شده GB و تعداد ساخت/تمدید)</div>
-                  <span class="pill mono" id="abd-active-cnt">0 سرویس فعال</span>
-                </div>
+                <div class="card-h"><div class="card-t">نمودار عملکرد روزانه</div></div>
                 <div class="card-b"><div id="abd-chart" class="an-chart"></div></div>
               </div>
 
-              <!-- Sub-tabs inside Admin Profile: Activities | Clients | Edit Settings & Billing -->
-              <div class="filter-pills" style="margin-bottom:12px;">
-                <button type="button" class="btn sm active" data-adt="acts" onclick="switchAdminSubTab('acts')">📋 ریز فعالیت‌ها (چه کارهایی کرده)</button>
-                <button type="button" class="btn sm" data-adt="ords" onclick="switchAdminSubTab('ords')">👥 سرویس‌های ساخته‌شده توسط این ادمین</button>
-                <button type="button" class="btn sm" data-adt="cfg" onclick="switchAdminSubTab('cfg')">⚙️ تنظیمات حساب، تعرفه و دسترسی‌ها</button>
+              <!-- Clean 3 Sub-Tabs -->
+              <div class="ab-top-tabs" style="justify-content:flex-start;">
+                <button type="button" class="ab-top-tab active" data-adt="acts" onclick="switchAdminSubTab('acts')">فعالیت‌ها</button>
+                <button type="button" class="ab-top-tab" data-adt="ords" onclick="switchAdminSubTab('ords')">سرویس‌ها</button>
+                <button type="button" class="ab-top-tab" data-adt="cfg" onclick="switchAdminSubTab('cfg')">تنظیمات ادمین</button>
               </div>
 
-              <!-- Sub-tab 1: Detailed Activity Log -->
+              <!-- Sub-tab 1: Activity Log -->
               <div id="abd-tab-acts" class="card">
-                <div class="card-h"><div class="card-t">تاریخچه کامل اقدامات این ادمین</div></div>
                 <div class="tbl-wrap">
                   <table>
-                    <thead><tr><th>زمان</th><th>عملیات</th><th>کاربر مقصد / سرور</th><th>حجم / روز</th><th>مبلغ (تومان)</th><th>توضیح</th></tr></thead>
+                    <thead><tr><th>زمان</th><th>عملیات</th><th>کاربر / سرور</th><th>حجم و زمان</th><th>مبلغ</th><th>توضیح</th></tr></thead>
                     <tbody id="tb-abd-acts"></tbody>
                   </table>
                 </div>
               </div>
 
-              <!-- Sub-tab 2: Orders / Clients created by THIS Admin -->
+              <!-- Sub-tab 2: Orders / Clients -->
               <div id="abd-tab-ords" class="card hidden">
                 <div class="card-h">
-                  <div class="card-t">سرویس‌های ساخته‌شده توسط این ادمین</div>
-                  <button type="button" class="btn sm ok" onclick="loadAdminLiveTraffic()">↻ استعلام مصرف زنده از 3X-UI</button>
+                  <div class="card-t">سرویس‌های این ادمین</div>
+                  <button type="button" class="btn sm ok" onclick="loadAdminLiveTraffic()">↻ بروزرسانی مصرف زنده</button>
                 </div>
                 <div class="tbl-wrap">
                   <table>
-                    <thead><tr><th>کد / شناسه کلاینت</th><th>مشخصات</th><th>مصرف واقعی زنده</th><th>هزینه</th><th>وضعیت</th><th>حذف</th></tr></thead>
+                    <thead><tr><th>کلاینت</th><th>مشخصات</th><th>مصرف زنده</th><th>هزینه</th><th>وضعیت</th><th>حذف</th></tr></thead>
                     <tbody id="tb-abd-ords"></tbody>
                   </table>
                 </div>
               </div>
 
-              <!-- Sub-tab 3: Full Per-Admin Config, Billing Mode, Pricing & Permissions Editor -->
+              <!-- Sub-tab 3: Admin Settings -->
               <div id="abd-tab-cfg" class="card hidden">
-                <div class="card-h"><div class="card-t">ویرایش تنظیمات، نوع حساب، تعرفه و دسترسی‌های این ادمین</div></div>
                 <div class="card-b">
+                  <div class="ab-sec-lbl">مشخصات</div>
                   <div class="grid3">
-                    <div class="field"><label>نام نمایشی ادمین</label><input id="abe-name" class="inp"></div>
-                    <div class="field"><label>اسم پنل اختصاصی</label><input id="abe-pname" class="inp"></div>
-                    <div class="field"><label>آدرس پنل اختصاصی</label><input id="abe-purl" class="inp mono"></div>
+                    <div class="field"><label>نام ادمین</label><input id="abe-name" class="inp"></div>
+                    <div class="field"><label>نام پنل</label><input id="abe-pname" class="inp"></div>
+                    <div class="field"><label>آدرس پنل</label><input id="abe-purl" class="inp mono"></div>
                   </div>
                   <div class="grid2">
-                    <div class="field"><label>آیدی عددی تلگرام</label><input id="abe-tgid" type="number" class="inp mono"></div>
-                    <div class="field"><label>ایمیل فعال‌سازی</label><input id="abe-email" type="email" class="inp mono"></div>
+                    <div class="field"><label>آیدی تلگرام</label><input id="abe-tgid" type="number" class="inp mono"></div>
+                    <div class="field"><label>ایمیل</label><input id="abe-email" type="email" class="inp mono"></div>
+                  </div>
+
+                  <div class="ab-sec-lbl">ربات، سرور و پنل وب</div>
+                  <div class="grid2">
+                    <div class="field"><label>ربات تلگرام</label><select id="abe-bot" class="sel" onchange="onChangeAbeBot()"></select></div>
+                    <div class="field"><label>سرور 3X-UI</label><select id="abe-srv" class="sel"></select></div>
                   </div>
                   <div class="grid2">
-                    <div class="field"><label>ربات تلگرام متصل به این ادمین</label><select id="abe-bot" class="sel" onchange="onChangeAbeBot()"></select></div>
-                    <div class="field"><label>پنل / سرور 3X-UI اختصاصی</label><select id="abe-srv" class="sel"></select></div>
+                    <div class="field"><label>نام کاربری پنل وب</label><input id="abe-web-u" class="inp mono" placeholder="برای ساخت اکانت وب وارد کنید"></div>
+                    <div class="field"><label>رمز جدید پنل وب (خالی = بدون تغییر)</label><input id="abe-web-p" type="password" class="inp mono" placeholder="حداقل ۶ کاراکتر" autocomplete="new-password"></div>
                   </div>
-                  <div class="grid2" style="padding:11px;border-radius:10px;background:var(--sf3);border:1px solid var(--bd);margin-bottom:12px;">
-                    <div class="field" style="margin:0;"><label>نام کاربری پنل وب (دسترسی فقط به ربات خودش)</label><input id="abe-web-u" class="inp mono" placeholder="برای ساخت اکانت وب وارد کنید"></div>
-                    <div class="field" style="margin:0;"><label>رمز عبور جدید پنل وب (خالی = بدون تغییر)</label><input id="abe-web-p" type="password" class="inp mono" placeholder="حداقل ۶ کاراکتر" autocomplete="new-password"></div>
-                  </div>
+
+                  <div class="ab-sec-lbl">حساب مالی و دسترسی‌ها</div>
                   <div class="grid4" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:12px;">
                     <div class="field" style="margin:0;">
-                      <label>نوع حساب مالی</label>
+                      <label>نوع حساب</label>
                       <select id="abe-bmode" class="sel">
                         <option value="standard">استاندارد (آزاد)</option>
-                        <option value="prepaid">نیازمند شارژ (Prepaid)</option>
+                        <option value="prepaid">شارژی (Prepaid)</option>
                       </select>
                     </div>
                     <div class="field" style="margin:0;"><label>قیمت هر گیگ (تومان)</label><input id="abe-pgb" type="number" class="inp mono"></div>
@@ -1624,24 +1694,24 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
                     <div class="field" style="margin:0;"><label>هزینه پایه ساخت</label><input id="abe-bfee" type="number" class="inp mono"></div>
                   </div>
                   <div class="grid2">
-                    <label class="chk"><span>حساب ادمین فعال باشد</span><input type="checkbox" id="abe-en"></label>
-                    <label class="chk"><span>باز شدن خودکار ربات ادمین روی /start</span><input type="checkbox" id="abe-auto"></label>
+                    <label class="chk"><span>حساب فعال باشد</span><input type="checkbox" id="abe-en"></label>
+                    <label class="chk"><span>ورود خودکار روی /start</span><input type="checkbox" id="abe-auto"></label>
                   </div>
                   <div class="perm-grid">
-                    <label class="chk" style="margin:0;"><span>مدیر کل (همه دسترسی‌ها)</span><input type="checkbox" id="abe-sa"></label>
-                    <label class="chk" style="margin:0;"><span>ساخت یوزر / از لینک</span><input type="checkbox" id="abe-cr"></label>
-                    <label class="chk" style="margin:0;"><span>مدیریت کلاینت‌ها</span><input type="checkbox" id="abe-mg"></label>
-                    <label class="chk" style="margin:0;"><span>افزودن حجم (GB)</span><input type="checkbox" id="abe-vol"></label>
-                    <label class="chk" style="margin:0;"><span>افزودن زمان / تمدید</span><input type="checkbox" id="abe-day"></label>
-                    <label class="chk" style="margin:0;"><span>ریست حجم مصرفی</span><input type="checkbox" id="abe-rst"></label>
-                    <label class="chk" style="margin:0;"><span>تعویض UUID و لینک</span><input type="checkbox" id="abe-rot"></label>
+                    <label class="chk" style="margin:0;"><span>مدیر کل</span><input type="checkbox" id="abe-sa"></label>
+                    <label class="chk" style="margin:0;"><span>ساخت یوزر</span><input type="checkbox" id="abe-cr"></label>
+                    <label class="chk" style="margin:0;"><span>مدیریت کلاینت</span><input type="checkbox" id="abe-mg"></label>
+                    <label class="chk" style="margin:0;"><span>افزودن حجم</span><input type="checkbox" id="abe-vol"></label>
+                    <label class="chk" style="margin:0;"><span>تمدید زمان</span><input type="checkbox" id="abe-day"></label>
+                    <label class="chk" style="margin:0;"><span>ریست حجم</span><input type="checkbox" id="abe-rst"></label>
+                    <label class="chk" style="margin:0;"><span>تعویض لینک/UUID</span><input type="checkbox" id="abe-rot"></label>
                     <label class="chk" style="margin:0;"><span>حذف کلاینت</span><input type="checkbox" id="abe-del"></label>
-                    <label class="chk" style="margin:0;"><span>تایید فیش مالی</span><input type="checkbox" id="abe-py"></label>
-                    <label class="chk" style="margin:0;"><span>مدیریت سفارش‌ها</span><input type="checkbox" id="abe-or"></label>
-                    <label class="chk" style="margin:0;"><span>مدیریت کاربران</span><input type="checkbox" id="abe-us"></label>
+                    <label class="chk" style="margin:0;"><span>تایید فیش</span><input type="checkbox" id="abe-py"></label>
+                    <label class="chk" style="margin:0;"><span>سفارش‌ها</span><input type="checkbox" id="abe-or"></label>
+                    <label class="chk" style="margin:0;"><span>کاربران</span><input type="checkbox" id="abe-us"></label>
                     <label class="chk" style="margin:0;"><span>پیام همگانی</span><input type="checkbox" id="abe-bc"></label>
                   </div>
-                  <button type="button" class="btn pri" onclick="saveAdminProfileEdit()">ذخیره تغییرات این ادمین</button>
+                  <button type="button" class="btn pri" onclick="saveAdminProfileEdit()">ذخیره تغییرات</button>
                 </div>
               </div>
             </div>
@@ -3418,10 +3488,10 @@ async function boot() {
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const meta = await res.json();
     BOOT_RETRIES = 0;
-    if ($('auth-ver')) $('auth-ver').textContent = 'v' + (meta.version || '0.7.0.9') + ' · Go Edition';
-    if ($('nav-ver')) $('nav-ver').textContent = 'v' + (meta.version || '0.7.0.9');
-    if ($('nav-ver-lbl')) $('nav-ver-lbl').textContent = 'v' + (meta.version || '0.7.0.9');
-    if ($('upd-cur-ver')) $('upd-cur-ver').textContent = 'v' + (meta.version || '0.7.0.9');
+    if ($('auth-ver')) $('auth-ver').textContent = 'v' + (meta.version || '0.7.0.11') + ' · Go Edition';
+    if ($('nav-ver')) $('nav-ver').textContent = 'v' + (meta.version || '0.7.0.11');
+    if ($('nav-ver-lbl')) $('nav-ver-lbl').textContent = 'v' + (meta.version || '0.7.0.11');
+    if ($('upd-cur-ver')) $('upd-cur-ver').textContent = 'v' + (meta.version || '0.7.0.11');
     if (meta.brand_name) {
       if ($('auth-brand')) $('auth-brand').textContent = meta.brand_name;
       if ($('nav-brand')) $('nav-brand').textContent = meta.brand_name;
@@ -4507,12 +4577,12 @@ async function checkUpdatesModal(notify = false) {
     // Update topbar MControl-style floating bubble
     const vb = $('nav-ver-bubble'), vLbl = $('nav-ver-lbl');
     if (vb && vLbl) {
-      vLbl.textContent = 'v' + (rel.current_version || '0.7.0.9');
+      vLbl.textContent = 'v' + (rel.current_version || '0.7.0.11');
       vb.classList.toggle('has-upd', !!rel.available);
       vb.title = rel.available ? ('نسخه جدید ' + rel.latest_tag + ' آماده نصب است') : ('MBot v' + rel.current_version);
     }
-    if ($('nav-ver')) $('nav-ver').textContent = 'v' + (rel.current_version || '0.7.0.9');
-    if ($('upd-cur-ver')) $('upd-cur-ver').textContent = 'v' + (rel.current_version || '0.7.0.9');
+    if ($('nav-ver')) $('nav-ver').textContent = 'v' + (rel.current_version || '0.7.0.11');
+    if ($('upd-cur-ver')) $('upd-cur-ver').textContent = 'v' + (rel.current_version || '0.7.0.11');
 
     // Populate modal KV rows
     if ($('updm-cur')) {
@@ -4798,7 +4868,7 @@ async function syncBotProfile() {
 }
 
 
-/* ── v0.7.0.9 Interactive Dynamic Menu Button Builder ── */
+/* ── v0.7.0.11 Interactive Dynamic Menu Button Builder ── */
 const BOT_OPERATORS = [
   { k: 'shop',        t: 'فروشگاه و خرید سرویس',         d: 'لیست دسته‌بندی‌ها و محصولات فعال (VPN، انبار دیجیتال و سرور) را برای خرید به کاربر نمایش می‌دهد.' },
   { k: 'orders',      t: 'سرویس‌های من',                 d: 'لیست سرویس‌های فعال و سفارش‌های کاربر شامل مصرف زنده، QR Code، پرچم کشورها، تمدید و حذف را باز می‌کند.' },
@@ -5689,7 +5759,7 @@ async function saveAccountRecovery() {
 }
 
 
-/* ── v0.7.0.9 Pro Features: Analytics Chart, Gift Cards, Audit Log, CSV Export & Ctrl+K ── */
+/* ── v0.7.0.11 Pro Features: Analytics Chart, Gift Cards, Audit Log, CSV Export & Ctrl+K ── */
 let LAST_GIFTCARDS = [];
 
 async function loadAnalyticsChart() {
@@ -5888,7 +5958,7 @@ async function deleteOrderSrv(oid, reloadModal = false) {
 }
 
 
-/* ── v0.7.0.9 Button Duplicator, 8-Model QR Picker & Message Shape Live Simulator ── */
+/* ── v0.7.0.11 Button Duplicator, 8-Model QR Picker & Message Shape Live Simulator ── */
 function duplicateSelectedBtn() {
   if (!MENU_BTNS[SEL_BTN_IDX]) return;
   if (MENU_BTNS.length >= 30) return toast('حداکثر ۳۰ دکمه مجاز است', 'bad');
@@ -5969,7 +6039,7 @@ function renderMsgStylePreview(animate = false) {
 }
 
 
-/* ── v0.7.0.9 Dedicated Admin Bot Operators, Billing & Per-Admin Analytics UI ── */
+/* ── v0.7.0.11 Dedicated Admin Bot Operators, Billing & Per-Admin Analytics UI ── */
 let ACTIVE_ADM_ID = 0, ACTIVE_ADM_DAYS = 7, ACTIVE_ADM_FROM = '', ACTIVE_ADM_TO = '', AB_LIVE_MAP = {}, AB_SCOPE = 'all', AB_ALL_BOTS = [], AB_ALL_SRVS = [];
 
 function setAdminScope(sc) {
@@ -6025,6 +6095,15 @@ function closeAdminProfile() {
   if ($('ab-detail-view')) $('ab-detail-view').classList.add('hidden');
   if ($('ab-list-view')) $('ab-list-view').classList.remove('hidden');
   loadAdminBotOps();
+}
+
+function switchAdminMainTab(tab) {
+  document.querySelectorAll('[data-abm]').forEach(b => b.classList.toggle('active', b.dataset.abm === tab));
+  ['ops', 'btns', 'cfg'].forEach(k => {
+    if ($('ab-main-' + k)) $('ab-main-' + k).classList.toggle('hidden', k !== tab);
+  });
+  if (tab === 'btns') renderAdminBotBtnsEditor();
+  if (tab === 'cfg') requestAnimationFrame(() => autoGrowAllTextareas());
 }
 
 function switchAdminSubTab(tab) {
@@ -6090,37 +6169,40 @@ async function loadAdminBotOps() {
   }
   if ($('tb-ab-ops')) {
     $('tb-ab-ops').innerHTML = list.map(o => {
-      const modePill = o.billing_mode === 'prepaid'
-        ? `<span class="pill warn">شارژی</span><div class="mono" style="font-size:11.5px;margin-top:3px;"><b>${fmt(o.balance_irr)} T</b></div>`
-        : `<span class="pill sky">استاندارد (آزاد)</span>`;
-      const stats7d = `<div class="rtl-stat"><span><b class="mono">${o.users_created_7d || 0}</b> ساخت</span><span>·</span><span><b class="mono">${o.renewals_7d || 0}</b> تمدید</span><span>·</span><span class="mono"><b>${o.assigned_gb_7d || 0} GB</b></span></div>`;
-      const tgInfo = o.telegram_id > 0
-        ? `<div class="mono" style="font-size:11.5px;">TG: <b>${o.telegram_id}</b> <span class="pill ok" style="font-size:10px;">متصل</span></div>`
-        : `<div class="mono" style="font-size:11px;color:var(--warn);">${esc(o.activation_code)}</div>`;
-      const botLbl = `#${o.bot_id} ${o.bot_name || 'Bot'}${o.bot_username ? (' (@' + o.bot_username + ')') : ''}`;
+      const modeHtml = o.billing_mode === 'prepaid'
+        ? `<span class="pill warn">شارژی</span><div style="font-size:11.5px;color:var(--tx2);margin-top:4px;"><b class="num">${fmt(o.balance_irr)}</b> تومان</div>`
+        : `<span class="pill sky">استاندارد</span>`;
+      const stats7d = `<div class="rtl-stat"><span><b class="num">${o.users_created_7d || 0}</b> ساخت</span><span class="ab-dot-sep">·</span><span><b class="num">${o.renewals_7d || 0}</b> تمدید</span><span class="ab-dot-sep">·</span><span class="num"><b>${o.assigned_gb_7d || 0} GB</b></span></div>`;
+      const tgPart = o.telegram_id > 0
+        ? `<span class="num">TG: ${o.telegram_id}</span>`
+        : `<span style="color:var(--warn);" class="num">${esc(o.activation_code)}</span>`;
+      const webPart = o.web_username ? `<span class="ab-dot-sep">·</span><span>وب: <b class="num">${esc(o.web_username)}</b></span>` : '';
+      const botLbl = `${o.bot_name || ('ربات #' + o.bot_id)}${o.bot_username ? (' (@' + o.bot_username + ')') : ''}`;
       const srvLbl = o.assigned_server_name || o.panel_name || 'همه سرورها';
       return `<tr>
-        <td style="cursor:pointer;" onclick="openAdminProfile(${o.id})">
-          <b style="color:var(--ac);">${esc(o.name)}</b>
-          <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:3px;">
-            <span class="pill sky mono" style="font-size:10px;">🤖 ${esc(botLbl)}</span>
-            <span class="pill" style="font-size:10px;">🖥 ${esc(srvLbl)}</span>
-            ${o.web_username ? `<span class="pill ok" style="font-size:10.5px;">🌐 وب: <span class="mono">${esc(o.web_username)}</span></span>` : ''}
+        <td>
+          <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
+            <span class="ab-row-name" onclick="openAdminProfile(${o.id})">${esc(o.name)}</span>
+            <span class="pill ${o.enabled ? 'ok' : 'bad'}" style="font-size:10px;padding:2px 7px;">${o.enabled ? 'فعال' : 'خاموش'}</span>
           </div>
-          ${o.panel_url ? `<div class="mono" style="font-size:10.5px;color:var(--mut);margin-top:2px;">${esc(o.panel_url)}</div>` : ''}
+          <div class="ab-row-sub">${tgPart}${webPart}</div>
         </td>
-        <td>${modePill}</td>
+        <td>
+          <div style="font-size:12.5px;font-weight:600;">${esc(botLbl)}</div>
+          <div style="font-size:11.5px;color:var(--mut);margin-top:2px;">${esc(srvLbl)}</div>
+        </td>
+        <td>${modeHtml}</td>
         <td>${stats7d}</td>
-        <td>${tgInfo}${o.email ? `<div class="mono" style="font-size:10.5px;color:var(--mut);">${esc(o.email)}</div>` : ''}</td>
-        <td><span class="pill ${o.enabled ? 'ok' : 'bad'}">${o.enabled ? 'فعال' : 'خاموش'}</span></td>
-        <td style="white-space:nowrap;">
-          <button type="button" class="btn pri sm" onclick="openAdminProfile(${o.id})">ورود و گزارش</button>
-          <button type="button" class="btn ok sm" onclick="chargeAdminQuick(${o.id})">+/- شارژ</button>
-          <button type="button" class="btn sm" onclick="copyText('/activate ${esc(o.activation_code)}')">کد</button>
-          <button type="button" class="btn bad sm" onclick="if(confirm('این ادمین و تاریخچه‌اش حذف شود؟'))api('/api/adminbot/operators/${o.id}','DELETE').then(loadAdminBotOps)">حذف</button>
+        <td>
+          <div class="ab-act-cell">
+            <button type="button" class="btn pri sm" onclick="openAdminProfile(${o.id})">گزارش</button>
+            <button type="button" class="btn ok sm" onclick="chargeAdminQuick(${o.id})">شارژ</button>
+            <button type="button" class="btn sm" onclick="copyText('/activate ${esc(o.activation_code)}')">کد</button>
+            <button type="button" class="btn bad sm" onclick="if(confirm('این ادمین و تاریخچه‌اش حذف شود؟'))api('/api/adminbot/operators/${o.id}','DELETE').then(loadAdminBotOps)">حذف</button>
+          </div>
         </td>
       </tr>`;
-    }).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--mut);padding:24px;">هنوز ادمینی ثبت نشده است — روی «+ افزودن ادمین جدید» کلیک کنید</td></tr>';
+    }).join('') || '<tr><td colspan="5" style="text-align:center;color:var(--mut);padding:26px;">هنوز ادمینی ثبت نشده است — روی «+ ادمین جدید» کلیک کنید</td></tr>';
   }
 }
 
@@ -6142,23 +6224,23 @@ async function openAdminProfile(id, resetSub = true) {
   if (resetSub) switchAdminSubTab('acts');
 
   $('abd-name').textContent = o.name + (o.panel_name ? (' — ' + o.panel_name) : '');
-  $('abd-mode-pill').textContent = o.billing_mode === 'prepaid' ? 'حساب شارژی (Prepaid)' : 'استاندارد (آزاد)';
+  $('abd-mode-pill').textContent = o.billing_mode === 'prepaid' ? 'شارژی' : 'استاندارد';
   $('abd-mode-pill').className = 'pill ' + (o.billing_mode === 'prepaid' ? 'warn' : 'sky');
-  $('abd-bal-pill').textContent = 'موجودی: ' + fmt(o.balance_irr) + ' T';
+  $('abd-bal-pill').textContent = 'موجودی: ' + fmt(o.balance_irr) + ' تومان';
   $('abd-meta').textContent = [
-    o.telegram_id ? ('TG: ' + o.telegram_id) : ('کد فعال‌سازی: ' + o.activation_code),
-    o.email || '',
-    o.panel_url || '',
-    o.billing_mode === 'prepaid' ? (`تعرفه: ${fmt(o.price_per_gb_irr)}T/GB · ${fmt(o.price_per_day_irr)}T/روز`) : ''
-  ].filter(Boolean).join('  |  ');
+    o.telegram_id ? ('TG: ' + o.telegram_id) : ('کد: ' + o.activation_code),
+    o.web_username ? ('وب: ' + o.web_username) : '',
+    o.billing_mode === 'prepaid' ? (`تعرفه: ${fmt(o.price_per_gb_irr)} هر گیگ · ${fmt(o.price_per_day_irr)} هر روز`) : ''
+  ].filter(Boolean).join(' · ');
 
   $('abd-k-cr').textContent = fmt(rep.users_created);
-  $('abd-k-rn').textContent = fmt(rep.renewals_count) + ' (' + fmt(rep.total_added_days) + ' روز)';
+  $('abd-k-rn').textContent = fmt(rep.renewals_count);
+  if ($('abd-k-rn-sub')) $('abd-k-rn-sub').textContent = fmt(rep.total_added_days) + ' روز اضافه‌شده';
   $('abd-k-gb').textContent = fmt(rep.total_assigned_gb) + ' GB';
-  $('abd-k-used').textContent = 'در حال استعلام...';
-  $('abd-k-sp').textContent = fmt(rep.total_spent_irr) + ' / ' + fmt(rep.total_charged_irr) + ' T';
-  $('abd-k-ops').textContent = `${rep.resets_count || 0} / ${rep.rotates_count || 0} / ${rep.deletes_count || 0}`;
-  $('abd-active-cnt').textContent = (rep.active_orders_count || 0) + ' سرویس فعال';
+  $('abd-k-used').textContent = '...';
+  $('abd-k-sp').textContent = fmt(rep.total_spent_irr) + ' تومان';
+  $('abd-k-ops').textContent = `ریست: ${rep.resets_count || 0} · لینک: ${rep.rotates_count || 0} · حذف: ${rep.deletes_count || 0}`;
+  $('abd-active-cnt').textContent = fmt(rep.active_orders_count || 0) + ' سرویس فعال';
 
   // Daily chart
   const daily = rep.daily || [];
@@ -6187,14 +6269,17 @@ async function openAdminProfile(id, resetSub = true) {
   };
   $('tb-abd-acts').innerHTML = (rep.activities || []).map(a => {
     const [lbl, cls] = actLabels[a.action] || [a.action, ''];
-    const volDay = [a.volume_gb ? ((a.volume_gb > 0 ? '+' : '') + a.volume_gb + ' GB') : '', a.days ? ((a.days > 0 ? '+' : '') + a.days + ' روز') : ''].filter(Boolean).join(' · ') || '—';
+    const parts = [];
+    if (a.volume_gb) parts.push(`<span class="num">${a.volume_gb > 0 ? '+' : ''}${a.volume_gb} GB</span>`);
+    if (a.days) parts.push(`<span>${a.days > 0 ? '+' : ''}${a.days} روز</span>`);
+    const volDayHtml = parts.length ? `<div class="rtl-stat">${parts.join('<span class="ab-dot-sep">·</span>')}</div>` : '—';
     return `<tr>
-      <td class="mono" style="font-size:11px;white-space:nowrap;">${new Date((a.created_at || 0) * 1000).toLocaleString('fa-IR')}</td>
+      <td style="font-size:11.8px;white-space:nowrap;color:var(--tx2);">${new Date((a.created_at || 0) * 1000).toLocaleString('fa-IR')}</td>
       <td><span class="pill ${cls}">${esc(lbl)}</span></td>
-      <td class="mono" style="font-size:11.5px;"><b>${esc(a.target_email || '—')}</b>${a.server_name ? `<div style="font-size:10.5px;color:var(--mut);">${esc(a.server_name)}</div>` : ''}</td>
-      <td class="mono">${esc(volDay)}</td>
-      <td class="mono">${a.cost_irr ? (fmt(a.cost_irr) + ' T') : '—'}</td>
-      <td style="font-size:11.5px;color:var(--mut);">${esc(a.note || '—')}</td>
+      <td><b class="num" style="font-size:12.5px;">${esc(a.target_email || '—')}</b>${a.server_name ? `<div style="font-size:11px;color:var(--mut);">${esc(a.server_name)}</div>` : ''}</td>
+      <td>${volDayHtml}</td>
+      <td style="white-space:nowrap;">${a.cost_irr ? (`<span class="num">${fmt(a.cost_irr)}</span> تومان`) : '—'}</td>
+      <td style="font-size:11.8px;color:var(--mut);">${esc(a.note || '—')}</td>
     </tr>`;
   }).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--mut);padding:22px;">در این بازه زمانی فعالیتی ثبت نشده است</td></tr>';
 
@@ -6374,7 +6459,7 @@ async function addAdminBotOp() {
 }
 
 
-/* ── v0.7.0.9 Unified Bot Profile Studio (Name, Description, Bio, Live Avatar & Slash Commands) ── */
+/* ── v0.7.0.11 Unified Bot Profile Studio (Name, Description, Bio, Live Avatar & Slash Commands) ── */
 let BOT_CMDS = [];
 
 function defaultBotCommandsList() {
@@ -6472,7 +6557,7 @@ async function pullBotProfileFromTG(silent = false) {
 }
 
 
-/* ── v0.7.0.9 Auto-Growing Textareas (No Cramped Inner Scrollbars; Page Scrolls Naturally) ── */
+/* ── v0.7.0.11 Auto-Growing Textareas (No Cramped Inner Scrollbars; Page Scrolls Naturally) ── */
 function autoGrowTA(el) {
   if (!el || el.tagName !== 'TEXTAREA') return;
   if (el.offsetParent === null) return;
@@ -6501,7 +6586,7 @@ window.addEventListener('resize', () => {
 });
 
 
-/* ── v0.7.0.9 Per-Bot & Full System Backup / Restore Helpers ── */
+/* ── v0.7.0.11 Per-Bot & Full System Backup / Restore Helpers ── */
 function downloadBotBackup() {
   location.href = '/api/backup/bot?token=' + encodeURIComponent(TOKEN) + '&bot_id=' + ACTIVE_BOT_ID;
 }
@@ -6551,7 +6636,7 @@ async function restoreFullBackupFile(inp) {
 }
 
 
-/* ── v0.7.0.9 Admin Bot Buttons Customizer ── */
+/* ── v0.7.0.11 Admin Bot Buttons Customizer ── */
 let ADMIN_BOT_BTNS = [];
 
 function defaultAdminBotBtnsList() {
