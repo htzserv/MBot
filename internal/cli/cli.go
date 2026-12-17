@@ -3,6 +3,9 @@ package cli
 import (
 	"bufio"
 	"fmt"
+	"io"
+	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -366,8 +369,69 @@ func clearScreen() {
 	fmt.Print("\033[H\033[2J\033[3J")
 }
 
+func detectServerIP() string {
+	hc := &http.Client{Timeout: 2 * time.Second}
+	for _, u := range []string{"https://api.ipify.org", "https://ifconfig.me/ip"} {
+		if resp, err := hc.Get(u); err == nil {
+			b, _ := io.ReadAll(io.LimitReader(resp.Body, 64))
+			resp.Body.Close()
+			ip := strings.TrimSpace(string(b))
+			if net.ParseIP(ip) != nil {
+				return ip
+			}
+		}
+	}
+	if addrs, err := net.InterfaceAddrs(); err == nil {
+		for _, a := range addrs {
+			if ipn, ok := a.(*net.IPNet); ok && !ipn.IP.IsLoopback() {
+				if ip4 := ipn.IP.To4(); ip4 != nil {
+					return ip4.String()
+				}
+			}
+		}
+	}
+	return "127.0.0.1"
+}
+
+func detectServicePort() string {
+	if envPort := strings.TrimSpace(os.Getenv("MBOT_PORT")); envPort != "" {
+		return envPort
+	}
+	if raw, err := os.ReadFile("/etc/systemd/system/mbot.service"); err == nil {
+		for _, ln := range strings.Split(string(raw), "\n") {
+			ln = strings.TrimSpace(ln)
+			if strings.HasPrefix(ln, "ExecStart=") {
+				fields := strings.Fields(strings.TrimPrefix(ln, "ExecStart="))
+				for i := 0; i < len(fields)-1; i++ {
+					if fields[i] == "-port" || fields[i] == "--port" {
+						return strings.TrimSpace(fields[i+1])
+					}
+				}
+			}
+		}
+	}
+	return "2083"
+}
+
+func detectDashboardURL(dataDir, ip string) string {
+	port := detectServicePort()
+	scheme := "http"
+	if _, err := os.Stat(filepath.Join(dataDir, "tls.crt")); err == nil {
+		scheme = "https"
+	}
+	if store, err := db.Open(dataDir); err == nil {
+		st := store.GetBotSettings(store.GetDefaultBotID())
+		store.Close()
+		if pub := strings.TrimRight(strings.TrimSpace(st.PublicURL), "/"); pub != "" {
+			return pub + "/"
+		}
+	}
+	return fmt.Sprintf("%s://%s:%s/", scheme, ip, port)
+}
+
 func RunInteractiveMenu(dataDir string) {
 	r := bufio.NewReader(os.Stdin)
+	srvIP := detectServerIP()
 	for {
 		clearScreen()
 		svc := serviceActiveState()
@@ -375,12 +439,16 @@ func RunInteractiveMenu(dataDir string) {
 		if svc != "active" {
 			svcCol = cRed
 		}
+		dashURL := detectDashboardURL(dataDir, srvIP)
 		title := fmt.Sprintf("  MBot v%s — Interactive CLI Menu  ", version.Current)
 		bar := strings.Repeat("═", len([]rune(title)))
 		fmt.Printf("%s%s╔%s╗%s\n", cBold, cWhite, bar, cReset)
 		fmt.Printf("%s%s║%s║%s\n", cBold, cWhite, title, cReset)
 		fmt.Printf("%s%s╚%s╝%s\n", cBold, cWhite, bar, cReset)
-		fmt.Printf("%s  Service: %s%s%s | Data: %s%s\n\n", cWhite, svcCol, svc, cWhite, dataDir, cReset)
+		fmt.Printf("%s  Version   : v%s | Service: %s%s%s\n", cWhite, version.Current, svcCol, svc, cReset)
+		fmt.Printf("%s  Server IP : %s%s\n", cWhite, srvIP, cReset)
+		fmt.Printf("%s  Dashboard : %s%s\n", cWhite, dashURL, cReset)
+		fmt.Printf("%s  Data Dir  : %s%s\n\n", cWhite, dataDir, cReset)
 		fmt.Printf("%s  1) Status & Full Report%s\n", cWhite, cReset)
 		fmt.Printf("%s  2) Install / Change Port%s\n", cWhite, cReset)
 		fmt.Printf("%s  3) Update from GitHub%s\n", cWhite, cReset)
