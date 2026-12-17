@@ -241,8 +241,10 @@ type Settings struct {
 	MsgEffectOrder      string `json:"msg_effect_order"`
 	MsgEffectWheel      string `json:"msg_effect_wheel"`
 	TypingAnim          *bool  `json:"typing_anim"`
-	BotDescription      string `json:"bot_description"`
-	BotShortAbout       string `json:"bot_short_about"`
+	BotDisplayName      string           `json:"bot_display_name"`
+	BotDescription      string           `json:"bot_description"`
+	BotShortAbout       string           `json:"bot_short_about"`
+	BotCommands         []BotCommandItem `json:"bot_commands"`
 	HelpText            string `json:"help_text"`
 	RulesEnabled        bool   `json:"rules_enabled"`
 	RulesText           string `json:"rules_text"`
@@ -400,6 +402,11 @@ func BoolVal(p *bool, def bool) bool {
 
 func BoolPtr(v bool) *bool { return &v }
 
+type BotCommandItem struct {
+	Command     string `json:"command"`
+	Description string `json:"description"`
+}
+
 type CustomButton struct {
 	ID    string `json:"id"`
 	Label string `json:"label"`
@@ -450,12 +457,15 @@ type TGAdmin struct {
 }
 
 type AdminBotOperator struct {
-	ID                int64  `json:"id"`
-	BotID             int64  `json:"bot_id"`
-	Name              string `json:"name"`
-	PanelName         string `json:"panel_name"`
-	PanelURL          string `json:"panel_url"`
-	AssignedServerID  int64  `json:"assigned_server_id"`
+	ID                 int64  `json:"id"`
+	BotID              int64  `json:"bot_id"`
+	BotName            string `json:"bot_name,omitempty"`
+	BotUsername        string `json:"bot_username,omitempty"`
+	Name               string `json:"name"`
+	PanelName          string `json:"panel_name"`
+	PanelURL           string `json:"panel_url"`
+	AssignedServerID   int64  `json:"assigned_server_id"`
+	AssignedServerName string `json:"assigned_server_name,omitempty"`
 	TelegramID        int64  `json:"telegram_id"`
 	Email             string `json:"email"`
 	ActivationCode    string `json:"activation_code"`

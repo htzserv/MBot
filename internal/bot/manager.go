@@ -118,6 +118,14 @@ func (m *Manager) SyncProfile(botID int64) error {
 	return m.getOrCreate(botID).SyncProfile()
 }
 
+func (m *Manager) FetchProfile(botID int64) (*TelegramBotProfile, error) {
+	return m.getOrCreate(botID).FetchProfile()
+}
+
+func (m *Manager) FetchAvatarBytes(botID int64) ([]byte, string, error) {
+	return m.getOrCreate(botID).FetchAvatarBytes()
+}
+
 func (m *Manager) SendDatabaseBackup(botID int64, reason string) error {
 	if botID <= 0 {
 		botID = 1

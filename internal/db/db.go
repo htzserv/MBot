@@ -1131,6 +1131,25 @@ func normalizeSettings(st *Settings) {
 	if len(st.MenuButtons) == 0 {
 		st.MenuButtons = buildDefaultMenuButtons(st)
 	}
+	if len(st.BotCommands) == 0 {
+		st.BotCommands = DefaultBotCommands()
+	}
+}
+
+func DefaultBotCommands() []BotCommandItem {
+	return []BotCommandItem{
+		{Command: "start", Description: "منوی اصلی فروشگاه"},
+		{Command: "shop", Description: "خرید سرویس و محصولات"},
+		{Command: "orders", Description: "سرویس‌ها و سفارش‌های من"},
+		{Command: "wallet", Description: "کیف پول و شارژ حساب"},
+		{Command: "quickapp", Description: "افزودن سریع سرورها به برنامه"},
+		{Command: "tutorial", Description: "آموزش اتصال"},
+		{Command: "invite", Description: "دعوت از دیگران"},
+		{Command: "referral", Description: "زیرمجموعه‌گیری و درآمد"},
+		{Command: "wheel", Description: "گردونه شانس"},
+		{Command: "rules", Description: "قوانین و شرایط استفاده"},
+		{Command: "welcome", Description: "پیام خوش‌آمدگویی"},
+	}
 }
 
 func stripLeadingSymbol(s string) string {

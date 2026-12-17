@@ -66,23 +66,36 @@ func scanAdminOp(rs rowScanner) (AdminBotOperator, error) {
 	return op, nil
 }
 
+func (s *Store) enrichAdminOpMeta(op *AdminBotOperator) {
+	_ = s.db.QueryRow("SELECT COALESCE(name,''), COALESCE(bot_username,'') FROM bots WHERE id=?", op.BotID).Scan(&op.BotName, &op.BotUsername)
+	if op.AssignedServerID > 0 {
+		_ = s.db.QueryRow("SELECT COALESCE(name,'') FROM servers_3xui WHERE id=?", op.AssignedServerID).Scan(&op.AssignedServerName)
+	}
+	cutoff7d := time.Now().AddDate(0, 0, -7).Unix()
+	_ = s.db.QueryRow("SELECT COUNT(*) FROM admin_activities WHERE bot_id=? AND admin_id=? AND action='create_user' AND created_at>=?", op.BotID, op.ID, cutoff7d).Scan(&op.UsersCreated7d)
+	_ = s.db.QueryRow("SELECT COUNT(*) FROM admin_activities WHERE bot_id=? AND admin_id=? AND action IN ('renew','add_days') AND created_at>=?", op.BotID, op.ID, cutoff7d).Scan(&op.Renewals7d)
+	_ = s.db.QueryRow("SELECT COALESCE(SUM(volume_gb),0) FROM admin_activities WHERE bot_id=? AND admin_id=? AND action IN ('create_user','add_volume') AND volume_gb>0 AND created_at>=?", op.BotID, op.ID, cutoff7d).Scan(&op.AssignedGB7d)
+}
+
 func (s *Store) ListAdminBotOperators(botID int64) ([]AdminBotOperator, error) {
-	botID = normBotID(botID)
-	rows, err := s.db.Query("SELECT "+adminOpSelectCols+" FROM admin_bot_users WHERE bot_id=? ORDER BY id DESC", botID)
+	var rows *sql.Rows
+	var err error
+	if botID > 0 {
+		rows, err = s.db.Query("SELECT "+adminOpSelectCols+" FROM admin_bot_users WHERE bot_id=? ORDER BY id DESC", botID)
+	} else {
+		rows, err = s.db.Query("SELECT "+adminOpSelectCols+" FROM admin_bot_users ORDER BY bot_id ASC, id DESC")
+	}
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	out := []AdminBotOperator{}
-	cutoff7d := time.Now().AddDate(0, 0, -7).Unix()
 	for rows.Next() {
 		op, err := scanAdminOp(rows)
 		if err != nil {
 			continue
 		}
-		_ = s.db.QueryRow("SELECT COUNT(*) FROM admin_activities WHERE bot_id=? AND admin_id=? AND action='create_user' AND created_at>=?", botID, op.ID, cutoff7d).Scan(&op.UsersCreated7d)
-		_ = s.db.QueryRow("SELECT COUNT(*) FROM admin_activities WHERE bot_id=? AND admin_id=? AND action IN ('renew','add_days') AND created_at>=?", botID, op.ID, cutoff7d).Scan(&op.Renewals7d)
-		_ = s.db.QueryRow("SELECT COALESCE(SUM(volume_gb),0) FROM admin_activities WHERE bot_id=? AND admin_id=? AND action IN ('create_user','add_volume') AND volume_gb>0 AND created_at>=?", botID, op.ID, cutoff7d).Scan(&op.AssignedGB7d)
+		s.enrichAdminOpMeta(&op)
 		out = append(out, op)
 	}
 	return out, nil
@@ -93,6 +106,16 @@ func (s *Store) GetAdminBotOperatorByID(botID, id int64) (*AdminBotOperator, err
 	if err != nil {
 		return nil, err
 	}
+	s.enrichAdminOpMeta(&op)
+	return &op, nil
+}
+
+func (s *Store) GetAdminBotOperatorAny(id int64) (*AdminBotOperator, error) {
+	op, err := scanAdminOp(s.db.QueryRow("SELECT "+adminOpSelectCols+" FROM admin_bot_users WHERE id=? LIMIT 1", id))
+	if err != nil {
+		return nil, err
+	}
+	s.enrichAdminOpMeta(&op)
 	return &op, nil
 }
 
@@ -180,18 +203,18 @@ func (s *Store) UpdateAdminBotOperator(op *AdminBotOperator) error {
 		op.CanPayments, op.CanOrders, op.CanUsers, op.CanBroadcast = true, true, true, true
 	}
 	_, err := s.db.Exec(`UPDATE admin_bot_users SET
-		name=?, panel_name=?, panel_url=?, assigned_server_id=?, telegram_id=?, email=?, auto_open=?,
+		bot_id=?, name=?, panel_name=?, panel_url=?, assigned_server_id=?, telegram_id=?, email=?, auto_open=?,
 		billing_mode=?, price_per_gb_irr=?, price_per_day_irr=?, base_create_fee_irr=?,
 		super_admin=?, can_create_users=?, can_manage_clients=?,
 		can_add_volume=?, can_add_days=?, can_reset_traffic=?, can_rotate_creds=?, can_delete_clients=?,
 		can_payments=?, can_orders=?, can_users=?, can_broadcast=?, enabled=?
-		WHERE id=? AND bot_id=?`,
-		op.Name, op.PanelName, op.PanelURL, op.AssignedServerID, op.TelegramID, op.Email, b2i(op.AutoOpen),
+		WHERE id=?`,
+		op.BotID, op.Name, op.PanelName, op.PanelURL, op.AssignedServerID, op.TelegramID, op.Email, b2i(op.AutoOpen),
 		op.BillingMode, op.PricePerGBIRR, op.PricePerDayIRR, op.BaseCreateFeeIRR,
 		b2i(op.SuperAdmin), b2i(op.CanCreateUsers), b2i(op.CanManageClients),
 		b2i(op.CanAddVolume), b2i(op.CanAddDays), b2i(op.CanResetTraffic), b2i(op.CanRotateCreds), b2i(op.CanDeleteClients),
 		b2i(op.CanPayments), b2i(op.CanOrders), b2i(op.CanUsers), b2i(op.CanBroadcast), b2i(op.Enabled),
-		op.ID, op.BotID)
+		op.ID)
 	return err
 }
 

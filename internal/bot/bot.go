@@ -934,39 +934,7 @@ func (b *Bot) Broadcast(htmlText string) (int, error) {
 	return len(ids), nil
 }
 
-func (b *Bot) SyncProfile() error {
-	st := b.settings()
-	tok := strings.TrimSpace(st.BotToken)
-	if tok == "" {
-		return fmt.Errorf("bot token is empty")
-	}
-	if desc := strings.TrimSpace(st.BotDescription); desc != "" {
-		if _, _, err := b.tgAPI(tok, "setMyDescription", map[string]any{"description": desc}, 12*time.Second); err != nil {
-			return fmt.Errorf("setMyDescription: %w", err)
-		}
-	}
-	if about := strings.TrimSpace(st.BotShortAbout); about != "" {
-		if _, _, err := b.tgAPI(tok, "setMyShortDescription", map[string]any{"short_description": about}, 12*time.Second); err != nil {
-			return fmt.Errorf("setMyShortDescription: %w", err)
-		}
-	}
-	_, _, err := b.tgAPI(tok, "setMyCommands", map[string]any{
-		"commands": []map[string]string{
-			{"command": "start", "description": "منوی اصلی فروشگاه"},
-			{"command": "shop", "description": "خرید سرویس و محصولات"},
-			{"command": "orders", "description": "سرویس‌ها و سفارش‌های من"},
-			{"command": "wallet", "description": "کیف پول و شارژ حساب"},
-			{"command": "quickapp", "description": "افزودن سریع سرورها به برنامه"},
-			{"command": "tutorial", "description": "آموزش اتصال"},
-			{"command": "invite", "description": "دعوت از دیگران"},
-			{"command": "referral", "description": "زیرمجموعه‌گیری و درآمد"},
-			{"command": "wheel", "description": "گردونه شانس"},
-			{"command": "rules", "description": "قوانین و شرایط استفاده"},
-			{"command": "welcome", "description": "پیام خوش‌آمدگویی"},
-		},
-	}, 12*time.Second)
-	return err
-}
+
 
 func (b *Bot) Start() {
 	go func() {
@@ -1027,13 +995,7 @@ func (b *Bot) Start() {
 				}
 				_, _, _ = b.tgAPI(st.BotToken, "deleteWebhook", map[string]any{"drop_pending_updates": false}, 10*time.Second)
 				_, _, _ = b.tgAPI(st.BotToken, "setMyCommands", map[string]any{
-					"commands": []map[string]string{
-						{"command": "start", "description": "منوی اصلی فروشگاه"},
-						{"command": "shop", "description": "خرید سرویس و محصولات"},
-						{"command": "orders", "description": "سرویس‌ها و سفارش‌های من"},
-						{"command": "wallet", "description": "کیف پول و شارژ حساب"},
-						{"command": "help", "description": "راهنمای اتصال و پشتیبانی"},
-					},
+					"commands": b.resolveBotCommands(st),
 				}, 10*time.Second)
 				log.Printf("[bot#%d] connected as @%s (via_proxy=%v)", b.botID, uname, viaPx)
 			}

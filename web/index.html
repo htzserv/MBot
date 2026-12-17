@@ -414,7 +414,7 @@ tr:last-child td { border-bottom: 0; }
 }
 
 
-/* v0.6.1 Airy Single-Focus Page Polish */
+/* v0.6.3 Airy Single-Focus Page Polish */
 .page-wrap { max-width: 1120px; }
 .page-narrow { max-width: 780px; }
 .page-desc { font-size: 12.5px; color: var(--mut); margin: -4px 0 16px; line-height: 1.7; }
@@ -425,7 +425,7 @@ tr:last-child td { border-bottom: 0; }
 .filter-pills .btn.active { background: var(--ac-s); color: var(--ac); border-color: var(--bd-hi); }
 
 
-/* v0.6.1 Analytics Chart & Ctrl+K Command Palette */
+/* v0.6.3 Analytics Chart & Ctrl+K Command Palette */
 .an-chart { display: flex; align-items: flex-end; gap: 8px; height: 140px; padding: 14px 8px 4px; background: var(--sf3); border: 1px solid var(--bd); border-radius: 12px; }
 .an-col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 5px; height: 100%; justify-content: flex-end; min-width: 0; }
 .an-bar-wrap { width: 100%; max-width: 34px; flex: 1; display: flex; align-items: flex-end; }
@@ -437,7 +437,7 @@ tr:last-child td { border-bottom: 0; }
 .cmdk-item:hover { background: var(--ac-s); border-color: var(--bd-hi); color: var(--ac); }
 
 
-/* v0.6.1 Interactive Dynamic Menu Button Builder */
+/* v0.6.3 Interactive Dynamic Menu Button Builder */
 .mb-btn-chip {
   cursor: pointer; position: relative; transition: transform .12s ease, box-shadow .15s ease, outline .15s ease;
   user-select: none;
@@ -468,7 +468,7 @@ tr:last-child td { border-bottom: 0; }
 }
 
 
-/* v0.6.1 Extended 10 Button Colors, Animations, Message Shape Studio & QR Gallery */
+/* v0.6.3 Extended 10 Button Colors, Animations, Message Shape Studio & QR Gallery */
 .tg-sim-btn.st-purple { background: linear-gradient(135deg,#7c3aed,#a855f7) !important; border-color: #a855f7 !important; color: #fff !important; }
 .tg-sim-btn.st-amber  { background: linear-gradient(135deg,#d97706,#f59e0b) !important; border-color: #fbbf24 !important; color: #fff !important; }
 .tg-sim-btn.st-yellow { background: linear-gradient(135deg,#ca8a04,#eab308) !important; border-color: #facc15 !important; color: #0f172a !important; }
@@ -516,9 +516,56 @@ tr:last-child td { border-bottom: 0; }
 .msg-pop-anim { animation: msgPopEff .55s ease; }
 @media (max-width: 640px) { .mb-color-grid { grid-template-columns: repeat(2, 1fr); } .qr-tpl-grid { grid-template-columns: repeat(2, 1fr); } }
 
+
+/* v0.6.3 Boot Splash & 4-Card Auto/System Theme Grid */
+.boot-splash {
+  position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center;
+  background: var(--bg); color: var(--tx); padding: 20px; transition: opacity .2s ease;
+}
+.boot-splash-card {
+  width: min(360px, 100%); background: var(--sf); border: 1px solid var(--bd);
+  border-radius: 16px; padding: 24px; text-align: center; box-shadow: var(--sh);
+}
+.boot-spin {
+  width: 34px; height: 34px; margin: 0 auto 12px; border-radius: 50%;
+  border: 3px solid var(--bd); border-top-color: var(--ac);
+  animation: mbSpin .75s linear infinite;
+}
+@keyframes mbSpin { to { transform: rotate(360deg); } }
+.ui-theme-grid { grid-template-columns: repeat(2, 1fr); }
+
+
+/* v0.6.3 Unified Telegram Bot Profile Studio */
+.bp-card-sim {
+  background: linear-gradient(180deg, #0d1629, #09101f);
+  border: 1px solid rgba(148,163,184,.2); border-radius: 16px; padding: 18px; color: #f1f5f9;
+}
+.bp-av-wrap {
+  width: 72px; height: 72px; border-radius: 50%; overflow: hidden; flex-shrink: 0;
+  background: linear-gradient(135deg, var(--ac), var(--ac2));
+  display: grid; place-items: center; font-size: 28px; font-weight: 900; color: #fff;
+  border: 2px solid rgba(56,189,248,.45); position: relative;
+}
+.bp-av-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.bp-cmd-row {
+  display: grid; grid-template-columns: 120px 1fr auto; gap: 7px; align-items: center; margin-bottom: 7px;
+}
+.bp-char-cnt { font-size: 10.5px; font-family: var(--mono); color: var(--mut); float: inline-end; }
+
 </style>
 </head>
 <body>
+<div id="boot-splash" class="boot-splash">
+  <div class="boot-splash-card">
+    <div class="boot-spin" id="boot-spin"></div>
+    <div style="font-weight:800;font-size:14.5px;margin-bottom:4px;" id="boot-title">در حال بارگذاری پنل MBot...</div>
+    <div style="font-size:12px;color:var(--mut);margin-bottom:12px;" id="boot-msg">اتصال به سرویس مرکزی</div>
+    <div id="boot-err-actions" class="hidden" style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
+      <button type="button" class="btn pri sm" onclick="location.reload()">تلاش مجدد</button>
+      <button type="button" class="btn sm" onclick="clearAppCachesAndReload()">پاکسازی کش و بارگذاری</button>
+    </div>
+  </div>
+</div>
 <div id="toast"></div>
 
 <!-- Auth & 2-Step Initial Setup Wizard (MControl-Compatible Password Manager Form) -->
@@ -528,7 +575,7 @@ tr:last-child td { border-bottom: 0; }
       <div class="brand-ic">M</div>
       <div>
         <div style="font-weight:800;font-size:16px;" id="auth-brand">MBot NOC</div>
-        <div class="mono" style="font-size:11px;color:var(--mut);" id="auth-ver">v0.6.1 · Go Edition</div>
+        <div class="mono" style="font-size:11px;color:var(--mut);" id="auth-ver">v0.6.3 · Go Edition</div>
       </div>
     </div>
 
@@ -637,7 +684,7 @@ tr:last-child td { border-bottom: 0; }
         <div class="brand-ic" style="width:34px;height:34px;font-size:15px;">M</div>
         <div>
           <div style="font-weight:800;font-size:14px;" id="nav-brand">MBot NOC</div>
-          <div class="mono" style="font-size:10.5px;color:var(--mut);" id="nav-ver">v0.6.1</div>
+          <div class="mono" style="font-size:10.5px;color:var(--mut);" id="nav-ver">v0.6.3</div>
         </div>
       </div>
       <button type="button" class="btn ic sm" id="btn-rail-all" onclick="toggleAllRailGroups()" title="باز / بسته کردن همه دسته‌ها">
@@ -700,10 +747,14 @@ tr:last-child td { border-bottom: 0; }
     <!-- Group 3: Telegram Bot (Each option has its own clean page!) -->
     <div class="rail-grp" data-grp="bot">
       <button type="button" class="rail-h-btn" onclick="toggleRailGroup('bot')">
-        <span class="rail-h-l"><span>ربات تلگرام</span><span class="rail-h-cnt">18</span></span>
+        <span class="rail-h-l"><span>ربات تلگرام</span><span class="rail-h-cnt">20</span></span>
         <svg class="rail-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
       </button>
       <div class="rail-items"><div class="rail-items-in">
+        <button class="nav-btn super-only" data-t="set:bots" onclick="goSettingsTab('bots')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><path d="M12 7v4"/><line x1="8" y1="16" x2="8.01" y2="16"/><line x1="16" y1="16" x2="16.01" y2="16"/></svg>
+          <span>ربات‌ها (ساخت چند ربات)</span>
+        </button>
         <button class="nav-btn" data-t="set:bot" onclick="goSettingsTab('bot')">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
           <span>اتصال و توکن ربات</span>
@@ -711,6 +762,10 @@ tr:last-child td { border-bottom: 0; }
         <button class="nav-btn" data-t="set:admin_bot" onclick="goSettingsTab('admin_bot')">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><circle cx="12" cy="11" r="3"/></svg>
           <span>ربات ادمین</span>
+        </button>
+        <button class="nav-btn" data-t="set:bot_profile" onclick="goSettingsTab('bot_profile')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/><path d="M18 4l2 2-2 2"/></svg>
+          <span>پروفایل کامل ربات</span>
         </button>
         <button class="nav-btn" data-t="set:welcome" onclick="goSettingsTab('welcome')">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
@@ -890,7 +945,7 @@ tr:last-child td { border-bottom: 0; }
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
           </span>
           <span class="ver-dot" id="nav-ver-dot"></span>
-          <span class="mono" id="nav-ver-lbl">v0.6.1</span>
+          <span class="mono" id="nav-ver-lbl">v0.6.3</span>
           <span class="ver-upd-drawer" id="nav-ver-drawer">
             <span style="opacity:.65">•</span>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
@@ -1208,7 +1263,7 @@ tr:last-child td { border-bottom: 0; }
         </div>
 
 
-        <!-- 5.1B Dedicated Admin Bot Section & Per-Admin Profile/Billing/Analytics (v0.6.1) -->
+        <!-- 5.1B Dedicated Admin Bot Section & Per-Admin Profile/Billing/Analytics (v0.6.3) -->
         <div id="st-pane-admin_bot" class="st-pane">
           <div class="page-wrap">
 
@@ -1226,14 +1281,18 @@ tr:last-child td { border-bottom: 0; }
               <div class="card">
                 <div class="card-h">
                   <div class="card-t">لیست ادمین‌های ربات (برای مشاهده گزارش و مدیریت هر ادمین رویش کلیک کنید)</div>
-                  <div style="display:flex;gap:7px;">
+                  <div style="display:flex;gap:7px;flex-wrap:wrap;align-items:center;">
+                    <div class="filter-pills super-only">
+                      <button type="button" class="btn sm active" data-absc="all" onclick="setAdminScope('all')">همه ربات‌ها</button>
+                      <button type="button" class="btn sm" data-absc="cur" onclick="setAdminScope('cur')">فقط ربات فعال</button>
+                    </div>
                     <button type="button" class="btn pri sm" onclick="$('ab-create-card').classList.toggle('hidden')">+ افزودن ادمین جدید</button>
                     <button type="button" class="btn sm" onclick="loadAdminBotOps()">↻</button>
                   </div>
                 </div>
                 <div class="tbl-wrap">
                   <table>
-                    <thead><tr><th>ادمین و پنل</th><th>حساب و موجودی</th><th>عملکرد ۷ روز اخیر</th><th>آیدی تلگرام / کد</th><th>وضعیت</th><th>عملیات</th></tr></thead>
+                    <thead><tr><th>ادمین، ربات و پنل</th><th>حساب و موجودی</th><th>عملکرد ۷ روز اخیر</th><th>آیدی تلگرام / کد</th><th>وضعیت</th><th>عملیات</th></tr></thead>
                     <tbody id="tb-ab-ops"></tbody>
                   </table>
                 </div>
@@ -1256,17 +1315,33 @@ tr:last-child td { border-bottom: 0; }
                     <div class="field"><label>ایمیل فعال‌سازی (اختیاری)</label><input id="ab-email" type="email" class="inp mono" placeholder="staff@domain.com"></div>
                     <div class="field"><label>کد فعال‌سازی (خالی = خودکار)</label><input id="ab-code" class="inp mono" placeholder="ADM-XXXX-XXXX"></div>
                   </div>
-                  <div class="grid2">
-                    <div class="field">
-                      <label>سرور 3X-UI مجاز برای این ادمین</label>
-                      <select id="ab-srv" class="sel"><option value="0">همه سرورهای این ربات</option></select>
+                  <div class="grid2" style="padding:12px;border-radius:11px;background:var(--sf3);border:1px solid var(--bd-hi);margin-bottom:12px;">
+                    <div class="field" style="margin:0;">
+                      <label>۱. کدوم ربات تلگرام برای این ادمین؟</label>
+                      <select id="ab-bot" class="sel" onchange="onChangeAbCreateBot()"></select>
                     </div>
+                    <div class="field" style="margin:0;">
+                      <label>۲. کدوم پنل / سرور 3X-UI؟</label>
+                      <select id="ab-srv" class="sel" onchange="onPickAbCreateSrv()"><option value="0">همه سرورهای ربات انتخاب‌شده</option></select>
+                    </div>
+                  </div>
+                  <div id="ab-newbot-box" class="hidden" style="padding:12px;border-radius:11px;background:var(--ac-s);border:1px solid var(--bd-hi);margin-bottom:12px;">
+                    <div style="font-size:12px;font-weight:800;color:var(--ac);margin-bottom:8px;">ساخت ربات تلگرام اختصاصی جدید هم‌زمان با ساخت این ادمین</div>
+                    <div class="grid2">
+                      <div class="field" style="margin:0;"><label>نام ربات جدید</label><input id="ab-nb-name" class="inp" placeholder="مثلاً: ربات نماینده رضا"></div>
+                      <div class="field" style="margin:0;"><label>توکن ربات تلگرام (از @BotFather)</label><input id="ab-nb-tok" class="inp mono" placeholder="123456789:AAH..."></div>
+                    </div>
+                  </div>
+                  <div class="grid2">
                     <div class="field">
                       <label>نوع حساب مالی (نیاز به شارژ یا استاندارد)</label>
                       <select id="ab-bmode" class="sel" onchange="$('ab-prepaid-box').classList.toggle('hidden', this.value!=='prepaid')">
                         <option value="standard">استاندارد (آزاد — بدون نیاز به شارژ برای ساخت و تمدید)</option>
                         <option value="prepaid">شارژی (Prepaid — کسر خودکار از کیف پول ادمین)</option>
                       </select>
+                    </div>
+                    <div class="field" style="display:flex;align-items:flex-end;">
+                      <label class="chk" style="width:100%;margin:0;"><span>باز شدن خودکار ربات ادمین هنگام /start</span><input type="checkbox" id="ab-auto" checked></label>
                     </div>
                   </div>
 
@@ -1280,7 +1355,6 @@ tr:last-child td { border-bottom: 0; }
                     </div>
                   </div>
 
-                  <label class="chk"><span>باز شدن خودکار ربات ادمین هنگام /start</span><input type="checkbox" id="ab-auto" checked></label>
                   <div class="perm-grid">
                     <label class="chk" style="margin:0;"><span>مدیر کل (همه دسترسی‌ها)</span><input type="checkbox" id="ab-sa" onchange="toggleAbSuper(this)"></label>
                     <label class="chk" style="margin:0;"><span>ساخت یوزر / از لینک</span><input type="checkbox" id="ab-p-cr" checked></label>
@@ -1406,10 +1480,13 @@ tr:last-child td { border-bottom: 0; }
                     <div class="field"><label>اسم پنل اختصاصی</label><input id="abe-pname" class="inp"></div>
                     <div class="field"><label>آدرس پنل اختصاصی</label><input id="abe-purl" class="inp mono"></div>
                   </div>
-                  <div class="grid3">
+                  <div class="grid2">
                     <div class="field"><label>آیدی عددی تلگرام</label><input id="abe-tgid" type="number" class="inp mono"></div>
                     <div class="field"><label>ایمیل فعال‌سازی</label><input id="abe-email" type="email" class="inp mono"></div>
-                    <div class="field"><label>سرور 3X-UI اختصاصی</label><select id="abe-srv" class="sel"></select></div>
+                  </div>
+                  <div class="grid2">
+                    <div class="field"><label>ربات تلگرام متصل به این ادمین</label><select id="abe-bot" class="sel" onchange="onChangeAbeBot()"></select></div>
+                    <div class="field"><label>پنل / سرور 3X-UI اختصاصی</label><select id="abe-srv" class="sel"></select></div>
                   </div>
                   <div class="grid4" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:12px;">
                     <div class="field" style="margin:0;">
@@ -1465,6 +1542,111 @@ tr:last-child td { border-bottom: 0; }
           </div>
         </div>
 
+
+        <!-- 5.2B Full Telegram Bot Profile Studio (Name, Bio, Description, Live Avatar, Slash Commands & BotFather Shortcuts) -->
+        <div id="st-pane-bot_profile" class="st-pane">
+          <div class="page-wrap">
+            <div class="grid2">
+              <!-- Left Column: Edit Name, Short Bio, Pre-Start Description & Sync -->
+              <div>
+                <div class="card">
+                  <div class="card-h">
+                    <div class="card-t">اطلاعات پروفایل ربات در تلگرام (همگام‌سازی مستقیم)</div>
+                    <button type="button" class="btn sm" id="btn-bp-pull" onclick="pullBotProfileFromTG()">↻ خواندن از تلگرام</button>
+                  </div>
+                  <div class="card-b">
+                    <div class="field">
+                      <label>نام نمایشی ربات در تلگرام (Name) <span class="bp-char-cnt" id="bp-cnt-name">0 / 64</span></label>
+                      <input id="st-bot-name" class="inp" maxlength="64" placeholder="مثلاً: فروشگاه وی‌پی‌ان MBot" oninput="renderBotProfilePreview()">
+                    </div>
+                    <div class="field">
+                      <label>بیو کوتاه پروفایل (About / Short Description) <span class="bp-char-cnt" id="bp-cnt-about">0 / 120</span></label>
+                      <input id="st-bot-about" class="inp" maxlength="120" placeholder="فروشگاه خودکار سرویس‌های پرسرعت · پشتیبانی: @support" oninput="renderBotProfilePreview()">
+                    </div>
+                    <div class="field">
+                      <label>توضیحات صفحه قبل از Start (What can this bot do?) <span class="bp-char-cnt" id="bp-cnt-desc">0 / 512</span></label>
+                      <textarea id="st-bot-desc" class="ta" maxlength="512" style="min-height:110px;" placeholder="فروش خودکار سرویس‌های پرسرعت VPN و سرور اختصاصی با تحویل آنی، QR Code و پشتیبانی ۲۴ ساعته..." oninput="renderBotProfilePreview()"></textarea>
+                    </div>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                      <button type="button" class="btn ok" style="flex:1;" id="btn-sync-prof" onclick="syncBotProfile()">✓ ذخیره و اعمال مستقیم روی تلگرام</button>
+                      <button type="button" class="btn sm" onclick="goSettingsTab('welcome')">ویرایش پیام و بنر /start ←</button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Custom Slash Commands Builder -->
+                <div class="card">
+                  <div class="card-h">
+                    <div class="card-t">منوی دستورات اسلش ربات (<code>/</code> Menu Commands)</div>
+                    <div style="display:flex;gap:6px;">
+                      <button type="button" class="btn sm ok" onclick="addBotCommandRow()">+ دستور</button>
+                      <button type="button" class="btn sm" onclick="resetDefaultBotCommands()">پیش‌فرض</button>
+                    </div>
+                  </div>
+                  <div class="card-b">
+                    <div id="bp-cmd-list"></div>
+                    <div style="font-size:11px;color:var(--mut);margin-top:8px;">نام دستور فقط حروف کوچک انگلیسی، عدد و <code>_</code> باشد (بدون <code>/</code>). پس از ویرایش، دکمه «ذخیره و اعمال مستقیم روی تلگرام» را بزنید.</div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Right Column: Live Telegram Profile Card Preview + Avatar & BotFather Helper -->
+              <div>
+                <div class="card">
+                  <div class="card-h">
+                    <div class="card-t">نمای زنده پروفایل ربات در تلگرام</div>
+                    <span class="pill sky mono" id="bp-uname-pill">@bot</span>
+                  </div>
+                  <div class="card-b">
+                    <div class="bp-card-sim">
+                      <div style="display:flex;align-items:center;gap:14px;margin-bottom:14px;">
+                        <div class="bp-av-wrap">
+                          <span id="bp-av-fb">M</span>
+                          <img id="bp-av-img" class="hidden" alt="Bot Avatar" onload="this.classList.remove('hidden');$('bp-av-fb').classList.add('hidden');" onerror="this.classList.add('hidden');$('bp-av-fb').classList.remove('hidden');">
+                        </div>
+                        <div style="min-width:0;">
+                          <div style="font-weight:800;font-size:16px;" id="bp-pv-name">MBot Store</div>
+                          <div class="mono" style="font-size:12px;color:#38bdf8;" id="bp-pv-uname">@bot · bot</div>
+                        </div>
+                      </div>
+                      <div style="padding:10px 12px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid rgba(148,163,184,.14);margin-bottom:10px;">
+                        <div style="font-size:10.5px;color:#94a3b8;margin-bottom:3px;">About (بیو کوتاه):</div>
+                        <div style="font-size:12.5px;line-height:1.6;" id="bp-pv-about">—</div>
+                      </div>
+                      <div style="padding:10px 12px;border-radius:10px;background:rgba(56,189,248,.07);border:1px solid rgba(56,189,248,.2);">
+                        <div style="font-size:10.5px;color:#38bdf8;margin-bottom:4px;font-weight:700;">What can this bot do? (صفحه قبل از Start):</div>
+                        <div style="font-size:12.5px;line-height:1.7;white-space:pre-wrap;" id="bp-pv-desc">—</div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Avatar & Pre-Start Photo Box (BotFather 1-Click Helper) -->
+                <div class="card">
+                  <div class="card-h">
+                    <div class="card-t">عکس پروفایل (آواتار) و عکس قبل از Start</div>
+                    <span class="pill warn">محدودیت API تلگرام</span>
+                  </div>
+                  <div class="card-b">
+                    <p style="font-size:12px;color:var(--mut);line-height:1.75;margin-bottom:12px;">
+                      تلگرام به دلایل امنیتی اجازه تغییر <b>عکس پروفایل ربات</b> و <b>عکس صفحه قبل از Start</b> را از طریق Bot API نمی‌دهد و این دو مورد فقط از طریق <code>@BotFather</code> تغییر می‌کنند. (پس از تغییر در BotFather، عکس جدید به‌صورت خودکار در کارت بالا نمایش داده می‌شود.)
+                    </p>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+                      <a class="btn pri sm" href="https://t.me/BotFather" target="_blank" rel="noopener">باز کردن @BotFather</a>
+                      <button type="button" class="btn sm" onclick="copyText('/setuserpic')">کپی دستور تغییر آواتار (/setuserpic)</button>
+                      <button type="button" class="btn sm" onclick="copyText('/setdescriptionpic')">کپی دستور عکس Start (/setdescriptionpic)</button>
+                    </div>
+                    <div style="padding-top:10px;border-top:1px solid var(--bd);font-size:11.8px;color:var(--tx2);">
+                      برای تغییر <b>عکس بنر همراه پیام خوش‌آمدگویی (/start)</b> که مستقیم از همین پنل آپلود می‌شود:
+                      <button type="button" class="btn ok sm" style="margin-inline-start:6px;" onclick="goSettingsTab('welcome')">آپلود بنر خوش‌آمدگویی</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <!-- 5.3 Welcome Message, Banner, Rules & Telegram Profile (Dedicated Page) -->
         <div id="st-pane-welcome" class="st-pane">
           <div class="page-wrap">
@@ -1499,12 +1681,13 @@ tr:last-child td { border-bottom: 0; }
               </div>
 
               <div>
-                <div class="card">
-                  <div class="card-h"><div class="card-t">پروفایل ربات در تلگرام (قبل از Start)</div></div>
+                <div class="card" style="border-color:var(--bd-hi);background:linear-gradient(135deg,var(--ac-s),var(--sf));">
+                  <div class="card-h"><div class="card-t">پروفایل ربات در تلگرام (نام، بیو، توضیحات، آواتار و دستورات)</div></div>
                   <div class="card-b">
-                    <div class="field"><label>توضیحات قبل از Start (What can this bot do?)</label><textarea id="st-bot-desc" class="ta" style="min-height:74px;" placeholder="فروش خودکار سرویس‌های VPN و سرور با تحویل آنی..."></textarea></div>
-                    <div class="field"><label>بیو کوتاه ربات (About — حداکثر ۱۲۰ کاراکتر)</label><input id="st-bot-about" class="inp" maxlength="120" placeholder="فروشگاه خودکار VPN · پشتیبانی: @support"></div>
-                    <button type="button" class="btn ok sm" id="btn-sync-prof" onclick="syncBotProfile()">ذخیره و همگام‌سازی پروفایل در تلگرام</button>
+                    <p style="font-size:12.5px;color:var(--tx2);line-height:1.75;margin-bottom:12px;">
+                      برای تغییر <b>نام نمایشی ربات در تلگرام</b>، <b>بیو کوتاه</b>، <b>توضیحات قبل از Start</b>، <b>لیست دستورات اسلش (/)</b> و مشاهده <b>آواتار زنده ربات</b> وارد بخش اختصاصی پروفایل کامل ربات شوید.
+                    </p>
+                    <button type="button" class="btn pri sm" onclick="goSettingsTab('bot_profile')">باز کردن استودیوی پروفایل کامل ربات ←</button>
                   </div>
                 </div>
 
@@ -2188,6 +2371,11 @@ tr:last-child td { border-bottom: 0; }
                   <div class="field">
                     <label>پوسته رنگی پنل و وب‌اپ</label>
                     <div class="ui-theme-grid">
+                      <button type="button" class="ui-theme-card" data-ut="auto" onclick="setUIPref('theme','auto')">
+                        <div class="ui-theme-prev" style="background:linear-gradient(135deg,#0b1020 50%,#f4f7fb 50%);"><span style="width:18px;height:8px;border-radius:4px;background:#38bdf8;"></span><span style="width:28px;height:6px;border-radius:4px;background:#0284c7;"></span></div>
+                        <b style="font-size:12.5px;">خودکار (سیستم)</b>
+                        <div style="font-size:11px;color:var(--mut);">هماهنگ با تم دستگاه</div>
+                      </button>
                       <button type="button" class="ui-theme-card" data-ut="dark" onclick="setUIPref('theme','dark')">
                         <div class="ui-theme-prev" style="background:#0b1020;"><span style="width:18px;height:8px;border-radius:4px;background:#38bdf8;"></span><span style="width:28px;height:6px;border-radius:4px;background:#1e293b;"></span></div>
                         <b style="font-size:12.5px;">تاریک (NOC)</b>
@@ -2825,6 +3013,27 @@ tr:last-child td { border-bottom: 0; }
   </div>
 </div>
 
+
+<!-- Edit Sub-Bot / Master Bot Modal (v0.6.3) -->
+<div class="veil" id="edit-bot-veil" onclick="if(event.target===this)closeEditBot()">
+  <div class="modal" style="width:min(480px,100%);">
+    <div class="modal-h">
+      <b id="eb-title">ویرایش ربات</b>
+      <button type="button" class="btn ic sm" onclick="closeEditBot()">×</button>
+    </div>
+    <div class="modal-b">
+      <div class="field"><label>نام ربات در پنل</label><input id="eb-name" class="inp"></div>
+      <div class="field"><label>توکن جدید ربات تلگرام (خالی = بدون تغییر)</label><input id="eb-tok" type="password" class="inp mono" placeholder="برای حفظ توکن فعلی خالی بگذارید"></div>
+      <div class="field"><label>ادمین وب متصل به این ربات</label><select id="eb-owner" class="sel"></select></div>
+      <label class="chk"><span>ربات فعال باشد (روشن)</span><input type="checkbox" id="eb-en" checked></label>
+    </div>
+    <div class="modal-f">
+      <button type="button" class="btn" onclick="closeEditBot()">انصراف</button>
+      <button type="button" class="btn pri" id="eb-btn-save" onclick="saveEditBot()">ذخیره و ری‌لود ربات</button>
+    </div>
+  </div>
+</div>
+
 <!-- Digital Stock Manager Modal -->
 <div class="veil" id="stock-veil">
   <div class="modal">
@@ -2935,8 +3144,10 @@ function copyText(v) { navigator.clipboard?.writeText(v || '').then(() => toast(
 
 function toggleTheme() {
   const cur = getUIPrefs().theme;
-  const next = cur === 'light' ? 'dark' : 'light';
+  const next = cur === 'auto' ? 'dark' : (cur === 'dark' ? 'light' : 'auto');
   setUIPref('theme', next);
+  const lbls = { auto: 'تم: خودکار (هماهنگ با سیستم)', dark: 'تم: تاریک', light: 'تم: روشن' };
+  toast(lbls[next] || next, 'ok');
 }
 function toggleRail(open) {
   $('rail').classList.toggle('open', open);
@@ -2978,45 +3189,93 @@ function goSetupStep(n) {
   $('auth-sub').textContent = n === 1 ? 'نام فروشگاه و اطلاعات ورود مدیر کل پنل را بسازید.' : 'توکن ربات و آیدی عددی ادمین تلگرام را وارد کنید تا ربات خودکار فعال شود.';
 }
 
-async function boot() {
-  const meta = await fetch('/api/meta').then(r => r.json()).catch(() => ({}));
-  $('auth-ver').textContent = 'v' + (meta.version || '0.6.1') + ' · Go Edition';
-  $('nav-ver').textContent = 'v' + (meta.version || '0.6.1');
-  if ($('nav-ver-lbl')) $('nav-ver-lbl').textContent = 'v' + (meta.version || '0.6.1');
-  $('upd-cur-ver').textContent = 'v' + (meta.version || '0.6.1');
-  if (meta.brand_name) { $('auth-brand').textContent = meta.brand_name; $('nav-brand').textContent = meta.brand_name; }
-  SETUP_MODE = !meta.setup_done;
-  if (SETUP_MODE || !TOKEN) {
-    $('view-app').classList.add('hidden');
-    $('view-auth').classList.remove('hidden');
-    $('setup-steps-bar').classList.toggle('hidden', !SETUP_MODE);
-    $('setup-extra').classList.toggle('hidden', !SETUP_MODE);
-    $('login-btns').classList.toggle('hidden', SETUP_MODE);
-    if ($('forgot-link-wrap')) $('forgot-link-wrap').classList.toggle('hidden', SETUP_MODE);
-    $('setup-next-wrap').classList.toggle('hidden', !SETUP_MODE);
-    $('auth-step-1').classList.remove('hidden');
-    $('auth-step-2').classList.add('hidden');
-    if ($('http-warn')) {
-      const isPlain = location.protocol === 'http:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1';
-      $('http-warn').style.display = isPlain ? 'block' : 'none';
+let BOOT_RETRIES = 0;
+function hideBootSplash() {
+  const sp = $('boot-splash');
+  if (sp) sp.classList.add('hidden');
+}
+async function clearAppCachesAndReload() {
+  try {
+    if ('serviceWorker' in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map(r => r.unregister()));
     }
-    if ($('au-pass')) $('au-pass').setAttribute('autocomplete', SETUP_MODE ? 'new-password' : 'current-password');
-    if (SETUP_MODE) {
-      if ($('au-user') && !$('au-user').value) $('au-user').value = 'admin';
-      goSetupStep(1);
-    } else {
-      $('auth-h').textContent = 'ورود به پنل مدیریت';
-      $('auth-sub').textContent = 'نام کاربری و رمز عبور خود را وارد کنید.';
+    if (window.caches) {
+      const ks = await caches.keys();
+      await Promise.all(ks.map(k => caches.delete(k)));
     }
-    return;
+  } catch(e) {}
+  location.replace(location.pathname + '?_r=' + Date.now());
+}
+window.addEventListener('error', (ev) => {
+  const sp = $('boot-splash');
+  if (sp && !sp.classList.contains('hidden')) {
+    if ($('boot-title')) $('boot-title').textContent = 'خطا در بارگذاری رابط کاربری';
+    if ($('boot-msg')) $('boot-msg').textContent = (ev && ev.message) ? ev.message : 'لطفاً کش مرورگر را پاک کنید';
+    if ($('boot-spin')) $('boot-spin').classList.add('hidden');
+    if ($('boot-err-actions')) $('boot-err-actions').classList.remove('hidden');
   }
-  $('view-auth').classList.add('hidden');
-  $('view-app').classList.remove('hidden');
-  loadRailState();
-  syncActiveRailGroup();
-  await loadBotsContext();
-  loadOverview();
-  checkUpdatesModal(false);
+});
+
+async function boot() {
+  try {
+    const res = await fetch('/api/meta?_t=' + Date.now(), { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const meta = await res.json();
+    BOOT_RETRIES = 0;
+    if ($('auth-ver')) $('auth-ver').textContent = 'v' + (meta.version || '0.6.3') + ' · Go Edition';
+    if ($('nav-ver')) $('nav-ver').textContent = 'v' + (meta.version || '0.6.3');
+    if ($('nav-ver-lbl')) $('nav-ver-lbl').textContent = 'v' + (meta.version || '0.6.3');
+    if ($('upd-cur-ver')) $('upd-cur-ver').textContent = 'v' + (meta.version || '0.6.3');
+    if (meta.brand_name) {
+      if ($('auth-brand')) $('auth-brand').textContent = meta.brand_name;
+      if ($('nav-brand')) $('nav-brand').textContent = meta.brand_name;
+    }
+    SETUP_MODE = !meta.setup_done;
+    if (SETUP_MODE || !TOKEN) {
+      $('view-app').classList.add('hidden');
+      $('view-auth').classList.remove('hidden');
+      $('setup-steps-bar').classList.toggle('hidden', !SETUP_MODE);
+      $('setup-extra').classList.toggle('hidden', !SETUP_MODE);
+      $('login-btns').classList.toggle('hidden', SETUP_MODE);
+      if ($('forgot-link-wrap')) $('forgot-link-wrap').classList.toggle('hidden', SETUP_MODE);
+      $('setup-next-wrap').classList.toggle('hidden', !SETUP_MODE);
+      $('auth-step-1').classList.remove('hidden');
+      $('auth-step-2').classList.add('hidden');
+      if ($('http-warn')) {
+        const isPlain = location.protocol === 'http:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1';
+        $('http-warn').style.display = isPlain ? 'block' : 'none';
+      }
+      if ($('au-pass')) $('au-pass').setAttribute('autocomplete', SETUP_MODE ? 'new-password' : 'current-password');
+      if (SETUP_MODE) {
+        if ($('au-user') && !$('au-user').value) $('au-user').value = 'admin';
+        goSetupStep(1);
+      } else {
+        $('auth-h').textContent = 'ورود به پنل مدیریت';
+        $('auth-sub').textContent = 'نام کاربری و رمز عبور خود را وارد کنید.';
+      }
+      hideBootSplash();
+      return;
+    }
+    $('view-auth').classList.add('hidden');
+    $('view-app').classList.remove('hidden');
+    hideBootSplash();
+    loadRailState();
+    syncActiveRailGroup();
+    await loadBotsContext();
+    loadOverview();
+    checkUpdatesModal(false);
+  } catch (e) {
+    BOOT_RETRIES++;
+    if ($('boot-title')) $('boot-title').textContent = 'در حال اتصال مجدد به سرور MBot...';
+    if ($('boot-msg')) $('boot-msg').textContent = `سرویس در حال ریستارت است (تلاش ${BOOT_RETRIES}/20)`;
+    if (BOOT_RETRIES < 20) {
+      setTimeout(boot, 1500);
+    } else {
+      if ($('boot-spin')) $('boot-spin').classList.add('hidden');
+      if ($('boot-err-actions')) $('boot-err-actions').classList.remove('hidden');
+    }
+  }
 }
 
 async function submitAuth(toApp = false) {
@@ -3135,7 +3394,8 @@ function goSettingsTab(sub) {
     bot: 'اتصال و توکن ربات',
     admin_bot: 'ربات ادمین (مدیریت تلگرامی فروشگاه)',
     broadcast: 'پیام همگانی (Broadcast)',
-    welcome: 'خوش‌آمدگویی، بنر و پروفایل ربات',
+    bot_profile: 'پروفایل کامل ربات (نام، بیو، توضیحات و دستورات)',
+    welcome: 'خوش‌آمدگویی و بنر (/start)',
     tutorial: 'آموزش اتصال (اندروید / آیفون / ویندوز / مک)',
     rules: 'قوانین و شرایط استفاده',
     wheel: 'گردونه شانس (جایزه کیف پول)',
@@ -3170,6 +3430,7 @@ function goSettingsTab(sub) {
   if (sub === 'ssl') loadSSLStatus();
   if (sub === 'presets' || sub === 'groups') loadPresetsAndGroups();
   if (sub === 'bots') loadBotsList();
+  if (sub === 'bot_profile') { renderBotCommandsEditor(); renderBotProfilePreview(); pullBotProfileFromTG(true); }
   if (sub === 'qr_studio') setTimeout(refreshQRPreview, 150);
   if (sub === 'msg_style') setTimeout(() => renderMsgStylePreview(false), 80);
   if (sub === 'security') loadAccountRecovery();
@@ -3644,8 +3905,12 @@ async function loadSettings() {
   if ($('st-wp-en')) $('st-wp-en').checked = !!s.welcome_photo_enabled;
   if ($('st-first-welcome')) $('st-first-welcome').value = s.first_welcome_text || '';
   if ($('st-footer')) $('st-footer').value = s.message_footer || '';
+  if ($('st-bot-name')) $('st-bot-name').value = s.bot_display_name || s.brand_name || '';
   if ($('st-bot-desc')) $('st-bot-desc').value = s.bot_description || '';
   if ($('st-bot-about')) $('st-bot-about').value = s.bot_short_about || '';
+  BOT_CMDS = (Array.isArray(s.bot_commands) && s.bot_commands.length) ? s.bot_commands.map(x => ({ command: x.command || '', description: x.description || '' })) : defaultBotCommandsList();
+  renderBotCommandsEditor();
+  renderBotProfilePreview();
   if ($('st-ab-en')) $('st-ab-en').checked = s.admin_bot_enabled !== false;
   if ($('st-ab-auto')) $('st-ab-auto').checked = s.admin_bot_auto_open !== false;
   if ($('st-ab-wel')) $('st-ab-wel').value = s.admin_bot_welcome || '';
@@ -3758,8 +4023,10 @@ async function saveSettings() {
     welcome_photo_enabled: !!$('st-wp-en')?.checked,
     first_welcome_text: $('st-first-welcome')?.value || '',
     message_footer: $('st-footer')?.value.trim() || '',
+    bot_display_name: $('st-bot-name')?.value.trim() || '',
     bot_description: $('st-bot-desc')?.value.trim() || '',
     bot_short_about: $('st-bot-about')?.value.trim() || '',
+    bot_commands: (BOT_CMDS || []).filter(c => (c.command || '').trim() && (c.description || '').trim()),
     msg_frame_style: $('st-msg-frame')?.value || 'minimal',
     msg_bullet: $('st-msg-bul')?.value || '▪',
     msg_header_icon: $('st-msg-hic')?.value || '◆',
@@ -3893,7 +4160,7 @@ async function installGitHubUpdate() {
   $('btn-upd-gh').disabled = true;
   const r = await api('/api/updater/github', 'POST', { download_url: GH_REL.download_url, sha256_url: GH_REL.sha256_url });
   toast(r.message || r.error || 'Done', r.ok ? 'ok' : 'bad');
-  if (r.ok) setTimeout(() => location.reload(), 4000);
+  if (r.ok) waitForRestartAndReload();
   $('btn-upd-gh').disabled = false;
 }
 function onPickUpdFile(inp) {
@@ -3910,7 +4177,7 @@ async function uploadUpdateFile() {
   fd.append('file', UPD_FILE);
   const r = await api('/api/updater/upload', 'POST', fd);
   toast(r.message || r.error || 'Done', r.ok ? 'ok' : 'bad');
-  if (r.ok) setTimeout(() => location.reload(), 4000);
+  if (r.ok) waitForRestartAndReload();
   $('btn-upd-up').disabled = false;
 }
 
@@ -3924,6 +4191,25 @@ function openUpdateModal() {
 function closeUpdateModal() {
   $('update-modal').classList.remove('open');
 }
+async function waitForRestartAndReload() {
+  // Wait briefly for old binary to exit cleanly, then poll /api/meta until new binary responds!
+  await new Promise(res => setTimeout(res, 2200));
+  for (let i = 1; i <= 35; i++) {
+    try {
+      const resp = await fetch('/api/meta?_t=' + Date.now(), { cache: 'no-store' });
+      if (resp.ok) {
+        const m = await resp.json().catch(() => ({}));
+        setUpdateProgress(100, 'نسخه جدید (v' + (m.version || '') + ') آماده است! در حال بارگذاری...', '[OK] Server online (v' + (m.version || '') + ') — reloading');
+        await clearAppCachesAndReload();
+        return;
+      }
+    } catch (e) {}
+    setUpdateProgress(Math.min(98, 85 + Math.floor(i / 2)), `در انتظار راه‌اندازی مجدد سرویس (${i})...`, '');
+    await new Promise(res => setTimeout(res, 1000));
+  }
+  await clearAppCachesAndReload();
+}
+
 function setUpdateProgress(pct, stage, logLine) {
   $('updm-prog-box').classList.remove('hidden');
   $('updm-pct').textContent = pct + '%';
@@ -3950,12 +4236,12 @@ async function checkUpdatesModal(notify = false) {
     // Update topbar MControl-style floating bubble
     const vb = $('nav-ver-bubble'), vLbl = $('nav-ver-lbl');
     if (vb && vLbl) {
-      vLbl.textContent = 'v' + (rel.current_version || '0.6.1');
+      vLbl.textContent = 'v' + (rel.current_version || '0.6.3');
       vb.classList.toggle('has-upd', !!rel.available);
       vb.title = rel.available ? ('نسخه جدید ' + rel.latest_tag + ' آماده نصب است') : ('MBot v' + rel.current_version);
     }
-    if ($('nav-ver')) $('nav-ver').textContent = 'v' + (rel.current_version || '0.6.1');
-    if ($('upd-cur-ver')) $('upd-cur-ver').textContent = 'v' + (rel.current_version || '0.6.1');
+    if ($('nav-ver')) $('nav-ver').textContent = 'v' + (rel.current_version || '0.6.3');
+    if ($('upd-cur-ver')) $('upd-cur-ver').textContent = 'v' + (rel.current_version || '0.6.3');
 
     // Populate modal KV rows
     if ($('updm-cur')) {
@@ -4029,9 +4315,9 @@ async function installGitHubFromModal() {
       $('updm-btn-gh').disabled = false;
       return;
     }
-    setUpdateProgress(90, 'تایید SHA-256 و ELF انجام شد — ریستارت سرویس...', '[2/3] Verified ELF & SHA-256\n[3/3] Restarting mbot.service ... reloading in 4s');
+    setUpdateProgress(85, 'تایید SHA-256 و ELF انجام شد — در انتظار بالا آمدن سرویس...', '[2/3] Verified ELF & SHA-256\n[3/3] Restarting mbot.service ... waiting for server');
     toast(r.message || 'آپدیت نصب شد!', 'ok');
-    setTimeout(() => { setUpdateProgress(100, 'بارگذاری مجدد پنل...', ''); location.reload(); }, 4200);
+    waitForRestartAndReload();
   } catch (e) {
     setUpdateProgress(100, 'خطای ارتباط', e.message);
     $('updm-btn-gh').disabled = false;
@@ -4061,9 +4347,9 @@ async function uploadModalUpdateFile() {
       $('updm-btn-up').disabled = false;
       return;
     }
-    setUpdateProgress(95, 'تایید ELF انجام شد — ریستارت سرویس...', '[2/3] ELF CPU arch OK\n[3/3] Restarting mbot.service ...');
+    setUpdateProgress(85, 'تایید ELF انجام شد — در انتظار بالا آمدن سرویس...', '[2/3] ELF CPU arch OK\n[3/3] Restarting mbot.service ... waiting for server');
     toast(r.message || 'نصب شد!', 'ok');
-    setTimeout(() => location.reload(), 4200);
+    waitForRestartAndReload();
   } catch (e) {
     setUpdateProgress(100, 'خطا', e.message);
     $('updm-btn-up').disabled = false;
@@ -4241,7 +4527,7 @@ async function syncBotProfile() {
 }
 
 
-/* ── v0.6.1 Interactive Dynamic Menu Button Builder ── */
+/* ── v0.6.3 Interactive Dynamic Menu Button Builder ── */
 const BOT_OPERATORS = [
   { k: 'shop',        t: 'فروشگاه و خرید سرویس',         d: 'لیست دسته‌بندی‌ها و محصولات فعال (VPN، انبار دیجیتال و سرور) را برای خرید به کاربر نمایش می‌دهد.' },
   { k: 'orders',      t: 'سرویس‌های من',                 d: 'لیست سرویس‌های فعال و سفارش‌های کاربر شامل مصرف زنده، QR Code، پرچم کشورها، تمدید و حذف را باز می‌کند.' },
@@ -4599,7 +4885,7 @@ function getUIPrefs() {
   let p = {};
   try { p = JSON.parse(localStorage.getItem('mb_ui_prefs') || '{}') || {}; } catch(e) {}
   return Object.assign({
-    theme: localStorage.getItem('mb_theme') || 'dark',
+    theme: localStorage.getItem('mb_theme') || 'auto',
     accent: 'sky',
     density: 'normal',
     radius: '14',
@@ -4607,9 +4893,17 @@ function getUIPrefs() {
   }, p);
 }
 
+function resolveEffectiveTheme(pref) {
+  if (pref === 'auto') {
+    return (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+  }
+  return ['dark', 'light', 'midnight'].includes(pref) ? pref : 'dark';
+}
+
 function applyUIPrefs() {
   const p = getUIPrefs();
-  const th = ['dark', 'light', 'midnight'].includes(p.theme) ? p.theme : 'dark';
+  const prefTheme = ['auto', 'dark', 'light', 'midnight'].includes(p.theme) ? p.theme : 'auto';
+  const th = resolveEffectiveTheme(prefTheme);
   document.documentElement.setAttribute('data-theme', th);
   document.documentElement.setAttribute('data-density', p.density === 'compact' ? 'compact' : 'normal');
   const tc = th === 'light' ? '#f4f7fb' : (th === 'midnight' ? '#050810' : '#0b1020');
@@ -4626,12 +4920,19 @@ function applyUIPrefs() {
   r.setProperty('--r', rad + 'px');
   r.setProperty('--r-sm', Math.max(7, rad - 4) + 'px');
 
-  // Sync UI controls if rendered
-  document.querySelectorAll('.ui-theme-card[data-ut]').forEach(el => el.classList.toggle('active', el.dataset.ut === th));
+  // Highlight active theme card (including 'auto')
+  document.querySelectorAll('.ui-theme-card[data-ut]').forEach(el => el.classList.toggle('active', el.dataset.ut === prefTheme));
   document.querySelectorAll('.ui-swatch[data-ua]').forEach(el => el.classList.toggle('active', el.dataset.ua === (p.accent || 'sky')));
   if ($('ui-density')) $('ui-density').value = p.density === 'compact' ? 'compact' : 'normal';
   if ($('ui-radius')) $('ui-radius').value = String(rad);
   if ($('ui-accordion')) $('ui-accordion').checked = !!p.accordion;
+}
+
+if (window.matchMedia) {
+  const mqDark = window.matchMedia('(prefers-color-scheme: dark)');
+  const onSysTheme = () => { if (getUIPrefs().theme === 'auto') applyUIPrefs(); };
+  if (typeof mqDark.addEventListener === 'function') mqDark.addEventListener('change', onSysTheme);
+  else if (typeof mqDark.addListener === 'function') mqDark.addListener(onSysTheme);
 }
 
 function setUIPref(key, val) {
@@ -4645,9 +4946,9 @@ function setUIPref(key, val) {
 
 function resetUIPrefs() {
   localStorage.removeItem('mb_ui_prefs');
-  localStorage.setItem('mb_theme', 'dark');
+  localStorage.setItem('mb_theme', 'auto');
   applyUIPrefs();
-  toast('ظاهر به حالت پیش‌فرض برگشت', 'ok');
+  toast('ظاهر به حالت خودکار (سیستم) برگشت', 'ok');
 }
 
 function loadRailState() {
@@ -4774,6 +5075,7 @@ async function loadBotsList() {
         <td class="mono">${b.servers_count || 0} سرور · ${b.users_count || 0} کاربر</td>
         <td style="white-space:nowrap;">
           <button class="btn ${isAct ? 'ok' : 'pri'} sm" onclick="switchActiveBot(${b.id});goTab('dash')">${isAct ? 'فعال ✓' : 'مدیریت این ربات'}</button>
+          <button class="btn sm" onclick="openEditBot(${b.id})">ویرایش</button>
           ${!b.is_master ? `<button class="btn bad sm" onclick="deleteSubBot(${b.id})">حذف</button>` : ''}
         </td>
       </tr>`;
@@ -4795,6 +5097,37 @@ async function createSubBot() {
     await loadBotsContext();
     loadBotsList();
   }
+}
+
+let EB_ID = 0, EB_ADMINS = [];
+function closeEditBot() { $('edit-bot-veil').classList.remove('open'); }
+async function openEditBot(id) {
+  const b = (ALL_BOTS || []).find(x => x.id === id);
+  if (!b) return;
+  EB_ID = b.id;
+  const wr = await api('/api/admins/web');
+  EB_ADMINS = (wr && wr.admins) || [];
+  $('eb-title').textContent = 'ویرایش ربات #' + b.id + ' — ' + b.name;
+  $('eb-name').value = b.name || '';
+  $('eb-tok').value = '';
+  $('eb-en').checked = !!b.enabled;
+  $('eb-owner').innerHTML = '<option value="0">بدون ادمین اختصاصی (مدیریت توسط مستر)</option>' +
+    EB_ADMINS.filter(a => a.role !== 'superadmin').map(a => `<option value="${a.id}">${esc(a.username)} (${esc(a.role)})</option>`).join('');
+  $('eb-owner').value = String(b.owner_admin_id || 0);
+  $('edit-bot-veil').classList.add('open');
+}
+async function saveEditBot() {
+  $('eb-btn-save').disabled = true;
+  try {
+    const r = await api('/api/bots/' + EB_ID, 'PUT', {
+      name: $('eb-name').value.trim(),
+      bot_token: $('eb-tok').value.trim(),
+      owner_admin_id: parseInt($('eb-owner').value || '0', 10) || 0,
+      enabled: $('eb-en').checked
+    });
+    toast(r.message || r.error || 'Done', r.ok ? 'ok' : 'bad');
+    if (r.ok) { closeEditBot(); await loadBotsContext(); loadBotsList(); }
+  } finally { $('eb-btn-save').disabled = false; }
 }
 
 async function deleteSubBot(id) {
@@ -5048,7 +5381,7 @@ async function saveAccountRecovery() {
 }
 
 
-/* ── v0.6.1 Pro Features: Analytics Chart, Gift Cards, Audit Log, CSV Export & Ctrl+K ── */
+/* ── v0.6.3 Pro Features: Analytics Chart, Gift Cards, Audit Log, CSV Export & Ctrl+K ── */
 let LAST_GIFTCARDS = [];
 
 async function loadAnalyticsChart() {
@@ -5137,6 +5470,7 @@ const CMDK_ITEMS = [
   { t: 'کارت‌های هدیه (Gift Cards)', g: 'مالی', fn: () => goTab('giftcards') },
   { t: 'کدهای تخفیف', g: 'مالی', fn: () => goTab('coupons') },
   { t: 'اتصال و توکن ربات', g: 'ربات', fn: () => goSettingsTab('bot') },
+  { t: 'پروفایل کامل ربات (نام، بیو، توضیحات، آواتار)', g: 'ربات', fn: () => goSettingsTab('bot_profile') },
   { t: 'ربات ادمین (مدیریت تلگرامی)', g: 'ربات', fn: () => goSettingsTab('admin_bot') },
   { t: 'کیبورد، دکمه‌ها و رنگ ربات', g: 'ربات', fn: () => goSettingsTab('keyboard') },
   { t: 'شکل، قاب و انیمیشن پیام‌های ربات', g: 'ربات', fn: () => goSettingsTab('msg_style') },
@@ -5246,7 +5580,7 @@ async function deleteOrderSrv(oid, reloadModal = false) {
 }
 
 
-/* ── v0.6.1 Button Duplicator, 8-Model QR Picker & Message Shape Live Simulator ── */
+/* ── v0.6.3 Button Duplicator, 8-Model QR Picker & Message Shape Live Simulator ── */
 function duplicateSelectedBtn() {
   if (!MENU_BTNS[SEL_BTN_IDX]) return;
   if (MENU_BTNS.length >= 30) return toast('حداکثر ۳۰ دکمه مجاز است', 'bad');
@@ -5327,8 +5661,44 @@ function renderMsgStylePreview(animate = false) {
 }
 
 
-/* ── v0.6.1 Dedicated Admin Bot Operators, Billing & Per-Admin Analytics UI ── */
-let ACTIVE_ADM_ID = 0, ACTIVE_ADM_DAYS = 7, AB_LIVE_MAP = {};
+/* ── v0.6.3 Dedicated Admin Bot Operators, Billing & Per-Admin Analytics UI ── */
+let ACTIVE_ADM_ID = 0, ACTIVE_ADM_DAYS = 7, AB_LIVE_MAP = {}, AB_SCOPE = 'all', AB_ALL_BOTS = [], AB_ALL_SRVS = [];
+
+function setAdminScope(sc) {
+  AB_SCOPE = sc;
+  document.querySelectorAll('[data-absc]').forEach(b => b.classList.toggle('active', b.dataset.absc === sc));
+  loadAdminBotOps();
+}
+
+function populateServerDropdown(selEl, botID, selectedSrvID = 0) {
+  if (!selEl) return;
+  const bid = parseInt(botID || '0', 10) || 0;
+  const filtered = bid > 0 ? (AB_ALL_SRVS || []).filter(sv => sv.bot_id === bid) : (AB_ALL_SRVS || []);
+  selEl.innerHTML = '<option value="0">همه سرورهای این ربات</option>' +
+    filtered.map(sv => `<option value="${sv.id}">${esc(sv.name)} (${esc(sv.panel_url || '')})</option>`).join('');
+  selEl.value = String(selectedSrvID || 0);
+}
+
+function onChangeAbCreateBot() {
+  const val = parseInt($('ab-bot')?.value || '0', 10) || 0;
+  if ($('ab-newbot-box')) $('ab-newbot-box').classList.toggle('hidden', val !== -1);
+  populateServerDropdown($('ab-srv'), val > 0 ? val : 0, 0);
+}
+
+function onPickAbCreateSrv() {
+  const sid = parseInt($('ab-srv')?.value || '0', 10) || 0;
+  if (!sid) return;
+  const sv = (AB_ALL_SRVS || []).find(x => x.id === sid);
+  if (sv) {
+    if ($('ab-pname') && !$('ab-pname').value.trim()) $('ab-pname').value = sv.name || '';
+    if ($('ab-purl') && !$('ab-purl').value.trim()) $('ab-purl').value = sv.panel_url || '';
+  }
+}
+
+function onChangeAbeBot() {
+  const val = parseInt($('abe-bot')?.value || '0', 10) || 0;
+  populateServerDropdown($('abe-srv'), val, 0);
+}
 
 function toggleAbSuper(cb) {
   ['ab-p-cr','ab-p-mg','ab-p-vol','ab-p-day','ab-p-rst','ab-p-rot','ab-p-del','ab-p-py','ab-p-or','ab-p-us','ab-p-bc'].forEach(id => {
@@ -5365,11 +5735,17 @@ function setAdminReportRange(days) {
 async function loadAdminBotOps() {
   if ($('ab-detail-view')) $('ab-detail-view').classList.add('hidden');
   if ($('ab-list-view')) $('ab-list-view').classList.remove('hidden');
-  const r = await api('/api/adminbot/operators');
+  const r = await api('/api/adminbot/operators?scope=' + encodeURIComponent(AB_SCOPE));
   const list = (r && r.operators) || [];
-  const srvs = (r && r.servers) || [];
-  if ($('ab-srv')) {
-    $('ab-srv').innerHTML = '<option value="0">همه سرورهای این ربات</option>' + srvs.map(sv => `<option value="${sv.id}">${esc(sv.name)}</option>`).join('');
+  AB_ALL_BOTS = (r && r.all_bots) || [];
+  AB_ALL_SRVS = (r && r.all_servers) || (r && r.servers) || [];
+
+  if ($('ab-bot')) {
+    let opts = AB_ALL_BOTS.map(b => `<option value="${b.id}">${b.is_master ? '★ ' : '▪ '}#${b.id} ${esc(b.name)}${b.bot_username ? (' (@' + esc(b.bot_username) + ')') : ''}</option>`).join('');
+    if (r && r.is_super) opts += '<option value="-1">+ ساخت ربات تلگرام جدید برای این ادمین...</option>';
+    $('ab-bot').innerHTML = opts || `<option value="${ACTIVE_BOT_ID}">ربات فعلی #${ACTIVE_BOT_ID}</option>`;
+    $('ab-bot').value = String(ACTIVE_BOT_ID);
+    onChangeAbCreateBot();
   }
   if ($('tb-ab-ops')) {
     $('tb-ab-ops').innerHTML = list.map(o => {
@@ -5380,11 +5756,16 @@ async function loadAdminBotOps() {
       const tgInfo = o.telegram_id > 0
         ? `<div class="mono" style="font-size:11.5px;">TG: <b>${o.telegram_id}</b> <span class="pill ok" style="font-size:10px;">متصل</span></div>`
         : `<div class="mono" style="font-size:11px;color:var(--warn);">${esc(o.activation_code)}</div>`;
+      const botLbl = `#${o.bot_id} ${o.bot_name || 'Bot'}${o.bot_username ? (' (@' + o.bot_username + ')') : ''}`;
+      const srvLbl = o.assigned_server_name || o.panel_name || 'همه سرورها';
       return `<tr>
         <td style="cursor:pointer;" onclick="openAdminProfile(${o.id})">
           <b style="color:var(--ac);">${esc(o.name)}</b>
-          ${o.panel_name ? `<span class="pill" style="margin-inline-start:4px;font-size:10px;">${esc(o.panel_name)}</span>` : ''}
-          ${o.panel_url ? `<div class="mono" style="font-size:10.5px;color:var(--mut);">${esc(o.panel_url)}</div>` : ''}
+          <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:3px;">
+            <span class="pill sky mono" style="font-size:10px;">🤖 ${esc(botLbl)}</span>
+            <span class="pill" style="font-size:10px;">🖥 ${esc(srvLbl)}</span>
+          </div>
+          ${o.panel_url ? `<div class="mono" style="font-size:10.5px;color:var(--mut);margin-top:2px;">${esc(o.panel_url)}</div>` : ''}
         </td>
         <td>${modePill}</td>
         <td>${stats7d}</td>
@@ -5408,7 +5789,8 @@ async function openAdminProfile(id, resetSub = true) {
   if (!r || !r.ok || !r.report) return toast(r.error || 'خطا در دریافت گزارش ادمین', 'bad');
   const rep = r.report;
   const o = rep.operator;
-  const srvs = r.servers || [];
+  AB_ALL_BOTS = r.all_bots || AB_ALL_BOTS;
+  AB_ALL_SRVS = r.all_servers || r.servers || AB_ALL_SRVS;
 
   $('ab-list-view').classList.add('hidden');
   $('ab-detail-view').classList.remove('hidden');
@@ -5480,8 +5862,11 @@ async function openAdminProfile(id, resetSub = true) {
   $('abe-purl').value = o.panel_url || '';
   $('abe-tgid').value = o.telegram_id || '';
   $('abe-email').value = o.email || '';
-  $('abe-srv').innerHTML = '<option value="0">همه سرورهای این ربات</option>' + srvs.map(sv => `<option value="${sv.id}">${esc(sv.name)}</option>`).join('');
-  $('abe-srv').value = String(o.assigned_server_id || 0);
+  if ($('abe-bot')) {
+    $('abe-bot').innerHTML = (AB_ALL_BOTS || []).map(b => `<option value="${b.id}">${b.is_master ? '★ ' : '▪ '}#${b.id} ${esc(b.name)}${b.bot_username ? (' (@' + esc(b.bot_username) + ')') : ''}</option>`).join('') || `<option value="${o.bot_id}">#${o.bot_id}</option>`;
+    $('abe-bot').value = String(o.bot_id || 1);
+  }
+  populateServerDropdown($('abe-srv'), o.bot_id, o.assigned_server_id || 0);
   $('abe-bmode').value = o.billing_mode || 'standard';
   $('abe-pgb').value = o.price_per_gb_irr || 0;
   $('abe-pday').value = o.price_per_day_irr || 0;
@@ -5558,6 +5943,7 @@ function chargeActiveAdmin() { if (ACTIVE_ADM_ID) chargeAdminQuick(ACTIVE_ADM_ID
 async function saveAdminProfileEdit() {
   if (!ACTIVE_ADM_ID) return;
   const r = await api(`/api/adminbot/operators/${ACTIVE_ADM_ID}`, 'PUT', {
+    target_bot_id: parseInt($('abe-bot')?.value || '0', 10) || 0,
     name: $('abe-name').value.trim(),
     panel_name: $('abe-pname').value.trim(),
     panel_url: $('abe-purl').value.trim(),
@@ -5589,6 +5975,9 @@ async function saveAdminProfileEdit() {
 
 async function addAdminBotOp() {
   const payload = {
+    target_bot_id: parseInt($('ab-bot')?.value || String(ACTIVE_BOT_ID), 10) || ACTIVE_BOT_ID,
+    new_bot_name: $('ab-nb-name')?.value.trim() || '',
+    new_bot_token: $('ab-nb-tok')?.value.trim() || '',
     name: $('ab-name').value.trim(),
     panel_name: $('ab-pname').value.trim(),
     panel_url: $('ab-purl').value.trim(),
@@ -5623,8 +6012,108 @@ async function addAdminBotOp() {
   if (r.ok) {
     $('ab-name').value = ''; $('ab-pname').value = ''; $('ab-purl').value = '';
     $('ab-tgid').value = ''; $('ab-email').value = ''; $('ab-code').value = '';
+    if ($('ab-nb-name')) $('ab-nb-name').value = '';
+    if ($('ab-nb-tok')) $('ab-nb-tok').value = '';
     $('ab-create-card').classList.add('hidden');
+    await loadBotsContext();
     loadAdminBotOps();
+  }
+}
+
+
+/* ── v0.6.3 Unified Bot Profile Studio (Name, Description, Bio, Live Avatar & Slash Commands) ── */
+let BOT_CMDS = [];
+
+function defaultBotCommandsList() {
+  return [
+    { command: 'start', description: 'منوی اصلی فروشگاه' },
+    { command: 'shop', description: 'خرید سرویس و محصولات' },
+    { command: 'orders', description: 'سرویس‌ها و سفارش‌های من' },
+    { command: 'wallet', description: 'کیف پول و شارژ حساب' },
+    { command: 'quickapp', description: 'افزودن سریع سرورها به برنامه' },
+    { command: 'tutorial', description: 'آموزش اتصال' },
+    { command: 'invite', description: 'دعوت از دیگران' },
+    { command: 'referral', description: 'زیرمجموعه‌گیری و درآمد' },
+    { command: 'wheel', description: 'گردونه شانس' },
+    { command: 'rules', description: 'قوانین و شرایط استفاده' },
+    { command: 'welcome', description: 'پیام خوش‌آمدگویی' }
+  ];
+}
+
+function renderBotCommandsEditor() {
+  const box = $('bp-cmd-list');
+  if (!box) return;
+  if (!BOT_CMDS.length) BOT_CMDS = defaultBotCommandsList();
+  box.innerHTML = BOT_CMDS.map((c, i) => `
+    <div class="bp-cmd-row">
+      <input class="inp mono" value="${esc(c.command)}" placeholder="start" oninput="BOT_CMDS[${i}].command=this.value.replace(/^\\//,'')">
+      <input class="inp" value="${esc(c.description)}" placeholder="توضیح دستور" oninput="BOT_CMDS[${i}].description=this.value">
+      <button type="button" class="btn bad sm" onclick="BOT_CMDS.splice(${i},1);renderBotCommandsEditor()">×</button>
+    </div>`).join('');
+}
+
+function addBotCommandRow() {
+  BOT_CMDS.push({ command: '', description: '' });
+  renderBotCommandsEditor();
+}
+
+function resetDefaultBotCommands() {
+  BOT_CMDS = defaultBotCommandsList();
+  renderBotCommandsEditor();
+  toast('دستورات به حالت پیش‌فرض برگشت (برای اعمال روی تلگرام ذخیره بزنید)', 'ok');
+}
+
+function renderBotProfilePreview() {
+  const nm = ($('st-bot-name')?.value || '').trim() || ($('st-brand')?.value || '').trim() || 'MBot Store';
+  const ab = ($('st-bot-about')?.value || '').trim();
+  const ds = ($('st-bot-desc')?.value || '').trim();
+  if ($('bp-cnt-name')) $('bp-cnt-name').textContent = `${($('st-bot-name')?.value || '').length} / 64`;
+  if ($('bp-cnt-about')) $('bp-cnt-about').textContent = `${($('st-bot-about')?.value || '').length} / 120`;
+  if ($('bp-cnt-desc')) $('bp-cnt-desc').textContent = `${($('st-bot-desc')?.value || '').length} / 512`;
+  if ($('bp-pv-name')) $('bp-pv-name').textContent = nm;
+  if ($('bp-av-fb')) $('bp-av-fb').textContent = nm.slice(0, 1).toUpperCase();
+  if ($('bp-pv-about')) $('bp-pv-about').textContent = ab || '—';
+  if ($('bp-pv-desc')) $('bp-pv-desc').textContent = ds || '—';
+}
+
+function refreshBotAvatarImg() {
+  const img = $('bp-av-img');
+  if (!img || !TOKEN) return;
+  img.src = '/api/bot/avatar?token=' + encodeURIComponent(TOKEN) + '&bot_id=' + ACTIVE_BOT_ID + '&ts=' + Date.now();
+}
+
+async function pullBotProfileFromTG(silent = false) {
+  const btn = $('btn-bp-pull');
+  if (btn) btn.disabled = true;
+  try {
+    const r = await api('/api/bot/profile');
+    if (!r || !r.ok || !r.profile) {
+      if (!silent) toast(r.error || 'خطا در خواندن از تلگرام', 'bad');
+      return;
+    }
+    const p = r.profile;
+    if (p.username) {
+      if ($('bp-uname-pill')) $('bp-uname-pill').textContent = '@' + p.username;
+      if ($('bp-pv-uname')) $('bp-pv-uname').textContent = '@' + p.username + ' · bot';
+    }
+    if (p.display_name && $('st-bot-name') && (!silent || !$('st-bot-name').value.trim())) {
+      $('st-bot-name').value = p.display_name;
+    }
+    if (p.short_description !== undefined && $('st-bot-about') && (!silent || !$('st-bot-about').value.trim())) {
+      $('st-bot-about').value = p.short_description || '';
+    }
+    if (p.description !== undefined && $('st-bot-desc') && (!silent || !$('st-bot-desc').value.trim())) {
+      $('st-bot-desc').value = p.description || '';
+    }
+    if (Array.isArray(p.commands) && p.commands.length && (!silent || !BOT_CMDS.length)) {
+      BOT_CMDS = p.commands.map(c => ({ command: c.command || '', description: c.description || '' }));
+      renderBotCommandsEditor();
+    }
+    renderBotProfilePreview();
+    if (p.has_avatar) refreshBotAvatarImg();
+    if (!silent) toast('اطلاعات فعلی ربات از تلگرام خوانده شد!', 'ok');
+  } finally {
+    if (btn) btn.disabled = false;
   }
 }
 

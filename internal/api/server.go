@@ -128,6 +128,8 @@ func (s *Server) Routes() http.Handler {
 	// Bot Operations, Welcome Photo & Branded QR Background (scoped to active bot)
 	mux.HandleFunc("POST /api/bot/test", s.auth(s.handleBotTest))
 	mux.HandleFunc("POST /api/bot/broadcast", s.authBotAdmin(s.handleBotBroadcast))
+	mux.HandleFunc("GET /api/bot/profile", s.authBotAdmin(s.handleBotGetProfile))
+	mux.HandleFunc("GET /api/bot/avatar", s.auth(s.handleBotGetAvatar))
 	mux.HandleFunc("POST /api/bot/sync-profile", s.authBotAdmin(s.handleBotSyncProfile))
 	mux.HandleFunc("GET /api/bot/welcome-photo", s.auth(s.handleGetWelcomePhoto))
 	mux.HandleFunc("POST /api/bot/welcome-photo", s.authBotAdmin(s.handleUploadWelcomePhoto))
@@ -189,13 +191,29 @@ func (s *Server) Routes() http.Handler {
 	// Embedded Web Dashboard & Mobile Web App
 	subFS, _ := fs.Sub(s.webFS, "web")
 	fileSrv := http.FileServer(http.FS(subFS))
+	setNoCache := func(w http.ResponseWriter) {
+		w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
+		w.Header().Set("Pragma", "no-cache")
+		w.Header().Set("Expires", "0")
+	}
 	mux.HandleFunc("GET /app", func(w http.ResponseWriter, r *http.Request) {
 		b, err := fs.ReadFile(subFS, "app.html")
 		if err != nil {
 			http.NotFound(w, r)
 			return
 		}
+		setNoCache(w)
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = w.Write(b)
+	})
+	mux.HandleFunc("GET /sw.js", func(w http.ResponseWriter, r *http.Request) {
+		b, err := fs.ReadFile(subFS, "sw.js")
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		setNoCache(w)
+		w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
 		_, _ = w.Write(b)
 	})
 	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
@@ -205,6 +223,7 @@ func (s *Server) Routes() http.Handler {
 				http.NotFound(w, r)
 				return
 			}
+			setNoCache(w)
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			_, _ = w.Write(b)
 			return

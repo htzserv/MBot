@@ -1,10 +1,16 @@
-const CACHE_NAME = 'mbot-go-pwa-v1';
+const CACHE_NAME = 'mbot-go-pwa-v3';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE_NAME).map(k => caches.delete(k)))));
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.map(k => caches.delete(k)))));
   self.clients.claim();
 });
 self.addEventListener('fetch', (e) => {
-  if (e.request.method !== 'GET') return;
-  e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  // Never intercept HTML navigations or API calls so updates always load fresh!
+  if (req.mode === 'navigate' || url.pathname === '/' || url.pathname === '/app' || url.pathname.startsWith('/api/')) {
+    return;
+  }
+  e.respondWith(fetch(req).catch(() => caches.match(req)));
 });

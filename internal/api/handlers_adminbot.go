@@ -10,27 +10,64 @@ import (
 	"github.com/htzserv/MBot/internal/xui"
 )
 
+func (s *Server) resolveOperatorScope(r *http.Request, opID int64) (*db.AdminBotOperator, int64, bool) {
+	activeBot := s.resolveBotID(r)
+	if r.Header.Get("X-MB-Role") == "superadmin" {
+		if op, err := s.store.GetAdminBotOperatorAny(opID); err == nil {
+			return op, op.BotID, true
+		}
+		return nil, activeBot, false
+	}
+	op, err := s.store.GetAdminBotOperatorByID(activeBot, opID)
+	if err != nil {
+		return nil, activeBot, false
+	}
+	return op, activeBot, true
+}
+
 func (s *Server) handleListAdminBotOps(w http.ResponseWriter, r *http.Request) {
 	botID := s.resolveBotID(r)
-	list, err := s.store.ListAdminBotOperators(botID)
+	isSuper := r.Header.Get("X-MB-Role") == "superadmin"
+	scopeFilter := botID
+	if isSuper && r.URL.Query().Get("scope") == "all" {
+		scopeFilter = 0
+	}
+	list, err := s.store.ListAdminBotOperators(scopeFilter)
 	if err != nil {
 		fail(w, 500, err.Error())
 		return
 	}
 	srvs, _ := s.store.ListServers(botID, false)
-	writeJSON(w, 200, map[string]any{
+	resp := map[string]any{
 		"ok":        true,
 		"bot_id":    botID,
+		"is_super":  isSuper,
 		"operators": list,
 		"servers":   srvs,
 		"bot":       s.bots.Status(botID),
-	})
+	}
+	if isSuper {
+		allBots, _ := s.store.ListBots(false)
+		allSrvs, _ := s.store.ListServers(0, false)
+		resp["all_bots"] = allBots
+		resp["all_servers"] = allSrvs
+	} else {
+		if bi, berr := s.store.GetBot(botID, false); berr == nil {
+			resp["all_bots"] = []db.BotInstance{*bi}
+		}
+		resp["all_servers"] = srvs
+	}
+	writeJSON(w, 200, resp)
 }
 
 func (s *Server) handleGetAdminBotReport(w http.ResponseWriter, r *http.Request) {
-	botID := s.resolveBotID(r)
 	id, ok := pathID(w, r)
 	if !ok {
+		return
+	}
+	op, opBotID, found := s.resolveOperatorScope(r, id)
+	if !found || op == nil {
+		fail(w, 404, "ادمین یافت نشد")
 		return
 	}
 	days := 7
@@ -39,27 +76,42 @@ func (s *Server) handleGetAdminBotReport(w http.ResponseWriter, r *http.Request)
 			days = v
 		}
 	}
-	rep, err := s.store.GetAdminOperatorReport(botID, id, days)
+	rep, err := s.store.GetAdminOperatorReport(opBotID, id, days)
 	if err != nil {
 		fail(w, 404, "ادمین یافت نشد")
 		return
 	}
-	srvs, _ := s.store.ListServers(botID, false)
-	writeJSON(w, 200, map[string]any{
+	srvs, _ := s.store.ListServers(opBotID, false)
+	resp := map[string]any{
 		"ok":      true,
 		"report":  rep,
 		"servers": srvs,
-	})
+	}
+	if r.Header.Get("X-MB-Role") == "superadmin" {
+		allBots, _ := s.store.ListBots(false)
+		allSrvs, _ := s.store.ListServers(0, false)
+		resp["all_bots"] = allBots
+		resp["all_servers"] = allSrvs
+	} else {
+		if bi, berr := s.store.GetBot(opBotID, false); berr == nil {
+			resp["all_bots"] = []db.BotInstance{*bi}
+		}
+		resp["all_servers"] = srvs
+	}
+	writeJSON(w, 200, resp)
 }
 
-// GET /api/adminbot/operators/{id}/live-traffic — Queries 3X-UI live to compute exact real GB consumed by THIS admin's clients!
 func (s *Server) handleGetAdminBotLiveTraffic(w http.ResponseWriter, r *http.Request) {
-	botID := s.resolveBotID(r)
 	id, ok := pathID(w, r)
 	if !ok {
 		return
 	}
-	ords, err := s.store.ListOrdersByAdmin(botID, id, 100)
+	_, opBotID, found := s.resolveOperatorScope(r, id)
+	if !found {
+		fail(w, 404, "ادمین یافت نشد")
+		return
+	}
+	ords, err := s.store.ListOrdersByAdmin(opBotID, id, 100)
 	if err != nil {
 		fail(w, 500, err.Error())
 		return
@@ -107,9 +159,13 @@ func (s *Server) handleGetAdminBotLiveTraffic(w http.ResponseWriter, r *http.Req
 }
 
 func (s *Server) handleChargeAdminBotOp(w http.ResponseWriter, r *http.Request) {
-	botID := s.resolveBotID(r)
 	id, ok := pathID(w, r)
 	if !ok {
+		return
+	}
+	op, opBotID, found := s.resolveOperatorScope(r, id)
+	if !found || op == nil {
+		fail(w, 404, "ادمین یافت نشد")
 		return
 	}
 	var req struct {
@@ -121,20 +177,20 @@ func (s *Server) handleChargeAdminBotOp(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	actor := r.Header.Get("X-MB-User")
-	newBal, err := s.store.AdjustAdminBalance(botID, id, req.DeltaIRR, actor, strings.TrimSpace(req.Note))
+	newBal, err := s.store.AdjustAdminBalance(opBotID, id, req.DeltaIRR, actor, strings.TrimSpace(req.Note))
 	if err != nil {
 		fail(w, 400, err.Error())
 		return
 	}
-	s.store.AddAuditLog(botID, actor, "adminbot.credit", fmt.Sprintf("Admin #%d %+d T -> %d T", id, req.DeltaIRR, newBal), r.RemoteAddr)
-	if op, oerr := s.store.GetAdminBotOperatorByID(botID, id); oerr == nil && op.TelegramID > 0 {
+	s.store.AddAuditLog(opBotID, actor, "adminbot.credit", fmt.Sprintf("Admin #%d %+d T -> %d T", id, req.DeltaIRR, newBal), r.RemoteAddr)
+	if op.TelegramID > 0 {
 		dir := "شارژ شد"
 		amt := req.DeltaIRR
 		if req.DeltaIRR < 0 {
 			dir = "کسر شد"
 			amt = -req.DeltaIRR
 		}
-		s.bots.SendMessage(botID, op.TelegramID, fmt.Sprintf(
+		s.bots.SendMessage(opBotID, op.TelegramID, fmt.Sprintf(
 			"💰 <b>کیف پول ادمین شما %s</b>\n────────────────────\n▪ مبلغ: <b>%d تومان</b>\n▪ موجودی فعلی: <b>%d تومان</b>",
 			dir, amt, newBal,
 		))
@@ -143,26 +199,74 @@ func (s *Server) handleChargeAdminBotOp(w http.ResponseWriter, r *http.Request) 
 }
 
 func (s *Server) handleCreateAdminBotOp(w http.ResponseWriter, r *http.Request) {
-	botID := s.resolveBotID(r)
-	var req db.AdminBotOperator
+	activeBotID := s.resolveBotID(r)
+	isSuper := r.Header.Get("X-MB-Role") == "superadmin"
+	var req struct {
+		db.AdminBotOperator
+		TargetBotID int64  `json:"target_bot_id"`
+		NewBotName  string `json:"new_bot_name"`
+		NewBotToken string `json:"new_bot_token"`
+	}
 	if !readJSON(w, r, &req) {
 		return
 	}
-	req.BotID = botID
-	req.Enabled = true
-	id, code, err := s.store.CreateAdminBotOperator(&req)
+
+	targetBot := activeBotID
+	if isSuper {
+		if req.TargetBotID == -1 {
+			// Quick-create a dedicated new Telegram Sub-Bot right for this admin!
+			bName := strings.TrimSpace(req.NewBotName)
+			if bName == "" {
+				bName = strings.TrimSpace(req.PanelName)
+			}
+			if bName == "" {
+				bName = "Bot " + strings.TrimSpace(req.Name)
+			}
+			tgStr := ""
+			if req.TelegramID > 0 {
+				tgStr = strconv.FormatInt(req.TelegramID, 10)
+			}
+			newBID, berr := s.store.CreateSubBot(bName, strings.TrimSpace(req.NewBotToken), bName, tgStr, 0)
+			if berr != nil {
+				fail(w, 400, "خطا در ساخت ربات جدید: "+berr.Error())
+				return
+			}
+			if strings.TrimSpace(req.NewBotToken) != "" {
+				s.bots.ReloadBot(newBID)
+			}
+			targetBot = newBID
+		} else if req.TargetBotID > 0 {
+			targetBot = req.TargetBotID
+		}
+	}
+
+	op := req.AdminBotOperator
+	op.BotID = targetBot
+	op.Enabled = true
+	if op.AssignedServerID > 0 && (op.PanelName == "" || op.PanelURL == "") {
+		if sv, serr := s.store.GetServer(op.AssignedServerID, false); serr == nil {
+			if op.PanelName == "" {
+				op.PanelName = sv.Name
+			}
+			if op.PanelURL == "" {
+				op.PanelURL = sv.PanelURL
+			}
+		}
+	}
+
+	id, code, err := s.store.CreateAdminBotOperator(&op)
 	if err != nil {
 		fail(w, 400, err.Error())
 		return
 	}
-	s.store.AddAuditLog(botID, r.Header.Get("X-MB-User"), "adminbot.add", fmt.Sprintf("%s (mode=%s, tg=%d)", req.Name, req.BillingMode, req.TelegramID), r.RemoteAddr)
-	if req.TelegramID > 0 {
-		st := s.store.GetBotSettings(botID)
-		pName := req.PanelName
+	s.store.AddAuditLog(targetBot, r.Header.Get("X-MB-User"), "adminbot.add", fmt.Sprintf("%s on Bot#%d (mode=%s, srv=%d)", op.Name, targetBot, op.BillingMode, op.AssignedServerID), r.RemoteAddr)
+	if op.TelegramID > 0 {
+		st := s.store.GetBotSettings(targetBot)
+		pName := op.PanelName
 		if pName == "" {
 			pName = st.BrandName
 		}
-		s.bots.SendMessage(botID, req.TelegramID, fmt.Sprintf(
+		s.bots.SendMessage(targetBot, op.TelegramID, fmt.Sprintf(
 			"⚙️ <b>دسترسی ربات ادمین (%s) برای شما فعال شد!</b>\n────────────────────\nبرای باز کردن منوی اختصاصی مدیریت، دستور <code>/start</code> یا <code>/admin</code> را ارسال کنید.",
 			pName,
 		))
@@ -170,29 +274,41 @@ func (s *Server) handleCreateAdminBotOp(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, 200, map[string]any{
 		"ok":              true,
 		"id":              id,
+		"bot_id":          targetBot,
 		"activation_code": code,
-		"message":         "ادمین ربات با موفقیت ثبت شد!",
+		"message":         fmt.Sprintf("ادمین روی ربات #%d ثبت و فعال شد!", targetBot),
 	})
 }
 
 func (s *Server) handleUpdateAdminBotOp(w http.ResponseWriter, r *http.Request) {
-	botID := s.resolveBotID(r)
 	id, ok := pathID(w, r)
 	if !ok {
 		return
 	}
-	var req db.AdminBotOperator
+	existing, curBotID, found := s.resolveOperatorScope(r, id)
+	if !found || existing == nil {
+		fail(w, 404, "ادمین یافت نشد")
+		return
+	}
+	var req struct {
+		db.AdminBotOperator
+		TargetBotID int64 `json:"target_bot_id"`
+	}
 	if !readJSON(w, r, &req) {
 		return
 	}
-	req.ID = id
-	req.BotID = botID
-	if err := s.store.UpdateAdminBotOperator(&req); err != nil {
+	op := req.AdminBotOperator
+	op.ID = id
+	op.BotID = curBotID
+	if r.Header.Get("X-MB-Role") == "superadmin" && req.TargetBotID > 0 {
+		op.BotID = req.TargetBotID
+	}
+	if err := s.store.UpdateAdminBotOperator(&op); err != nil {
 		fail(w, 400, err.Error())
 		return
 	}
-	s.store.AddAuditLog(botID, r.Header.Get("X-MB-User"), "adminbot.update", fmt.Sprintf("Admin #%d (%s, mode=%s)", id, req.Name, req.BillingMode), r.RemoteAddr)
-	writeJSON(w, 200, map[string]any{"ok": true, "message": "تنظیمات و دسترسی‌های ادمین بروزرسانی شد."})
+	s.store.AddAuditLog(op.BotID, r.Header.Get("X-MB-User"), "adminbot.update", fmt.Sprintf("Admin #%d -> Bot#%d, Srv#%d (%s)", id, op.BotID, op.AssignedServerID, op.BillingMode), r.RemoteAddr)
+	writeJSON(w, 200, map[string]any{"ok": true, "message": "تنظیمات، ربات، پنل و دسترسی‌های ادمین بروزرسانی شد."})
 }
 
 func (s *Server) handleToggleAdminBotOp(w http.ResponseWriter, r *http.Request) {
@@ -200,7 +316,12 @@ func (s *Server) handleToggleAdminBotOp(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	en, err := s.store.ToggleAdminBotOperator(s.resolveBotID(r), id)
+	_, opBotID, found := s.resolveOperatorScope(r, id)
+	if !found {
+		fail(w, 404, "ادمین یافت نشد")
+		return
+	}
+	en, err := s.store.ToggleAdminBotOperator(opBotID, id)
 	if err != nil {
 		fail(w, 404, err.Error())
 		return
@@ -213,7 +334,12 @@ func (s *Server) handleDeleteAdminBotOp(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	if err := s.store.DeleteAdminBotOperator(s.resolveBotID(r), id); err != nil {
+	_, opBotID, found := s.resolveOperatorScope(r, id)
+	if !found {
+		fail(w, 404, "ادمین یافت نشد")
+		return
+	}
+	if err := s.store.DeleteAdminBotOperator(opBotID, id); err != nil {
 		fail(w, 500, err.Error())
 		return
 	}

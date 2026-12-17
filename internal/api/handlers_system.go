@@ -282,12 +282,35 @@ func (s *Server) handleBotBroadcast(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"ok": true, "queued": cnt, "message": fmt.Sprintf("Broadcast queued for %d user(s).", cnt)})
 }
 
-func (s *Server) handleBotSyncProfile(w http.ResponseWriter, r *http.Request) {
-	if err := s.bots.SyncProfile(s.resolveBotID(r)); err != nil {
-		fail(w, http.StatusBadGateway, "Telegram profile sync failed: "+err.Error())
+func (s *Server) handleBotGetProfile(w http.ResponseWriter, r *http.Request) {
+	botID := s.resolveBotID(r)
+	prof, err := s.bots.FetchProfile(botID)
+	if err != nil {
+		fail(w, http.StatusBadGateway, "دریافت پروفایل از تلگرام ناموفق بود: "+err.Error())
 		return
 	}
-	writeJSON(w, 200, map[string]any{"ok": true, "message": "توضیحات، بیو و منوی دستورات ربات روی تلگرام همگام‌سازی شد!"})
+	writeJSON(w, 200, map[string]any{"ok": true, "profile": prof})
+}
+
+func (s *Server) handleBotGetAvatar(w http.ResponseWriter, r *http.Request) {
+	data, ct, err := s.bots.FetchAvatarBytes(s.resolveBotID(r))
+	if err != nil || len(data) == 0 {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", ct)
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(data)
+}
+
+func (s *Server) handleBotSyncProfile(w http.ResponseWriter, r *http.Request) {
+	botID := s.resolveBotID(r)
+	if err := s.bots.SyncProfile(botID); err != nil {
+		fail(w, http.StatusBadGateway, "همگام‌سازی با تلگرام ناموفق بود: "+err.Error())
+		return
+	}
+	s.store.AddAuditLog(botID, r.Header.Get("X-MB-User"), "bot.sync_profile", "Synced name, description, bio & slash commands to Telegram", r.RemoteAddr)
+	writeJSON(w, 200, map[string]any{"ok": true, "message": "نام نمایشی، توضیحات، بیو و دستورات ربات روی تلگرام با موفقیت همگام‌سازی شد!"})
 }
 
 func (s *Server) handleGetWelcomePhoto(w http.ResponseWriter, r *http.Request) {
