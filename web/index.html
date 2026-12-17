@@ -414,7 +414,7 @@ tr:last-child td { border-bottom: 0; }
 }
 
 
-/* v0.6.5.0 Airy Single-Focus Page Polish */
+/* v0.6.5.1 Airy Single-Focus Page Polish */
 .page-wrap { max-width: 1120px; }
 .page-narrow { max-width: 780px; }
 .page-desc { font-size: 12.5px; color: var(--mut); margin: -4px 0 16px; line-height: 1.7; }
@@ -425,7 +425,7 @@ tr:last-child td { border-bottom: 0; }
 .filter-pills .btn.active { background: var(--ac-s); color: var(--ac); border-color: var(--bd-hi); }
 
 
-/* v0.6.5.0 Analytics Chart & Ctrl+K Command Palette */
+/* v0.6.5.1 Analytics Chart & Ctrl+K Command Palette */
 .an-chart { display: flex; align-items: flex-end; gap: 8px; height: 140px; padding: 14px 8px 4px; background: var(--sf3); border: 1px solid var(--bd); border-radius: 12px; }
 .an-col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 5px; height: 100%; justify-content: flex-end; min-width: 0; }
 .an-bar-wrap { width: 100%; max-width: 34px; flex: 1; display: flex; align-items: flex-end; }
@@ -437,7 +437,7 @@ tr:last-child td { border-bottom: 0; }
 .cmdk-item:hover { background: var(--ac-s); border-color: var(--bd-hi); color: var(--ac); }
 
 
-/* v0.6.5.0 Interactive Dynamic Menu Button Builder */
+/* v0.6.5.1 Interactive Dynamic Menu Button Builder */
 .mb-btn-chip {
   cursor: pointer; position: relative; transition: transform .12s ease, box-shadow .15s ease, outline .15s ease;
   user-select: none;
@@ -468,7 +468,7 @@ tr:last-child td { border-bottom: 0; }
 }
 
 
-/* v0.6.5.0 Extended 10 Button Colors, Animations, Message Shape Studio & QR Gallery */
+/* v0.6.5.1 Extended 10 Button Colors, Animations, Message Shape Studio & QR Gallery */
 .tg-sim-btn.st-purple { background: linear-gradient(135deg,#7c3aed,#a855f7) !important; border-color: #a855f7 !important; color: #fff !important; }
 .tg-sim-btn.st-amber  { background: linear-gradient(135deg,#d97706,#f59e0b) !important; border-color: #fbbf24 !important; color: #fff !important; }
 .tg-sim-btn.st-yellow { background: linear-gradient(135deg,#ca8a04,#eab308) !important; border-color: #facc15 !important; color: #0f172a !important; }
@@ -517,7 +517,7 @@ tr:last-child td { border-bottom: 0; }
 @media (max-width: 640px) { .mb-color-grid { grid-template-columns: repeat(2, 1fr); } .qr-tpl-grid { grid-template-columns: repeat(2, 1fr); } }
 
 
-/* v0.6.5.0 Boot Splash & 4-Card Auto/System Theme Grid */
+/* v0.6.5.1 Boot Splash & 4-Card Auto/System Theme Grid */
 .boot-splash {
   position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center;
   background: var(--bg); color: var(--tx); padding: 20px; transition: opacity .2s ease;
@@ -535,7 +535,7 @@ tr:last-child td { border-bottom: 0; }
 .ui-theme-grid { grid-template-columns: repeat(2, 1fr); }
 
 
-/* v0.6.5.0 Unified Telegram Bot Profile Studio */
+/* v0.6.5.1 Unified Telegram Bot Profile Studio */
 .bp-card-sim {
   background: linear-gradient(180deg, #0d1629, #09101f);
   border: 1px solid rgba(148,163,184,.2); border-radius: 16px; padding: 18px; color: #f1f5f9;
@@ -553,7 +553,7 @@ tr:last-child td { border-bottom: 0; }
 .bp-char-cnt { font-size: 10.5px; font-family: var(--mono); color: var(--mut); float: inline-end; }
 
 
-/* v0.6.5.0 Centered Menus, Centered Pages & Clean Merged Sub-Tab Bar */
+/* v0.6.5.1 Centered Menus, Centered Pages & Clean Merged Sub-Tab Bar */
 .content { margin-inline: auto; }
 .page-wrap, .page-narrow { margin-inline: auto; width: 100%; }
 .nav-btn { outline: none; transition: background .15s ease, color .15s ease, border-color .15s ease; }
@@ -575,11 +575,28 @@ tr:last-child td { border-bottom: 0; }
 .st-tab:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--bd-hi); }
 
 
-/* v0.6.5.0 Search Button & Magnifying Glass Icon Polish */
+/* v0.6.5.1 Search Button & Magnifying Glass Icon Polish */
 .search-trig { display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; height: 32px; }
 .search-trig svg { flex-shrink: 0; color: var(--ac); }
 .search-kbd { font-size: 10.5px; color: var(--mut); background: var(--sf3); border: 1px solid var(--bd); border-radius: 5px; padding: 1px 5px; line-height: 1.3; }
 @media (max-width: 640px) { .search-kbd { display: none; } }
+
+
+/* v0.6.5.1 Auto-Growing Spacious Textareas & Smooth Page Scrolling */
+html { overflow-y: auto; scroll-behavior: smooth; }
+.content { padding-bottom: 56px; }
+.ta {
+  min-height: 120px;
+  line-height: 1.8;
+  padding: 12px 14px;
+  overflow-y: hidden;
+  resize: vertical;
+  transition: border-color .15s ease;
+}
+.modal .ta {
+  max-height: 360px;
+  overflow-y: auto;
+}
 
 </style>
 </head>
@@ -604,7 +621,7 @@ tr:last-child td { border-bottom: 0; }
       <div class="brand-ic">M</div>
       <div>
         <div style="font-weight:800;font-size:16px;" id="auth-brand">MBot NOC</div>
-        <div class="mono" style="font-size:11px;color:var(--mut);" id="auth-ver">v0.6.5.0 · Go Edition</div>
+        <div class="mono" style="font-size:11px;color:var(--mut);" id="auth-ver">v0.6.5.1 · Go Edition</div>
       </div>
     </div>
 
@@ -713,7 +730,7 @@ tr:last-child td { border-bottom: 0; }
         <div class="brand-ic" style="width:34px;height:34px;font-size:15px;">M</div>
         <div>
           <div style="font-weight:800;font-size:14px;" id="nav-brand">MBot NOC</div>
-          <div class="mono" style="font-size:10.5px;color:var(--mut);" id="nav-ver">v0.6.5.0</div>
+          <div class="mono" style="font-size:10.5px;color:var(--mut);" id="nav-ver">v0.6.5.1</div>
         </div>
       </div>
       <button type="button" class="btn ic sm" id="btn-rail-all" onclick="toggleAllRailGroups()" title="باز / بسته کردن همه دسته‌ها">
@@ -910,7 +927,7 @@ tr:last-child td { border-bottom: 0; }
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
           </span>
           <span class="ver-dot" id="nav-ver-dot"></span>
-          <span class="mono" id="nav-ver-lbl">v0.6.5.0</span>
+          <span class="mono" id="nav-ver-lbl">v0.6.5.1</span>
           <span class="ver-upd-drawer" id="nav-ver-drawer">
             <span style="opacity:.65">•</span>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
@@ -1232,7 +1249,7 @@ tr:last-child td { border-bottom: 0; }
         </div>
 
 
-        <!-- 5.1B Dedicated Admin Bot Section & Per-Admin Profile/Billing/Analytics (v0.6.5.0) -->
+        <!-- 5.1B Dedicated Admin Bot Section & Per-Admin Profile/Billing/Analytics (v0.6.5.1) -->
         <div id="st-pane-admin_bot" class="st-pane">
           <div class="page-wrap">
 
@@ -1352,7 +1369,7 @@ tr:last-child td { border-bottom: 0; }
                   </div>
                   <div class="field">
                     <label>پیام خوش‌آمدگویی ربات ادمین (متغیرها: <code>{brand}</code> <code>{name}</code> <code>{id}</code>)</label>
-                    <textarea id="st-ab-wel" class="ta" style="min-height:80px;"></textarea>
+                    <textarea id="st-ab-wel" class="ta" style="min-height:136px;"></textarea>
                   </div>
                   <button type="button" class="btn pri sm" onclick="saveSettings()">ذخیره تنظیمات عمومی</button>
                 </div>
@@ -1503,7 +1520,7 @@ tr:last-child td { border-bottom: 0; }
               <div class="card-b">
                 <div class="field">
                   <label>متن پیام (پشتیبانی از تگ‌های HTML مانند <code>&lt;b&gt;</code> و <code>&lt;code&gt;</code>)</label>
-                  <textarea id="bc-msg" class="ta" style="min-height:170px;" placeholder="اطلاعیه جدید برای تمام کاربران فروشگاه..."></textarea>
+                  <textarea id="bc-msg" class="ta" style="min-height:190px;" placeholder="اطلاعیه جدید برای تمام کاربران فروشگاه..."></textarea>
                 </div>
                 <button type="button" class="btn pri" id="btn-bc-send" onclick="sendBroadcast()">ارسال به تمام کاربران فعال</button>
               </div>
@@ -1534,7 +1551,7 @@ tr:last-child td { border-bottom: 0; }
                     </div>
                     <div class="field">
                       <label>توضیحات صفحه قبل از Start (What can this bot do?) <span class="bp-char-cnt" id="bp-cnt-desc">0 / 512</span></label>
-                      <textarea id="st-bot-desc" class="ta" maxlength="512" style="min-height:110px;" placeholder="فروش خودکار سرویس‌های پرسرعت VPN و سرور اختصاصی با تحویل آنی، QR Code و پشتیبانی ۲۴ ساعته..." oninput="renderBotProfilePreview()"></textarea>
+                      <textarea id="st-bot-desc" class="ta" maxlength="512" style="min-height:140px;" placeholder="فروش خودکار سرویس‌های پرسرعت VPN و سرور اختصاصی با تحویل آنی، QR Code و پشتیبانی ۲۴ ساعته..." oninput="renderBotProfilePreview()"></textarea>
                     </div>
                     <div style="display:flex;gap:8px;flex-wrap:wrap;">
                       <button type="button" class="btn ok" style="flex:1;" id="btn-sync-prof" onclick="syncBotProfile()">✓ ذخیره و اعمال مستقیم روی تلگرام</button>
@@ -1635,11 +1652,11 @@ tr:last-child td { border-bottom: 0; }
                   </div>
                   <div class="field">
                     <label>پیام خوش‌آمدگویی اصلی (متغیرها: <code>{brand}</code> <code>{name}</code> <code>{username}</code> <code>{id}</code> <code>{balance}</code> <code>{orders}</code>)</label>
-                    <textarea id="st-welcome" class="ta" style="min-height:110px;" oninput="renderBotPreview()"></textarea>
+                    <textarea id="st-welcome" class="ta" style="min-height:140px;" oninput="renderBotPreview()"></textarea>
                   </div>
                   <div class="field">
                     <label>پیام ویژه اولین ورود کاربر جدید (اختیاری)</label>
-                    <textarea id="st-first-welcome" class="ta" style="min-height:68px;" placeholder="سلام {name} عزیز! به فروشگاه {brand} خوش آمدید"></textarea>
+                    <textarea id="st-first-welcome" class="ta" style="min-height:110px;" placeholder="سلام {name} عزیز! به فروشگاه {brand} خوش آمدید"></textarea>
                   </div>
                   <div class="field">
                     <label>امضای پایین پیام (اختیاری)</label>
@@ -1673,12 +1690,12 @@ tr:last-child td { border-bottom: 0; }
             <div class="card">
               <div class="card-h"><div class="card-t">آموزش اتصال (عمومی و به تفکیک سیستم‌عامل)</div></div>
               <div class="card-b">
-                <div class="field"><label>متن معرفی صفحه راهنمای اتصال</label><textarea id="st-help" class="ta" style="min-height:76px;"></textarea></div>
+                <div class="field"><label>متن معرفی صفحه راهنمای اتصال</label><textarea id="st-help" class="ta" style="min-height:120px;"></textarea></div>
                 <div class="grid2">
-                  <div class="field"><label>آموزش اندروید (v2rayNG / Hiddify)</label><textarea id="st-tut-and" class="ta" style="min-height:92px;"></textarea></div>
-                  <div class="field"><label>آموزش آیفون (Streisand / V2Box / Happ)</label><textarea id="st-tut-ios" class="ta" style="min-height:92px;"></textarea></div>
-                  <div class="field"><label>آموزش ویندوز (Hiddify / v2rayN)</label><textarea id="st-tut-win" class="ta" style="min-height:92px;"></textarea></div>
-                  <div class="field"><label>آموزش مک (macOS)</label><textarea id="st-tut-mac" class="ta" style="min-height:92px;"></textarea></div>
+                  <div class="field"><label>آموزش اندروید (v2rayNG / Hiddify)</label><textarea id="st-tut-and" class="ta" style="min-height:130px;"></textarea></div>
+                  <div class="field"><label>آموزش آیفون (Streisand / V2Box / Happ)</label><textarea id="st-tut-ios" class="ta" style="min-height:130px;"></textarea></div>
+                  <div class="field"><label>آموزش ویندوز (Hiddify / v2rayN)</label><textarea id="st-tut-win" class="ta" style="min-height:130px;"></textarea></div>
+                  <div class="field"><label>آموزش مک (macOS)</label><textarea id="st-tut-mac" class="ta" style="min-height:130px;"></textarea></div>
                 </div>
                 <button type="button" class="btn pri" onclick="saveSettings()">ذخیره آموزش‌های اتصال</button>
               </div>
@@ -1693,7 +1710,7 @@ tr:last-child td { border-bottom: 0; }
               <div class="card-h"><div class="card-t">قوانین و شرایط استفاده از ربات</div></div>
               <div class="card-b">
                 <label class="chk"><span>الزام تایید قوانین توسط کاربر پیش از ورود به منوی اصلی</span><input type="checkbox" id="st-rules-en"></label>
-                <div class="field"><label>متن قوانین (پشتیبانی از HTML)</label><textarea id="st-rules-txt" class="ta" style="min-height:150px;"></textarea></div>
+                <div class="field"><label>متن قوانین (پشتیبانی از HTML)</label><textarea id="st-rules-txt" class="ta" style="min-height:170px;"></textarea></div>
                 <button type="button" class="btn pri" onclick="saveSettings()">ذخیره قوانین</button>
               </div>
             </div>
@@ -1714,7 +1731,7 @@ tr:last-child td { border-bottom: 0; }
                 </div>
                 <div class="field">
                   <label>آیتم‌های گردونه (هر خط به فرمت: <code>عنوان جایزه|مبلغ به تومان|وزن شانس</code>)</label>
-                  <textarea id="st-whl-prizes" class="ta mono" style="min-height:130px;direction:rtl;text-align:right;"></textarea>
+                  <textarea id="st-whl-prizes" class="ta mono" style="min-height:160px;direction:rtl;text-align:right;"></textarea>
                 </div>
                 <button type="button" class="btn pri" onclick="saveSettings()">ذخیره تنظیمات گردونه شانس</button>
               </div>
@@ -1730,7 +1747,7 @@ tr:last-child td { border-bottom: 0; }
               <div class="card-b">
                 <p style="font-size:12px;color:var(--mut);margin-bottom:12px;">با فعال‌سازی این بخش، دکمه «افزودن سریع به برنامه» زیر کارت سرویس کاربر نمایش داده می‌شود و با یک کلیک لینک اشتراک مستقیم در برنامه کاربر وارد می‌شود.</p>
                 <label class="chk"><span>فعال‌سازی بخش و دکمه «افزودن سریع سرورها به برنامه» در ربات</span><input type="checkbox" id="st-qa-en" checked onchange="syncFeatureMenuButton('quick_app', this.checked)"></label>
-                <div class="field"><label>متن راهنمای صفحه افزودن سریع به برنامه</label><textarea id="st-qa-txt" class="ta" style="min-height:72px;"></textarea></div>
+                <div class="field"><label>متن راهنمای صفحه افزودن سریع به برنامه</label><textarea id="st-qa-txt" class="ta" style="min-height:110px;"></textarea></div>
                 <div class="perm-grid">
                   <label class="chk" style="margin:0;"><span>v2rayNG (اندروید)</span><input type="checkbox" id="st-qa-v2ng" checked></label>
                   <label class="chk" style="margin:0;"><span>Hiddify (همه سیستم‌ها)</span><input type="checkbox" id="st-qa-hid" checked></label>
@@ -1873,7 +1890,7 @@ tr:last-child td { border-bottom: 0; }
 
                   <div id="mbi-payload-wrap" class="field hidden">
                     <label id="mbi-payload-lbl">محتوای دکمه</label>
-                    <textarea id="mbi-payload" class="ta" style="min-height:80px;" oninput="updateSelectedBtn('payload', this.value)"></textarea>
+                    <textarea id="mbi-payload" class="ta" style="min-height:120px;" oninput="updateSelectedBtn('payload', this.value)"></textarea>
                   </div>
 
                   <div class="perm-grid" style="margin-top:8px;">
@@ -2259,7 +2276,7 @@ tr:last-child td { border-bottom: 0; }
                 <p style="font-size:12px;color:var(--mut);margin-bottom:12px;">وقتی کاربر در ربات روی دکمه <b>«دعوت از دیگران»</b> بزند، این متن همراه با لینک اختصاصی و دکمه اشتراک‌گذاری مستقیم تلگرام برایش ارسال می‌شود.</p>
                 <div class="field">
                   <label>متن کارت دعوت از دیگران (متغیرها: <code>{brand}</code> <code>{percent}</code> <code>{count}</code> <code>{earned}</code> <code>{link}</code>)</label>
-                  <textarea id="st-inv-txt" class="ta" style="min-height:110px;"></textarea>
+                  <textarea id="st-inv-txt" class="ta" style="min-height:140px;"></textarea>
                 </div>
                 <div class="field">
                   <label>متن پیش‌فرض هنگام زدن دکمه «اشتراک‌گذاری با دوستان» (Share Text)</label>
@@ -2575,8 +2592,8 @@ tr:last-child td { border-bottom: 0; }
               <div class="card">
                 <div class="card-h"><div class="card-t">نصب گواهی دستی (PEM) یا Self-Signed</div></div>
                 <div class="card-b">
-                  <div class="field"><label>Certificate / Fullchain (PEM)</label><textarea id="ssl-pem-crt" class="ta mono" style="min-height:76px;" placeholder="-----BEGIN CERTIFICATE-----"></textarea></div>
-                  <div class="field"><label>Private Key (PEM)</label><textarea id="ssl-pem-key" class="ta mono" style="min-height:76px;" placeholder="-----BEGIN PRIVATE KEY-----"></textarea></div>
+                  <div class="field"><label>Certificate / Fullchain (PEM)</label><textarea id="ssl-pem-crt" class="ta mono" style="min-height:120px;" placeholder="-----BEGIN CERTIFICATE-----"></textarea></div>
+                  <div class="field"><label>Private Key (PEM)</label><textarea id="ssl-pem-key" class="ta mono" style="min-height:120px;" placeholder="-----BEGIN PRIVATE KEY-----"></textarea></div>
                   <div style="display:flex;gap:8px;flex-wrap:wrap;">
                     <button type="button" class="btn pri sm" onclick="installCustomSSL('custom')">نصب گواهی دستی</button>
                     <button type="button" class="btn sm" onclick="installCustomSSL('selfsigned')">ساخت Self-Signed</button>
@@ -2993,7 +3010,7 @@ tr:last-child td { border-bottom: 0; }
 </div>
 
 
-<!-- Edit Sub-Bot / Master Bot Modal (v0.6.5.0) -->
+<!-- Edit Sub-Bot / Master Bot Modal (v0.6.5.1) -->
 <div class="veil" id="edit-bot-veil" onclick="if(event.target===this)closeEditBot()">
   <div class="modal" style="width:min(480px,100%);">
     <div class="modal-h">
@@ -3202,10 +3219,10 @@ async function boot() {
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const meta = await res.json();
     BOOT_RETRIES = 0;
-    if ($('auth-ver')) $('auth-ver').textContent = 'v' + (meta.version || '0.6.5.0') + ' · Go Edition';
-    if ($('nav-ver')) $('nav-ver').textContent = 'v' + (meta.version || '0.6.5.0');
-    if ($('nav-ver-lbl')) $('nav-ver-lbl').textContent = 'v' + (meta.version || '0.6.5.0');
-    if ($('upd-cur-ver')) $('upd-cur-ver').textContent = 'v' + (meta.version || '0.6.5.0');
+    if ($('auth-ver')) $('auth-ver').textContent = 'v' + (meta.version || '0.6.5.1') + ' · Go Edition';
+    if ($('nav-ver')) $('nav-ver').textContent = 'v' + (meta.version || '0.6.5.1');
+    if ($('nav-ver-lbl')) $('nav-ver-lbl').textContent = 'v' + (meta.version || '0.6.5.1');
+    if ($('upd-cur-ver')) $('upd-cur-ver').textContent = 'v' + (meta.version || '0.6.5.1');
     if (meta.brand_name) {
       if ($('auth-brand')) $('auth-brand').textContent = meta.brand_name;
       if ($('nav-brand')) $('nav-brand').textContent = meta.brand_name;
@@ -3357,6 +3374,7 @@ function goTab(name) {
   if (name === 'tickets') loadTickets();
   if (name === 'users') loadUsers();
   if (name === 'updater') loadSettings();
+  requestAnimationFrame(() => autoGrowAllTextareas());
 }
 
 
@@ -3491,6 +3509,7 @@ function goSettingsTab(sub) {
   if (sub === 'msg_style') setTimeout(() => renderMsgStylePreview(false), 80);
   if (sub === 'security') loadAccountRecovery();
   if (sub === 'audit') loadAuditLogs();
+  requestAnimationFrame(() => autoGrowAllTextareas());
 }
 
 async function loadOverview() {
@@ -3986,6 +4005,7 @@ async function loadSettings() {
   if ($('st-typing-anim')) $('st-typing-anim').checked = s.typing_anim !== false;
   document.querySelectorAll('.qr-tpl-card[data-qt]').forEach(el => el.classList.toggle('active', el.dataset.qt === (s.qr_template || 'cyber_dark')));
   renderMsgStylePreview(false);
+  requestAnimationFrame(() => autoGrowAllTextareas());
   if ($('st-fj-en')) $('st-fj-en').checked = !!s.force_join_enabled;
   if ($('st-fj-ch')) $('st-fj-ch').value = s.force_join_channel || '';
   if ($('st-fj-url')) $('st-fj-url').value = s.force_join_url || '';
@@ -4292,12 +4312,12 @@ async function checkUpdatesModal(notify = false) {
     // Update topbar MControl-style floating bubble
     const vb = $('nav-ver-bubble'), vLbl = $('nav-ver-lbl');
     if (vb && vLbl) {
-      vLbl.textContent = 'v' + (rel.current_version || '0.6.5.0');
+      vLbl.textContent = 'v' + (rel.current_version || '0.6.5.1');
       vb.classList.toggle('has-upd', !!rel.available);
       vb.title = rel.available ? ('نسخه جدید ' + rel.latest_tag + ' آماده نصب است') : ('MBot v' + rel.current_version);
     }
-    if ($('nav-ver')) $('nav-ver').textContent = 'v' + (rel.current_version || '0.6.5.0');
-    if ($('upd-cur-ver')) $('upd-cur-ver').textContent = 'v' + (rel.current_version || '0.6.5.0');
+    if ($('nav-ver')) $('nav-ver').textContent = 'v' + (rel.current_version || '0.6.5.1');
+    if ($('upd-cur-ver')) $('upd-cur-ver').textContent = 'v' + (rel.current_version || '0.6.5.1');
 
     // Populate modal KV rows
     if ($('updm-cur')) {
@@ -4583,7 +4603,7 @@ async function syncBotProfile() {
 }
 
 
-/* ── v0.6.5.0 Interactive Dynamic Menu Button Builder ── */
+/* ── v0.6.5.1 Interactive Dynamic Menu Button Builder ── */
 const BOT_OPERATORS = [
   { k: 'shop',        t: 'فروشگاه و خرید سرویس',         d: 'لیست دسته‌بندی‌ها و محصولات فعال (VPN، انبار دیجیتال و سرور) را برای خرید به کاربر نمایش می‌دهد.' },
   { k: 'orders',      t: 'سرویس‌های من',                 d: 'لیست سرویس‌های فعال و سفارش‌های کاربر شامل مصرف زنده، QR Code، پرچم کشورها، تمدید و حذف را باز می‌کند.' },
@@ -4683,7 +4703,7 @@ function selectMenuButton(idx) {
   const needPayload = b.action === 'custom_text' || b.action === 'custom_url';
   if ($('mbi-payload-wrap')) $('mbi-payload-wrap').classList.toggle('hidden', !needPayload);
   if ($('mbi-payload-lbl')) $('mbi-payload-lbl').textContent = b.action === 'custom_url' ? 'آدرس لینک (https://...)' : 'متن پاسخ دکمه (پشتیبانی از HTML و متغیرها)';
-  if ($('mbi-payload')) $('mbi-payload').value = b.payload || '';
+  if ($('mbi-payload')) { $('mbi-payload').value = b.payload || ''; requestAnimationFrame(() => autoGrowTA($('mbi-payload'))); }
   if ($('mbi-en')) $('mbi-en').checked = b.enabled !== false;
   if ($('mbi-fw')) $('mbi-fw').checked = !!b.full_width;
   if ($('mbi-adm')) $('mbi-adm').checked = !!b.admin_only || b.action === 'admin';
@@ -5442,7 +5462,7 @@ async function saveAccountRecovery() {
 }
 
 
-/* ── v0.6.5.0 Pro Features: Analytics Chart, Gift Cards, Audit Log, CSV Export & Ctrl+K ── */
+/* ── v0.6.5.1 Pro Features: Analytics Chart, Gift Cards, Audit Log, CSV Export & Ctrl+K ── */
 let LAST_GIFTCARDS = [];
 
 async function loadAnalyticsChart() {
@@ -5641,7 +5661,7 @@ async function deleteOrderSrv(oid, reloadModal = false) {
 }
 
 
-/* ── v0.6.5.0 Button Duplicator, 8-Model QR Picker & Message Shape Live Simulator ── */
+/* ── v0.6.5.1 Button Duplicator, 8-Model QR Picker & Message Shape Live Simulator ── */
 function duplicateSelectedBtn() {
   if (!MENU_BTNS[SEL_BTN_IDX]) return;
   if (MENU_BTNS.length >= 30) return toast('حداکثر ۳۰ دکمه مجاز است', 'bad');
@@ -5722,7 +5742,7 @@ function renderMsgStylePreview(animate = false) {
 }
 
 
-/* ── v0.6.5.0 Dedicated Admin Bot Operators, Billing & Per-Admin Analytics UI ── */
+/* ── v0.6.5.1 Dedicated Admin Bot Operators, Billing & Per-Admin Analytics UI ── */
 let ACTIVE_ADM_ID = 0, ACTIVE_ADM_DAYS = 7, AB_LIVE_MAP = {}, AB_SCOPE = 'all', AB_ALL_BOTS = [], AB_ALL_SRVS = [];
 
 function setAdminScope(sc) {
@@ -6082,7 +6102,7 @@ async function addAdminBotOp() {
 }
 
 
-/* ── v0.6.5.0 Unified Bot Profile Studio (Name, Description, Bio, Live Avatar & Slash Commands) ── */
+/* ── v0.6.5.1 Unified Bot Profile Studio (Name, Description, Bio, Live Avatar & Slash Commands) ── */
 let BOT_CMDS = [];
 
 function defaultBotCommandsList() {
@@ -6171,12 +6191,42 @@ async function pullBotProfileFromTG(silent = false) {
       renderBotCommandsEditor();
     }
     renderBotProfilePreview();
+    requestAnimationFrame(() => autoGrowAllTextareas());
     if (p.has_avatar) refreshBotAvatarImg();
     if (!silent) toast('اطلاعات فعلی ربات از تلگرام خوانده شد!', 'ok');
   } finally {
     if (btn) btn.disabled = false;
   }
 }
+
+
+/* ── v0.6.5.1 Auto-Growing Textareas (No Cramped Inner Scrollbars; Page Scrolls Naturally) ── */
+function autoGrowTA(el) {
+  if (!el || el.tagName !== 'TEXTAREA') return;
+  if (el.offsetParent === null) return;
+  const inModal = !!el.closest('.modal');
+  const minH = parseInt(getComputedStyle(el).minHeight, 10) || 120;
+  el.style.height = 'auto';
+  const target = Math.max(minH, el.scrollHeight + 6);
+  if (inModal && target > 360) {
+    el.style.height = '360px';
+    el.style.overflowY = 'auto';
+  } else {
+    el.style.height = target + 'px';
+    el.style.overflowY = 'hidden';
+  }
+}
+function autoGrowAllTextareas(scope) {
+  (scope || document).querySelectorAll('textarea.ta').forEach(autoGrowTA);
+}
+document.addEventListener('input', e => {
+  if (e.target && e.target.matches && e.target.matches('textarea.ta')) autoGrowTA(e.target);
+});
+let _taResizeTm = null;
+window.addEventListener('resize', () => {
+  clearTimeout(_taResizeTm);
+  _taResizeTm = setTimeout(() => autoGrowAllTextareas(), 120);
+});
 
 applyUIPrefs();
 boot();
