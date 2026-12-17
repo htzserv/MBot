@@ -20,7 +20,7 @@ esac
 # Clear screen immediately
 printf "\033[H\033[2J\033[3J"
 
-VER="v0.7.0.5"
+VER="v0.7.0.7"
 IP="detecting..."
 
 draw_ui() {
@@ -29,8 +29,8 @@ draw_ui() {
   local filled=$(( pct * 30 / 100 ))
   local empty=$(( 30 - filled ))
   local bar_fill bar_empty
-  bar_fill=$(printf "%${filled}s" "" | tr ' ' '█')
-  bar_empty=$(printf "%${empty}s" "" | tr ' ' '░')
+  bar_fill=$(printf "%${filled}s" "" | tr ' ' '#')
+  bar_empty=$(printf "%${empty}s" "" | tr ' ' '-')
 
   printf "\033[H\033[2J\033[3J"
   printf "\033[1;97m╔══════════════════════════════════════════════════╗\033[0m\n"

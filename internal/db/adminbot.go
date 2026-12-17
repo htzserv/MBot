@@ -91,15 +91,17 @@ func (s *Store) ListAdminBotOperators(botID int64) ([]AdminBotOperator, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	out := []AdminBotOperator{}
 	for rows.Next() {
 		op, err := scanAdminOp(rows)
 		if err != nil {
 			continue
 		}
-		s.enrichAdminOpMeta(&op)
 		out = append(out, op)
+	}
+	rows.Close()
+	for i := range out {
+		s.enrichAdminOpMeta(&out[i])
 	}
 	return out, nil
 }

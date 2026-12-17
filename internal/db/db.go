@@ -809,25 +809,27 @@ func (s *Store) ListWebAdmins() ([]WebAdmin, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	out := []WebAdmin{}
 	for rows.Next() {
 		var a WebAdmin
 		if rows.Scan(&a.ID, &a.Username, &a.Role, &a.BotID, &a.BotName, &a.CreatedAt) == nil {
-			if a.Role != "superadmin" {
-				if br, berr := s.db.Query("SELECT b.id, b.name FROM bot_web_admins bwa INNER JOIN bots b ON b.id=bwa.bot_id WHERE bwa.admin_id=? ORDER BY b.id ASC", a.ID); berr == nil {
-					for br.Next() {
-						var bid int64
-						var bnm string
-						if br.Scan(&bid, &bnm) == nil {
-							a.BotIDs = append(a.BotIDs, bid)
-							a.BotNames = append(a.BotNames, bnm)
-						}
-					}
-					br.Close()
-				}
-			}
 			out = append(out, a)
+		}
+	}
+	rows.Close()
+	for i := range out {
+		if out[i].Role != "superadmin" {
+			if br, berr := s.db.Query("SELECT b.id, b.name FROM bot_web_admins bwa INNER JOIN bots b ON b.id=bwa.bot_id WHERE bwa.admin_id=? ORDER BY b.id ASC", out[i].ID); berr == nil {
+				for br.Next() {
+					var bid int64
+					var bnm string
+					if br.Scan(&bid, &bnm) == nil {
+						out[i].BotIDs = append(out[i].BotIDs, bid)
+						out[i].BotNames = append(out[i].BotNames, bnm)
+					}
+				}
+				br.Close()
+			}
 		}
 	}
 	return out, nil

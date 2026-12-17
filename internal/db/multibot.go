@@ -75,18 +75,26 @@ func (s *Store) ListBots(withTokens bool) ([]BotInstance, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	out := []BotInstance{}
+	type rawBot struct {
+		bi     BotInstance
+		tokEnc string
+		setEnc string
+	}
+	var rawList []rawBot
 	for rows.Next() {
-		var bi BotInstance
+		var rb rawBot
 		var isM, en int
-		var tokEnc, setEnc string
-		if rows.Scan(&bi.ID, &bi.Name, &isM, &bi.OwnerAdminID, &bi.OwnerUser, &tokEnc, &bi.BotUsername, &en, &setEnc, &bi.CreatedAt, &bi.ServersCount, &bi.UsersCount) == nil {
-			bi.IsMaster = isM == 1
-			bi.Enabled = en == 1
-			s.enrichBotInstance(&bi, tokEnc, setEnc, withTokens)
-			out = append(out, bi)
+		if rows.Scan(&rb.bi.ID, &rb.bi.Name, &isM, &rb.bi.OwnerAdminID, &rb.bi.OwnerUser, &rb.tokEnc, &rb.bi.BotUsername, &en, &rb.setEnc, &rb.bi.CreatedAt, &rb.bi.ServersCount, &rb.bi.UsersCount) == nil {
+			rb.bi.IsMaster = isM == 1
+			rb.bi.Enabled = en == 1
+			rawList = append(rawList, rb)
 		}
+	}
+	rows.Close()
+	out := make([]BotInstance, 0, len(rawList))
+	for i := range rawList {
+		s.enrichBotInstance(&rawList[i].bi, rawList[i].tokEnc, rawList[i].setEnc, withTokens)
+		out = append(out, rawList[i].bi)
 	}
 	return out, nil
 }
