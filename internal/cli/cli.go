@@ -71,6 +71,9 @@ func Dispatch(args []string, dataDir string) bool {
 		}
 		RunInstallService(port, dataDir)
 		return true
+	case "uninstall", "remove", "purge":
+		RunUninstall(dataDir, bufio.NewReader(os.Stdin))
+		return true
 	case "help":
 		PrintHelp()
 		return true
@@ -92,6 +95,7 @@ func PrintHelp() {
 	fmt.Println("  mbot backup               Create instant SQLite backup in /root/")
 	fmt.Println("  mbot logs                 Show recent systemd service logs")
 	fmt.Println("  mbot restart|stop|start   Control mbot.service")
+	fmt.Println("  mbot uninstall            Completely remove MBot, service & all data")
 }
 
 func promptLine(r *bufio.Reader, label string) string {
@@ -307,6 +311,50 @@ func RunBackup(dataDir string) {
 	fmt.Printf("%s[OK] Backup saved to %s (%d bytes)%s\n", cGreen, dst, len(data), cReset)
 }
 
+func RunUninstall(dataDir string, r *bufio.Reader) bool {
+	fmt.Printf("\n%s%s[WARNING] Complete MBot Uninstall%s\n", cBold, cRed, cReset)
+	fmt.Printf("%sThis will permanently stop and delete:%s\n", cWhite, cReset)
+	fmt.Printf("%s  - systemd service (/etc/systemd/system/mbot.service)%s\n", cWhite, cReset)
+	fmt.Printf("%s  - All data, database, keys & certs (%s)%s\n", cWhite, dataDir, cReset)
+	fmt.Printf("%s  - Binaries (/usr/local/bin/mbot & /usr/local/bin/mbot-cli)%s\n\n", cWhite, cReset)
+
+	confirm := promptLine(r, fmt.Sprintf("%s%sType YES to permanently delete everything: %s", cBold, cRed, cReset))
+	if !strings.EqualFold(strings.TrimSpace(confirm), "yes") {
+		fmt.Printf("%sUninstall cancelled.%s\n", cYellow, cReset)
+		return false
+	}
+
+	fmt.Printf("%sStopping & disabling mbot.service...%s\n", cWhite, cReset)
+	_ = exec.Command("systemctl", "stop", "mbot.service").Run()
+	_ = exec.Command("systemctl", "disable", "mbot.service").Run()
+	_ = os.Remove("/etc/systemd/system/mbot.service")
+	_ = exec.Command("systemctl", "daemon-reload").Run()
+	_ = exec.Command("systemctl", "reset-failed").Run()
+
+	cleanDir := filepath.Clean(strings.TrimSpace(dataDir))
+	if cleanDir != "" && cleanDir != "/" && cleanDir != "/var" && cleanDir != "/var/lib" && cleanDir != "/root" && cleanDir != "/home" {
+		if err := os.RemoveAll(cleanDir); err != nil {
+			fmt.Printf("%s[WARN] Failed to remove %s: %v%s\n", cYellow, cleanDir, err, cReset)
+		} else {
+			fmt.Printf("%s[OK] Removed data directory: %s%s\n", cGreen, cleanDir, cReset)
+		}
+	}
+
+	_ = os.Remove("/usr/local/bin/mbot-cli")
+	_ = os.Remove("/usr/local/bin/mbot")
+	if exe, err := os.Executable(); err == nil {
+		if realExe, rerr := filepath.EvalSymlinks(exe); rerr == nil {
+			exe = realExe
+		}
+		if exe != "/usr/local/bin/mbot" && strings.Contains(strings.ToLower(filepath.Base(exe)), "mbot") {
+			_ = os.Remove(exe)
+		}
+	}
+
+	fmt.Printf("\n%s%s[OK] MBot has been completely uninstalled.%s\n", cBold, cGreen, cReset)
+	return true
+}
+
 func RunLogs() {
 	cmd := exec.Command("journalctl", "-u", "mbot.service", "-n", "40", "--no-pager")
 	cmd.Stdout = os.Stdout
@@ -343,9 +391,10 @@ func RunInteractiveMenu(dataDir string) {
 		fmt.Printf("%s  8) Restart Service%s\n", cWhite, cReset)
 		fmt.Printf("%s  9) Stop Service%s\n", cWhite, cReset)
 		fmt.Printf("%s 10) Start Service%s\n", cWhite, cReset)
+		fmt.Printf("%s 11) Uninstall MBot (Remove Everything)%s\n", cRed, cReset)
 		fmt.Printf("%s  0) Exit%s\n\n", cWhite, cReset)
 
-		choice := promptLine(r, fmt.Sprintf("%s%sSelect [0-10]: %s", cBold, cWhite, cReset))
+		choice := promptLine(r, fmt.Sprintf("%s%sSelect [0-11]: %s", cBold, cWhite, cReset))
 		switch choice {
 		case "1":
 			PrintStatusReport(dataDir)
@@ -371,6 +420,10 @@ func RunInteractiveMenu(dataDir string) {
 			runSystemctl("stop")
 		case "10":
 			runSystemctl("start")
+		case "11":
+			if RunUninstall(dataDir, r) {
+				return
+			}
 		case "0", "q", "exit":
 			clearScreen()
 			return
