@@ -378,7 +378,6 @@ func (s *Service) RevokeOrderSub(orderID int64) (*db.Order, error) {
 			curExpMs = tr.ExpiryTime
 		}
 	}
-	st := s.Store.GetBotSettings(ord.BotID)
 	if err := cli.ModifyClientParams(inbIDs, ord.ClientUUID, ord.ClientEmail, newSubID, curTotal, curExpMs, 0, -1, false, "MBot RevokeSub"); err != nil {
 		return nil, err
 	}
