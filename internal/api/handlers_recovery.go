@@ -2,6 +2,7 @@ package api
 
 import (
 	"crypto/rand"
+	"crypto/tls"
 	"fmt"
 	"math/big"
 	"net/http"
@@ -57,6 +58,38 @@ func sendSMTPEmail(host string, port int, user, pass, from, to, subject, body st
 	var auth smtp.Auth
 	if strings.TrimSpace(user) != "" {
 		auth = smtp.PlainAuth("", strings.TrimSpace(user), pass, strings.TrimSpace(host))
+	}
+	if port == 465 {
+		conn, err := tls.Dial("tcp", addr, &tls.Config{ServerName: strings.TrimSpace(host)})
+		if err != nil {
+			return err
+		}
+		c, err := smtp.NewClient(conn, strings.TrimSpace(host))
+		if err != nil {
+			_ = conn.Close()
+			return err
+		}
+		defer c.Quit()
+		if auth != nil {
+			if err := c.Auth(auth); err != nil {
+				return err
+			}
+		}
+		if err := c.Mail(from); err != nil {
+			return err
+		}
+		if err := c.Rcpt(to); err != nil {
+			return err
+		}
+		wc, err := c.Data()
+		if err != nil {
+			return err
+		}
+		if _, err := wc.Write(msg); err != nil {
+			_ = wc.Close()
+			return err
+		}
+		return wc.Close()
 	}
 	return smtp.SendMail(addr, auth, from, []string{to}, msg)
 }

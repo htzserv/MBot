@@ -65,7 +65,7 @@ func (s *Server) handleDeleteGiftCard(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleExportOrdersCSV(w http.ResponseWriter, r *http.Request) {
 	botID := s.resolveBotID(r)
-	ords, err := s.store.ListOrders(botID, 0, 200)
+	ords, err := s.store.ListOrders(botID, 0, 10000)
 	if err != nil {
 		fail(w, 500, err.Error())
 		return
@@ -88,7 +88,7 @@ func (s *Server) handleExportOrdersCSV(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleExportUsersCSV(w http.ResponseWriter, r *http.Request) {
 	botID := s.resolveBotID(r)
-	users, _, err := s.store.ListUsers(botID, "", 100, 0)
+	users, _, err := s.store.ListUsers(botID, "", 10000, 0)
 	if err != nil {
 		fail(w, 500, err.Error())
 		return

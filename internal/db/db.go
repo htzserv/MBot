@@ -399,6 +399,53 @@ func (s *Store) migrate() error {
 			used_at INTEGER NOT NULL DEFAULT 0,
 			created_at INTEGER NOT NULL
 		);`,
+		`CREATE TABLE IF NOT EXISTS admin_bot_users (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			bot_id INTEGER NOT NULL DEFAULT 1,
+			name TEXT NOT NULL DEFAULT '',
+			panel_name TEXT NOT NULL DEFAULT '',
+			panel_url TEXT NOT NULL DEFAULT '',
+			assigned_server_id INTEGER NOT NULL DEFAULT 0,
+			telegram_id INTEGER NOT NULL DEFAULT 0,
+			email TEXT NOT NULL DEFAULT '',
+			activation_code TEXT UNIQUE NOT NULL,
+			auto_open INTEGER NOT NULL DEFAULT 1,
+			billing_mode TEXT NOT NULL DEFAULT 'standard',
+			balance_irr INTEGER NOT NULL DEFAULT 0,
+			price_per_gb_irr INTEGER NOT NULL DEFAULT 5000,
+			price_per_day_irr INTEGER NOT NULL DEFAULT 2000,
+			base_create_fee_irr INTEGER NOT NULL DEFAULT 0,
+			super_admin INTEGER NOT NULL DEFAULT 0,
+			can_create_users INTEGER NOT NULL DEFAULT 1,
+			can_manage_clients INTEGER NOT NULL DEFAULT 1,
+			can_add_volume INTEGER NOT NULL DEFAULT 1,
+			can_add_days INTEGER NOT NULL DEFAULT 1,
+			can_reset_traffic INTEGER NOT NULL DEFAULT 1,
+			can_rotate_creds INTEGER NOT NULL DEFAULT 1,
+			can_delete_clients INTEGER NOT NULL DEFAULT 1,
+			can_payments INTEGER NOT NULL DEFAULT 1,
+			can_orders INTEGER NOT NULL DEFAULT 1,
+			can_users INTEGER NOT NULL DEFAULT 1,
+			can_broadcast INTEGER NOT NULL DEFAULT 0,
+			enabled INTEGER NOT NULL DEFAULT 1,
+			created_at INTEGER NOT NULL
+		);`,
+		`CREATE TABLE IF NOT EXISTS admin_activities (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			bot_id INTEGER NOT NULL DEFAULT 1,
+			admin_id INTEGER NOT NULL DEFAULT 0,
+			admin_tg_id INTEGER NOT NULL DEFAULT 0,
+			admin_name TEXT NOT NULL DEFAULT '',
+			action TEXT NOT NULL,
+			target_email TEXT NOT NULL DEFAULT '',
+			server_id INTEGER NOT NULL DEFAULT 0,
+			server_name TEXT NOT NULL DEFAULT '',
+			volume_gb INTEGER NOT NULL DEFAULT 0,
+			days INTEGER NOT NULL DEFAULT 0,
+			cost_irr INTEGER NOT NULL DEFAULT 0,
+			note TEXT NOT NULL DEFAULT '',
+			created_at INTEGER NOT NULL
+		);`,
 	}
 	for _, q := range stmts {
 		if _, err := s.db.Exec(q); err != nil {
@@ -430,6 +477,21 @@ func (s *Store) migrate() error {
 		"ALTER TABLE payments ADD COLUMN bot_id INTEGER NOT NULL DEFAULT 1",
 		"ALTER TABLE coupons ADD COLUMN bot_id INTEGER NOT NULL DEFAULT 1",
 		"ALTER TABLE tickets ADD COLUMN bot_id INTEGER NOT NULL DEFAULT 1",
+		"ALTER TABLE users ADD COLUMN last_wheel_at INTEGER NOT NULL DEFAULT 0",
+		"ALTER TABLE orders ADD COLUMN created_by_admin_id INTEGER NOT NULL DEFAULT 0",
+		"ALTER TABLE admin_bot_users ADD COLUMN panel_name TEXT NOT NULL DEFAULT ''",
+		"ALTER TABLE admin_bot_users ADD COLUMN panel_url TEXT NOT NULL DEFAULT ''",
+		"ALTER TABLE admin_bot_users ADD COLUMN assigned_server_id INTEGER NOT NULL DEFAULT 0",
+		"ALTER TABLE admin_bot_users ADD COLUMN billing_mode TEXT NOT NULL DEFAULT 'standard'",
+		"ALTER TABLE admin_bot_users ADD COLUMN balance_irr INTEGER NOT NULL DEFAULT 0",
+		"ALTER TABLE admin_bot_users ADD COLUMN price_per_gb_irr INTEGER NOT NULL DEFAULT 5000",
+		"ALTER TABLE admin_bot_users ADD COLUMN price_per_day_irr INTEGER NOT NULL DEFAULT 2000",
+		"ALTER TABLE admin_bot_users ADD COLUMN base_create_fee_irr INTEGER NOT NULL DEFAULT 0",
+		"ALTER TABLE admin_bot_users ADD COLUMN can_add_volume INTEGER NOT NULL DEFAULT 1",
+		"ALTER TABLE admin_bot_users ADD COLUMN can_add_days INTEGER NOT NULL DEFAULT 1",
+		"ALTER TABLE admin_bot_users ADD COLUMN can_reset_traffic INTEGER NOT NULL DEFAULT 1",
+		"ALTER TABLE admin_bot_users ADD COLUMN can_rotate_creds INTEGER NOT NULL DEFAULT 1",
+		"ALTER TABLE admin_bot_users ADD COLUMN can_delete_clients INTEGER NOT NULL DEFAULT 1",
 	}
 	for _, q := range alters {
 		_, _ = s.db.Exec(q)
@@ -476,6 +538,7 @@ func (s *Store) migrate() error {
 	_, _ = s.db.Exec("CREATE INDEX IF NOT EXISTS idx_payments_bot_st ON payments(bot_id, status, created_at)")
 	_, _ = s.db.Exec("CREATE INDEX IF NOT EXISTS idx_tickets_bot_st ON tickets(bot_id, status, updated_at)")
 	_, _ = s.db.Exec("CREATE INDEX IF NOT EXISTS idx_users_bot_id ON users(bot_id, id)")
+	_, _ = s.db.Exec("CREATE INDEX IF NOT EXISTS idx_adm_act_bot_adm ON admin_activities(bot_id, admin_id, created_at)")
 
 	// Ensure Master Bot (id = 1) always exists and mirrors legacy global settings
 	s.ensureMasterBot()
@@ -804,15 +867,42 @@ func defaultSettings() Settings {
 	return Settings{
 		BrandName:             "MBot Store",
 		Language:              "fa",
+		AdminBotEnabled:       BoolPtr(true),
+		AdminBotAutoOpen:      BoolPtr(true),
+		AdminBotWelcome:       "<b>⚙️ ربات مدیریت {brand}</b>\n────────────────────\n▪ ادمین: <b>{name}</b>\n▪ از دکمه‌های زیر برای استعلام لینک، ساخت یوزر، ویرایش حجم و زمان یا مدیریت سرورها استفاده کنید:",
 		MenuMode:              "reply",
 		MenuLayout:            "hero3",
 		InputPlaceholder:      "از منوی زیر انتخاب کنید...",
 		ColoredButtons:        BoolPtr(true),
 		WelcomeText:           "<b>{brand}</b>\n────────────────────\n▪ سلام <b>{name}</b> عزیز، خوش آمدید!\n▪ شناسه کاربری: <code>{id}</code>\n▪ موجودی کیف پول: <b>{balance} تومان</b>\n\nاز منوی زیر بخش مورد نظر را انتخاب کنید:",
+		MsgFrameStyle:         "minimal",
+		MsgBullet:             "▪",
+		MsgHeaderIcon:         "◆",
+		MsgEffectOrder:        "5046509860389126442",
+		MsgEffectWheel:        "5046509860389126442",
+		TypingAnim:            BoolPtr(true),
 		HelpText:              "<b>◎ راهنمای اتصال</b>\n────────────────────\n۱. لینک اشتراک (Subscription) خود را از بخش «سرویس‌های من» کپی کنید.\n۲. در اپلیکیشن v2rayNG (اندروید)، Streisand / V2Box (آیفون) یا Hiddify (ویندوز/مک) گزینه Import from Clipboard را بزنید.\n۳. اشتراک را Update کرده و متصل شوید.",
 		RulesText:             "<b>▪ قوانین و شرایط استفاده</b>\n────────────────────\n۱. استفاده از سرویس‌ها صرفاً برای دسترسی آزاد به اینترنت مجاز است.\n۲. مسئولیت نگهداری از لینک اشتراک بر عهده کاربر است.\n۳. در صورت بروز مشکل، از بخش پشتیبانی تیکت ثبت کنید.",
 		MaintenanceText:       "▪ ربات در حال بروزرسانی و نگهداری فنی است. لطفاً چند دقیقه دیگر دوباره تلاش کنید.",
+		QRTemplate:            "cyber_dark",
 		QRPosition:            "center",
+		TutorialAndroid:       "<b>▪ آموزش اتصال در اندروید (v2rayNG / Hiddify)</b>\n۱. اپلیکیشن v2rayNG یا Hiddify را نصب کنید.\n۲. لینک اشتراک را کپی کنید یا دکمه «افزودن سریع به برنامه» را بزنید.\n۳. در برنامه روی + و Import from Clipboard بزنید و متصل شوید.",
+		TutorialIOS:           "<b>▪ آموزش اتصال در آیفون (Streisand / V2Box / Happ)</b>\n۱. یکی از برنامه‌های Streisand، V2Box یا Happ را از اپ‌استور نصب کنید.\n۲. دکمه «افزودن سریع به برنامه» را بزنید یا لینک اشتراک را در بخش Subscription وارد کنید.",
+		TutorialWindows:       "<b>▪ آموزش اتصال در ویندوز (Hiddify / v2rayN)</b>\n۱. برنامه Hiddify Next را نصب کنید.\n۲. لینک اشتراک را کپی کرده و در برنامه New Profile → Add from Clipboard را بزنید.",
+		TutorialMac:           "<b>▪ آموزش اتصال در مک‌او‌اس (Hiddify / V2Box)</b>\n۱. برنامه Hiddify یا V2Box را نصب کرده و لینک اشتراک را Import کنید.",
+		InviteText:            "<b>📨 دعوت از دوستان به {brand}</b>\n────────────────────\nاین پیام را برای دوستانتان فوروارد کنید! با هر عضویت و خرید آن‌ها، <b>{percent}% پورسانت</b> به کیف پول شما اضافه می‌شود.\n\n▪ لینک اختصاصی دعوت شما (برای کپی لمس کنید):\n<code>{link}</code>",
+		InviteShareText:       "سرویس پرسرعت و پایدار VPN با تحویل آنی در {brand}! با لینک من عضو شو:",
+		WheelCooldownHours:    24,
+		WheelPrizesText:       "پوچ (شانس مجدد فردا)|0|45\n۵٬۰۰۰ تومان شارژ کیف پول|5000|30\n۱۰٬۰۰۰ تومان شارژ کیف پول|10000|15\n۲۵٬۰۰۰ تومان شارژ کیف پول|25000|8\n۵۰٬۰۰۰ تومان جایزه ویژه|50000|2",
+		BtnWheel:              "✦ گردونه شانس",
+		BtnWheelStyle:         "primary",
+		QuickAppEnabled:       BoolPtr(true),
+		QuickAppText:          "برنامه نصب‌شده روی گوشی یا کامپیوتر خود را انتخاب کنید تا تمام سرورهای سرویس شما با یک کلیک و بدون کپی کردن دستی وارد برنامه شوند:",
+		QuickAppV2rayNG:       BoolPtr(true),
+		QuickAppHiddify:       BoolPtr(true),
+		QuickAppStreisand:     BoolPtr(true),
+		QuickAppV2Box:         BoolPtr(true),
+		QuickAppHapp:          BoolPtr(true),
 		QRSizePct:             56,
 		QRPadding:             18,
 		UsernamePattern:       "prefix_uid_rand",
@@ -831,7 +921,8 @@ func defaultSettings() Settings {
 		ClientCanAddTime:      BoolPtr(true),
 		ClientCanRevokeSub:    BoolPtr(true),
 		ClientCanResetTraffic: BoolPtr(false),
-		ClientCanViewConfigs:  BoolPtr(true),
+		ClientCanViewConfigs:   BoolPtr(true),
+		ClientCanDeleteService: BoolPtr(true),
 		BtnShop:               "◆ خرید سرویس / محصول",
 		BtnOrders:             "▪ سرویس‌های من",
 		BtnWallet:             "◈ کیف پول و شارژ",
@@ -884,6 +975,29 @@ func normalizeSettings(st *Settings) {
 	}
 	if st.ColoredButtons == nil {
 		st.ColoredButtons = BoolPtr(true)
+	}
+	switch st.MsgFrameStyle {
+	case "minimal", "double", "boxed", "blockquote", "expandable", "dotted":
+	default:
+		st.MsgFrameStyle = "minimal"
+	}
+	if strings.TrimSpace(st.MsgBullet) == "" {
+		st.MsgBullet = "▪"
+	}
+	if strings.TrimSpace(st.MsgHeaderIcon) == "" {
+		st.MsgHeaderIcon = "◆"
+	}
+	if st.TypingAnim == nil {
+		st.TypingAnim = BoolPtr(true)
+	}
+	if st.AdminBotEnabled == nil {
+		st.AdminBotEnabled = BoolPtr(true)
+	}
+	if st.AdminBotAutoOpen == nil {
+		st.AdminBotAutoOpen = BoolPtr(true)
+	}
+	if strings.TrimSpace(st.AdminBotWelcome) == "" {
+		st.AdminBotWelcome = "<b>⚙️ ربات مدیریت {brand}</b>\n────────────────────\n▪ ادمین: <b>{name}</b>\n▪ بخش مورد نظر را از منوی مدیریت انتخاب کنید:"
 	}
 	if st.QRPosition != "top" && st.QRPosition != "bottom" {
 		st.QRPosition = "center"
@@ -948,6 +1062,24 @@ func normalizeSettings(st *Settings) {
 	if st.ClientCanViewConfigs == nil {
 		st.ClientCanViewConfigs = BoolPtr(true)
 	}
+	if st.ClientCanDeleteService == nil {
+		st.ClientCanDeleteService = BoolPtr(true)
+	}
+	if st.QRTemplate == "" {
+		st.QRTemplate = "cyber_dark"
+	}
+	if st.WheelCooldownHours <= 0 {
+		st.WheelCooldownHours = 24
+	}
+	if strings.TrimSpace(st.BtnWheel) == "" {
+		st.BtnWheel = "✦ گردونه شانس"
+	}
+	if st.QuickAppEnabled == nil { st.QuickAppEnabled = BoolPtr(true) }
+	if st.QuickAppV2rayNG == nil { st.QuickAppV2rayNG = BoolPtr(true) }
+	if st.QuickAppHiddify == nil { st.QuickAppHiddify = BoolPtr(true) }
+	if st.QuickAppStreisand == nil { st.QuickAppStreisand = BoolPtr(true) }
+	if st.QuickAppV2Box == nil { st.QuickAppV2Box = BoolPtr(true) }
+	if st.QuickAppHapp == nil { st.QuickAppHapp = BoolPtr(true) }
 	if st.TrialMaxPerUsr <= 0 {
 		st.TrialMaxPerUsr = 1
 	}
@@ -996,6 +1128,51 @@ func normalizeSettings(st *Settings) {
 	if st.ShowCoupons == nil {
 		st.ShowCoupons = BoolPtr(true)
 	}
+	if len(st.MenuButtons) == 0 {
+		st.MenuButtons = buildDefaultMenuButtons(st)
+	}
+}
+
+func stripLeadingSymbol(s string) string {
+	s = strings.TrimSpace(s)
+	for _, pfx := range []string{"◆ ", "▪ ", "◈ ", "▸ ", "◎ ", "✦ ", "≡ ", "▫ "} {
+		if strings.HasPrefix(s, pfx) {
+			return strings.TrimSpace(strings.TrimPrefix(s, pfx))
+		}
+	}
+	return s
+}
+
+func buildDefaultMenuButtons(st *Settings) []MenuButton {
+	btns := []MenuButton{
+		{ID: "btn_shop", Label: stripLeadingSymbol(st.BtnShop), Icon: "🛒", ShowIcon: true, Color: st.BtnShopStyle, Action: "shop", FullWidth: true, Enabled: BoolVal(st.ShowShop, true)},
+		{ID: "btn_orders", Label: stripLeadingSymbol(st.BtnOrders), Icon: "📦", ShowIcon: true, Color: st.BtnOrdersStyle, Action: "orders", Enabled: BoolVal(st.ShowOrders, true)},
+		{ID: "btn_wallet", Label: stripLeadingSymbol(st.BtnWallet), Icon: "💳", ShowIcon: true, Color: st.BtnWalletStyle, Action: "wallet", Enabled: BoolVal(st.ShowWallet, true)},
+		{ID: "btn_quickapp", Label: "افزودن سریع به برنامه", Icon: "📲", ShowIcon: true, Color: "cyan", Action: "quick_app", Enabled: BoolVal(st.QuickAppEnabled, true)},
+		{ID: "btn_help", Label: stripLeadingSymbol(st.BtnHelp), Icon: "📘", ShowIcon: true, Color: st.BtnHelpStyle, Action: "help", Enabled: BoolVal(st.ShowHelp, true)},
+		{ID: "btn_invite", Label: "دعوت از دیگران", Icon: "📨", ShowIcon: true, Color: "purple", Action: "invite", Enabled: true},
+		{ID: "btn_ref", Label: "زیرمجموعه‌گیری", Icon: "👥", ShowIcon: true, Color: st.BtnReferralStyle, Action: "referral", Enabled: st.ReferralEnabled},
+		{ID: "btn_wheel", Label: stripLeadingSymbol(st.BtnWheel), Icon: "🎡", ShowIcon: true, Color: st.BtnWheelStyle, Action: "wheel", Enabled: st.WheelEnabled},
+		{ID: "btn_trial", Label: stripLeadingSymbol(st.BtnTrial), Icon: "⚡", ShowIcon: true, Color: st.BtnTrialStyle, Action: "trial", Enabled: st.TrialEnabled},
+		{ID: "btn_welcome", Label: "خوش‌آمدگویی", Icon: "👋", ShowIcon: true, Color: "", Action: "welcome", Enabled: true},
+		{ID: "btn_rules", Label: "قوانین", Icon: "📜", ShowIcon: true, Color: "", Action: "rules", Enabled: true},
+		{ID: "btn_support", Label: stripLeadingSymbol(st.BtnSupport), Icon: "💬", ShowIcon: true, Color: st.BtnSupportStyle, Action: "support", Enabled: BoolVal(st.ShowSupport, true)},
+		{ID: "btn_admin", Label: "پنل مدیریت ادمین", Icon: "⚙️", ShowIcon: true, Color: st.BtnAdminStyle, Action: "admin", FullWidth: true, AdminOnly: true, Enabled: true},
+	}
+	for i, cb := range st.CustomButtons {
+		if strings.TrimSpace(cb.Label) == "" {
+			continue
+		}
+		act := "custom_text"
+		if cb.Kind == "url" {
+			act = "custom_url"
+		}
+		btns = append(btns, MenuButton{
+			ID: fmt.Sprintf("btn_c_%d", i+1), Label: strings.TrimSpace(cb.Label),
+			Icon: "🔗", ShowIcon: false, Color: cb.Style, Action: act, Payload: cb.Value, Enabled: true,
+		})
+	}
+	return btns
 }
 
 func (s *Store) GetSettings() Settings {
@@ -1328,8 +1505,8 @@ func (s *Store) ListStockItems(productID int64) ([]StockItem, error) {
 	return out, nil
 }
 
-func (s *Store) DeleteStockItem(id int64) error {
-	_, err := s.db.Exec("DELETE FROM stock_items WHERE id=? AND sold=0", id)
+func (s *Store) DeleteStockItem(botID, id int64) error {
+	_, err := s.db.Exec("DELETE FROM stock_items WHERE id=? AND sold=0 AND product_id IN (SELECT id FROM products WHERE bot_id=?)", id, normBotID(botID))
 	return err
 }
 
@@ -1399,8 +1576,11 @@ func (s *Store) GetUser(botID, id int64) (*User, error) {
 
 func (s *Store) ListUsers(botID int64, query string, limit, offset int) ([]User, int, error) {
 	botID = normBotID(botID)
-	if limit <= 0 || limit > 100 {
-		limit = 30
+	if limit <= 0 {
+		limit = 50
+	}
+	if limit > 10000 {
+		limit = 10000
 	}
 	where := " WHERE u.bot_id = ?"
 	args := []any{botID}
@@ -1455,6 +1635,26 @@ func (s *Store) SetUserGroup(botID, userID, groupID int64) error {
 func (s *Store) AcceptUserRules(botID, id int64) error {
 	_, err := s.db.Exec("UPDATE users SET rules_accepted=1 WHERE bot_id=? AND id=?", normBotID(botID), id)
 	return err
+}
+
+func (s *Store) ListReferredUsers(botID, referrerID int64, limit int) ([]User, error) {
+	botID = normBotID(botID)
+	if limit <= 0 || limit > 30 {
+		limit = 10
+	}
+	rows, err := s.db.Query("SELECT id, username, full_name, created_at FROM users WHERE bot_id=? AND referred_by=? ORDER BY created_at DESC LIMIT ?", botID, referrerID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []User{}
+	for rows.Next() {
+		var u User
+		if rows.Scan(&u.ID, &u.Username, &u.FullName, &u.CreatedAt) == nil {
+			out = append(out, u)
+		}
+	}
+	return out, nil
 }
 
 func (s *Store) SetUserReferrerIfEmpty(botID, userID, referrerID int64) (bool, error) {
@@ -1546,14 +1746,48 @@ func (s *Store) SetUserBlocked(botID, id int64, blocked bool) error {
 	return err
 }
 
+func (s *Store) UpdateUser(botID, id int64, fullName, username string, balanceIRR int64, groupID int64, trialUsed int, blocked bool) error {
+	botID = normBotID(botID)
+	if balanceIRR < 0 { balanceIRR = 0 }
+	if trialUsed < 0 { trialUsed = 0 }
+	_, err := s.db.Exec(`UPDATE users SET full_name=?, username=?, balance_irr=?, group_id=?, trial_used=?, blocked=? WHERE bot_id=? AND id=?`,
+		strings.TrimSpace(fullName), strings.TrimPrefix(strings.TrimSpace(username), "@"),
+		balanceIRR, groupID, trialUsed, b2i(blocked), botID, id)
+	return err
+}
+
+func (s *Store) DeleteUser(botID, id int64) error {
+	botID = normBotID(botID)
+	_, _ = s.db.Exec("DELETE FROM orders WHERE bot_id=? AND user_id=?", botID, id)
+	_, _ = s.db.Exec("DELETE FROM payments WHERE bot_id=? AND user_id=?", botID, id)
+	_, _ = s.db.Exec("DELETE FROM tickets WHERE bot_id=? AND user_id=?", botID, id)
+	_, err := s.db.Exec("DELETE FROM users WHERE bot_id=? AND id=?", botID, id)
+	return err
+}
+
+func (s *Store) DeleteOrder(botID, id int64) error {
+	_, err := s.db.Exec("DELETE FROM orders WHERE id=? AND bot_id=?", id, normBotID(botID))
+	return err
+}
+
+func (s *Store) GetUserLastWheelAt(botID, id int64) int64 {
+	var ts int64
+	_ = s.db.QueryRow("SELECT COALESCE(last_wheel_at,0) FROM users WHERE bot_id=? AND id=?", normBotID(botID), id).Scan(&ts)
+	return ts
+}
+
+func (s *Store) SetUserLastWheelAt(botID, id, ts int64) {
+	_, _ = s.db.Exec("UPDATE users SET last_wheel_at=? WHERE bot_id=? AND id=?", ts, normBotID(botID), id)
+}
+
 // ── Orders (Isolated by bot_id) ──
 
 func (s *Store) CreateOrder(o *Order) (int64, error) {
 	o.BotID = normBotID(o.BotID)
-	res, err := s.db.Exec(`INSERT INTO orders(bot_id, order_code, user_id, product_id, product_name, product_kind, server_id, amount_irr, amount_usd, status, client_email, client_uuid, sub_id, sub_url, delivered_data, expires_at, created_at)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+	res, err := s.db.Exec(`INSERT INTO orders(bot_id, order_code, user_id, product_id, product_name, product_kind, server_id, amount_irr, amount_usd, status, client_email, client_uuid, sub_id, sub_url, delivered_data, expires_at, created_by_admin_id, created_at)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		o.BotID, o.OrderCode, o.UserID, o.ProductID, o.ProductName, o.ProductKind, o.ServerID, o.AmountIRR, o.AmountUSD,
-		o.Status, o.ClientEmail, o.ClientUUID, o.SubID, o.SubURL, o.DeliveredData, o.ExpiresAt, time.Now().Unix())
+		o.Status, o.ClientEmail, o.ClientUUID, o.SubID, o.SubURL, o.DeliveredData, o.ExpiresAt, o.CreatedByAdminID, time.Now().Unix())
 	if err != nil {
 		return 0, err
 	}
@@ -1586,8 +1820,11 @@ func (s *Store) GetOrder(id int64) (*Order, error) {
 
 func (s *Store) ListOrders(botID, userID int64, limit int) ([]Order, error) {
 	botID = normBotID(botID)
-	if limit <= 0 || limit > 200 {
+	if limit <= 0 {
 		limit = 50
+	}
+	if limit > 10000 {
+		limit = 10000
 	}
 	q := `SELECT o.id, o.bot_id, o.order_code, o.user_id, COALESCE(u.username,''), o.product_id, o.product_name, o.product_kind, o.server_id,
 		o.amount_irr, o.amount_usd, o.status, o.client_email, o.client_uuid, o.sub_id, o.sub_url, o.delivered_data, o.expires_at, o.created_at

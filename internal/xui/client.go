@@ -1020,3 +1020,54 @@ func FetchRawConfigLines(subURL, socksProxy string) []string {
 	}
 	return out
 }
+
+// DeleteClient removes a client from 3X-UI (supports both Bearer Token API and standard 3X-UI).
+func (c *Client) DeleteClient(inboundIDs []int, uuid, email string) error {
+	useBearer, err := c.ensureAuth()
+	if err != nil {
+		return err
+	}
+	if useBearer && strings.TrimSpace(email) != "" {
+		req, err := http.NewRequest("POST", c.BaseURL+"/panel/api/clients/del/"+url.PathEscape(email), bytes.NewReader([]byte("{}")))
+		if err == nil {
+			c.applyHeaders(req, true)
+			if resp, derr := c.HTTP.Do(req); derr == nil {
+				body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+				resp.Body.Close()
+				var out struct {
+					Success bool `json:"success"`
+				}
+				if resp.StatusCode == 200 && json.Unmarshal(body, &out) == nil && out.Success {
+					return nil
+				}
+			}
+		}
+	}
+	if uuid == "" || len(inboundIDs) == 0 {
+		return nil
+	}
+	deleted := 0
+	var lastErr error
+	for _, inbID := range inboundIDs {
+		delURL := fmt.Sprintf("%s/panel/api/inbounds/%d/delClient/%s", c.BaseURL, inbID, url.PathEscape(uuid))
+		req, err := http.NewRequest("POST", delURL, nil)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		c.applyHeaders(req, useBearer)
+		resp, err := c.HTTP.Do(req)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		resp.Body.Close()
+		if resp.StatusCode == 200 {
+			deleted++
+		}
+	}
+	if deleted == 0 && lastErr != nil {
+		return lastErr
+	}
+	return nil
+}

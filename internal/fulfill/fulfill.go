@@ -302,11 +302,13 @@ func (s *Service) AddOrderVolume(orderID int64, addGB int) (*db.Order, error) {
 	cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
 	var curTotal int64
 	var curExpMs int64 = ord.ExpiresAt * 1000
-	if tr, terr := cli.GetClientTraffic(ord.ClientEmail); terr == nil {
-		curTotal = tr.Total
-		if tr.ExpiryTime > 0 {
-			curExpMs = tr.ExpiryTime
-		}
+	tr, terr := cli.GetClientTraffic(ord.ClientEmail)
+	if terr != nil {
+		return nil, fmt.Errorf("خطا در خواندن حجم فعلی از 3X-UI (عملیات متوقف شد تا حجم قبلی پاک نشود): %w", terr)
+	}
+	curTotal = tr.Total
+	if tr.ExpiryTime > 0 {
+		curExpMs = tr.ExpiryTime
 	}
 	newTotal := curTotal + int64(addGB)*1024*1024*1024
 	st := s.Store.GetBotSettings(ord.BotID)
@@ -552,4 +554,37 @@ func (s *Service) SettlePayment(payID int64, note string) (*db.Payment, error) {
 		))
 	}
 	return pay, nil
+}
+
+func (s *Service) DeleteOrderService(botID, orderID int64) error {
+	ord, err := s.Store.GetOrder(orderID)
+	if err != nil || ord.BotID != botID {
+		return fmt.Errorf("سفارش یافت نشد")
+	}
+	if ord.ProductKind == "vpn_3xui" && ord.ServerID > 0 && (ord.ClientEmail != "" || ord.ClientUUID != "") {
+		if srv, serr := s.Store.GetServer(ord.ServerID, true); serr == nil {
+			inbIDs := ParseInboundIDs("", srv.InboundsJSON)
+			if ord.ProductID > 0 {
+				if prod, perr := s.Store.GetProduct(ord.ProductID); perr == nil {
+					inbIDs = ParseInboundIDs(prod.InboundIDs, srv.InboundsJSON)
+				}
+			}
+			cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
+			_ = cli.DeleteClient(inbIDs, ord.ClientUUID, ord.ClientEmail)
+		}
+	}
+	return s.Store.DeleteOrder(botID, orderID)
+}
+
+func (s *Service) DeleteUserAndServices(botID, userID int64, removeXUI bool) error {
+	if removeXUI {
+		if ords, err := s.Store.ListOrders(botID, userID, 200); err == nil {
+			for _, o := range ords {
+				if o.ProductKind == "vpn_3xui" && o.Status == "active" {
+					_ = s.DeleteOrderService(botID, o.ID)
+				}
+			}
+		}
+	}
+	return s.Store.DeleteUser(botID, userID)
 }

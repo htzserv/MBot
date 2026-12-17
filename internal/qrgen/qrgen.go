@@ -7,6 +7,7 @@ import (
 	"image/draw"
 	_ "image/jpeg"
 	"image/png"
+	"math"
 	"os"
 	"strings"
 
@@ -14,10 +15,44 @@ import (
 )
 
 type Options struct {
-	BgPath    string // optional path to uploaded background image (PNG/JPEG)
-	Position  string // "center" | "top" | "bottom"
-	SizePct   int    // 35..80 (% of min(bgWidth, bgHeight))
-	Padding   int    // white frame padding around QR (px)
+	BgPath   string // optional path to uploaded background image (PNG/JPEG)
+	Template string // "" | "custom" | "cyber_dark" | "midnight_gold" | "emerald_mesh" | "royal_purple" | "crimson_neon" | "ocean_wave" | "sunset_glow" | "clean_light"
+	Position string // "center" | "top" | "bottom"
+	SizePct  int    // 30..82 (% of min(bgWidth, bgHeight))
+	Padding  int    // white frame padding around QR (px)
+}
+
+func IsPresetTemplate(tpl string) bool {
+	switch strings.ToLower(strings.TrimSpace(tpl)) {
+	case "cyber_dark", "midnight_gold", "emerald_mesh", "royal_purple", "crimson_neon", "ocean_wave", "sunset_glow", "clean_light":
+		return true
+	}
+	return false
+}
+
+func clampByte(v int) uint8 {
+	if v < 0 {
+		return 0
+	}
+	if v > 255 {
+		return 255
+	}
+	return uint8(v)
+}
+
+func blendPixel(dst *image.RGBA, x, y int, col color.RGBA) {
+	b := dst.Bounds()
+	if x < b.Min.X || x >= b.Max.X || y < b.Min.Y || y >= b.Max.Y || col.A == 0 {
+		return
+	}
+	a := float64(col.A) / 255.0
+	c := dst.RGBAAt(x, y)
+	dst.SetRGBA(x, y, color.RGBA{
+		R: uint8(float64(c.R)*(1-a) + float64(col.R)*a),
+		G: uint8(float64(c.G)*(1-a) + float64(col.G)*a),
+		B: uint8(float64(c.B)*(1-a) + float64(col.B)*a),
+		A: 255,
+	})
 }
 
 func fillRoundedRect(dst *image.RGBA, rect image.Rectangle, radius int, col color.RGBA) {
@@ -53,10 +88,165 @@ func fillRoundedRect(dst *image.RGBA, rect image.Rectangle, radius int, col colo
 				inside = dx*dx+dy*dy <= r2
 			}
 			if inside {
-				dst.SetRGBA(x, y, col)
+				if col.A == 255 {
+					dst.SetRGBA(x, y, col)
+				} else {
+					blendPixel(dst, x, y, col)
+				}
 			}
 		}
 	}
+}
+
+func drawCornerBrackets(dst *image.RGBA, w, h, pad, length, thick int, col color.RGBA) {
+	fill := func(x0, y0, x1, y1 int) {
+		for y := y0; y < y1; y++ {
+			for x := x0; x < x1; x++ {
+				blendPixel(dst, x, y, col)
+			}
+		}
+	}
+	fill(pad, pad, pad+length, pad+thick)
+	fill(pad, pad, pad+thick, pad+length)
+	fill(w-pad-length, pad, w-pad, pad+thick)
+	fill(w-pad-thick, pad, w-pad, pad+length)
+	fill(pad, h-pad-thick, pad+length, h-pad)
+	fill(pad, h-pad-length, pad+thick, h-pad)
+	fill(w-pad-length, h-pad-thick, w-pad, h-pad)
+	fill(w-pad-thick, h-pad-length, w-pad, h-pad)
+}
+
+func drawBorderRect(dst *image.RGBA, w, h, pad, thick int, col color.RGBA) {
+	for t := 0; t < thick; t++ {
+		for x := pad; x < w-pad; x++ {
+			blendPixel(dst, x, pad+t, col)
+			blendPixel(dst, x, h-pad-1-t, col)
+		}
+		for y := pad; y < h-pad; y++ {
+			blendPixel(dst, pad+t, y, col)
+			blendPixel(dst, w-pad-1-t, y, col)
+		}
+	}
+}
+
+func drawConcentricRings(dst *image.RGBA, w, h int, col color.RGBA) {
+	cx, cy := float64(w)/2, float64(h)/2
+	radii := []float64{255, 310, 365}
+	for y := 0; y < h; y++ {
+		dy := float64(y) - cy
+		for x := 0; x < w; x++ {
+			dx := float64(x) - cx
+			d := math.Sqrt(dx*dx + dy*dy)
+			for _, r := range radii {
+				if math.Abs(d-r) < 1.1 {
+					blendPixel(dst, x, y, col)
+					break
+				}
+			}
+		}
+	}
+}
+
+func drawWaveLines(dst *image.RGBA, w, h int, col color.RGBA) {
+	for k := 0; k < 6; k++ {
+		baseY := 90.0 + float64(k)*110.0
+		amp := 22.0 + float64(k%3)*8.0
+		freq := 0.011 + float64(k%2)*0.004
+		phase := float64(k) * 0.9
+		for x := 0; x < w; x++ {
+			y := int(baseY + math.Sin(float64(x)*freq+phase)*amp)
+			blendPixel(dst, x, y, col)
+			blendPixel(dst, x, y+1, col)
+		}
+	}
+}
+
+func renderPresetBackground(tpl string) *image.RGBA {
+	const w, h = 720, 720
+	dst := image.NewRGBA(image.Rect(0, 0, w, h))
+
+	type pal struct {
+		baseR, baseG, baseB int
+		gradR, gradG, gradB int
+		g1R, g1G, g1B       int
+		g2R, g2G, g2B       int
+		pattern             string // "grid" | "rings" | "waves" | "diag"
+		patCol, bracketCol  color.RGBA
+	}
+	var p pal
+	switch strings.ToLower(strings.TrimSpace(tpl)) {
+	case "midnight_gold":
+		p = pal{10, 10, 14, 10, 8, 10, 225, 165, 38, 155, 85, 22, "rings", color.RGBA{250, 204, 21, 34}, color.RGBA{250, 204, 21, 230}}
+	case "emerald_mesh":
+		p = pal{5, 16, 18, 6, 18, 18, 16, 185, 129, 14, 125, 160, "grid", color.RGBA{52, 211, 153, 22}, color.RGBA{52, 211, 153, 225}}
+	case "royal_purple":
+		p = pal{14, 8, 28, 18, 8, 30, 168, 85, 247, 236, 72, 153, "rings", color.RGBA{216, 180, 254, 34}, color.RGBA{192, 132, 252, 230}}
+	case "crimson_neon":
+		p = pal{16, 8, 12, 12, 6, 10, 244, 63, 94, 249, 115, 22, "diag", color.RGBA{251, 113, 133, 24}, color.RGBA{244, 63, 94, 235}}
+	case "ocean_wave":
+		p = pal{6, 18, 36, 4, 22, 34, 14, 165, 233, 56, 189, 248, "waves", color.RGBA{125, 211, 252, 34}, color.RGBA{56, 189, 248, 230}}
+	case "sunset_glow":
+		p = pal{26, 12, 28, 18, 10, 16, 251, 146, 60, 236, 72, 153, "waves", color.RGBA{253, 186, 116, 32}, color.RGBA{251, 146, 60, 230}}
+	case "clean_light":
+		p = pal{238, 244, 252, -10, -8, -4, -22, -6, 8, -14, -14, 10, "grid", color.RGBA{15, 23, 42, 14}, color.RGBA{2, 132, 199, 215}}
+	default: // cyber_dark
+		p = pal{8, 13, 28, 8, 10, 22, 14, 118, 170, 72, 48, 155, "grid", color.RGBA{148, 163, 184, 18}, color.RGBA{56, 189, 248, 225}}
+	}
+
+	fw, fh := float64(w), float64(h)
+	for y := 0; y < h; y++ {
+		t := float64(y) / fh
+		for x := 0; x < w; x++ {
+			r := p.baseR + int(float64(p.gradR)*t)
+			g := p.baseG + int(float64(p.gradG)*t)
+			b := p.baseB + int(float64(p.gradB)*t)
+			dx1, dy1 := (float64(x)-fw*0.82)/(fw*0.58), (float64(y)-fh*0.16)/(fh*0.58)
+			if d1 := 1.0 - math.Sqrt(dx1*dx1+dy1*dy1); d1 > 0 {
+				d1 *= d1
+				r += int(float64(p.g1R) * d1)
+				g += int(float64(p.g1G) * d1)
+				b += int(float64(p.g1B) * d1)
+			}
+			dx2, dy2 := (float64(x)-fw*0.18)/(fw*0.60), (float64(y)-fh*0.84)/(fh*0.60)
+			if d2 := 1.0 - math.Sqrt(dx2*dx2+dy2*dy2); d2 > 0 {
+				d2 *= d2
+				r += int(float64(p.g2R) * d2)
+				g += int(float64(p.g2G) * d2)
+				b += int(float64(p.g2B) * d2)
+			}
+			dst.SetRGBA(x, y, color.RGBA{clampByte(r), clampByte(g), clampByte(b), 255})
+		}
+	}
+
+	switch p.pattern {
+	case "rings":
+		drawConcentricRings(dst, w, h, p.patCol)
+	case "waves":
+		drawWaveLines(dst, w, h, p.patCol)
+	case "diag":
+		for y := 0; y < h; y++ {
+			for x := 0; x < w; x++ {
+				if (x+y)%38 == 0 {
+					blendPixel(dst, x, y, p.patCol)
+				}
+			}
+		}
+	default: // grid
+		for x := 0; x < w; x += 36 {
+			for y := 0; y < h; y++ {
+				blendPixel(dst, x, y, p.patCol)
+			}
+		}
+		for y := 0; y < h; y += 36 {
+			for x := 0; x < w; x++ {
+				blendPixel(dst, x, y, p.patCol)
+			}
+		}
+	}
+
+	drawBorderRect(dst, w, h, 26, 2, color.RGBA{p.bracketCol.R, p.bracketCol.G, p.bracketCol.B, 68})
+	drawCornerBrackets(dst, w, h, 46, 52, 4, p.bracketCol)
+	return dst
 }
 
 func resizeNearest(src image.Image, newW, newH int) *image.RGBA {
@@ -73,32 +263,32 @@ func resizeNearest(src image.Image, newW, newH int) *image.RGBA {
 	return dst
 }
 
-// GeneratePNG creates a crisp QR code PNG; if BgPath is set and readable, composites the QR
-// inside a rounded white card onto the custom background image.
 func GeneratePNG(content string, opt Options) ([]byte, error) {
-	if strings.TrimSpace(opt.BgPath) == "" {
-		return qrcode.Encode(content, qrcode.Medium, 380)
+	var bgImg image.Image
+	tpl := strings.ToLower(strings.TrimSpace(opt.Template))
+	if (tpl == "" || tpl == "custom") && strings.TrimSpace(opt.BgPath) != "" {
+		if rawBg, err := os.ReadFile(opt.BgPath); err == nil && len(rawBg) >= 32 {
+			if dec, _, derr := image.Decode(bytes.NewReader(rawBg)); derr == nil {
+				bgImg = dec
+			}
+		}
 	}
-	rawBg, err := os.ReadFile(opt.BgPath)
-	if err != nil || len(rawBg) < 32 {
-		return qrcode.Encode(content, qrcode.Medium, 380)
+	if bgImg == nil && IsPresetTemplate(tpl) {
+		bgImg = renderPresetBackground(tpl)
 	}
-	bgImg, _, err := image.Decode(bytes.NewReader(rawBg))
-	if err != nil {
+	if bgImg == nil {
 		return qrcode.Encode(content, qrcode.Medium, 380)
 	}
 
 	b := bgImg.Bounds()
 	bw, bh := b.Dx(), b.Dy()
-	// Clamp huge backgrounds to max 1080px on longest side so Telegram sendPhoto is instant
-	maxDim := 1080
-	if bw > maxDim || bh > maxDim {
+	if bw > 1080 || bh > 1080 {
 		if bw >= bh {
-			bh = (bh * maxDim) / bw
-			bw = maxDim
+			bh = (bh * 1080) / bw
+			bw = 1080
 		} else {
-			bw = (bw * maxDim) / bh
-			bh = maxDim
+			bw = (bw * 1080) / bh
+			bh = 1080
 		}
 		bgImg = resizeNearest(bgImg, bw, bh)
 		b = bgImg.Bounds()
@@ -109,7 +299,7 @@ func GeneratePNG(content string, opt Options) ([]byte, error) {
 
 	pct := opt.SizePct
 	if pct < 30 || pct > 82 {
-		pct = 54
+		pct = 56
 	}
 	minSide := bw
 	if bh < minSide {
@@ -137,8 +327,7 @@ func GeneratePNG(content string, opt Options) ([]byte, error) {
 	if pad < 8 || pad > 44 {
 		pad = 18
 	}
-	cardW := qrSize + pad*2
-	cardH := qrSize + pad*2
+	cardW, cardH := qrSize+pad*2, qrSize+pad*2
 	if cardW > bw-8 {
 		cardW = bw - 8
 	}
@@ -146,19 +335,12 @@ func GeneratePNG(content string, opt Options) ([]byte, error) {
 		cardH = bh - 8
 	}
 
-	cx := (bw - cardW) / 2
-	cy := (bh - cardH) / 2
+	cx, cy := (bw-cardW)/2, (bh-cardH)/2
 	switch strings.ToLower(strings.TrimSpace(opt.Position)) {
 	case "top":
 		cy = bh / 10
-		if cy < 12 {
-			cy = 12
-		}
 	case "bottom":
 		cy = bh - cardH - bh/10
-		if cy < 12 {
-			cy = 12
-		}
 	}
 	if cy+cardH > bh-6 {
 		cy = bh - cardH - 6
@@ -167,14 +349,10 @@ func GeneratePNG(content string, opt Options) ([]byte, error) {
 		cy = 6
 	}
 
-	// Subtle dark border + crisp white rounded card so QR always scans on any dark/colorful background
-	outerRect := image.Rect(cx-3, cy-3, cx+cardW+3, cy+cardH+3)
-	fillRoundedRect(canvas, outerRect, 22, color.RGBA{R: 15, G: 23, B: 42, A: 185})
-	cardRect := image.Rect(cx, cy, cx+cardW, cy+cardH)
-	fillRoundedRect(canvas, cardRect, 18, color.RGBA{R: 255, G: 255, B: 255, A: 255})
-
-	qrDest := image.Rect(cx+(cardW-qrSize)/2, cy+(cardH-qrSize)/2, cx+(cardW+qrSize)/2, cy+(cardH+qrSize)/2)
-	draw.Draw(canvas, qrDest, qrImg, qrImg.Bounds().Min, draw.Over)
+	// Soft drop shadow + white rounded card
+	fillRoundedRect(canvas, image.Rect(cx-6, cy-4, cx+cardW+6, cy+cardH+8), 24, color.RGBA{5, 10, 22, 130})
+	fillRoundedRect(canvas, image.Rect(cx, cy, cx+cardW, cy+cardH), 18, color.RGBA{255, 255, 255, 255})
+	draw.Draw(canvas, image.Rect(cx+(cardW-qrSize)/2, cy+(cardH-qrSize)/2, cx+(cardW+qrSize)/2, cy+(cardH+qrSize)/2), qrImg, qrImg.Bounds().Min, draw.Over)
 
 	var out bytes.Buffer
 	if err := png.Encode(&out, canvas); err != nil {

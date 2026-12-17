@@ -414,7 +414,7 @@ tr:last-child td { border-bottom: 0; }
 }
 
 
-/* v0.4.1 Airy Single-Focus Page Polish */
+/* v0.6.1 Airy Single-Focus Page Polish */
 .page-wrap { max-width: 1120px; }
 .page-narrow { max-width: 780px; }
 .page-desc { font-size: 12.5px; color: var(--mut); margin: -4px 0 16px; line-height: 1.7; }
@@ -425,7 +425,7 @@ tr:last-child td { border-bottom: 0; }
 .filter-pills .btn.active { background: var(--ac-s); color: var(--ac); border-color: var(--bd-hi); }
 
 
-/* v0.4.1 Analytics Chart & Ctrl+K Command Palette */
+/* v0.6.1 Analytics Chart & Ctrl+K Command Palette */
 .an-chart { display: flex; align-items: flex-end; gap: 8px; height: 140px; padding: 14px 8px 4px; background: var(--sf3); border: 1px solid var(--bd); border-radius: 12px; }
 .an-col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 5px; height: 100%; justify-content: flex-end; min-width: 0; }
 .an-bar-wrap { width: 100%; max-width: 34px; flex: 1; display: flex; align-items: flex-end; }
@@ -435,6 +435,86 @@ tr:last-child td { border-bottom: 0; }
 .cmdk-list { max-height: 300px; overflow-y: auto; margin-top: 10px; display: flex; flex-direction: column; gap: 4px; }
 .cmdk-item { width: 100%; display: flex; align-items: center; justify-content: space-between; padding: 9px 12px; border: 1px solid transparent; border-radius: 9px; background: var(--sf3); color: var(--tx); font-size: 12.8px; font-weight: 600; cursor: pointer; text-align: start; }
 .cmdk-item:hover { background: var(--ac-s); border-color: var(--bd-hi); color: var(--ac); }
+
+
+/* v0.6.1 Interactive Dynamic Menu Button Builder */
+.mb-btn-chip {
+  cursor: pointer; position: relative; transition: transform .12s ease, box-shadow .15s ease, outline .15s ease;
+  user-select: none;
+}
+.mb-btn-chip:hover { transform: translateY(-1px); filter: brightness(1.08); }
+.mb-btn-chip.selected { outline: 2.5px solid #facc15; outline-offset: 2px; box-shadow: 0 0 18px rgba(250,204,21,.45); }
+.mb-btn-chip.disabled-btn { opacity: .42; border-style: dashed !important; }
+.mb-btn-chip.full-row { grid-column: 1 / -1 !important; }
+.mb-color-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
+.mb-col-opt {
+  padding: 8px 6px; border-radius: 9px; border: 1.5px solid var(--bd); background: var(--sf3);
+  color: var(--tx2); font-size: 11.5px; font-weight: 800; cursor: pointer; text-align: center;
+}
+.mb-col-opt.active { outline: 2px solid var(--ac); outline-offset: 1px; }
+.mb-col-opt.c-primary { background: #2563eb; border-color: #3b82f6; color: #fff; }
+.mb-col-opt.c-success { background: #059669; border-color: #10b981; color: #fff; }
+.mb-col-opt.c-danger  { background: #dc2626; border-color: #ef4444; color: #fff; }
+.mb-icon-grid { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+.mb-ico-pick {
+  width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--bd); background: var(--sf3);
+  display: grid; place-items: center; cursor: pointer; font-size: 15px;
+}
+.mb-ico-pick:hover, .mb-ico-pick.active { border-color: var(--ac); background: var(--ac-s); }
+.mb-op-desc {
+  margin-top: 7px; padding: 9px 11px; border-radius: 10px;
+  background: var(--ac-s); border: 1px solid var(--bd-hi);
+  font-size: 11.8px; color: var(--tx2); line-height: 1.65;
+}
+
+
+/* v0.6.1 Extended 10 Button Colors, Animations, Message Shape Studio & QR Gallery */
+.tg-sim-btn.st-purple { background: linear-gradient(135deg,#7c3aed,#a855f7) !important; border-color: #a855f7 !important; color: #fff !important; }
+.tg-sim-btn.st-amber  { background: linear-gradient(135deg,#d97706,#f59e0b) !important; border-color: #fbbf24 !important; color: #fff !important; }
+.tg-sim-btn.st-yellow { background: linear-gradient(135deg,#ca8a04,#eab308) !important; border-color: #facc15 !important; color: #0f172a !important; }
+.tg-sim-btn.st-cyan   { background: linear-gradient(135deg,#0891b2,#06b6d4) !important; border-color: #22d3ee !important; color: #fff !important; }
+.tg-sim-btn.st-pink   { background: linear-gradient(135deg,#db2777,#ec4899) !important; border-color: #f472b6 !important; color: #fff !important; }
+.tg-sim-btn.st-dark   { background: #090d16 !important; border-color: rgba(148,163,184,.35) !important; color: #f8fafc !important; }
+.mb-btn-chip { overflow: hidden; }
+.mb-btn-chip::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(110deg, transparent 25%, rgba(255,255,255,.22) 50%, transparent 75%);
+  transform: translateX(-120%); transition: transform .55s ease; pointer-events: none;
+}
+.mb-btn-chip:hover::after { transform: translateX(120%); }
+.mb-color-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.mb-col-opt.c-purple { background: #7c3aed; border-color: #a855f7; color: #fff; }
+.mb-col-opt.c-amber  { background: #d97706; border-color: #f59e0b; color: #fff; }
+.mb-col-opt.c-yellow { background: #eab308; border-color: #facc15; color: #0f172a; }
+.mb-col-opt.c-cyan   { background: #0891b2; border-color: #22d3ee; color: #fff; }
+.mb-col-opt.c-pink   { background: #db2777; border-color: #f472b6; color: #fff; }
+.mb-col-opt.c-dark   { background: #090d16; border-color: rgba(148,163,184,.4); color: #f8fafc; }
+
+.qr-tpl-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+.qr-tpl-card {
+  border: 1.5px solid var(--bd); border-radius: 11px; padding: 8px; background: var(--sf3);
+  cursor: pointer; text-align: center; transition: transform .14s ease, border-color .15s ease;
+}
+.qr-tpl-card:hover { transform: translateY(-2px); border-color: var(--bd-hi); }
+.qr-tpl-card.active { border-color: var(--ac); background: var(--ac-s); box-shadow: 0 0 0 2px color-mix(in srgb,var(--ac) 22%,transparent); }
+.qr-tpl-sw {
+  height: 44px; border-radius: 8px; margin-bottom: 6px; display: grid; place-items: center;
+  border: 1px solid rgba(255,255,255,.12);
+}
+.qr-tpl-sw span { width: 20px; height: 20px; border-radius: 5px; background: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.45); }
+.qr-tpl-card b { font-size: 11px; display: block; }
+
+.msg-sim-quote {
+  border-inline-start: 3px solid var(--ac); padding: 6px 10px; border-radius: 6px;
+  background: rgba(56,189,248,.10); margin-top: 6px;
+}
+@keyframes msgPopEff {
+  0% { transform: scale(.96); box-shadow: 0 0 0 0 rgba(56,189,248,.55); }
+  50% { transform: scale(1.015); box-shadow: 0 0 24px 4px rgba(56,189,248,.35); }
+  100% { transform: scale(1); box-shadow: none; }
+}
+.msg-pop-anim { animation: msgPopEff .55s ease; }
+@media (max-width: 640px) { .mb-color-grid { grid-template-columns: repeat(2, 1fr); } .qr-tpl-grid { grid-template-columns: repeat(2, 1fr); } }
 
 </style>
 </head>
@@ -448,7 +528,7 @@ tr:last-child td { border-bottom: 0; }
       <div class="brand-ic">M</div>
       <div>
         <div style="font-weight:800;font-size:16px;" id="auth-brand">MBot NOC</div>
-        <div class="mono" style="font-size:11px;color:var(--mut);" id="auth-ver">v0.4.1 · Go Edition</div>
+        <div class="mono" style="font-size:11px;color:var(--mut);" id="auth-ver">v0.6.1 · Go Edition</div>
       </div>
     </div>
 
@@ -557,7 +637,7 @@ tr:last-child td { border-bottom: 0; }
         <div class="brand-ic" style="width:34px;height:34px;font-size:15px;">M</div>
         <div>
           <div style="font-weight:800;font-size:14px;" id="nav-brand">MBot NOC</div>
-          <div class="mono" style="font-size:10.5px;color:var(--mut);" id="nav-ver">v0.4.1</div>
+          <div class="mono" style="font-size:10.5px;color:var(--mut);" id="nav-ver">v0.6.1</div>
         </div>
       </div>
       <button type="button" class="btn ic sm" id="btn-rail-all" onclick="toggleAllRailGroups()" title="باز / بسته کردن همه دسته‌ها">
@@ -620,7 +700,7 @@ tr:last-child td { border-bottom: 0; }
     <!-- Group 3: Telegram Bot (Each option has its own clean page!) -->
     <div class="rail-grp" data-grp="bot">
       <button type="button" class="rail-h-btn" onclick="toggleRailGroup('bot')">
-        <span class="rail-h-l"><span>ربات تلگرام</span><span class="rail-h-cnt">11</span></span>
+        <span class="rail-h-l"><span>ربات تلگرام</span><span class="rail-h-cnt">18</span></span>
         <svg class="rail-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
       </button>
       <div class="rail-items"><div class="rail-items-in">
@@ -628,13 +708,37 @@ tr:last-child td { border-bottom: 0; }
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
           <span>اتصال و توکن ربات</span>
         </button>
+        <button class="nav-btn" data-t="set:admin_bot" onclick="goSettingsTab('admin_bot')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><circle cx="12" cy="11" r="3"/></svg>
+          <span>ربات ادمین</span>
+        </button>
         <button class="nav-btn" data-t="set:welcome" onclick="goSettingsTab('welcome')">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
           <span>خوش‌آمدگویی و بنر</span>
         </button>
+        <button class="nav-btn" data-t="set:tutorial" onclick="goSettingsTab('tutorial')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+          <span>آموزش اتصال</span>
+        </button>
+        <button class="nav-btn" data-t="set:rules" onclick="goSettingsTab('rules')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          <span>قوانین ربات</span>
+        </button>
+        <button class="nav-btn" data-t="set:wheel" onclick="goSettingsTab('wheel')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/><line x1="12" y1="2" x2="12" y2="9"/><line x1="12" y1="15" x2="12" y2="22"/><line x1="2" y1="12" x2="9" y2="12"/><line x1="15" y1="12" x2="22" y2="12"/></svg>
+          <span>گردونه شانس</span>
+        </button>
+        <button class="nav-btn" data-t="set:quickapp" onclick="goSettingsTab('quickapp')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/><path d="M9 10l3-3 3 3"/><path d="M12 7v7"/></svg>
+          <span>افزودن سریع به برنامه</span>
+        </button>
         <button class="nav-btn" data-t="set:keyboard" onclick="goSettingsTab('keyboard')">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="4" width="20" height="16" rx="2"/><line x1="6" y1="9" x2="6.01" y2="9"/><line x1="10" y1="9" x2="10.01" y2="9"/><line x1="14" y1="9" x2="14.01" y2="9"/><line x1="18" y1="9" x2="18.01" y2="9"/><line x1="7" y1="15" x2="17" y2="15"/></svg>
           <span>کیبورد، دکمه‌ها و رنگ</span>
+        </button>
+        <button class="nav-btn" data-t="set:msg_style" onclick="goSettingsTab('msg_style')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l1.912 5.813a2 2 0 0 0 1.275 1.275L21 12l-5.813 1.912a2 2 0 0 0-1.275 1.275L12 21l-1.912-5.813a2 2 0 0 0-1.275-1.275L3 12l5.813-1.912a2 2 0 0 0 1.275-1.275L12 3z"/></svg>
+          <span>شکل و انیمیشن پیام‌ها</span>
         </button>
         <button class="nav-btn" data-t="set:provisioning" onclick="goSettingsTab('provisioning')">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
@@ -659,6 +763,10 @@ tr:last-child td { border-bottom: 0; }
         <button class="nav-btn" data-t="set:forcejoin" onclick="goSettingsTab('forcejoin')">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
           <span>عضویت اجباری کانال</span>
+        </button>
+        <button class="nav-btn" data-t="set:invite" onclick="goSettingsTab('invite')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
+          <span>دعوت از دیگران</span>
         </button>
         <button class="nav-btn" data-t="set:referral" onclick="goSettingsTab('referral')">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
@@ -782,7 +890,7 @@ tr:last-child td { border-bottom: 0; }
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
           </span>
           <span class="ver-dot" id="nav-ver-dot"></span>
-          <span class="mono" id="nav-ver-lbl">v0.4.1</span>
+          <span class="mono" id="nav-ver-lbl">v0.6.1</span>
           <span class="ver-upd-drawer" id="nav-ver-drawer">
             <span style="opacity:.65">•</span>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
@@ -1099,6 +1207,247 @@ tr:last-child td { border-bottom: 0; }
           </div>
         </div>
 
+
+        <!-- 5.1B Dedicated Admin Bot Section & Per-Admin Profile/Billing/Analytics (v0.6.1) -->
+        <div id="st-pane-admin_bot" class="st-pane">
+          <div class="page-wrap">
+
+            <!-- VIEW A: Admin Bot Operators List & Creation -->
+            <div id="ab-list-view">
+              <div class="card" style="border-color:var(--bd-hi);background:linear-gradient(135deg,var(--ac-s),var(--sf));">
+                <div class="card-b" style="font-size:12.5px;line-height:1.85;">
+                  <b>🤖 مدیریت ادمین‌های ربات (حساب استاندارد آزاد یا شارژی + گزارش کامل عملکرد):</b>
+                  برای هر ادمین می‌توانید <b>اسم و آدرس پنل اختصاصی، سرور اختصاصی، دسترسی‌های مجزا، نوع حساب (آزاد یا نیازمند شارژ با تعرفه اختصاصی هر گیگ و روز)</b> تعریف کنید.
+                  با کلیک روی <b>«ورود به پنل ادمین»</b> در جدول پایین، گزارش کامل عملکرد هر ادمین (یوزرهای ساخته‌شده، تعداد تمدید، حجم تخصیص‌داده‌شده، مصرف واقعی زنده از 3X-UI، نمودار ۷ روزه و ریز فعالیت‌ها) را جداگانه مشاهده و مدیریت کنید.
+                </div>
+              </div>
+
+              <!-- Operators Table (Top & Prominent!) -->
+              <div class="card">
+                <div class="card-h">
+                  <div class="card-t">لیست ادمین‌های ربات (برای مشاهده گزارش و مدیریت هر ادمین رویش کلیک کنید)</div>
+                  <div style="display:flex;gap:7px;">
+                    <button type="button" class="btn pri sm" onclick="$('ab-create-card').classList.toggle('hidden')">+ افزودن ادمین جدید</button>
+                    <button type="button" class="btn sm" onclick="loadAdminBotOps()">↻</button>
+                  </div>
+                </div>
+                <div class="tbl-wrap">
+                  <table>
+                    <thead><tr><th>ادمین و پنل</th><th>حساب و موجودی</th><th>عملکرد ۷ روز اخیر</th><th>آیدی تلگرام / کد</th><th>وضعیت</th><th>عملیات</th></tr></thead>
+                    <tbody id="tb-ab-ops"></tbody>
+                  </table>
+                </div>
+              </div>
+
+              <!-- Add New Admin Bot Operator (Collapsible Clean Form) -->
+              <div id="ab-create-card" class="card hidden">
+                <div class="card-h">
+                  <div class="card-t">افزودن ادمین جدید به ربات ادمین</div>
+                  <button type="button" class="btn sm" onclick="$('ab-create-card').classList.add('hidden')">بستن</button>
+                </div>
+                <div class="card-b">
+                  <div class="grid3">
+                    <div class="field"><label>نام نمایشی ادمین</label><input id="ab-name" class="inp" placeholder="مثلاً: ادمین فروش ۱"></div>
+                    <div class="field"><label>اسم پنل اختصاصی (اختیاری)</label><input id="ab-pname" class="inp" placeholder="مثلاً: DedNet VIP"></div>
+                    <div class="field"><label>آدرس پنل اختصاصی (اختیاری)</label><input id="ab-purl" class="inp mono" placeholder="https://panel1.domain.com"></div>
+                  </div>
+                  <div class="grid3">
+                    <div class="field"><label>آیدی عددی تلگرام (اتومات باز می‌شود)</label><input id="ab-tgid" type="number" class="inp mono" placeholder="مثلاً 123456789"></div>
+                    <div class="field"><label>ایمیل فعال‌سازی (اختیاری)</label><input id="ab-email" type="email" class="inp mono" placeholder="staff@domain.com"></div>
+                    <div class="field"><label>کد فعال‌سازی (خالی = خودکار)</label><input id="ab-code" class="inp mono" placeholder="ADM-XXXX-XXXX"></div>
+                  </div>
+                  <div class="grid2">
+                    <div class="field">
+                      <label>سرور 3X-UI مجاز برای این ادمین</label>
+                      <select id="ab-srv" class="sel"><option value="0">همه سرورهای این ربات</option></select>
+                    </div>
+                    <div class="field">
+                      <label>نوع حساب مالی (نیاز به شارژ یا استاندارد)</label>
+                      <select id="ab-bmode" class="sel" onchange="$('ab-prepaid-box').classList.toggle('hidden', this.value!=='prepaid')">
+                        <option value="standard">استاندارد (آزاد — بدون نیاز به شارژ برای ساخت و تمدید)</option>
+                        <option value="prepaid">شارژی (Prepaid — کسر خودکار از کیف پول ادمین)</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div id="ab-prepaid-box" class="hidden" style="padding:12px;border-radius:11px;background:var(--sf3);border:1px solid var(--bd-hi);margin-bottom:12px;">
+                    <div style="font-size:12px;font-weight:800;color:var(--ac);margin-bottom:8px;">تعرفه و شارژ اولیه اختصاصی این ادمین (تومان)</div>
+                    <div class="grid4" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;">
+                      <div class="field" style="margin:0;"><label>شارژ اولیه (تومان)</label><input id="ab-bal" type="number" class="inp mono" value="500000"></div>
+                      <div class="field" style="margin:0;"><label>قیمت هر گیگ (GB)</label><input id="ab-pgb" type="number" class="inp mono" value="3000"></div>
+                      <div class="field" style="margin:0;"><label>قیمت هر روز</label><input id="ab-pday" type="number" class="inp mono" value="1000"></div>
+                      <div class="field" style="margin:0;"><label>هزینه پایه ساخت</label><input id="ab-bfee" type="number" class="inp mono" value="0"></div>
+                    </div>
+                  </div>
+
+                  <label class="chk"><span>باز شدن خودکار ربات ادمین هنگام /start</span><input type="checkbox" id="ab-auto" checked></label>
+                  <div class="perm-grid">
+                    <label class="chk" style="margin:0;"><span>مدیر کل (همه دسترسی‌ها)</span><input type="checkbox" id="ab-sa" onchange="toggleAbSuper(this)"></label>
+                    <label class="chk" style="margin:0;"><span>ساخت یوزر / از لینک</span><input type="checkbox" id="ab-p-cr" checked></label>
+                    <label class="chk" style="margin:0;"><span>مدیریت کلاینت‌ها</span><input type="checkbox" id="ab-p-mg" checked></label>
+                    <label class="chk" style="margin:0;"><span>افزودن حجم (GB)</span><input type="checkbox" id="ab-p-vol" checked></label>
+                    <label class="chk" style="margin:0;"><span>افزودن زمان / تمدید</span><input type="checkbox" id="ab-p-day" checked></label>
+                    <label class="chk" style="margin:0;"><span>ریست حجم مصرفی</span><input type="checkbox" id="ab-p-rst" checked></label>
+                    <label class="chk" style="margin:0;"><span>تعویض UUID و لینک</span><input type="checkbox" id="ab-p-rot" checked></label>
+                    <label class="chk" style="margin:0;"><span>حذف کلاینت</span><input type="checkbox" id="ab-p-del" checked></label>
+                    <label class="chk" style="margin:0;"><span>تایید فیش مالی</span><input type="checkbox" id="ab-p-py" checked></label>
+                    <label class="chk" style="margin:0;"><span>مدیریت سفارش‌ها</span><input type="checkbox" id="ab-p-or" checked></label>
+                    <label class="chk" style="margin:0;"><span>مدیریت کاربران</span><input type="checkbox" id="ab-p-us" checked></label>
+                    <label class="chk" style="margin:0;"><span>پیام همگانی</span><input type="checkbox" id="ab-p-bc"></label>
+                  </div>
+                  <button type="button" class="btn pri" onclick="addAdminBotOp()">+ ثبت و فعال‌سازی ادمین</button>
+                </div>
+              </div>
+
+              <!-- Global Admin Bot Settings Card -->
+              <div class="card">
+                <div class="card-h"><div class="card-t">تنظیمات عمومی ربات ادمین</div></div>
+                <div class="card-b">
+                  <div class="grid2">
+                    <label class="chk"><span>فعال‌سازی حالت ربات ادمین</span><input type="checkbox" id="st-ab-en" checked></label>
+                    <label class="chk"><span>باز شدن خودکار منوی ادمین روی /start</span><input type="checkbox" id="st-ab-auto" checked></label>
+                  </div>
+                  <div class="field">
+                    <label>پیام خوش‌آمدگویی ربات ادمین (متغیرها: <code>{brand}</code> <code>{name}</code> <code>{id}</code>)</label>
+                    <textarea id="st-ab-wel" class="ta" style="min-height:80px;"></textarea>
+                  </div>
+                  <button type="button" class="btn pri sm" onclick="saveSettings()">ذخیره تنظیمات عمومی</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- VIEW B: Dedicated Per-Admin Profile, 7d/30d/All Analytics, Live Traffic & Settings Tab -->
+            <div id="ab-detail-view" class="hidden">
+              <div class="card" style="border-color:var(--bd-hi);">
+                <div class="card-h">
+                  <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                    <button type="button" class="btn sm" onclick="closeAdminProfile()">‹ بازگشت به لیست ادمین‌ها</button>
+                    <div>
+                      <b id="abd-name" style="font-size:15px;">ادمین</b>
+                      <span class="pill sky" id="abd-mode-pill" style="margin-inline-start:6px;">استاندارد</span>
+                      <div class="mono" style="font-size:11px;color:var(--mut);margin-top:2px;" id="abd-meta"></div>
+                    </div>
+                  </div>
+                  <div style="display:flex;gap:7px;align-items:center;flex-wrap:wrap;">
+                    <span class="pill ok mono" id="abd-bal-pill">موجودی: 0 T</span>
+                    <button type="button" class="btn ok sm" onclick="chargeActiveAdmin()">+/- شارژ کیف پول</button>
+                    <div class="filter-pills">
+                      <button type="button" class="btn sm active" data-adr="7" onclick="setAdminReportRange(7)">۷ روز اخیر</button>
+                      <button type="button" class="btn sm" data-adr="30" onclick="setAdminReportRange(30)">۳۰ روز اخیر</button>
+                      <button type="button" class="btn sm" data-adr="0" onclick="setAdminReportRange(0)">کل تاریخچه</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 6 KPI Cards for THIS Admin -->
+              <div class="kpis" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));margin-bottom:14px;">
+                <div class="kpi"><div class="kpi-l">یوزرهای ساخته‌شده</div><div class="kpi-v mono" id="abd-k-cr">0</div></div>
+                <div class="kpi"><div class="kpi-l">تعداد تمدید / زمان</div><div class="kpi-v mono" id="abd-k-rn">0</div></div>
+                <div class="kpi"><div class="kpi-l">حجم تخصیص‌داده‌شده</div><div class="kpi-v mono" id="abd-k-gb">0 GB</div></div>
+                <div class="kpi">
+                  <div class="kpi-l" style="display:flex;justify-content:space-between;align-items:center;">
+                    <span>مصرف واقعی (3X-UI)</span>
+                    <button type="button" class="btn sm" style="padding:1px 6px;font-size:10px;" id="btn-abd-live" onclick="loadAdminLiveTraffic()">↻ زنده</button>
+                  </div>
+                  <div class="kpi-v mono" id="abd-k-used">—</div>
+                </div>
+                <div class="kpi"><div class="kpi-l">هزینه / شارژ کل</div><div class="kpi-v mono" id="abd-k-sp" style="font-size:16px;">0 T</div></div>
+                <div class="kpi"><div class="kpi-l">عملیات (ریست/لینک/حذف)</div><div class="kpi-v mono" id="abd-k-ops" style="font-size:16px;">0 / 0 / 0</div></div>
+              </div>
+
+              <!-- 7-Day Daily Bar Chart for THIS Admin -->
+              <div class="card">
+                <div class="card-h">
+                  <div class="card-t">نمودار روزانه عملکرد این ادمین (حجم تخصیص‌داده‌شده GB و تعداد ساخت/تمدید)</div>
+                  <span class="pill mono" id="abd-active-cnt">0 سرویس فعال</span>
+                </div>
+                <div class="card-b"><div id="abd-chart" class="an-chart"></div></div>
+              </div>
+
+              <!-- Sub-tabs inside Admin Profile: Activities | Clients | Edit Settings & Billing -->
+              <div class="filter-pills" style="margin-bottom:12px;">
+                <button type="button" class="btn sm active" data-adt="acts" onclick="switchAdminSubTab('acts')">📋 ریز فعالیت‌ها (چه کارهایی کرده)</button>
+                <button type="button" class="btn sm" data-adt="ords" onclick="switchAdminSubTab('ords')">👥 سرویس‌های ساخته‌شده توسط این ادمین</button>
+                <button type="button" class="btn sm" data-adt="cfg" onclick="switchAdminSubTab('cfg')">⚙️ تنظیمات حساب، تعرفه و دسترسی‌ها</button>
+              </div>
+
+              <!-- Sub-tab 1: Detailed Activity Log -->
+              <div id="abd-tab-acts" class="card">
+                <div class="card-h"><div class="card-t">تاریخچه کامل اقدامات این ادمین</div></div>
+                <div class="tbl-wrap">
+                  <table>
+                    <thead><tr><th>زمان</th><th>عملیات</th><th>کاربر مقصد / سرور</th><th>حجم / روز</th><th>مبلغ (تومان)</th><th>توضیح</th></tr></thead>
+                    <tbody id="tb-abd-acts"></tbody>
+                  </table>
+                </div>
+              </div>
+
+              <!-- Sub-tab 2: Orders / Clients created by THIS Admin -->
+              <div id="abd-tab-ords" class="card hidden">
+                <div class="card-h">
+                  <div class="card-t">سرویس‌های ساخته‌شده توسط این ادمین</div>
+                  <button type="button" class="btn sm ok" onclick="loadAdminLiveTraffic()">↻ استعلام مصرف زنده از 3X-UI</button>
+                </div>
+                <div class="tbl-wrap">
+                  <table>
+                    <thead><tr><th>کد / شناسه کلاینت</th><th>مشخصات</th><th>مصرف واقعی زنده</th><th>هزینه</th><th>وضعیت</th><th>حذف</th></tr></thead>
+                    <tbody id="tb-abd-ords"></tbody>
+                  </table>
+                </div>
+              </div>
+
+              <!-- Sub-tab 3: Full Per-Admin Config, Billing Mode, Pricing & Permissions Editor -->
+              <div id="abd-tab-cfg" class="card hidden">
+                <div class="card-h"><div class="card-t">ویرایش تنظیمات، نوع حساب، تعرفه و دسترسی‌های این ادمین</div></div>
+                <div class="card-b">
+                  <div class="grid3">
+                    <div class="field"><label>نام نمایشی ادمین</label><input id="abe-name" class="inp"></div>
+                    <div class="field"><label>اسم پنل اختصاصی</label><input id="abe-pname" class="inp"></div>
+                    <div class="field"><label>آدرس پنل اختصاصی</label><input id="abe-purl" class="inp mono"></div>
+                  </div>
+                  <div class="grid3">
+                    <div class="field"><label>آیدی عددی تلگرام</label><input id="abe-tgid" type="number" class="inp mono"></div>
+                    <div class="field"><label>ایمیل فعال‌سازی</label><input id="abe-email" type="email" class="inp mono"></div>
+                    <div class="field"><label>سرور 3X-UI اختصاصی</label><select id="abe-srv" class="sel"></select></div>
+                  </div>
+                  <div class="grid4" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:12px;">
+                    <div class="field" style="margin:0;">
+                      <label>نوع حساب مالی</label>
+                      <select id="abe-bmode" class="sel">
+                        <option value="standard">استاندارد (آزاد)</option>
+                        <option value="prepaid">نیازمند شارژ (Prepaid)</option>
+                      </select>
+                    </div>
+                    <div class="field" style="margin:0;"><label>قیمت هر گیگ (تومان)</label><input id="abe-pgb" type="number" class="inp mono"></div>
+                    <div class="field" style="margin:0;"><label>قیمت هر روز (تومان)</label><input id="abe-pday" type="number" class="inp mono"></div>
+                    <div class="field" style="margin:0;"><label>هزینه پایه ساخت</label><input id="abe-bfee" type="number" class="inp mono"></div>
+                  </div>
+                  <div class="grid2">
+                    <label class="chk"><span>حساب ادمین فعال باشد</span><input type="checkbox" id="abe-en"></label>
+                    <label class="chk"><span>باز شدن خودکار ربات ادمین روی /start</span><input type="checkbox" id="abe-auto"></label>
+                  </div>
+                  <div class="perm-grid">
+                    <label class="chk" style="margin:0;"><span>مدیر کل (همه دسترسی‌ها)</span><input type="checkbox" id="abe-sa"></label>
+                    <label class="chk" style="margin:0;"><span>ساخت یوزر / از لینک</span><input type="checkbox" id="abe-cr"></label>
+                    <label class="chk" style="margin:0;"><span>مدیریت کلاینت‌ها</span><input type="checkbox" id="abe-mg"></label>
+                    <label class="chk" style="margin:0;"><span>افزودن حجم (GB)</span><input type="checkbox" id="abe-vol"></label>
+                    <label class="chk" style="margin:0;"><span>افزودن زمان / تمدید</span><input type="checkbox" id="abe-day"></label>
+                    <label class="chk" style="margin:0;"><span>ریست حجم مصرفی</span><input type="checkbox" id="abe-rst"></label>
+                    <label class="chk" style="margin:0;"><span>تعویض UUID و لینک</span><input type="checkbox" id="abe-rot"></label>
+                    <label class="chk" style="margin:0;"><span>حذف کلاینت</span><input type="checkbox" id="abe-del"></label>
+                    <label class="chk" style="margin:0;"><span>تایید فیش مالی</span><input type="checkbox" id="abe-py"></label>
+                    <label class="chk" style="margin:0;"><span>مدیریت سفارش‌ها</span><input type="checkbox" id="abe-or"></label>
+                    <label class="chk" style="margin:0;"><span>مدیریت کاربران</span><input type="checkbox" id="abe-us"></label>
+                    <label class="chk" style="margin:0;"><span>پیام همگانی</span><input type="checkbox" id="abe-bc"></label>
+                  </div>
+                  <button type="button" class="btn pri" onclick="saveAdminProfileEdit()">ذخیره تغییرات این ادمین</button>
+                </div>
+              </div>
+            </div>
+
+          </div>
+        </div>
         <!-- 5.2 Broadcast (Dedicated Page) -->
         <div id="st-pane-broadcast" class="st-pane">
           <div class="page-narrow">
@@ -1159,114 +1508,336 @@ tr:last-child td { border-bottom: 0; }
                   </div>
                 </div>
 
-                <div class="card">
-                  <div class="card-h"><div class="card-t">متن راهنمای اتصال و قوانین استفاده</div></div>
-                  <div class="card-b">
-                    <label class="chk"><span>الزام تایید قوانین پیش از ورود به ربات</span><input type="checkbox" id="st-rules-en"></label>
-                    <div class="field"><label>متن قوانین و شرایط استفاده</label><textarea id="st-rules-txt" class="ta" style="min-height:74px;"></textarea></div>
-                    <div class="field"><label>متن راهنمای اتصال</label><textarea id="st-help" class="ta" style="min-height:74px;"></textarea></div>
-                    <button type="button" class="btn pri sm" onclick="saveSettings()">ذخیره قوانین و راهنما</button>
+
+              </div>
+            </div>
+          </div>
+        </div>
+
+
+        <!-- 5.3B Connection Tutorial (Dedicated Page) -->
+        <div id="st-pane-tutorial" class="st-pane">
+          <div class="page-wrap">
+            <div class="card">
+              <div class="card-h"><div class="card-t">آموزش اتصال (عمومی و به تفکیک سیستم‌عامل)</div></div>
+              <div class="card-b">
+                <div class="field"><label>متن معرفی صفحه راهنمای اتصال</label><textarea id="st-help" class="ta" style="min-height:76px;"></textarea></div>
+                <div class="grid2">
+                  <div class="field"><label>آموزش اندروید (v2rayNG / Hiddify)</label><textarea id="st-tut-and" class="ta" style="min-height:92px;"></textarea></div>
+                  <div class="field"><label>آموزش آیفون (Streisand / V2Box / Happ)</label><textarea id="st-tut-ios" class="ta" style="min-height:92px;"></textarea></div>
+                  <div class="field"><label>آموزش ویندوز (Hiddify / v2rayN)</label><textarea id="st-tut-win" class="ta" style="min-height:92px;"></textarea></div>
+                  <div class="field"><label>آموزش مک (macOS)</label><textarea id="st-tut-mac" class="ta" style="min-height:92px;"></textarea></div>
+                </div>
+                <button type="button" class="btn pri" onclick="saveSettings()">ذخیره آموزش‌های اتصال</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 5.3C Bot Rules (Dedicated Page) -->
+        <div id="st-pane-rules" class="st-pane">
+          <div class="page-narrow">
+            <div class="card">
+              <div class="card-h"><div class="card-t">قوانین و شرایط استفاده از ربات</div></div>
+              <div class="card-b">
+                <label class="chk"><span>الزام تایید قوانین توسط کاربر پیش از ورود به منوی اصلی</span><input type="checkbox" id="st-rules-en"></label>
+                <div class="field"><label>متن قوانین (پشتیبانی از HTML)</label><textarea id="st-rules-txt" class="ta" style="min-height:150px;"></textarea></div>
+                <button type="button" class="btn pri" onclick="saveSettings()">ذخیره قوانین</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 5.3D Lucky Wheel (Dedicated Page) -->
+        <div id="st-pane-wheel" class="st-pane">
+          <div class="page-narrow">
+            <div class="card">
+              <div class="card-h"><div class="card-t">گردونه شانس (جایزه شارژ کیف پول)</div></div>
+              <div class="card-b">
+                <label class="chk"><span>فعال‌سازی دکمه گردونه شانس در منوی اصلی ربات</span><input type="checkbox" id="st-whl-en" onchange="syncFeatureMenuButton('wheel', this.checked)"></label>
+                <div class="grid3">
+                  <div class="field"><label>عنوان دکمه</label><input id="st-b-whl" class="inp" placeholder="✦ گردونه شانس"></div>
+                  <div class="field"><label>رنگ دکمه</label><select id="st-c-whl" class="sel"><option value="">پیش‌فرض</option><option value="primary">آبی</option><option value="success">سبز</option><option value="danger">قرمز</option></select></div>
+                  <div class="field"><label>فاصله چرخش (ساعت)</label><input id="st-whl-cd" type="number" min="1" class="inp mono" value="24"></div>
+                </div>
+                <div class="field">
+                  <label>آیتم‌های گردونه (هر خط به فرمت: <code>عنوان جایزه|مبلغ به تومان|وزن شانس</code>)</label>
+                  <textarea id="st-whl-prizes" class="ta mono" style="min-height:130px;direction:rtl;text-align:right;"></textarea>
+                </div>
+                <button type="button" class="btn pri" onclick="saveSettings()">ذخیره تنظیمات گردونه شانس</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 5.3E Quick Add to App (Dedicated Page) -->
+        <div id="st-pane-quickapp" class="st-pane">
+          <div class="page-narrow">
+            <div class="card">
+              <div class="card-h"><div class="card-t">افزودن سریع سرورها به برنامه (1-Click Import)</div></div>
+              <div class="card-b">
+                <p style="font-size:12px;color:var(--mut);margin-bottom:12px;">با فعال‌سازی این بخش، دکمه «افزودن سریع به برنامه» زیر کارت سرویس کاربر نمایش داده می‌شود و با یک کلیک لینک اشتراک مستقیم در برنامه کاربر وارد می‌شود.</p>
+                <label class="chk"><span>فعال‌سازی بخش و دکمه «افزودن سریع سرورها به برنامه» در ربات</span><input type="checkbox" id="st-qa-en" checked onchange="syncFeatureMenuButton('quick_app', this.checked)"></label>
+                <div class="field"><label>متن راهنمای صفحه افزودن سریع به برنامه</label><textarea id="st-qa-txt" class="ta" style="min-height:72px;"></textarea></div>
+                <div class="perm-grid">
+                  <label class="chk" style="margin:0;"><span>v2rayNG (اندروید)</span><input type="checkbox" id="st-qa-v2ng" checked></label>
+                  <label class="chk" style="margin:0;"><span>Hiddify (همه سیستم‌ها)</span><input type="checkbox" id="st-qa-hid" checked></label>
+                  <label class="chk" style="margin:0;"><span>Streisand (آیفون)</span><input type="checkbox" id="st-qa-str" checked></label>
+                  <label class="chk" style="margin:0;"><span>V2Box (آیفون / مک)</span><input type="checkbox" id="st-qa-v2b" checked></label>
+                  <label class="chk" style="margin:0;"><span>Happ (اندروید / آیفون)</span><input type="checkbox" id="st-qa-hap" checked></label>
+                </div>
+                <button type="button" class="btn pri" onclick="saveSettings()">ذخیره تنظیمات افزودن سریع</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 5.4 Interactive Dynamic Bot Menu & Button Builder -->
+        <div id="st-pane-keyboard" class="st-pane">
+          <div class="page-wrap">
+            <!-- Top Layout & Count Control Bar -->
+            <div class="card">
+              <div class="card-h">
+                <div class="card-t">سازنده تعاملی دکمه‌ها و منوی ربات (روی هر دکمه کلیک کنید تا ویرایش شود)</div>
+                <div style="display:flex;gap:7px;flex-wrap:wrap;">
+                  <button type="button" class="btn ok sm" onclick="ensureSevenBotSections()">+ افزودن ۷ بخش اصلی به منو</button>
+                  <button type="button" class="btn sm" onclick="resetDefaultMenuButtons()">چیدمان پیش‌فرض</button>
+                  <button type="button" class="btn pri sm" onclick="saveSettings()">ذخیره کل منوی ربات</button>
+                </div>
+              </div>
+              <div class="card-b">
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-bottom:10px;">
+                  <div class="field" style="margin:0;">
+                    <label>مدل نمایش دکمه‌ها</label>
+                    <select id="st-menu-mode" class="sel" onchange="renderBotPreview()">
+                      <option value="reply">کیبورد پایین صفحه (پویا با هر کلیک)</option>
+                      <option value="hybrid">ترکیبی (کیبورد پایین + دکمه شیشه‌ای)</option>
+                      <option value="inline">تک‌پیامی شیشه‌ای (Inline Keyboard)</option>
+                    </select>
                   </div>
+                  <div class="field" style="margin:0;">
+                    <label>تعداد ستون‌ها در هر ردیف</label>
+                    <select id="st-menu-layout" class="sel" onchange="renderBotPreview()">
+                      <option value="grid3">۳ ستونه منظم</option>
+                      <option value="hero3">دکمه اول تمام‌عرض + ۳ ستونه</option>
+                      <option value="grid2">۲ ستونه استاندارد</option>
+                      <option value="hero2">دکمه اول تمام‌عرض + ۲ ستونه</option>
+                    </select>
+                  </div>
+                  <div class="field" style="margin:0;">
+                    <label>تعداد دکمه‌های منو</label>
+                    <div style="display:flex;gap:6px;">
+                      <input id="mb-count-in" type="number" min="1" max="30" class="inp mono" value="8" onchange="setMenuButtonCount(this.value)">
+                      <button type="button" class="btn ok sm" onclick="addMenuButton()" title="افزودن دکمه جدید">+ دکمه</button>
+                    </div>
+                  </div>
+                  <div class="field" style="margin:0;">
+                    <label>متن راهنمای کادر تایپ (Placeholder)</label>
+                    <input id="st-in-ph" class="inp" placeholder="از منوی زیر انتخاب کنید..." oninput="renderBotPreview()">
+                  </div>
+                </div>
+                <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;">
+                  <label class="chk" style="margin:0;flex:1;min-width:240px;"><span>فعال‌سازی رنگ‌بندی دکمه‌ها در تلگرام (آبی / سبز / قرمز)</span><input type="checkbox" id="st-btn-color-en" checked onchange="renderBotPreview()"></label>
+                  <label class="chk" style="margin:0;min-width:190px;"><span>نمایش دکمه کد تخفیف در خرید</span><input type="checkbox" id="st-sh-cp" checked></label>
+                </div>
+              </div>
+            </div>
+
+            <div class="grid2">
+              <!-- Live Clickable Telegram Menu Canvas -->
+              <div class="card">
+                <div class="card-h">
+                  <div class="card-t">نمای زنده دکمه‌ها (برای تنظیم هر دکمه رویش کلیک کنید)</div>
+                  <span class="pill sky mono" id="pv-mode-lbl">Reply · 8 دکمه</span>
+                </div>
+                <div class="card-b">
+                  <div class="tg-sim">
+                    <div class="tg-sim-hdr">
+                      <div class="tg-sim-av">M</div>
+                      <div><b style="color:#f1f5f9;" id="pv-brand">MBot Store</b><div style="font-size:10.5px;">روی هر دکمه کلیک کنید ←</div></div>
+                    </div>
+                    <img id="pv-banner" class="tg-sim-banner hidden" alt="Welcome Banner">
+                    <div class="tg-sim-bubble" id="pv-text"></div>
+                    <div class="tg-sim-kb" id="pv-kb-inline"></div>
+                    <div id="pv-inputbar" class="tg-sim-inputbar hidden">
+                      <span id="pv-ph-txt">از منوی زیر انتخاب کنید...</span>
+                      <span style="opacity:.7;">⊞</span>
+                    </div>
+                    <div class="tg-sim-kb" id="pv-kb"></div>
+                  </div>
+                  <div style="font-size:11.5px;color:var(--mut);margin-top:10px;">نکته: دکمه‌های کم‌رنگ با خط‌چین، غیرفعال هستند و برای کاربران تلگرام نمایش داده نمی‌شوند.</div>
+                </div>
+              </div>
+
+              <!-- Selected Button Inspector -->
+              <div class="card">
+                <div class="card-h">
+                  <div class="card-t" id="mb-insp-title">ویرایش دکمه انتخاب‌شده</div>
+                  <div style="display:flex;gap:5px;">
+                    <button type="button" class="btn sm" onclick="moveSelectedBtn(-1)" title="انتقال به قبل">↑</button>
+                    <button type="button" class="btn sm" onclick="moveSelectedBtn(1)" title="انتقال به بعد">↓</button>
+                    <button type="button" class="btn sm ok" onclick="duplicateSelectedBtn()" title="ساخت کپی از این دکمه">کپی</button>
+                    <button type="button" class="btn bad sm" onclick="deleteSelectedBtn()">حذف</button>
+                  </div>
+                </div>
+                <div class="card-b" id="mb-insp-body">
+                  <div class="field">
+                    <label>متن دکمه</label>
+                    <input id="mbi-label" class="inp" placeholder="مثلاً: خرید سرویس VPN" oninput="updateSelectedBtn('label', this.value)">
+                  </div>
+
+                  <div class="field">
+                    <label class="chk" style="margin:0 0 8px;"><span>نمایش آیکون در کنار متن دکمه</span><input type="checkbox" id="mbi-show-ico" onchange="updateSelectedBtn('show_icon', this.checked)"></label>
+                    <div id="mbi-ico-wrap">
+                      <div class="grid2" style="margin-bottom:6px;">
+                        <input id="mbi-icon" class="inp" style="text-align:center;font-size:16px;" placeholder="🛒" oninput="updateSelectedBtn('icon', this.value)">
+                        <input id="mbi-cemo" class="inp mono" placeholder="ID ایموجی انیمیشنی تلگرام (اختیاری)" oninput="updateSelectedBtn('custom_emoji_id', this.value.trim())">
+                      </div>
+                      <div class="mb-icon-grid" id="mbi-ico-grid"></div>
+                    </div>
+                  </div>
+
+                  <div class="field">
+                    <label>رنگ و استایل دکمه (۱۰ رنگ متنوع + انیمیشن)</label>
+                    <div class="mb-color-grid">
+                      <button type="button" class="mb-col-opt" data-mc="" onclick="updateSelectedBtn('color','')">پیش‌فرض</button>
+                      <button type="button" class="mb-col-opt c-primary" data-mc="primary" onclick="updateSelectedBtn('color','primary')">آبی</button>
+                      <button type="button" class="mb-col-opt c-success" data-mc="success" onclick="updateSelectedBtn('color','success')">سبز</button>
+                      <button type="button" class="mb-col-opt c-danger" data-mc="danger" onclick="updateSelectedBtn('color','danger')">قرمز</button>
+                      <button type="button" class="mb-col-opt c-purple" data-mc="purple" onclick="updateSelectedBtn('color','purple')">بنفش</button>
+                      <button type="button" class="mb-col-opt c-amber" data-mc="amber" onclick="updateSelectedBtn('color','amber')">نارنجی</button>
+                      <button type="button" class="mb-col-opt c-yellow" data-mc="yellow" onclick="updateSelectedBtn('color','yellow')">زرد</button>
+                      <button type="button" class="mb-col-opt c-cyan" data-mc="cyan" onclick="updateSelectedBtn('color','cyan')">فیروزه‌ای</button>
+                      <button type="button" class="mb-col-opt c-pink" data-mc="pink" onclick="updateSelectedBtn('color','pink')">صورتی</button>
+                      <button type="button" class="mb-col-opt c-dark" data-mc="dark" onclick="updateSelectedBtn('color','dark')">مشکی</button>
+                    </div>
+                  </div>
+
+                  <div class="field">
+                    <label>عملگر دکمه (با کلیک روی این دکمه چه اتفاقی بیفتد؟)</label>
+                    <select id="mbi-action" class="sel" onchange="updateSelectedBtn('action', this.value)"></select>
+                    <div id="mbi-op-desc" class="mb-op-desc"></div>
+                  </div>
+
+                  <div id="mbi-payload-wrap" class="field hidden">
+                    <label id="mbi-payload-lbl">محتوای دکمه</label>
+                    <textarea id="mbi-payload" class="ta" style="min-height:80px;" oninput="updateSelectedBtn('payload', this.value)"></textarea>
+                  </div>
+
+                  <div class="perm-grid" style="margin-top:8px;">
+                    <label class="chk" style="margin:0;"><span>دکمه فعال باشد</span><input type="checkbox" id="mbi-en" onchange="updateSelectedBtn('enabled', this.checked)"></label>
+                    <label class="chk" style="margin:0;"><span>تمام‌عرض (یک سطر کامل)</span><input type="checkbox" id="mbi-fw" onchange="updateSelectedBtn('full_width', this.checked)"></label>
+                    <label class="chk" style="margin:0;"><span>فقط برای ادمین‌ها</span><input type="checkbox" id="mbi-adm" onchange="updateSelectedBtn('admin_only', this.checked)"></label>
+                  </div>
+
+                  <button type="button" class="btn pri" style="width:100%;margin-top:10px;" onclick="saveSettings()">ذخیره تغییرات دکمه‌ها در ربات</button>
                 </div>
               </div>
             </div>
           </div>
         </div>
 
-        <!-- 5.4 Keyboard, Buttons, Colors & Live Preview (Dedicated Page) -->
-        <div id="st-pane-keyboard" class="st-pane">
+
+        <!-- 5.4B Message Shape, Borders & Animations Studio (Dedicated Page) -->
+        <div id="st-pane-msg_style" class="st-pane">
           <div class="page-wrap">
             <div class="grid2">
-              <div>
-                <div class="card">
-                  <div class="card-h"><div class="card-t">سبک کیبورد و چیدمان ستون‌ها</div></div>
-                  <div class="card-b">
-                    <div class="grid2">
-                      <div class="field">
-                        <label>مدل نمایش دکمه‌ها</label>
-                        <select id="st-menu-mode" class="sel" onchange="renderBotPreview()">
-                          <option value="reply">کیبورد ثابت پایین صفحه (مدل شبکه‌ای / Grid)</option>
-                          <option value="hybrid">ترکیبی حرفه‌ای (کیبورد پایین + شیشه‌ای)</option>
-                          <option value="inline">تک‌پیامی شیشه‌ای (Inline Keyboard)</option>
-                        </select>
-                      </div>
-                      <div class="field">
-                        <label>چیدمان ستون‌ها</label>
-                        <select id="st-menu-layout" class="sel" onchange="renderBotPreview()">
-                          <option value="grid3">۳ ستونه منظم (Grid 3-Col)</option>
-                          <option value="hero3">دکمه اول تمام‌عرض + ۳ ستونه</option>
-                          <option value="grid2">۲ ستونه استاندارد</option>
-                          <option value="hero2">دکمه اول تمام‌عرض + ۲ ستونه</option>
-                        </select>
-                      </div>
-                    </div>
-                    <label class="chk"><span>فعال‌سازی دکمه‌های رنگی تلگرام (آبی / سبز / قرمز)</span><input type="checkbox" id="st-btn-color-en" checked onchange="renderBotPreview()"></label>
-                    <div class="field" style="margin-bottom:0;"><label>متن راهنمای کادر تایپ (Input Placeholder)</label><input id="st-in-ph" class="inp" placeholder="از منوی زیر انتخاب کنید..." oninput="renderBotPreview()"></div>
+              <div class="card">
+                <div class="card-h"><div class="card-t">طراحی شکل، کادر و انیمیشن پیام‌های ربات</div></div>
+                <div class="card-b">
+                  <div class="field">
+                    <label>شکل و قاب پیام‌های ربات (سفارش، کیف پول، خوش‌آمدگویی، گردونه)</label>
+                    <select id="st-msg-frame" class="sel" onchange="renderMsgStylePreview()">
+                      <option value="minimal">خط ساده مینیمال (────────────────)</option>
+                      <option value="double">خط دوگانه رسمی (════════════════)</option>
+                      <option value="boxed">کادربندی لوکس (╭─ ... │ ... ╰───)</option>
+                      <option value="blockquote">نقل‌قول شیشه‌ای تلگرام (Blockquote)</option>
+                      <option value="expandable">نقل‌قول جمع‌شونده تلگرام (Expandable Quote)</option>
+                      <option value="dotted">جداکننده نقطه‌ای مدرن (· · · · · ·)</option>
+                    </select>
                   </div>
-                </div>
+                  <div class="grid2">
+                    <div class="field">
+                      <label>نشانگر اول هر خط (Bullet)</label>
+                      <select id="st-msg-bul" class="sel" onchange="renderMsgStylePreview()">
+                        <option value="▪">▪ مربع ظریف</option>
+                        <option value="◈">◈ الماس</option>
+                        <option value="✦">✦ ستاره چهارپر</option>
+                        <option value="▸">▸ فلش مدرن</option>
+                        <option value="•">• دایره ساده</option>
+                        <option value="🔹">🔹 الماس آبی</option>
+                        <option value="⚡">⚡ صاعقه</option>
+                        <option value="▫️">▫️ مربع سفید</option>
+                      </select>
+                    </div>
+                    <div class="field">
+                      <label>آیکون عنوان بالای پیام‌ها</label>
+                      <select id="st-msg-hic" class="sel" onchange="renderMsgStylePreview()">
+                        <option value="◆">◆ لوزی کلاسیک</option>
+                        <option value="🚀">🚀 موشک</option>
+                        <option value="💎">💎 الماس VIP</option>
+                        <option value="✨">✨ درخشش</option>
+                        <option value="🛡️">🛡️ سپر امنیتی</option>
+                        <option value="🌐">🌐 کره زمین</option>
+                        <option value="⚡">⚡ سرعت</option>
+                      </select>
+                    </div>
+                  </div>
 
-                <div class="card">
-                  <div class="card-h"><div class="card-t">عناوین و رنگ دکمه‌های اصلی</div></div>
-                  <div class="card-b">
-                    <div class="btn-edit-row"><input id="st-b-shop" class="inp" placeholder="دکمه فروشگاه" oninput="renderBotPreview()"><select id="st-c-shop" class="sel" onchange="renderBotPreview()"><option value="">پیش‌فرض</option><option value="primary">آبی</option><option value="success">سبز</option><option value="danger">قرمز</option></select></div>
-                    <div class="btn-edit-row"><input id="st-b-ord" class="inp" placeholder="سرویس‌های من" oninput="renderBotPreview()"><select id="st-c-ord" class="sel" onchange="renderBotPreview()"><option value="">پیش‌فرض</option><option value="primary">آبی</option><option value="success">سبز</option><option value="danger">قرمز</option></select></div>
-                    <div class="btn-edit-row"><input id="st-b-wal" class="inp" placeholder="کیف پول" oninput="renderBotPreview()"><select id="st-c-wal" class="sel" onchange="renderBotPreview()"><option value="">پیش‌فرض</option><option value="primary">آبی</option><option value="success">سبز</option><option value="danger">قرمز</option></select></div>
-                    <div class="btn-edit-row"><input id="st-b-trl" class="inp" placeholder="اکانت تست" oninput="renderBotPreview()"><select id="st-c-trl" class="sel" onchange="renderBotPreview()"><option value="">پیش‌فرض</option><option value="primary">آبی</option><option value="success">سبز</option><option value="danger">قرمز</option></select></div>
-                    <div class="btn-edit-row"><input id="st-b-ref" class="inp" placeholder="دعوت دوستان" oninput="renderBotPreview()"><select id="st-c-ref" class="sel" onchange="renderBotPreview()"><option value="">پیش‌فرض</option><option value="primary">آبی</option><option value="success">سبز</option><option value="danger">قرمز</option></select></div>
-                    <div class="btn-edit-row"><input id="st-b-sup" class="inp" placeholder="پشتیبانی و تیکت" oninput="renderBotPreview()"><select id="st-c-sup" class="sel" onchange="renderBotPreview()"><option value="">پیش‌فرض</option><option value="primary">آبی</option><option value="success">سبز</option><option value="danger">قرمز</option></select></div>
-                    <div class="btn-edit-row"><input id="st-b-hlp" class="inp" placeholder="راهنمای اتصال" oninput="renderBotPreview()"><select id="st-c-hlp" class="sel" onchange="renderBotPreview()"><option value="">پیش‌فرض</option><option value="primary">آبی</option><option value="success">سبز</option><option value="danger">قرمز</option></select></div>
-                    <div class="btn-edit-row"><input class="inp" value="≡ پنل مدیریت ادمین" disabled style="opacity:.7;"><select id="st-c-adm" class="sel" onchange="renderBotPreview()"><option value="">پیش‌فرض</option><option value="primary">آبی</option><option value="success">سبز</option><option value="danger">قرمز</option></select></div>
-                    <div class="perm-grid" style="margin-top:10px;">
-                      <label class="chk" style="margin:0;"><span>فروشگاه</span><input type="checkbox" id="st-sh-shop" onchange="renderBotPreview()"></label>
-                      <label class="chk" style="margin:0;"><span>سرویس‌های من</span><input type="checkbox" id="st-sh-ord" onchange="renderBotPreview()"></label>
-                      <label class="chk" style="margin:0;"><span>کیف پول</span><input type="checkbox" id="st-sh-wal" onchange="renderBotPreview()"></label>
-                      <label class="chk" style="margin:0;"><span>پشتیبانی</span><input type="checkbox" id="st-sh-sup" onchange="renderBotPreview()"></label>
-                      <label class="chk" style="margin:0;"><span>راهنما</span><input type="checkbox" id="st-sh-hlp" onchange="renderBotPreview()"></label>
-                      <label class="chk" style="margin:0;"><span>کد تخفیف</span><input type="checkbox" id="st-sh-cp"></label>
+                  <div style="border-top:1px solid var(--bd);margin:14px 0 12px;padding-top:12px;">
+                    <div style="font-weight:800;font-size:12.5px;margin-bottom:10px;color:var(--ac);">انیمیشن و افکت‌های زنده تلگرام (Message Effects)</div>
+                    <div class="grid3">
+                      <div class="field">
+                        <label>افکت خوش‌آمدگویی (/start)</label>
+                        <select id="st-eff-wel" class="sel" onchange="renderMsgStylePreview(true)">
+                          <option value="">بدون افکت</option>
+                          <option value="5046509860389126442">🎉 جشن و کاغذرنگی</option>
+                          <option value="5104841245755180586">🔥 آتش</option>
+                          <option value="5159385139981059251">❤️ قلب</option>
+                          <option value="5107584321108051014">👍 لایک</option>
+                          <option value="5044134455711629726">✨ درخشش</option>
+                        </select>
+                      </div>
+                      <div class="field">
+                        <label>افکت تحویل سفارش</label>
+                        <select id="st-eff-ord" class="sel" onchange="renderMsgStylePreview(true)">
+                          <option value="">بدون افکت</option>
+                          <option value="5046509860389126442">🎉 جشن و کاغذرنگی</option>
+                          <option value="5104841245755180586">🔥 آتش</option>
+                          <option value="5159385139981059251">❤️ قلب</option>
+                          <option value="5107584321108051014">👍 لایک</option>
+                          <option value="5044134455711629726">✨ درخشش</option>
+                        </select>
+                      </div>
+                      <div class="field">
+                        <label>افکت برد گردونه شانس</label>
+                        <select id="st-eff-whl" class="sel" onchange="renderMsgStylePreview(true)">
+                          <option value="">بدون افکت</option>
+                          <option value="5046509860389126442">🎉 جشن و کاغذرنگی</option>
+                          <option value="5104841245755180586">🔥 آتش</option>
+                          <option value="5159385139981059251">❤️ قلب</option>
+                          <option value="5044134455711629726">✨ درخشش</option>
+                        </select>
+                      </div>
                     </div>
-                    <button type="button" class="btn pri" style="width:100%;" onclick="saveSettings()">ذخیره چیدمان و رنگ دکمه‌ها</button>
+                    <label class="chk"><span>نمایش انیمیشن «در حال نوشتن / آپلود عکس...» قبل از پاسخ ربات</span><input type="checkbox" id="st-typing-anim" checked></label>
                   </div>
+                  <button type="button" class="btn pri" style="width:100%;" onclick="saveSettings()">ذخیره شکل پیام‌ها و انیمیشن‌ها</button>
                 </div>
               </div>
 
-              <div>
-                <div class="card">
-                  <div class="card-h">
-                    <div class="card-t">پیش‌نمایش زنده ربات در تلگرام</div>
-                    <span class="pill sky mono" id="pv-mode-lbl">Reply · 3-Col</span>
-                  </div>
-                  <div class="card-b">
-                    <div class="tg-sim">
-                      <div class="tg-sim-hdr">
-                        <div class="tg-sim-av">M</div>
-                        <div><b style="color:#f1f5f9;" id="pv-brand">MBot Store</b><div style="font-size:10.5px;">bot · live preview</div></div>
-                      </div>
-                      <img id="pv-banner" class="tg-sim-banner hidden" alt="Welcome Banner">
-                      <div class="tg-sim-bubble" id="pv-text"></div>
-                      <div class="tg-sim-kb" id="pv-kb-inline"></div>
-                      <div id="pv-inputbar" class="tg-sim-inputbar hidden">
-                        <span id="pv-ph-txt">از منوی زیر انتخاب کنید...</span>
-                        <span style="opacity:.7;">⊞</span>
-                      </div>
-                      <div class="tg-sim-kb" id="pv-kb"></div>
-                    </div>
-                  </div>
+              <div class="card">
+                <div class="card-h">
+                  <div class="card-t">پیش‌نمایش زنده شکل پیام در تلگرام</div>
+                  <button type="button" class="btn sm ok" onclick="renderMsgStylePreview(true)">تست انیمیشن ✨</button>
                 </div>
-
-                <div class="card">
-                  <div class="card-h"><div class="card-t">دکمه‌های سفارشی اضافی</div></div>
-                  <div class="card-b">
-                    <div class="grid3" style="margin-bottom:8px;">
-                      <input id="cb-lbl" class="inp" placeholder="عنوان دکمه">
-                      <select id="cb-kind" class="sel"><option value="text">نمایش متن</option><option value="url">لینک (URL)</option></select>
-                      <select id="cb-style" class="sel"><option value="">پیش‌فرض</option><option value="primary">آبی</option><option value="success">سبز</option><option value="danger">قرمز</option></select>
+                <div class="card-b">
+                  <div class="tg-sim">
+                    <div class="tg-sim-hdr">
+                      <div class="tg-sim-av">M</div>
+                      <div><b style="color:#f1f5f9;">MBot Live Preview</b><div style="font-size:10.5px;" id="ms-eff-lbl">Message Style Simulator</div></div>
                     </div>
-                    <div style="display:flex;gap:8px;margin-bottom:10px;">
-                      <input id="cb-val" class="inp" placeholder="لینک https://t.me/... یا متن پاسخ دکمه">
-                      <button type="button" class="btn ok sm" onclick="addCustomBtn()">+ افزودن</button>
-                    </div>
-                    <div id="cb-list"></div>
-                    <button type="button" class="btn pri sm" style="margin-top:8px;" onclick="saveSettings()">ذخیره دکمه‌های سفارشی</button>
+                    <div class="tg-sim-bubble" id="ms-prev-bubble"></div>
                   </div>
                 </div>
               </div>
@@ -1347,6 +1918,7 @@ tr:last-child td { border-bottom: 0; }
                   <label class="chk" style="margin:0;"><span>تغییر لینک (Revoke)</span><input type="checkbox" id="pv-c-rev" checked></label>
                   <label class="chk" style="margin:0;"><span>ریست ترافیک کلاینت</span><input type="checkbox" id="pv-c-rst"></label>
                   <label class="chk" style="margin:0;"><span>مشاهده کانفیگ‌های تکی</span><input type="checkbox" id="pv-c-cfgs" checked></label>
+                  <label class="chk" style="margin:0;"><span>حذف سرویس توسط کلاینت</span><input type="checkbox" id="pv-c-del" checked></label>
                 </div>
                 <button type="button" class="btn pri" onclick="saveSettings()">ذخیره تنظیمات ساخت یوزر و کلاینت‌ها</button>
               </div>
@@ -1364,7 +1936,22 @@ tr:last-child td { border-bottom: 0; }
                   <span class="pill" id="qrbg-badge">ساده</span>
                 </div>
                 <div class="card-b">
-                  <label class="chk"><span>فعال‌سازی ترکیب QR Code روی تصویر بکگراند دلخواه</span><input type="checkbox" id="qr-bg-en" onchange="refreshQRPreview()"></label>
+                  <label class="chk"><span>فعال‌سازی بکگراند اختصاصی پشت QR Code</span><input type="checkbox" id="qr-bg-en" onchange="refreshQRPreview()"></label>
+                  <div class="field">
+                    <label>انتخاب مدل بکگراند QR (۸ مدل طراحی‌شده آماده + تصویر آپلودی شما)</label>
+                    <input type="hidden" id="qr-tpl" value="cyber_dark">
+                    <div class="qr-tpl-grid" id="qr-tpl-grid">
+                      <div class="qr-tpl-card" data-qt="cyber_dark" onclick="pickQRTemplate('cyber_dark')"><div class="qr-tpl-sw" style="background:linear-gradient(135deg,#080d1c,#0ea5e9 55%,#4f46e5);"><span></span></div><b>سایبری تاریک</b></div>
+                      <div class="qr-tpl-card" data-qt="midnight_gold" onclick="pickQRTemplate('midnight_gold')"><div class="qr-tpl-sw" style="background:linear-gradient(135deg,#0a0a0e,#ca8a04 60%,#78350f);"><span></span></div><b>طلایی لوکس</b></div>
+                      <div class="qr-tpl-card" data-qt="emerald_mesh" onclick="pickQRTemplate('emerald_mesh')"><div class="qr-tpl-sw" style="background:linear-gradient(135deg,#051012,#10b981 60%,#0e7490);"><span></span></div><b>زمردی مدرن</b></div>
+                      <div class="qr-tpl-card" data-qt="royal_purple" onclick="pickQRTemplate('royal_purple')"><div class="qr-tpl-sw" style="background:linear-gradient(135deg,#120824,#9333ea 55%,#db2777);"><span></span></div><b>بنفش سلطنتی</b></div>
+                      <div class="qr-tpl-card" data-qt="crimson_neon" onclick="pickQRTemplate('crimson_neon')"><div class="qr-tpl-sw" style="background:linear-gradient(135deg,#14080c,#e11d48 55%,#ea580c);"><span></span></div><b>قرمز گیمینگ</b></div>
+                      <div class="qr-tpl-card" data-qt="ocean_wave" onclick="pickQRTemplate('ocean_wave')"><div class="qr-tpl-sw" style="background:linear-gradient(135deg,#061426,#0284c7 55%,#38bdf8);"><span></span></div><b>اقیانوس عمیق</b></div>
+                      <div class="qr-tpl-card" data-qt="sunset_glow" onclick="pickQRTemplate('sunset_glow')"><div class="qr-tpl-sw" style="background:linear-gradient(135deg,#1c0c1c,#f97316 55%,#ec4899);"><span></span></div><b>غروب گرم</b></div>
+                      <div class="qr-tpl-card" data-qt="clean_light" onclick="pickQRTemplate('clean_light')"><div class="qr-tpl-sw" style="background:linear-gradient(135deg,#eef4fc,#bae6fd);"><span style="border:1px solid #cbd5e1;"></span></div><b>روشن مینیمال</b></div>
+                      <div class="qr-tpl-card" data-qt="custom" onclick="pickQRTemplate('custom')"><div class="qr-tpl-sw" style="background:var(--sf2);border-style:dashed;"><span style="background:var(--ac);"></span></div><b>تصویر آپلودی من</b></div>
+                    </div>
+                  </div>
                   <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:14px;">
                     <label class="btn sm pri" for="qr-bg-in" style="cursor:pointer;">آپلود تصویر بکگراند (JPG / PNG)</label>
                     <input type="file" id="qr-bg-in" accept="image/png,image/jpeg" hidden onchange="uploadQRBg(this)">
@@ -1481,7 +2068,7 @@ tr:last-child td { border-bottom: 0; }
             <div class="card">
               <div class="card-h"><div class="card-t">اکانت تست رایگان خودکار (3X-UI)</div></div>
               <div class="card-b">
-                <label class="chk"><span>فعال‌سازی دکمه اکانت تست رایگان در ربات</span><input type="checkbox" id="st-trl-en" onchange="renderBotPreview()"></label>
+                <label class="chk"><span>فعال‌سازی دکمه اکانت تست رایگان در ربات</span><input type="checkbox" id="st-trl-en" onchange="syncFeatureMenuButton('trial', this.checked)"></label>
                 <div class="field"><label>سرور 3X-UI اختصاصی تست (خالی = اولین سرور فعال)</label><select id="st-trl-srv" class="sel"></select></div>
                 <div class="grid3">
                   <div class="field"><label>حجم تست (MB)</label><input id="st-trl-mb" type="number" class="inp mono" value="500"></div>
@@ -1510,13 +2097,35 @@ tr:last-child td { border-bottom: 0; }
           </div>
         </div>
 
+
+        <!-- 5.10B Invite Friends Banner & Share Text (Dedicated Page) -->
+        <div id="st-pane-invite" class="st-pane">
+          <div class="page-narrow">
+            <div class="card">
+              <div class="card-h"><div class="card-t">دعوت از دیگران (بنر و دکمه اشتراک‌گذاری مستقیم)</div></div>
+              <div class="card-b">
+                <p style="font-size:12px;color:var(--mut);margin-bottom:12px;">وقتی کاربر در ربات روی دکمه <b>«دعوت از دیگران»</b> بزند، این متن همراه با لینک اختصاصی و دکمه اشتراک‌گذاری مستقیم تلگرام برایش ارسال می‌شود.</p>
+                <div class="field">
+                  <label>متن کارت دعوت از دیگران (متغیرها: <code>{brand}</code> <code>{percent}</code> <code>{count}</code> <code>{earned}</code> <code>{link}</code>)</label>
+                  <textarea id="st-inv-txt" class="ta" style="min-height:110px;"></textarea>
+                </div>
+                <div class="field">
+                  <label>متن پیش‌فرض هنگام زدن دکمه «اشتراک‌گذاری با دوستان» (Share Text)</label>
+                  <input id="st-inv-share" class="inp" placeholder="سرویس پرسرعت VPN در {brand}! با لینک من عضو شو:">
+                </div>
+                <button type="button" class="btn pri" onclick="saveSettings()">ذخیره تنظیمات دعوت از دیگران</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <!-- 5.11 Referral / Affiliate (Dedicated Page) -->
         <div id="st-pane-referral" class="st-pane">
           <div class="page-narrow">
             <div class="card">
               <div class="card-h"><div class="card-t">سیستم زیرمجموعه‌گیری و پورسانت (Affiliate)</div></div>
               <div class="card-b">
-                <label class="chk"><span>فعال‌سازی سیستم دعوت از دوستان در ربات</span><input type="checkbox" id="st-ref-en" onchange="renderBotPreview()"></label>
+                <label class="chk"><span>فعال‌سازی سیستم دعوت از دوستان در ربات</span><input type="checkbox" id="st-ref-en" onchange="syncFeatureMenuButton('referral', this.checked)"></label>
                 <div class="grid2">
                   <div class="field"><label>درصد پورسانت از هر خرید زیرمجموعه (%)</label><input id="st-ref-pct" type="number" class="inp mono" value="10" min="0" max="100"></div>
                   <div class="field"><label>پاداش ثابت عضویت (تومان · ۰=غیرفعال)</label><input id="st-ref-bon" type="number" class="inp mono" value="0"></div>
@@ -2181,6 +2790,41 @@ tr:last-child td { border-bottom: 0; }
   </div>
 </div>
 
+
+<!-- Edit Telegram User & Services Modal -->
+<div class="veil" id="edit-usr-veil" onclick="if(event.target===this)closeEditUser()">
+  <div class="modal" style="width:min(620px,100%);">
+    <div class="modal-h">
+      <b id="eu-title">ویرایش کاربر تلگرام</b>
+      <button type="button" class="btn ic sm" onclick="closeEditUser()">×</button>
+    </div>
+    <div class="modal-b">
+      <div class="grid2">
+        <div class="field"><label>نام نمایشی (Full Name)</label><input id="eu-name" class="inp"></div>
+        <div class="field"><label>یوزرنیم (بدون @)</label><input id="eu-user" class="inp mono"></div>
+      </div>
+      <div class="grid3">
+        <div class="field"><label>موجودی کیف پول (تومان)</label><input id="eu-bal" type="number" class="inp mono"></div>
+        <div class="field"><label>گروه کاربری</label><select id="eu-grp" class="sel"></select></div>
+        <div class="field"><label>تعداد تست مصرف‌شده</label><input id="eu-trl" type="number" min="0" class="inp mono" value="0"></div>
+      </div>
+      <label class="chk"><span>مسدود بودن حساب کاربر (Blocked)</span><input type="checkbox" id="eu-blk"></label>
+
+      <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--bd);">
+        <div style="font-weight:800;font-size:13px;margin-bottom:8px;">سرویس‌ها و سفارش‌های این کاربر</div>
+        <div id="eu-ords" style="max-height:210px;overflow-y:auto;"></div>
+      </div>
+    </div>
+    <div class="modal-f">
+      <button type="button" class="btn bad sm" onclick="deleteUserFromModal()">حذف کامل کاربر + سرویس‌ها</button>
+      <div style="display:flex;gap:8px;">
+        <button type="button" class="btn" onclick="closeEditUser()">انصراف</button>
+        <button type="button" class="btn pri" id="eu-btn-save" onclick="saveEditUser()">ذخیره تغییرات</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- Digital Stock Manager Modal -->
 <div class="veil" id="stock-veil">
   <div class="modal">
@@ -2336,10 +2980,10 @@ function goSetupStep(n) {
 
 async function boot() {
   const meta = await fetch('/api/meta').then(r => r.json()).catch(() => ({}));
-  $('auth-ver').textContent = 'v' + (meta.version || '0.4.1') + ' · Go Edition';
-  $('nav-ver').textContent = 'v' + (meta.version || '0.4.1');
-  if ($('nav-ver-lbl')) $('nav-ver-lbl').textContent = 'v' + (meta.version || '0.4.1');
-  $('upd-cur-ver').textContent = 'v' + (meta.version || '0.4.1');
+  $('auth-ver').textContent = 'v' + (meta.version || '0.6.1') + ' · Go Edition';
+  $('nav-ver').textContent = 'v' + (meta.version || '0.6.1');
+  if ($('nav-ver-lbl')) $('nav-ver-lbl').textContent = 'v' + (meta.version || '0.6.1');
+  $('upd-cur-ver').textContent = 'v' + (meta.version || '0.6.1');
   if (meta.brand_name) { $('auth-brand').textContent = meta.brand_name; $('nav-brand').textContent = meta.brand_name; }
   SETUP_MODE = !meta.setup_done;
   if (SETUP_MODE || !TOKEN) {
@@ -2489,15 +3133,22 @@ function goSettingsTab(sub) {
   document.querySelectorAll('.st-pane').forEach(p => p.classList.toggle('active', p.id === 'st-pane-' + sub));
   const subTitles = {
     bot: 'اتصال و توکن ربات',
+    admin_bot: 'ربات ادمین (مدیریت تلگرامی فروشگاه)',
     broadcast: 'پیام همگانی (Broadcast)',
-    welcome: 'پیام خوش‌آمدگویی، بنر و قوانین',
+    welcome: 'خوش‌آمدگویی، بنر و پروفایل ربات',
+    tutorial: 'آموزش اتصال (اندروید / آیفون / ویندوز / مک)',
+    rules: 'قوانین و شرایط استفاده',
+    wheel: 'گردونه شانس (جایزه کیف پول)',
+    quickapp: 'افزودن سریع سرورها به برنامه',
     keyboard: 'کیبورد، دکمه‌ها و رنگ‌بندی ربات',
+    msg_style: 'شکل، قاب و انیمیشن پیام‌های ربات',
     provisioning: 'ساخت یوزر و امکانات کلاینت',
     qr_studio: 'بکگراند اختصاصی QR Code',
     presets: 'پریست‌های آماده ساخت یوزر',
     groups: 'گروه‌بندی کاربران و تخفیف‌ها',
     trial: 'اکانت تست رایگان 3X-UI',
     forcejoin: 'عضویت اجباری کانال',
+    invite: 'دعوت از دیگران (بنر و اشتراک)',
     referral: 'زیرمجموعه‌گیری و پورسانت (رفرال)',
     bots: 'مدیریت ربات‌ها (مستر و زیرمجموعه‌ها)',
     ui_theme: 'ظاهر و تم داشبورد',
@@ -2514,11 +3165,13 @@ function goSettingsTab(sub) {
   $('page-title').textContent = subTitles[sub] || 'تنظیمات';
   if (sub === 'ui_theme') { applyUIPrefs(); return; }
   loadSettings();
+  if (sub === 'admin_bot') loadAdminBotOps();
   if (sub === 'tg_admins' || sub === 'web_admins') loadAdmins();
   if (sub === 'ssl') loadSSLStatus();
   if (sub === 'presets' || sub === 'groups') loadPresetsAndGroups();
   if (sub === 'bots') loadBotsList();
   if (sub === 'qr_studio') setTimeout(refreshQRPreview, 150);
+  if (sub === 'msg_style') setTimeout(() => renderMsgStylePreview(false), 80);
   if (sub === 'security') loadAccountRecovery();
   if (sub === 'audit') loadAuditLogs();
 }
@@ -2776,7 +3429,7 @@ async function loadOrders() {
       <td>${esc(o.product_name)}</td>
       <td class="mono">${fmt(o.amount_irr)}</td>
       <td><span class="pill ${o.status === 'active' || o.status === 'delivered' ? 'ok' : 'warn'}">${esc(o.status)}</span></td>
-      <td>${o.status === 'pending' ? `<button class="btn pri sm" onclick="deliverManual(${o.id})">تحویل دستی</button>` : `<span class="mono" style="font-size:11px;">${esc((o.sub_url || o.delivered_data || '').slice(0, 46))}</span>`}</td>
+      <td style="white-space:nowrap;">${o.status === 'pending' ? `<button class="btn pri sm" onclick="deliverManual(${o.id})">تحویل دستی</button> ` : `<span class="mono" style="font-size:11px;">${esc((o.sub_url || o.delivered_data || '').slice(0, 34))}</span> `}<button class="btn bad sm" onclick="deleteOrderSrv(${o.id})">حذف</button></td>
     </tr>`).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--mut);padding:24px;">سفارشی ثبت نشده است</td></tr>';
 }
 async function loadTickets() {
@@ -2803,7 +3456,7 @@ async function loadUsers() {
       <td class="mono">${fmt(u.balance_irr)}</td>
       <td class="mono">${u.order_count || 0}</td>
       <td><span class="pill ${u.blocked ? 'bad' : 'ok'}">${u.blocked ? 'مسدود' : 'فعال'}</span></td>
-      <td style="white-space:nowrap;"><button class="btn ok sm" onclick="adjBal(${u.id})">+/- موجودی</button> <button class="btn sm" onclick="setUserGroupPrompt(${u.id})">گروه</button> <button class="btn ${u.blocked ? 'ok' : 'bad'} sm" onclick="togBlk(${u.id})">${u.blocked ? 'آزاد' : 'مسدود'}</button></td>
+      <td style="white-space:nowrap;"><button class="btn pri sm" onclick="openEditUser(${u.id})">ویرایش</button> <button class="btn ok sm" onclick="adjBal(${u.id})">+/- موجودی</button> <button class="btn ${u.blocked ? 'ok' : 'bad'} sm" onclick="togBlk(${u.id})">${u.blocked ? 'آزاد' : 'مسدود'}</button> <button class="btn bad sm" onclick="deleteUserRow(${u.id})">حذف</button></td>
     </tr>`).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--mut);padding:24px;">کاربری یافت نشد</td></tr>';
 }
 async function loadCommerce() {
@@ -2954,12 +3607,36 @@ async function loadSettings() {
   if ($('pv-c-rev')) $('pv-c-rev').checked = s.client_can_revoke_sub !== false;
   if ($('pv-c-rst')) $('pv-c-rst').checked = !!s.client_can_reset_traffic;
   if ($('pv-c-cfgs')) $('pv-c-cfgs').checked = s.client_can_view_configs !== false;
+  if ($('pv-c-del')) $('pv-c-del').checked = s.client_can_delete_service !== false;
+  if ($('st-tut-and')) $('st-tut-and').value = s.tutorial_android || '';
+  if ($('st-tut-ios')) $('st-tut-ios').value = s.tutorial_ios || '';
+  if ($('st-tut-win')) $('st-tut-win').value = s.tutorial_windows || '';
+  if ($('st-tut-mac')) $('st-tut-mac').value = s.tutorial_mac || '';
+  if ($('st-inv-txt')) $('st-inv-txt').value = s.invite_text || '';
+  if ($('st-inv-share')) $('st-inv-share').value = s.invite_share_text || '';
+  if ($('st-qa-txt')) $('st-qa-txt').value = s.quick_app_text || '';
+  if ($('st-whl-en')) $('st-whl-en').checked = !!s.wheel_enabled;
+  if ($('st-b-whl')) $('st-b-whl').value = s.btn_wheel || '✦ گردونه شانس';
+  if ($('st-c-whl')) $('st-c-whl').value = s.btn_wheel_style || 'primary';
+  if ($('st-whl-cd')) $('st-whl-cd').value = s.wheel_cooldown_hours || 24;
+  if ($('st-whl-prizes')) $('st-whl-prizes').value = s.wheel_prizes_text || '';
+  if ($('st-qa-en')) $('st-qa-en').checked = s.quick_app_enabled !== false;
+  if ($('st-qa-v2ng')) $('st-qa-v2ng').checked = s.quick_app_v2rayng !== false;
+  if ($('st-qa-hid')) $('st-qa-hid').checked = s.quick_app_hiddify !== false;
+  if ($('st-qa-str')) $('st-qa-str').checked = s.quick_app_streisand !== false;
+  if ($('st-qa-v2b')) $('st-qa-v2b').checked = s.quick_app_v2box !== false;
+  if ($('st-qa-hap')) $('st-qa-hap').checked = s.quick_app_happ !== false;
   if ($('qr-bg-en')) $('qr-bg-en').checked = !!s.qr_bg_enabled;
+  if ($('qr-tpl')) $('qr-tpl').value = s.qr_template || 'cyber_dark';
   if ($('qr-pos')) $('qr-pos').value = s.qr_position || 'center';
   if ($('qr-sz')) $('qr-sz').value = s.qr_size_pct || 56;
   if ($('qr-pad')) $('qr-pad').value = s.qr_padding || 18;
   updateQRBgUI();
   CUSTOM_BTNS = Array.isArray(s.custom_buttons) ? s.custom_buttons.slice() : [];
+  MENU_BTNS = (Array.isArray(s.menu_buttons) && s.menu_buttons.length) ? s.menu_buttons.map(x => Object.assign({}, x)) : defaultMenuButtons();
+  if ($('mb-count-in')) $('mb-count-in').value = MENU_BTNS.length;
+  initMenuBuilderControls();
+  selectMenuButton(Math.min(SEL_BTN_IDX, MENU_BTNS.length - 1));
   if ($('st-menu-mode')) $('st-menu-mode').value = s.menu_mode || 'reply';
   if ($('st-menu-layout')) $('st-menu-layout').value = s.menu_layout || 'hero3';
   if ($('st-in-ph')) $('st-in-ph').value = s.input_placeholder || '';
@@ -2969,34 +3646,25 @@ async function loadSettings() {
   if ($('st-footer')) $('st-footer').value = s.message_footer || '';
   if ($('st-bot-desc')) $('st-bot-desc').value = s.bot_description || '';
   if ($('st-bot-about')) $('st-bot-about').value = s.bot_short_about || '';
-  if ($('st-c-shop')) $('st-c-shop').value = s.btn_shop_style || '';
-  if ($('st-c-ord')) $('st-c-ord').value = s.btn_orders_style || '';
-  if ($('st-c-wal')) $('st-c-wal').value = s.btn_wallet_style || '';
-  if ($('st-c-trl')) $('st-c-trl').value = s.btn_trial_style || '';
-  if ($('st-c-ref')) $('st-c-ref').value = s.btn_referral_style || '';
-  if ($('st-c-sup')) $('st-c-sup').value = s.btn_support_style || '';
-  if ($('st-c-hlp')) $('st-c-hlp').value = s.btn_help_style || '';
-  if ($('st-c-adm')) $('st-c-adm').value = s.btn_admin_style || '';
-  renderCustomBtns();
+  if ($('st-ab-en')) $('st-ab-en').checked = s.admin_bot_enabled !== false;
+  if ($('st-ab-auto')) $('st-ab-auto').checked = s.admin_bot_auto_open !== false;
+  if ($('st-ab-wel')) $('st-ab-wel').value = s.admin_bot_welcome || '';
   if ($('st-welcome')) $('st-welcome').value = s.welcome_text || '';
   if ($('st-help')) $('st-help').value = s.help_text || '';
   if ($('st-rules-en')) $('st-rules-en').checked = !!s.rules_enabled;
   if ($('st-rules-txt')) $('st-rules-txt').value = s.rules_text || '';
   if ($('st-maint-en')) $('st-maint-en').checked = !!s.maintenance_mode;
   if ($('st-maint-txt')) $('st-maint-txt').value = s.maintenance_text || '';
-  if ($('st-b-shop')) $('st-b-shop').value = s.btn_shop || '';
-  if ($('st-b-ord')) $('st-b-ord').value = s.btn_orders || '';
-  if ($('st-b-wal')) $('st-b-wal').value = s.btn_wallet || '';
-  if ($('st-b-trl')) $('st-b-trl').value = s.btn_trial || '';
-  if ($('st-b-ref')) $('st-b-ref').value = s.btn_referral || '';
-  if ($('st-b-sup')) $('st-b-sup').value = s.btn_support || '';
-  if ($('st-b-hlp')) $('st-b-hlp').value = s.btn_help || '';
-  if ($('st-sh-shop')) $('st-sh-shop').checked = s.show_shop !== false;
-  if ($('st-sh-ord')) $('st-sh-ord').checked = s.show_orders !== false;
-  if ($('st-sh-wal')) $('st-sh-wal').checked = s.show_wallet !== false;
-  if ($('st-sh-sup')) $('st-sh-sup').checked = s.show_support !== false;
-  if ($('st-sh-hlp')) $('st-sh-hlp').checked = s.show_help !== false;
   if ($('st-sh-cp')) $('st-sh-cp').checked = s.show_coupons !== false;
+  if ($('st-msg-frame')) $('st-msg-frame').value = s.msg_frame_style || 'minimal';
+  if ($('st-msg-bul')) $('st-msg-bul').value = s.msg_bullet || '▪';
+  if ($('st-msg-hic')) $('st-msg-hic').value = s.msg_header_icon || '◆';
+  if ($('st-eff-wel')) $('st-eff-wel').value = s.msg_effect_welcome || '';
+  if ($('st-eff-ord')) $('st-eff-ord').value = s.msg_effect_order || '';
+  if ($('st-eff-whl')) $('st-eff-whl').value = s.msg_effect_wheel || '';
+  if ($('st-typing-anim')) $('st-typing-anim').checked = s.typing_anim !== false;
+  document.querySelectorAll('.qr-tpl-card[data-qt]').forEach(el => el.classList.toggle('active', el.dataset.qt === (s.qr_template || 'cyber_dark')));
+  renderMsgStylePreview(false);
   if ($('st-fj-en')) $('st-fj-en').checked = !!s.force_join_enabled;
   if ($('st-fj-ch')) $('st-fj-ch').value = s.force_join_channel || '';
   if ($('st-fj-url')) $('st-fj-url').value = s.force_join_url || '';
@@ -3080,6 +3748,9 @@ async function saveSettings() {
     manual_crypto_enabled: $('st-mcry-en').checked,
     manual_crypto_wallet: $('st-mcry-w').value.trim(),
     manual_crypto_network: $('st-mcry-n').value.trim(),
+    admin_bot_enabled: $('st-ab-en') ? $('st-ab-en').checked : true,
+    admin_bot_auto_open: $('st-ab-auto') ? $('st-ab-auto').checked : true,
+    admin_bot_welcome: $('st-ab-wel')?.value || '',
     menu_mode: $('st-menu-mode')?.value || 'reply',
     menu_layout: $('st-menu-layout')?.value || 'hero3',
     input_placeholder: $('st-in-ph')?.value.trim() || '',
@@ -3089,16 +3760,35 @@ async function saveSettings() {
     message_footer: $('st-footer')?.value.trim() || '',
     bot_description: $('st-bot-desc')?.value.trim() || '',
     bot_short_about: $('st-bot-about')?.value.trim() || '',
-    btn_shop_style: $('st-c-shop')?.value || '',
-    btn_orders_style: $('st-c-ord')?.value || '',
-    btn_wallet_style: $('st-c-wal')?.value || '',
-    btn_trial_style: $('st-c-trl')?.value || '',
-    btn_referral_style: $('st-c-ref')?.value || '',
-    btn_support_style: $('st-c-sup')?.value || '',
-    btn_help_style: $('st-c-hlp')?.value || '',
-    btn_admin_style: $('st-c-adm')?.value || '',
+    msg_frame_style: $('st-msg-frame')?.value || 'minimal',
+    msg_bullet: $('st-msg-bul')?.value || '▪',
+    msg_header_icon: $('st-msg-hic')?.value || '◆',
+    msg_effect_welcome: $('st-eff-wel')?.value || '',
+    msg_effect_order: $('st-eff-ord')?.value || '',
+    msg_effect_wheel: $('st-eff-whl')?.value || '',
+    typing_anim: $('st-typing-anim') ? $('st-typing-anim').checked : true,
     custom_buttons: CUSTOM_BTNS,
+    menu_buttons: MENU_BTNS,
     qr_bg_enabled: !!$('qr-bg-en')?.checked,
+    qr_template: $('qr-tpl')?.value || 'cyber_dark',
+    tutorial_android: $('st-tut-and')?.value || '',
+    tutorial_ios: $('st-tut-ios')?.value || '',
+    tutorial_windows: $('st-tut-win')?.value || '',
+    tutorial_mac: $('st-tut-mac')?.value || '',
+    invite_text: $('st-inv-txt')?.value || '',
+    invite_share_text: $('st-inv-share')?.value.trim() || '',
+    quick_app_text: $('st-qa-txt')?.value.trim() || '',
+    wheel_enabled: !!$('st-whl-en')?.checked,
+    btn_wheel: $('st-b-whl')?.value.trim() || '✦ گردونه شانس',
+    btn_wheel_style: $('st-c-whl')?.value || 'primary',
+    wheel_cooldown_hours: parseInt($('st-whl-cd')?.value || '24', 10) || 24,
+    wheel_prizes_text: $('st-whl-prizes')?.value || '',
+    quick_app_enabled: $('st-qa-en') ? $('st-qa-en').checked : true,
+    quick_app_v2rayng: $('st-qa-v2ng') ? $('st-qa-v2ng').checked : true,
+    quick_app_hiddify: $('st-qa-hid') ? $('st-qa-hid').checked : true,
+    quick_app_streisand: $('st-qa-str') ? $('st-qa-str').checked : true,
+    quick_app_v2box: $('st-qa-v2b') ? $('st-qa-v2b').checked : true,
+    quick_app_happ: $('st-qa-hap') ? $('st-qa-hap').checked : true,
     qr_position: $('qr-pos')?.value || 'center',
     qr_size_pct: parseInt($('qr-sz')?.value || '56', 10) || 56,
     qr_padding: parseInt($('qr-pad')?.value || '18', 10) || 18,
@@ -3122,24 +3812,13 @@ async function saveSettings() {
     client_can_revoke_sub: $('pv-c-rev') ? $('pv-c-rev').checked : true,
     client_can_reset_traffic: !!$('pv-c-rst')?.checked,
     client_can_view_configs: $('pv-c-cfgs') ? $('pv-c-cfgs').checked : true,
+    client_can_delete_service: $('pv-c-del') ? $('pv-c-del').checked : true,
     welcome_text: $('st-welcome')?.value || '',
     help_text: $('st-help')?.value || '',
     rules_enabled: !!$('st-rules-en')?.checked,
     rules_text: $('st-rules-txt')?.value || '',
     maintenance_mode: !!$('st-maint-en')?.checked,
     maintenance_text: $('st-maint-txt')?.value || '',
-    btn_shop: $('st-b-shop')?.value.trim() || '',
-    btn_orders: $('st-b-ord')?.value.trim() || '',
-    btn_wallet: $('st-b-wal')?.value.trim() || '',
-    btn_trial: $('st-b-trl')?.value.trim() || '',
-    btn_referral: $('st-b-ref')?.value.trim() || '',
-    btn_support: $('st-b-sup')?.value.trim() || '',
-    btn_help: $('st-b-hlp')?.value.trim() || '',
-    show_shop: $('st-sh-shop') ? $('st-sh-shop').checked : true,
-    show_orders: $('st-sh-ord') ? $('st-sh-ord').checked : true,
-    show_wallet: $('st-sh-wal') ? $('st-sh-wal').checked : true,
-    show_support: $('st-sh-sup') ? $('st-sh-sup').checked : true,
-    show_help: $('st-sh-hlp') ? $('st-sh-hlp').checked : true,
     show_coupons: $('st-sh-cp') ? $('st-sh-cp').checked : true,
     force_join_enabled: !!$('st-fj-en')?.checked,
     force_join_channel: $('st-fj-ch')?.value.trim() || '',
@@ -3271,12 +3950,12 @@ async function checkUpdatesModal(notify = false) {
     // Update topbar MControl-style floating bubble
     const vb = $('nav-ver-bubble'), vLbl = $('nav-ver-lbl');
     if (vb && vLbl) {
-      vLbl.textContent = 'v' + (rel.current_version || '0.4.1');
+      vLbl.textContent = 'v' + (rel.current_version || '0.6.1');
       vb.classList.toggle('has-upd', !!rel.available);
       vb.title = rel.available ? ('نسخه جدید ' + rel.latest_tag + ' آماده نصب است') : ('MBot v' + rel.current_version);
     }
-    if ($('nav-ver')) $('nav-ver').textContent = 'v' + (rel.current_version || '0.4.1');
-    if ($('upd-cur-ver')) $('upd-cur-ver').textContent = 'v' + (rel.current_version || '0.4.1');
+    if ($('nav-ver')) $('nav-ver').textContent = 'v' + (rel.current_version || '0.6.1');
+    if ($('upd-cur-ver')) $('upd-cur-ver').textContent = 'v' + (rel.current_version || '0.6.1');
 
     // Populate modal KV rows
     if ($('updm-cur')) {
@@ -3508,37 +4187,7 @@ async function closeTicket(id) {
 
 let CUSTOM_BTNS = [], HAS_WELCOME_PHOTO = false;
 
-function renderCustomBtns() {
-  const box = $('cb-list');
-  if (!box) return;
-  const colNames = { primary: 'آبی', success: 'سبز', danger: 'قرمز', '': 'پیش‌فرض' };
-  box.innerHTML = CUSTOM_BTNS.length ? CUSTOM_BTNS.map((c, i) => `
-    <div class="cbtn-row">
-      <div>
-        <b>${esc(c.label)}</b>
-        <span class="pill sky" style="margin-inline-start:5px;">${c.kind === 'url' ? 'لینک' : 'متن'}</span>
-        <span class="pill" style="margin-inline-start:4px;">${colNames[c.style || ''] || 'پیش‌فرض'}</span>
-        <div class="mono" style="font-size:11px;color:var(--mut);margin-top:2px;word-break:break-all;">${esc((c.value || '').slice(0, 60))}</div>
-      </div>
-      <button type="button" class="btn bad sm" onclick="removeCustomBtn(${i})">حذف</button>
-    </div>`).join('') : '<div style="font-size:11.5px;color:var(--mut);margin-bottom:6px;">دکمه اضافه‌ای ثبت نشده است.</div>';
-}
 
-function addCustomBtn() {
-  const lbl = $('cb-lbl').value.trim();
-  const val = $('cb-val').value.trim();
-  if (!lbl || !val) return toast('عنوان و مقدار دکمه را وارد کنید', 'bad');
-  CUSTOM_BTNS.push({ id: 'cb_' + Date.now(), label: lbl, kind: $('cb-kind').value, value: val, style: $('cb-style').value });
-  $('cb-lbl').value = ''; $('cb-val').value = '';
-  renderCustomBtns();
-  renderBotPreview();
-}
-
-function removeCustomBtn(idx) {
-  CUSTOM_BTNS.splice(idx, 1);
-  renderCustomBtns();
-  renderBotPreview();
-}
 
 async function uploadWelcomePhoto(inp) {
   if (!inp.files || !inp.files[0]) return;
@@ -3591,6 +4240,183 @@ async function syncBotProfile() {
   } finally { if (btn) btn.disabled = false; }
 }
 
+
+/* ── v0.6.1 Interactive Dynamic Menu Button Builder ── */
+const BOT_OPERATORS = [
+  { k: 'shop',        t: 'فروشگاه و خرید سرویس',         d: 'لیست دسته‌بندی‌ها و محصولات فعال (VPN، انبار دیجیتال و سرور) را برای خرید به کاربر نمایش می‌دهد.' },
+  { k: 'orders',      t: 'سرویس‌های من',                 d: 'لیست سرویس‌های فعال و سفارش‌های کاربر شامل مصرف زنده، QR Code، پرچم کشورها، تمدید و حذف را باز می‌کند.' },
+  { k: 'wallet',      t: 'کیف پول و شارژ',               d: 'موجودی کیف پول کاربر، شارژ کارت‌به‌کارت و گزینه شارژ با کارت هدیه را نمایش می‌دهد.' },
+  { k: 'custom_plan', t: 'ساخت سرویس دلخواه (حجم/زمان)', d: 'کاربر حجم (GB) و مدت (روز) دلخواه خود را وارد کرده و سرویس اختصاصی می‌سازد.' },
+  { k: 'trial',       t: 'اکانت تست رایگان',             d: 'به‌صورت خودکار یک اکانت تست رایگان روی سرور 3X-UI ساخته و تحویل کاربر می‌دهد.' },
+  { k: 'welcome',     t: 'خوش‌آمدگویی و معرفی ربات',    d: 'بنر و پیام خوش‌آمدگویی ربات را همراه دکمه‌های دسترسی سریع نمایش می‌دهد.' },
+  { k: 'invite',      t: 'دعوت از دیگران (بنر و اشتراک)', d: 'کارت تبلیغاتی دعوت به همراه لینک اختصاصی و دکمه اشتراک‌گذاری مستقیم تلگرام ارسال می‌کند.' },
+  { k: 'referral',    t: 'زیرمجموعه‌گیری و آمار درآمد',  d: 'داشبورد کامل زیرمجموعه‌گیری شامل تعداد دعوت‌ها، لیست آخرین افراد دعوت‌شده، درصد پورسانت و کل درآمد.' },
+  { k: 'quick_app',   t: 'افزودن سریع سرورها به برنامه', d: 'تمام سرویس‌های فعال کاربر را می‌آورد و با یک کلیک در v2rayNG، Hiddify، Streisand، V2Box و Happ ایمپورت می‌کند.' },
+  { k: 'wheel',       t: 'گردونه شانس',                  d: 'گردونه شانس دوره‌ای را باز می‌کند تا کاربر شانس برنده شدن شارژ رایگان کیف پول را امتحان کند.' },
+  { k: 'gift_redeem', t: 'اعمال کارت هدیه (شارژ با کد)', d: 'از کاربر کد کارت هدیه (GIFT-...) می‌گیرد و مبلغ آن را به کیف پول اضافه می‌کند.' },
+  { k: 'coupons',     t: 'کد تخفیف و خرید با تخفیف',     d: 'راهنمای استفاده از کد تخفیف و دکمه ورود مستقیم به فروشگاه برای اعمال کد تخفیف را نشان می‌دهد.' },
+  { k: 'support',     t: 'پشتیبانی و ثبت تیکت',          d: 'آیدی پشتیبانی را نمایش می‌دهد و امکان ارسال تیکت مستقیم به داشبورد را باز می‌کند.' },
+  { k: 'help',        t: 'آموزش و راهنمای اتصال',        d: 'منوی آموزش اتصال برای اندروید، آیفون، ویندوز و مک‌او‌اس را نمایش می‌دهد.' },
+  { k: 'rules',       t: 'قوانین و شرایط استفاده',       d: 'متن قوانین و شرایط استفاده تنظیم‌شده در بخش «قوانین ربات» را به کاربر نشان می‌دهد.' },
+  { k: 'custom_text', t: 'نمایش متن دلخواه (HTML)',      d: 'هر متن یا تعرفه دلخواهی که زیر این گزینه بنویسید (با متغیرهای {brand}، {name}، {balance}، {id}) نمایش داده می‌شود.' },
+  { k: 'custom_url',  t: 'باز کردن لینک خارجی (URL)',    d: 'کاربر را به یک لینک دلخواه مثل کانال تلگرام، وب‌سایت یا وب‌اپ هدایت می‌کند.' },
+  { k: 'admin',       t: 'پنل مدیریت ادمین',             d: 'پنل آمار فروش، تایید فیش‌های در انتظار و بکاپ فوری (به‌صورت خودکار فقط برای ادمین‌ها نمایش داده می‌شود).' }
+];
+const QUICK_ICONS = ['🛒','📦','💳','⚡','🎁','🎡','🏷️','💬','📘','📜','🔗','⚙️','💎','🚀','🛡️','🔥','⭐','👤','📊','🎯'];
+
+let MENU_BTNS = [];
+let SEL_BTN_IDX = 0;
+
+function defaultMenuButtons() {
+  return [
+    { id: 'b1',  label: 'خرید سرویس / محصول', icon: '🛒', show_icon: true, color: 'primary', action: 'shop',      payload: '', full_width: true,  admin_only: false, enabled: true },
+    { id: 'b2',  label: 'سرویس‌های من',       icon: '📦', show_icon: true, color: '',        action: 'orders',    payload: '', full_width: false, admin_only: false, enabled: true },
+    { id: 'b3',  label: 'کیف پول و شارژ',     icon: '💳', show_icon: true, color: 'success', action: 'wallet',    payload: '', full_width: false, admin_only: false, enabled: true },
+    { id: 'b4',  label: 'افزودن سریع به برنامه', icon: '📲', show_icon: true, color: 'cyan', action: 'quick_app', payload: '', full_width: false, admin_only: false, enabled: true },
+    { id: 'b5',  label: 'آموزش اتصال',        icon: '📘', show_icon: true, color: '',        action: 'help',      payload: '', full_width: false, admin_only: false, enabled: true },
+    { id: 'b6',  label: 'دعوت از دیگران',     icon: '📨', show_icon: true, color: 'purple',  action: 'invite',    payload: '', full_width: false, admin_only: false, enabled: true },
+    { id: 'b7',  label: 'زیرمجموعه‌گیری',     icon: '👥', show_icon: true, color: '',        action: 'referral',  payload: '', full_width: false, admin_only: false, enabled: true },
+    { id: 'b8',  label: 'گردونه شانس',        icon: '🎡', show_icon: true, color: 'amber',   action: 'wheel',     payload: '', full_width: false, admin_only: false, enabled: true },
+    { id: 'b9',  label: 'خوش‌آمدگویی',        icon: '👋', show_icon: true, color: '',        action: 'welcome',   payload: '', full_width: false, admin_only: false, enabled: true },
+    { id: 'b10', label: 'قوانین',             icon: '📜', show_icon: true, color: '',        action: 'rules',     payload: '', full_width: false, admin_only: false, enabled: true },
+    { id: 'b11', label: 'پشتیبانی و تیکت',    icon: '💬', show_icon: true, color: '',        action: 'support',   payload: '', full_width: false, admin_only: false, enabled: true },
+    { id: 'b12', label: 'پنل مدیریت ادمین',   icon: '⚙️', show_icon: true, color: 'danger',  action: 'admin',     payload: '', full_width: true,  admin_only: true,  enabled: true }
+  ];
+}
+
+function ensureSevenBotSections() {
+  const seven = [
+    { action: 'welcome',   label: 'خوش‌آمدگویی',          icon: '👋', color: '' },
+    { action: 'help',      label: 'آموزش اتصال',          icon: '📘', color: '' },
+    { action: 'invite',    label: 'دعوت از دیگران',       icon: '📨', color: 'purple' },
+    { action: 'referral',  label: 'زیرمجموعه‌گیری',       icon: '👥', color: '' },
+    { action: 'wheel',     label: 'گردونه شانس',          icon: '🎡', color: 'amber' },
+    { action: 'quick_app', label: 'افزودن سریع به برنامه', icon: '📲', color: 'cyan' },
+    { action: 'rules',     label: 'قوانین',               icon: '📜', color: '' }
+  ];
+  let added = 0;
+  const admIdx = MENU_BTNS.findIndex(b => b.action === 'admin');
+  seven.forEach(s => {
+    const ex = MENU_BTNS.find(b => b.action === s.action);
+    if (ex) {
+      ex.enabled = true;
+    } else {
+      const nb = { id: 'b_' + s.action + '_' + Date.now(), label: s.label, icon: s.icon, custom_emoji_id: '', show_icon: true, color: s.color, action: s.action, payload: '', full_width: false, admin_only: false, enabled: true };
+      if (admIdx >= 0) MENU_BTNS.splice(admIdx, 0, nb);
+      else MENU_BTNS.push(nb);
+      added++;
+    }
+  });
+  if ($('mb-count-in')) $('mb-count-in').value = MENU_BTNS.length;
+  selectMenuButton(0);
+  toast(added > 0 ? (`${added} بخش جدید به منوی ربات اضافه شد — برای اعمال «ذخیره» بزنید`) : 'هر ۷ بخش در منوی ربات فعال شدند — «ذخیره» بزنید', 'ok');
+}
+
+function initMenuBuilderControls() {
+  const sel = $('mbi-action');
+  if (sel && !sel.options.length) {
+    sel.innerHTML = BOT_OPERATORS.map(o => `<option value="${o.k}">${esc(o.t)}</option>`).join('');
+  }
+  const ig = $('mbi-ico-grid');
+  if (ig && !ig.children.length) {
+    ig.innerHTML = QUICK_ICONS.map(ic => `<button type="button" class="mb-ico-pick" onclick="updateSelectedBtn('icon','${ic}');$('mbi-icon').value='${ic}'">${ic}</button>`).join('');
+  }
+}
+
+function selectMenuButton(idx) {
+  if (!MENU_BTNS.length) return;
+  SEL_BTN_IDX = Math.max(0, Math.min(idx, MENU_BTNS.length - 1));
+  initMenuBuilderControls();
+  const b = MENU_BTNS[SEL_BTN_IDX];
+  if ($('mb-insp-title')) $('mb-insp-title').textContent = `ویرایش دکمه #${SEL_BTN_IDX + 1}`;
+  if ($('mbi-label')) $('mbi-label').value = b.label || '';
+  if ($('mbi-show-ico')) $('mbi-show-ico').checked = !!b.show_icon;
+  if ($('mbi-icon')) $('mbi-icon').value = b.icon || '';
+  if ($('mbi-cemo')) $('mbi-cemo').value = b.custom_emoji_id || '';
+  if ($('mbi-ico-wrap')) $('mbi-ico-wrap').classList.toggle('hidden', !b.show_icon);
+  document.querySelectorAll('.mb-col-opt[data-mc]').forEach(el => el.classList.toggle('active', el.dataset.mc === (b.color || '')));
+  if ($('mbi-action')) $('mbi-action').value = b.action || 'shop';
+  const op = BOT_OPERATORS.find(o => o.k === (b.action || 'shop')) || BOT_OPERATORS[0];
+  if ($('mbi-op-desc')) $('mbi-op-desc').textContent = op.d;
+  const needPayload = b.action === 'custom_text' || b.action === 'custom_url';
+  if ($('mbi-payload-wrap')) $('mbi-payload-wrap').classList.toggle('hidden', !needPayload);
+  if ($('mbi-payload-lbl')) $('mbi-payload-lbl').textContent = b.action === 'custom_url' ? 'آدرس لینک (https://...)' : 'متن پاسخ دکمه (پشتیبانی از HTML و متغیرها)';
+  if ($('mbi-payload')) $('mbi-payload').value = b.payload || '';
+  if ($('mbi-en')) $('mbi-en').checked = b.enabled !== false;
+  if ($('mbi-fw')) $('mbi-fw').checked = !!b.full_width;
+  if ($('mbi-adm')) $('mbi-adm').checked = !!b.admin_only || b.action === 'admin';
+  renderBotPreview();
+}
+
+function updateSelectedBtn(key, val) {
+  if (!MENU_BTNS[SEL_BTN_IDX]) return;
+  MENU_BTNS[SEL_BTN_IDX][key] = val;
+  if (key === 'action' && val === 'admin') MENU_BTNS[SEL_BTN_IDX].admin_only = true;
+  if (key === 'show_icon' && $('mbi-ico-wrap')) $('mbi-ico-wrap').classList.toggle('hidden', !val);
+  if (key === 'color') document.querySelectorAll('.mb-col-opt[data-mc]').forEach(el => el.classList.toggle('active', el.dataset.mc === val));
+  if (key === 'action') {
+    const op = BOT_OPERATORS.find(o => o.k === val) || BOT_OPERATORS[0];
+    if ($('mbi-op-desc')) $('mbi-op-desc').textContent = op.d;
+    const needPayload = val === 'custom_text' || val === 'custom_url';
+    if ($('mbi-payload-wrap')) $('mbi-payload-wrap').classList.toggle('hidden', !needPayload);
+    if ($('mbi-payload-lbl')) $('mbi-payload-lbl').textContent = val === 'custom_url' ? 'آدرس لینک (https://...)' : 'متن پاسخ دکمه (پشتیبانی از HTML و متغیرها)';
+    if ($('mbi-adm')) $('mbi-adm').checked = !!MENU_BTNS[SEL_BTN_IDX].admin_only;
+  }
+  renderBotPreview();
+}
+
+function addMenuButton() {
+  if (MENU_BTNS.length >= 30) return toast('حداکثر ۳۰ دکمه مجاز است', 'bad');
+  MENU_BTNS.push({
+    id: 'b_' + Date.now(),
+    label: 'دکمه جدید ' + (MENU_BTNS.length + 1),
+    icon: '⭐', show_icon: true, color: '', action: 'custom_text',
+    payload: '', full_width: false, admin_only: false, enabled: true
+  });
+  if ($('mb-count-in')) $('mb-count-in').value = MENU_BTNS.length;
+  selectMenuButton(MENU_BTNS.length - 1);
+}
+
+function setMenuButtonCount(raw) {
+  let n = parseInt(raw || '6', 10);
+  if (isNaN(n) || n < 1) n = 1;
+  if (n > 30) n = 30;
+  while (MENU_BTNS.length < n) {
+    MENU_BTNS.push({
+      id: 'b_' + Date.now() + '_' + MENU_BTNS.length,
+      label: 'دکمه ' + (MENU_BTNS.length + 1),
+      icon: '⭐', show_icon: true, color: '', action: 'custom_text',
+      payload: '', full_width: false, admin_only: false, enabled: true
+    });
+  }
+  if (MENU_BTNS.length > n) MENU_BTNS = MENU_BTNS.slice(0, n);
+  if ($('mb-count-in')) $('mb-count-in').value = MENU_BTNS.length;
+  selectMenuButton(Math.min(SEL_BTN_IDX, MENU_BTNS.length - 1));
+}
+
+function moveSelectedBtn(dir) {
+  const ni = SEL_BTN_IDX + dir;
+  if (ni < 0 || ni >= MENU_BTNS.length) return;
+  const tmp = MENU_BTNS[SEL_BTN_IDX];
+  MENU_BTNS[SEL_BTN_IDX] = MENU_BTNS[ni];
+  MENU_BTNS[ni] = tmp;
+  selectMenuButton(ni);
+}
+
+function deleteSelectedBtn() {
+  if (MENU_BTNS.length <= 1) return toast('حداقل ۱ دکمه باید وجود داشته باشد', 'bad');
+  MENU_BTNS.splice(SEL_BTN_IDX, 1);
+  if ($('mb-count-in')) $('mb-count-in').value = MENU_BTNS.length;
+  selectMenuButton(Math.max(0, SEL_BTN_IDX - 1));
+}
+
+function resetDefaultMenuButtons() {
+  MENU_BTNS = defaultMenuButtons();
+  if ($('mb-count-in')) $('mb-count-in').value = MENU_BTNS.length;
+  selectMenuButton(0);
+  toast('دکمه‌ها به چیدمان پیش‌فرض برگشتند (برای اعمال ذخیره بزنید)', 'ok');
+}
+
 function renderBotPreview() {
   if (!$('pv-text') || !$('pv-kb')) return;
   const brand = ($('st-brand')?.value || '').trim() || 'MBot Store';
@@ -3599,7 +4425,7 @@ function renderBotPreview() {
   const layout = $('st-menu-layout')?.value || 'hero3';
   const colored = $('st-btn-color-en') ? $('st-btn-color-en').checked : true;
   const modeNames = { inline: 'Inline', reply: 'Reply Grid', hybrid: 'Hybrid Pro' };
-  $('pv-mode-lbl').textContent = (modeNames[mode] || mode) + ' · ' + layout.toUpperCase();
+  $('pv-mode-lbl').textContent = (modeNames[mode] || mode) + ' · ' + (MENU_BTNS.length || 0) + ' دکمه';
 
   let txt = ($('st-welcome')?.value || '')
     .replace(/\{brand\}/g, brand).replace(/\{name\}/g, 'علی')
@@ -3609,18 +4435,18 @@ function renderBotPreview() {
   if (ft) txt += '\n\n' + ft.replace(/\{brand\}/g, brand);
   $('pv-text').textContent = txt.replace(/<[^>]+>/g, '');
 
-  const btns = [];
-  if ($('st-sh-shop')?.checked) btns.push({ l: $('st-b-shop')?.value || 'فروشگاه', s: $('st-c-shop')?.value || '' });
-  if ($('st-sh-ord')?.checked)  btns.push({ l: $('st-b-ord')?.value || 'سرویس‌های من', s: $('st-c-ord')?.value || '' });
-  if ($('st-sh-wal')?.checked)  btns.push({ l: $('st-b-wal')?.value || 'کیف پول', s: $('st-c-wal')?.value || '' });
-  if ($('st-trl-en')?.checked)  btns.push({ l: $('st-b-trl')?.value || 'اکانت تست', s: $('st-c-trl')?.value || '' });
-  if ($('st-ref-en')?.checked)  btns.push({ l: $('st-b-ref')?.value || 'دعوت دوستان', s: $('st-c-ref')?.value || '' });
-  if ($('st-sh-sup')?.checked)  btns.push({ l: $('st-b-sup')?.value || 'پشتیبانی', s: $('st-c-sup')?.value || '' });
-  if ($('st-sh-hlp')?.checked)  btns.push({ l: $('st-b-hlp')?.value || 'راهنما', s: $('st-c-hlp')?.value || '' });
-  (CUSTOM_BTNS || []).forEach(c => { if (c.label) btns.push({ l: c.label, s: c.style || '' }); });
-
   const gridCls = (layout === 'grid3' || layout === 'hero3' ? ' cols-3' : '') + (layout === 'hero2' || layout === 'hero3' ? ' hero' : '');
-  const htmlBtns = btns.map(b => `<div class="tg-sim-btn${colored && b.s ? (' st-' + b.s) : ''}">${esc(b.l)}</div>`).join('');
+  const htmlBtns = (MENU_BTNS || []).map((b, i) => {
+    const disp = (b.show_icon && b.icon ? (b.icon + ' ') : '') + (b.label || ('دکمه ' + (i + 1)));
+    const cls = [
+      'tg-sim-btn', 'mb-btn-chip',
+      colored && b.color ? ('st-' + b.color) : '',
+      i === SEL_BTN_IDX ? 'selected' : '',
+      b.enabled === false ? 'disabled-btn' : '',
+      b.full_width ? 'full-row' : ''
+    ].filter(Boolean).join(' ');
+    return `<div class="${cls}" onclick="selectMenuButton(${i})">${esc(disp)}</div>`;
+  }).join('');
 
   const kbInl = $('pv-kb-inline');
   const kbRep = $('pv-kb');
@@ -4077,7 +4903,8 @@ function refreshQRPreview() {
   if (!img || !TOKEN) return;
   const pos = $('qr-pos')?.value || 'center';
   const sz = $('qr-sz')?.value || '56';
-  img.src = '/api/bot/qr-preview?token=' + encodeURIComponent(TOKEN) + '&bot_id=' + ACTIVE_BOT_ID + '&pos=' + encodeURIComponent(pos) + '&size=' + encodeURIComponent(sz) + '&ts=' + Date.now();
+  const tpl = ($('qr-bg-en')?.checked ? ($('qr-tpl')?.value || 'cyber_dark') : '');
+  img.src = '/api/bot/qr-preview?token=' + encodeURIComponent(TOKEN) + '&bot_id=' + ACTIVE_BOT_ID + '&tpl=' + encodeURIComponent(tpl) + '&pos=' + encodeURIComponent(pos) + '&size=' + encodeURIComponent(sz) + '&ts=' + Date.now();
 }
 
 async function uploadQRBg(inp) {
@@ -4221,7 +5048,7 @@ async function saveAccountRecovery() {
 }
 
 
-/* ── v0.4.1 Pro Features: Analytics Chart, Gift Cards, Audit Log, CSV Export & Ctrl+K ── */
+/* ── v0.6.1 Pro Features: Analytics Chart, Gift Cards, Audit Log, CSV Export & Ctrl+K ── */
 let LAST_GIFTCARDS = [];
 
 async function loadAnalyticsChart() {
@@ -4310,11 +5137,16 @@ const CMDK_ITEMS = [
   { t: 'کارت‌های هدیه (Gift Cards)', g: 'مالی', fn: () => goTab('giftcards') },
   { t: 'کدهای تخفیف', g: 'مالی', fn: () => goTab('coupons') },
   { t: 'اتصال و توکن ربات', g: 'ربات', fn: () => goSettingsTab('bot') },
+  { t: 'ربات ادمین (مدیریت تلگرامی)', g: 'ربات', fn: () => goSettingsTab('admin_bot') },
   { t: 'کیبورد، دکمه‌ها و رنگ ربات', g: 'ربات', fn: () => goSettingsTab('keyboard') },
+  { t: 'شکل، قاب و انیمیشن پیام‌های ربات', g: 'ربات', fn: () => goSettingsTab('msg_style') },
   { t: 'ساخت یوزر و امکانات کلاینت', g: 'ربات', fn: () => goSettingsTab('provisioning') },
   { t: 'بکگراند QR Code', g: 'ربات', fn: () => goSettingsTab('qr_studio') },
   { t: 'پریست‌های آماده', g: 'ربات', fn: () => goSettingsTab('presets') },
   { t: 'گروه‌بندی کاربران', g: 'ربات', fn: () => goSettingsTab('groups') },
+  { t: 'دعوت از دیگران (بنر دعوت)', g: 'ربات', fn: () => goSettingsTab('invite') },
+  { t: 'گردونه شانس', g: 'ربات', fn: () => goSettingsTab('wheel') },
+  { t: 'افزودن سریع سرورها به برنامه', g: 'ربات', fn: () => goSettingsTab('quickapp') },
   { t: 'مدیریت ربات‌ها (مستر و زیرمجموعه)', g: 'پنل', fn: () => goSettingsTab('bots') },
   { t: 'ظاهر و تم داشبورد', g: 'پنل', fn: () => goSettingsTab('ui_theme') },
   { t: 'دامنه و گواهی SSL', g: 'پنل', fn: () => goSettingsTab('ssl') },
@@ -4346,6 +5178,455 @@ document.addEventListener('keydown', e => {
     closeCmdK();
   }
 });
+
+
+let EU_ID = 0;
+function closeEditUser() { $('edit-usr-veil').classList.remove('open'); }
+async function openEditUser(uid) {
+  const [ur, gr] = await Promise.all([api('/api/users/' + uid), api('/api/groups')]);
+  if (!ur || !ur.ok || !ur.user) return toast(ur.error || 'خطا در خواندن کاربر', 'bad');
+  const u = ur.user;
+  EU_ID = u.id;
+  $('eu-title').textContent = 'ویرایش کاربر #' + u.id;
+  $('eu-name').value = u.full_name || '';
+  $('eu-user').value = u.username || '';
+  $('eu-bal').value = u.balance_irr || 0;
+  $('eu-trl').value = u.trial_used || 0;
+  $('eu-blk').checked = !!u.blocked;
+  const grps = (gr && gr.groups) || [];
+  $('eu-grp').innerHTML = '<option value="0">بدون گروه</option>' + grps.map(g => `<option value="${g.id}">${esc(g.name)} (${g.discount_percent}%)</option>`).join('');
+  $('eu-grp').value = String(u.group_id || 0);
+
+  const ords = ur.orders || [];
+  $('eu-ords').innerHTML = ords.length ? ords.map(o => `
+    <div class="cbtn-row">
+      <div>
+        <b class="mono">${esc(o.order_code)}</b> · ${esc(o.product_name)}
+        <div class="mono" style="font-size:11px;color:var(--mut);">${esc(o.client_email || '—')} · ${esc(o.status)}</div>
+      </div>
+      <button type="button" class="btn bad sm" onclick="deleteOrderSrv(${o.id}, true)">حذف سرویس</button>
+    </div>`).join('') : '<div style="font-size:12px;color:var(--mut);text-align:center;padding:10px;">سرویسی ثبت نشده است</div>';
+
+  $('edit-usr-veil').classList.add('open');
+}
+
+async function saveEditUser() {
+  $('eu-btn-save').disabled = true;
+  try {
+    const r = await api('/api/users/' + EU_ID, 'PUT', {
+      full_name: $('eu-name').value.trim(),
+      username: $('eu-user').value.trim(),
+      balance_irr: parseInt($('eu-bal').value || '0', 10) || 0,
+      group_id: parseInt($('eu-grp').value || '0', 10) || 0,
+      trial_used: parseInt($('eu-trl').value || '0', 10) || 0,
+      blocked: $('eu-blk').checked
+    });
+    toast(r.message || r.error || 'Done', r.ok ? 'ok' : 'bad');
+    if (r.ok) { closeEditUser(); loadUsers(); }
+  } finally { $('eu-btn-save').disabled = false; }
+}
+
+async function deleteUserRow(uid) {
+  if (!confirm('آیا مطمئن هستید که کاربر #' + uid + ' به همراه تمام سرویس‌های فعال 3X-UI او حذف شود؟')) return;
+  const r = await api('/api/users/' + uid + '?remove_xui=1', 'DELETE');
+  toast(r.message || r.error || 'Done', r.ok ? 'ok' : 'bad');
+  if (r.ok) { closeEditUser(); loadUsers(); loadOverview(); }
+}
+function deleteUserFromModal() { deleteUserRow(EU_ID); }
+
+async function deleteOrderSrv(oid, reloadModal = false) {
+  if (!confirm('این سرویس از پنل 3X-UI و دیتابیس حذف شود؟')) return;
+  const r = await api('/api/orders/' + oid, 'DELETE');
+  toast(r.message || r.error || 'Done', r.ok ? 'ok' : 'bad');
+  if (r.ok) {
+    if (reloadModal && EU_ID) openEditUser(EU_ID);
+    loadOrders();
+    loadUsers();
+  }
+}
+
+
+/* ── v0.6.1 Button Duplicator, 8-Model QR Picker & Message Shape Live Simulator ── */
+function duplicateSelectedBtn() {
+  if (!MENU_BTNS[SEL_BTN_IDX]) return;
+  if (MENU_BTNS.length >= 30) return toast('حداکثر ۳۰ دکمه مجاز است', 'bad');
+  const clone = Object.assign({}, MENU_BTNS[SEL_BTN_IDX], { id: 'b_' + Date.now(), label: (MENU_BTNS[SEL_BTN_IDX].label || 'دکمه') + ' (کپی)' });
+  MENU_BTNS.splice(SEL_BTN_IDX + 1, 0, clone);
+  if ($('mb-count-in')) $('mb-count-in').value = MENU_BTNS.length;
+  selectMenuButton(SEL_BTN_IDX + 1);
+  toast('دکمه کپی شد', 'ok');
+}
+
+function syncFeatureMenuButton(actionKey, enabled) {
+  if (!Array.isArray(MENU_BTNS) || !MENU_BTNS.length) return;
+  const idx = MENU_BTNS.findIndex(b => b.action === actionKey);
+  if (idx >= 0) {
+    MENU_BTNS[idx].enabled = !!enabled;
+  } else if (enabled) {
+    const defaults = {
+      trial:    { label: 'اکانت تست رایگان', icon: '⚡', color: 'success' },
+      referral: { label: 'دعوت دوستان', icon: '🎁', color: 'purple' },
+      wheel:     { label: 'گردونه شانس', icon: '🎡', color: 'amber' },
+      quick_app: { label: 'افزودن سریع به برنامه', icon: '📲', color: 'cyan' }
+    };
+    const d = defaults[actionKey] || { label: actionKey, icon: '⭐', color: '' };
+    MENU_BTNS.push({ id: 'b_' + actionKey, label: d.label, icon: d.icon, custom_emoji_id: '', show_icon: true, color: d.color, action: actionKey, payload: '', full_width: false, admin_only: false, enabled: true });
+    if ($('mb-count-in')) $('mb-count-in').value = MENU_BTNS.length;
+  }
+  renderBotPreview();
+}
+
+function pickQRTemplate(tpl) {
+  if ($('qr-tpl')) $('qr-tpl').value = tpl;
+  if ($('qr-bg-en')) $('qr-bg-en').checked = true;
+  document.querySelectorAll('.qr-tpl-card[data-qt]').forEach(el => el.classList.toggle('active', el.dataset.qt === tpl));
+  refreshQRPreview();
+}
+
+function renderMsgStylePreview(animate = false) {
+  const box = $('ms-prev-bubble');
+  if (!box) return;
+  const frame = $('st-msg-frame')?.value || 'minimal';
+  const bul = $('st-msg-bul')?.value || '▪';
+  const hic = $('st-msg-hic')?.value || '◆';
+  const effMap = {
+    '': 'بدون افکت انیمیشن',
+    '5046509860389126442': '🎉 افکت جشن و کاغذرنگی فعال',
+    '5104841245755180586': '🔥 افکت آتش فعال',
+    '5159385139981059251': '❤️ افکت قلب فعال',
+    '5107584321108051014': '👍 افکت لایک فعال',
+    '5044134455711629726': '✨ افکت درخشش فعال'
+  };
+  if ($('ms-eff-lbl')) $('ms-eff-lbl').textContent = effMap[$('st-eff-ord')?.value || ''] || 'Message Style Simulator';
+
+  const lines = [
+    `${bul} کد سفارش: ORD-94A2F1`,
+    `${bul} وضعیت: فعال ●`,
+    `${bul} اعتبار باقی‌مانده: ۲۹ روز و ۲۳ ساعت`,
+    `${bul} مصرف حجم: 1.25 GB / 50.00 GB`,
+    `${bul} کشورها: 🇩🇪 🇳🇱 🇫🇮 🇹🇷 (۸ کانفیگ)`
+  ];
+  let html = '';
+  if (frame === 'blockquote' || frame === 'expandable') {
+    html = `<b>${esc(hic)} سرویس VIP ماهانه ۵۰ گیگ</b><div class="msg-sim-quote">${lines.map(esc).join('<br>')}${frame === 'expandable' ? '<div style="font-size:10px;opacity:.7;margin-top:4px;">▾ قابل باز و بسته شدن</div>' : ''}</div>`;
+  } else if (frame === 'boxed') {
+    html = `<b>╭─ ${esc(hic)} سرویس VIP ماهانه ۵۰ گیگ</b><br>${lines.map(l => '│ ' + esc(l)).join('<br>')}<br>╰──────────────────`;
+  } else if (frame === 'double') {
+    html = `<b>${esc(hic)} سرویس VIP ماهانه ۵۰ گیگ</b><br>════════════════════<br>${lines.map(esc).join('<br>')}`;
+  } else if (frame === 'dotted') {
+    html = `<b>${esc(hic)} سرویس VIP ماهانه ۵۰ گیگ</b><br>· · · · · · · · · · · ·<br>${lines.map(esc).join('<br>')}`;
+  } else {
+    html = `<b>${esc(hic)} سرویس VIP ماهانه ۵۰ گیگ</b><br>────────────────────<br>${lines.map(esc).join('<br>')}`;
+  }
+  box.innerHTML = html;
+  if (animate) {
+    box.classList.remove('msg-pop-anim');
+    void box.offsetWidth;
+    box.classList.add('msg-pop-anim');
+  }
+}
+
+
+/* ── v0.6.1 Dedicated Admin Bot Operators, Billing & Per-Admin Analytics UI ── */
+let ACTIVE_ADM_ID = 0, ACTIVE_ADM_DAYS = 7, AB_LIVE_MAP = {};
+
+function toggleAbSuper(cb) {
+  ['ab-p-cr','ab-p-mg','ab-p-vol','ab-p-day','ab-p-rst','ab-p-rot','ab-p-del','ab-p-py','ab-p-or','ab-p-us','ab-p-bc'].forEach(id => {
+    if ($(id)) { $(id).checked = cb.checked; $(id).disabled = cb.checked; }
+  });
+}
+
+function fmtBytesMBGB(b) {
+  if (!b || b <= 0) return '0 MB';
+  const gb = b / (1024 * 1024 * 1024);
+  return gb >= 1 ? (gb.toFixed(2) + ' GB') : (Math.round(b / (1024 * 1024)) + ' MB');
+}
+
+function closeAdminProfile() {
+  ACTIVE_ADM_ID = 0;
+  if ($('ab-detail-view')) $('ab-detail-view').classList.add('hidden');
+  if ($('ab-list-view')) $('ab-list-view').classList.remove('hidden');
+  loadAdminBotOps();
+}
+
+function switchAdminSubTab(tab) {
+  document.querySelectorAll('[data-adt]').forEach(b => b.classList.toggle('active', b.dataset.adt === tab));
+  ['acts', 'ords', 'cfg'].forEach(k => {
+    if ($('abd-tab-' + k)) $('abd-tab-' + k).classList.toggle('hidden', k !== tab);
+  });
+}
+
+function setAdminReportRange(days) {
+  ACTIVE_ADM_DAYS = days;
+  document.querySelectorAll('[data-adr]').forEach(b => b.classList.toggle('active', parseInt(b.dataset.adr, 10) === days));
+  if (ACTIVE_ADM_ID > 0) openAdminProfile(ACTIVE_ADM_ID, false);
+}
+
+async function loadAdminBotOps() {
+  if ($('ab-detail-view')) $('ab-detail-view').classList.add('hidden');
+  if ($('ab-list-view')) $('ab-list-view').classList.remove('hidden');
+  const r = await api('/api/adminbot/operators');
+  const list = (r && r.operators) || [];
+  const srvs = (r && r.servers) || [];
+  if ($('ab-srv')) {
+    $('ab-srv').innerHTML = '<option value="0">همه سرورهای این ربات</option>' + srvs.map(sv => `<option value="${sv.id}">${esc(sv.name)}</option>`).join('');
+  }
+  if ($('tb-ab-ops')) {
+    $('tb-ab-ops').innerHTML = list.map(o => {
+      const modePill = o.billing_mode === 'prepaid'
+        ? `<span class="pill warn">شارژی</span><div class="mono" style="font-size:11.5px;margin-top:3px;"><b>${fmt(o.balance_irr)} T</b></div>`
+        : `<span class="pill sky">استاندارد (آزاد)</span>`;
+      const stats7d = `<div class="mono" style="font-size:11.5px;"><b>${o.users_created_7d || 0}</b> ساخت · <b>${o.renewals_7d || 0}</b> تمدید · <b>${o.assigned_gb_7d || 0} GB</b></div>`;
+      const tgInfo = o.telegram_id > 0
+        ? `<div class="mono" style="font-size:11.5px;">TG: <b>${o.telegram_id}</b> <span class="pill ok" style="font-size:10px;">متصل</span></div>`
+        : `<div class="mono" style="font-size:11px;color:var(--warn);">${esc(o.activation_code)}</div>`;
+      return `<tr>
+        <td style="cursor:pointer;" onclick="openAdminProfile(${o.id})">
+          <b style="color:var(--ac);">${esc(o.name)}</b>
+          ${o.panel_name ? `<span class="pill" style="margin-inline-start:4px;font-size:10px;">${esc(o.panel_name)}</span>` : ''}
+          ${o.panel_url ? `<div class="mono" style="font-size:10.5px;color:var(--mut);">${esc(o.panel_url)}</div>` : ''}
+        </td>
+        <td>${modePill}</td>
+        <td>${stats7d}</td>
+        <td>${tgInfo}${o.email ? `<div class="mono" style="font-size:10.5px;color:var(--mut);">${esc(o.email)}</div>` : ''}</td>
+        <td><span class="pill ${o.enabled ? 'ok' : 'bad'}">${o.enabled ? 'فعال' : 'خاموش'}</span></td>
+        <td style="white-space:nowrap;">
+          <button type="button" class="btn pri sm" onclick="openAdminProfile(${o.id})">ورود و گزارش</button>
+          <button type="button" class="btn ok sm" onclick="chargeAdminQuick(${o.id})">+/- شارژ</button>
+          <button type="button" class="btn sm" onclick="copyText('/activate ${esc(o.activation_code)}')">کد</button>
+          <button type="button" class="btn bad sm" onclick="if(confirm('این ادمین و تاریخچه‌اش حذف شود؟'))api('/api/adminbot/operators/${o.id}','DELETE').then(loadAdminBotOps)">حذف</button>
+        </td>
+      </tr>`;
+    }).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--mut);padding:24px;">هنوز ادمینی ثبت نشده است — روی «+ افزودن ادمین جدید» کلیک کنید</td></tr>';
+  }
+}
+
+async function openAdminProfile(id, resetSub = true) {
+  ACTIVE_ADM_ID = id;
+  AB_LIVE_MAP = {};
+  const r = await api(`/api/adminbot/operators/${id}/report?days=${ACTIVE_ADM_DAYS}`);
+  if (!r || !r.ok || !r.report) return toast(r.error || 'خطا در دریافت گزارش ادمین', 'bad');
+  const rep = r.report;
+  const o = rep.operator;
+  const srvs = r.servers || [];
+
+  $('ab-list-view').classList.add('hidden');
+  $('ab-detail-view').classList.remove('hidden');
+  if (resetSub) switchAdminSubTab('acts');
+
+  $('abd-name').textContent = o.name + (o.panel_name ? (' — ' + o.panel_name) : '');
+  $('abd-mode-pill').textContent = o.billing_mode === 'prepaid' ? 'حساب شارژی (Prepaid)' : 'استاندارد (آزاد)';
+  $('abd-mode-pill').className = 'pill ' + (o.billing_mode === 'prepaid' ? 'warn' : 'sky');
+  $('abd-bal-pill').textContent = 'موجودی: ' + fmt(o.balance_irr) + ' T';
+  $('abd-meta').textContent = [
+    o.telegram_id ? ('TG: ' + o.telegram_id) : ('کد فعال‌سازی: ' + o.activation_code),
+    o.email || '',
+    o.panel_url || '',
+    o.billing_mode === 'prepaid' ? (`تعرفه: ${fmt(o.price_per_gb_irr)}T/GB · ${fmt(o.price_per_day_irr)}T/روز`) : ''
+  ].filter(Boolean).join('  |  ');
+
+  $('abd-k-cr').textContent = fmt(rep.users_created);
+  $('abd-k-rn').textContent = fmt(rep.renewals_count) + ' (' + fmt(rep.total_added_days) + ' روز)';
+  $('abd-k-gb').textContent = fmt(rep.total_assigned_gb) + ' GB';
+  $('abd-k-used').textContent = 'در حال استعلام...';
+  $('abd-k-sp').textContent = fmt(rep.total_spent_irr) + ' / ' + fmt(rep.total_charged_irr) + ' T';
+  $('abd-k-ops').textContent = `${rep.resets_count || 0} / ${rep.rotates_count || 0} / ${rep.deletes_count || 0}`;
+  $('abd-active-cnt').textContent = (rep.active_orders_count || 0) + ' سرویس فعال';
+
+  // Daily chart
+  const daily = rep.daily || [];
+  const maxGB = Math.max(1, ...daily.map(d => d.assigned_gb || 0));
+  $('abd-chart').innerHTML = daily.map(d => {
+    const pct = Math.max(5, Math.round(((d.assigned_gb || 0) / maxGB) * 100));
+    return `<div class="an-col" title="${d.day}: ${d.created} ساخت | ${d.renewals} تمدید | ${d.assigned_gb} GB | ${fmt(d.spent_irr)} T">
+      <div class="an-val">${d.assigned_gb || 0}G</div>
+      <div class="an-bar-wrap"><div class="an-bar" style="height:${pct}%;"></div></div>
+      <div class="an-day">${esc(d.day)} (${d.created}/${d.renewals})</div>
+    </div>`;
+  }).join('');
+
+  // Activities table
+  const actLabels = {
+    create_user: ['ساخت یوزر', 'ok'],
+    add_days: ['تمدید / زمان', 'sky'],
+    renew: ['تمدید', 'sky'],
+    add_volume: ['افزودن حجم', 'sky'],
+    reset_traffic: ['ریست حجم', 'warn'],
+    rotate_creds: ['تعویض UUID/لینک', 'warn'],
+    toggle_client: ['تغییر وضعیت', ''],
+    delete_client: ['حذف کلاینت', 'bad'],
+    credit_charge: ['شارژ کیف پول', 'ok'],
+    credit_deduct: ['کسر موجودی', 'bad']
+  };
+  $('tb-abd-acts').innerHTML = (rep.activities || []).map(a => {
+    const [lbl, cls] = actLabels[a.action] || [a.action, ''];
+    const volDay = [a.volume_gb ? ((a.volume_gb > 0 ? '+' : '') + a.volume_gb + ' GB') : '', a.days ? ((a.days > 0 ? '+' : '') + a.days + ' روز') : ''].filter(Boolean).join(' · ') || '—';
+    return `<tr>
+      <td class="mono" style="font-size:11px;white-space:nowrap;">${new Date((a.created_at || 0) * 1000).toLocaleString('fa-IR')}</td>
+      <td><span class="pill ${cls}">${esc(lbl)}</span></td>
+      <td class="mono" style="font-size:11.5px;"><b>${esc(a.target_email || '—')}</b>${a.server_name ? `<div style="font-size:10.5px;color:var(--mut);">${esc(a.server_name)}</div>` : ''}</td>
+      <td class="mono">${esc(volDay)}</td>
+      <td class="mono">${a.cost_irr ? (fmt(a.cost_irr) + ' T') : '—'}</td>
+      <td style="font-size:11.5px;color:var(--mut);">${esc(a.note || '—')}</td>
+    </tr>`;
+  }).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--mut);padding:22px;">در این بازه زمانی فعالیتی ثبت نشده است</td></tr>';
+
+  // Orders created by THIS admin
+  renderAdminOrdersTable(rep.orders || []);
+
+  // Populate Settings Editor tab
+  $('abe-name').value = o.name || '';
+  $('abe-pname').value = o.panel_name || '';
+  $('abe-purl').value = o.panel_url || '';
+  $('abe-tgid').value = o.telegram_id || '';
+  $('abe-email').value = o.email || '';
+  $('abe-srv').innerHTML = '<option value="0">همه سرورهای این ربات</option>' + srvs.map(sv => `<option value="${sv.id}">${esc(sv.name)}</option>`).join('');
+  $('abe-srv').value = String(o.assigned_server_id || 0);
+  $('abe-bmode').value = o.billing_mode || 'standard';
+  $('abe-pgb').value = o.price_per_gb_irr || 0;
+  $('abe-pday').value = o.price_per_day_irr || 0;
+  $('abe-bfee').value = o.base_create_fee_irr || 0;
+  $('abe-en').checked = !!o.enabled;
+  $('abe-auto').checked = !!o.auto_open;
+  $('abe-sa').checked = !!o.super_admin;
+  $('abe-cr').checked = !!o.can_create_users;
+  $('abe-mg').checked = !!o.can_manage_clients;
+  $('abe-vol').checked = !!o.can_add_volume;
+  $('abe-day').checked = !!o.can_add_days;
+  $('abe-rst').checked = !!o.can_reset_traffic;
+  $('abe-rot').checked = !!o.can_rotate_creds;
+  $('abe-del').checked = !!o.can_delete_clients;
+  $('abe-py').checked = !!o.can_payments;
+  $('abe-or').checked = !!o.can_orders;
+  $('abe-us').checked = !!o.can_users;
+  $('abe-bc').checked = !!o.can_broadcast;
+
+  // Automatically fetch live actual 3X-UI traffic in background
+  loadAdminLiveTraffic();
+}
+
+function renderAdminOrdersTable(ords) {
+  window._LAST_ADM_ORDS = ords;
+  $('tb-abd-ords').innerHTML = ords.map(o => {
+    const lv = AB_LIVE_MAP[o.id];
+    const usedCell = lv ? `<span class="mono">${fmtBytesMBGB(lv.used_bytes)} / ${lv.total_bytes > 0 ? fmtBytesMBGB(lv.total_bytes) : '∞'}</span>` : '<span style="color:var(--mut);font-size:11px;">—</span>';
+    return `<tr>
+      <td class="mono"><b>${esc(o.client_email || o.order_code)}</b><div style="font-size:10.5px;color:var(--mut);">${esc(o.order_code)}</div></td>
+      <td style="font-size:12px;">${esc(o.product_name)}</td>
+      <td>${usedCell}</td>
+      <td class="mono">${o.amount_irr ? (fmt(o.amount_irr) + ' T') : 'آزاد'}</td>
+      <td><span class="pill ${o.status === 'active' ? 'ok' : 'warn'}">${esc(o.status)}</span></td>
+      <td><button type="button" class="btn bad sm" onclick="deleteOrderSrv(${o.id});setTimeout(()=>openAdminProfile(${ACTIVE_ADM_ID},false),600)">حذف</button></td>
+    </tr>`;
+  }).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--mut);padding:22px;">هنوز سرویسی توسط این ادمین ساخته نشده است</td></tr>';
+}
+
+async function loadAdminLiveTraffic() {
+  if (!ACTIVE_ADM_ID) return;
+  const btn = $('btn-abd-live');
+  if (btn) btn.disabled = true;
+  try {
+    const r = await api(`/api/adminbot/operators/${ACTIVE_ADM_ID}/live-traffic`);
+    if (!r || !r.ok) {
+      if ($('abd-k-used')) $('abd-k-used').textContent = 'خطا';
+      return;
+    }
+    if ($('abd-k-used')) $('abd-k-used').textContent = fmtBytesMBGB(r.total_used_bytes || 0);
+    AB_LIVE_MAP = {};
+    (r.clients || []).forEach(c => { AB_LIVE_MAP[c.order_id] = c; });
+    if (window._LAST_ADM_ORDS) renderAdminOrdersTable(window._LAST_ADM_ORDS);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function chargeAdminQuick(id) {
+  const raw = prompt('مبلغ شارژ (مثبت) یا کسر (منفی) به تومان را وارد کنید (مثلاً 500000 یا -100000):');
+  if (!raw) return;
+  const delta = parseInt(raw.replace(/[,٬\s]/g, ''), 10);
+  if (!delta) return toast('مبلغ معتبر نیست', 'bad');
+  const note = prompt('توضیح (اختیاری):') || '';
+  const r = await api(`/api/adminbot/operators/${id}/credit`, 'POST', { delta_irr: delta, note });
+  toast(r.message || r.error || 'Done', r.ok ? 'ok' : 'bad');
+  if (r.ok) {
+    if (ACTIVE_ADM_ID === id) openAdminProfile(id, false);
+    else loadAdminBotOps();
+  }
+}
+function chargeActiveAdmin() { if (ACTIVE_ADM_ID) chargeAdminQuick(ACTIVE_ADM_ID); }
+
+async function saveAdminProfileEdit() {
+  if (!ACTIVE_ADM_ID) return;
+  const r = await api(`/api/adminbot/operators/${ACTIVE_ADM_ID}`, 'PUT', {
+    name: $('abe-name').value.trim(),
+    panel_name: $('abe-pname').value.trim(),
+    panel_url: $('abe-purl').value.trim(),
+    assigned_server_id: parseInt($('abe-srv').value || '0', 10) || 0,
+    telegram_id: parseInt($('abe-tgid').value || '0', 10) || 0,
+    email: $('abe-email').value.trim(),
+    billing_mode: $('abe-bmode').value,
+    price_per_gb_irr: parseInt($('abe-pgb').value || '0', 10) || 0,
+    price_per_day_irr: parseInt($('abe-pday').value || '0', 10) || 0,
+    base_create_fee_irr: parseInt($('abe-bfee').value || '0', 10) || 0,
+    enabled: $('abe-en').checked,
+    auto_open: $('abe-auto').checked,
+    super_admin: $('abe-sa').checked,
+    can_create_users: $('abe-cr').checked,
+    can_manage_clients: $('abe-mg').checked,
+    can_add_volume: $('abe-vol').checked,
+    can_add_days: $('abe-day').checked,
+    can_reset_traffic: $('abe-rst').checked,
+    can_rotate_creds: $('abe-rot').checked,
+    can_delete_clients: $('abe-del').checked,
+    can_payments: $('abe-py').checked,
+    can_orders: $('abe-or').checked,
+    can_users: $('abe-us').checked,
+    can_broadcast: $('abe-bc').checked
+  });
+  toast(r.message || r.error || 'Done', r.ok ? 'ok' : 'bad');
+  if (r.ok) openAdminProfile(ACTIVE_ADM_ID, false);
+}
+
+async function addAdminBotOp() {
+  const payload = {
+    name: $('ab-name').value.trim(),
+    panel_name: $('ab-pname').value.trim(),
+    panel_url: $('ab-purl').value.trim(),
+    assigned_server_id: parseInt($('ab-srv')?.value || '0', 10) || 0,
+    telegram_id: parseInt($('ab-tgid').value || '0', 10) || 0,
+    email: $('ab-email').value.trim(),
+    activation_code: $('ab-code').value.trim(),
+    billing_mode: $('ab-bmode').value,
+    balance_irr: $('ab-bmode').value === 'prepaid' ? (parseInt($('ab-bal').value || '0', 10) || 0) : 0,
+    price_per_gb_irr: parseInt($('ab-pgb').value || '3000', 10) || 0,
+    price_per_day_irr: parseInt($('ab-pday').value || '1000', 10) || 0,
+    base_create_fee_irr: parseInt($('ab-bfee').value || '0', 10) || 0,
+    auto_open: $('ab-auto').checked,
+    super_admin: $('ab-sa').checked,
+    can_create_users: $('ab-p-cr').checked,
+    can_manage_clients: $('ab-p-mg').checked,
+    can_add_volume: $('ab-p-vol').checked,
+    can_add_days: $('ab-p-day').checked,
+    can_reset_traffic: $('ab-p-rst').checked,
+    can_rotate_creds: $('ab-p-rot').checked,
+    can_delete_clients: $('ab-p-del').checked,
+    can_payments: $('ab-p-py').checked,
+    can_orders: $('ab-p-or').checked,
+    can_users: $('ab-p-us').checked,
+    can_broadcast: $('ab-p-bc').checked
+  };
+  if (!payload.telegram_id && !payload.email && !payload.name) {
+    return toast('حداقل نام، آیدی عددی تلگرام یا ایمیل را وارد کنید', 'bad');
+  }
+  const r = await api('/api/adminbot/operators', 'POST', payload);
+  toast(r.message || r.error || 'Done', r.ok ? 'ok' : 'bad');
+  if (r.ok) {
+    $('ab-name').value = ''; $('ab-pname').value = ''; $('ab-purl').value = '';
+    $('ab-tgid').value = ''; $('ab-email').value = ''; $('ab-code').value = '';
+    $('ab-create-card').classList.add('hidden');
+    loadAdminBotOps();
+  }
+}
 
 applyUIPrefs();
 boot();

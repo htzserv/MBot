@@ -240,7 +240,11 @@ func RunQuickConfig(dataDir string, r *bufio.Reader) {
 	if tgStr := promptLine(r, "  SuperAdmin Recovery Telegram ID (optional): "); tgStr != "" {
 		if tid, perr := strconv.ParseInt(tgStr, 10, 64); perr == nil && tid > 0 {
 			if adms, _ := store.ListWebAdmins(); len(adms) > 0 {
-				_ = store.UpdateAdminRecovery(adms[0].Username, adms[0].RecoveryEmail, tid, "", "", "", "")
+				recEmail := ""
+				if full, ferr := store.GetAdminRecoveryInfo(adms[0].Username); ferr == nil {
+					recEmail = full.RecoveryEmail
+				}
+				_ = store.UpdateAdminRecovery(adms[0].Username, recEmail, tid, "", "", "", "")
 			}
 		}
 	}

@@ -1,0 +1,457 @@
+package xui
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+)
+
+type LiveClientRecord struct {
+	Email      string
+	UUID       string
+	SubID      string
+	Enable     bool
+	Up         int64
+	Down       int64
+	Total      int64
+	ExpiryTime int64 // ms
+	IPLimit    int
+	ResetDays  int
+	Comment    string
+	InboundIDs []int
+}
+
+// fetchRawInboundsJSON returns the raw `obj` array from /panel/api/inbounds/list (with clients & clientStats).
+func (c *Client) fetchRawInboundsJSON() ([]map[string]any, error) {
+	useBearer, err := c.ensureAuth()
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequest("GET", c.BaseURL+"/panel/api/inbounds/list", nil)
+	if err != nil {
+		return nil, err
+	}
+	c.applyHeaders(req, useBearer)
+	resp, err := c.HTTP.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
+	if resp.StatusCode != 200 {
+		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	body = bytes.TrimPrefix(body, []byte{0xef, 0xbb, 0xbf})
+	var out struct {
+		Success bool             `json:"success"`
+		Msg     string           `json:"msg"`
+		Obj     []map[string]any `json:"obj"`
+	}
+	if err := json.Unmarshal(body, &out); err != nil || !out.Success {
+		return nil, fmt.Errorf("inbounds list failed: %s", out.Msg)
+	}
+	return out.Obj, nil
+}
+
+func jsonInt64(v any) int64 {
+	switch t := v.(type) {
+	case float64:
+		return int64(t)
+	case string:
+		n, _ := strconv.ParseInt(strings.TrimSpace(t), 10, 64)
+		return n
+	default:
+		return 0
+	}
+}
+
+func jsonStr(v any) string {
+	if s, ok := v.(string); ok {
+		return strings.TrimSpace(s)
+	}
+	return ""
+}
+
+func jsonBool(v any, def bool) bool {
+	switch t := v.(type) {
+	case bool:
+		return t
+	case float64:
+		return t != 0
+	case string:
+		l := strings.ToLower(strings.TrimSpace(t))
+		return l == "true" || l == "1"
+	default:
+		return def
+	}
+}
+
+// FindClientLive searches a 3X-UI server live by email, UUID, or SubID across all inbounds.
+func (c *Client) FindClientLive(query string) (*LiveClientRecord, error) {
+	q := strings.ToLower(strings.TrimSpace(query))
+	if q == "" {
+		return nil, errors.New("empty search query")
+	}
+
+	// Fast-path for Bearer Token API exact email lookup
+	if c.AuthMode == "token" || c.isBearerMode() {
+		req, err := http.NewRequest("GET", c.BaseURL+"/panel/api/clients/get/"+url.PathEscape(strings.TrimSpace(query)), nil)
+		if err == nil {
+			c.applyHeaders(req, true)
+			if resp, derr := c.HTTP.Do(req); derr == nil {
+				body, _ := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
+				resp.Body.Close()
+				var out struct {
+					Success bool `json:"success"`
+					Obj     struct {
+						Client     map[string]any `json:"client"`
+						InboundIDs []int          `json:"inboundIds"`
+					} `json:"obj"`
+				}
+				if resp.StatusCode == 200 && json.Unmarshal(body, &out) == nil && out.Success && len(out.Obj.Client) > 0 {
+					cl := out.Obj.Client
+					rec := &LiveClientRecord{
+						Email:      jsonStr(cl["email"]),
+						UUID:       jsonStr(cl["id"]),
+						SubID:      jsonStr(cl["subId"]),
+						Enable:     jsonBool(cl["enable"], true),
+						Total:      jsonInt64(cl["totalGB"]),
+						ExpiryTime: jsonInt64(cl["expiryTime"]),
+						IPLimit:    int(jsonInt64(cl["limitIp"])),
+						ResetDays:  int(jsonInt64(cl["reset"])),
+						Comment:    jsonStr(cl["comment"]),
+						InboundIDs: out.Obj.InboundIDs,
+					}
+					if rec.UUID == "" {
+						rec.UUID = jsonStr(cl["password"])
+					}
+					if tr, terr := c.GetClientTraffic(rec.Email); terr == nil && tr != nil {
+						rec.Up = tr.Up
+						rec.Down = tr.Down
+						if tr.Total > 0 {
+							rec.Total = tr.Total
+						}
+						if tr.ExpiryTime != 0 {
+							rec.ExpiryTime = tr.ExpiryTime
+						}
+					}
+					return rec, nil
+				}
+			}
+		}
+	}
+
+	// Universal live scan across all inbounds (finds by email, UUID, OR subId on ANY 3X-UI server!)
+	inbs, err := c.fetchRawInboundsJSON()
+	if err != nil {
+		return nil, err
+	}
+
+	// Build clientStats map (email -> up, down, total, expiryTime, enable)
+	type statInfo struct {
+		up, down, total, exp int64
+		en                   bool
+	}
+	statsMap := map[string]statInfo{}
+	for _, inb := range inbs {
+		if csArr, ok := inb["clientStats"].([]any); ok {
+			for _, item := range csArr {
+				m, ok := item.(map[string]any)
+				if !ok {
+					continue
+				}
+				em := strings.ToLower(jsonStr(m["email"]))
+				if em == "" {
+					continue
+				}
+				prev := statsMap[em]
+				prev.up += jsonInt64(m["up"])
+				prev.down += jsonInt64(m["down"])
+				if t := jsonInt64(m["total"]); t > prev.total {
+					prev.total = t
+				}
+				if e := jsonInt64(m["expiryTime"]); e != 0 {
+					prev.exp = e
+				}
+				prev.en = jsonBool(m["enable"], true)
+				statsMap[em] = prev
+			}
+		}
+	}
+
+	var matched *LiveClientRecord
+	seenInb := map[int]bool{}
+	for _, inb := range inbs {
+		inbID := int(jsonInt64(inb["id"]))
+		setStr := jsonStr(inb["settings"])
+		if setStr == "" {
+			continue
+		}
+		var setObj struct {
+			Clients []map[string]any `json:"clients"`
+		}
+		if json.Unmarshal([]byte(setStr), &setObj) != nil {
+			continue
+		}
+		for _, cl := range setObj.Clients {
+			em := jsonStr(cl["email"])
+			uid := jsonStr(cl["id"])
+			if uid == "" {
+				uid = jsonStr(cl["password"])
+			}
+			sid := jsonStr(cl["subId"])
+
+			emL, uidL, sidL := strings.ToLower(em), strings.ToLower(uid), strings.ToLower(sid)
+			hit := false
+			if matched != nil {
+				// Collect additional inbound IDs belonging to the same user (same UUID or SubID)
+				if (matched.UUID != "" && strings.EqualFold(uid, matched.UUID)) ||
+					(matched.SubID != "" && strings.EqualFold(sid, matched.SubID)) ||
+					strings.EqualFold(em, matched.Email) {
+					hit = true
+				}
+			} else if emL == q || uidL == q || sidL == q || (len(q) >= 3 && strings.Contains(emL, q)) {
+				hit = true
+			}
+			if !hit {
+				continue
+			}
+			if matched == nil {
+				matched = &LiveClientRecord{
+					Email:      em,
+					UUID:       uid,
+					SubID:      sid,
+					Enable:     jsonBool(cl["enable"], true),
+					Total:      jsonInt64(cl["totalGB"]),
+					ExpiryTime: jsonInt64(cl["expiryTime"]),
+					IPLimit:    int(jsonInt64(cl["limitIp"])),
+					ResetDays:  int(jsonInt64(cl["reset"])),
+					Comment:    jsonStr(cl["comment"]),
+				}
+			}
+			if inbID > 0 && !seenInb[inbID] {
+				seenInb[inbID] = true
+				matched.InboundIDs = append(matched.InboundIDs, inbID)
+			}
+			if st, ok := statsMap[emL]; ok {
+				matched.Up += st.up
+				matched.Down += st.down
+				if st.total > 0 && matched.Total == 0 {
+					matched.Total = st.total
+				}
+			}
+		}
+	}
+	if matched == nil {
+		return nil, errors.New("client not found on 3X-UI")
+	}
+	return matched, nil
+}
+
+// RotateClientCredentials replaces BOTH UUID and SubID for a client on 3X-UI while preserving traffic & expiry.
+func (c *Client) RotateClientCredentials(inboundIDs []int, oldUUID, email string, totalBytes, expMs int64, ipLimit, resetDays int, enable bool, note string) (string, string, error) {
+	if len(inboundIDs) == 0 && email == "" {
+		return "", "", errors.New("missing inbound IDs or client email")
+	}
+	useBearer, err := c.ensureAuth()
+	if err != nil {
+		return "", "", err
+	}
+	newUUID := GenerateUUID()
+	newSubID := GenerateSubID()
+
+	if useBearer && email != "" {
+		upd := map[string]any{
+			"email":      email,
+			"id":         newUUID,
+			"password":   newUUID,
+			"subId":      newSubID,
+			"enable":     enable,
+			"comment":    note,
+		}
+		if totalBytes >= 0 {
+			upd["totalGB"] = totalBytes
+		}
+		if expMs >= 0 {
+			upd["expiryTime"] = expMs
+		}
+		if ipLimit > 0 {
+			upd["limitIp"] = ipLimit
+		}
+		if resetDays >= 0 {
+			upd["reset"] = resetDays
+		}
+		payload, _ := json.Marshal(upd)
+		if req, rerr := http.NewRequest("POST", c.BaseURL+"/panel/api/clients/update/"+url.PathEscape(email), bytes.NewReader(payload)); rerr == nil {
+			c.applyHeaders(req, true)
+			if resp, derr := c.HTTP.Do(req); derr == nil {
+				body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+				resp.Body.Close()
+				var out struct {
+					Success bool `json:"success"`
+				}
+				if resp.StatusCode == 200 && json.Unmarshal(body, &out) == nil && out.Success {
+					return newUUID, newSubID, nil
+				}
+			}
+		}
+	}
+
+	if oldUUID == "" {
+		return "", "", errors.New("old client UUID is required to rotate credentials on standard 3X-UI")
+	}
+	updated := 0
+	var lastErr error
+	for idx, inbID := range inboundIDs {
+		clEmail := email
+		if idx > 0 && !strings.HasSuffix(email, fmt.Sprintf("_%d", inbID)) {
+			clEmail = fmt.Sprintf("%s_%d", email, inbID)
+		}
+		clientObj := map[string]any{
+			"id":       newUUID,
+			"password": newUUID,
+			"email":    clEmail,
+			"limitIp":  ipLimit,
+			"enable":   enable,
+			"tgId":     "",
+			"subId":    newSubID,
+			"comment":  note,
+		}
+		if totalBytes >= 0 {
+			clientObj["totalGB"] = totalBytes
+		}
+		if expMs >= 0 {
+			clientObj["expiryTime"] = expMs
+		}
+		if resetDays >= 0 {
+			clientObj["reset"] = resetDays
+		}
+		settingsBytes, _ := json.Marshal(map[string]any{"clients": []any{clientObj}})
+		payload, _ := json.Marshal(map[string]any{"id": inbID, "settings": string(settingsBytes)})
+		updURL := fmt.Sprintf("%s/panel/api/inbounds/updateClient/%s", c.BaseURL, url.PathEscape(oldUUID))
+		req, err := http.NewRequest("POST", updURL, bytes.NewReader(payload))
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		c.applyHeaders(req, useBearer)
+		resp, err := c.HTTP.Do(req)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+		resp.Body.Close()
+		var out struct {
+			Success bool   `json:"success"`
+			Msg     string `json:"msg"`
+		}
+		if err := json.Unmarshal(body, &out); err != nil || !out.Success {
+			lastErr = fmt.Errorf("inbound #%d rotate failed: %s", inbID, out.Msg)
+			continue
+		}
+		updated++
+	}
+	if updated == 0 {
+		if lastErr == nil {
+			lastErr = errors.New("credential rotation failed on 3x-ui")
+		}
+		return "", "", lastErr
+	}
+	return newUUID, newSubID, nil
+}
+
+// SetClientEnabled toggles enable=true/false for an existing 3X-UI client without changing UUID/SubID/volume/expiry.
+func (c *Client) SetClientEnabled(inboundIDs []int, uuid, email, subID string, totalBytes, expMs int64, ipLimit, resetDays int, enable bool) error {
+	useBearer, err := c.ensureAuth()
+	if err != nil {
+		return err
+	}
+	if useBearer && email != "" {
+		upd := map[string]any{"email": email, "enable": enable}
+		if totalBytes >= 0 {
+			upd["totalGB"] = totalBytes
+		}
+		if expMs >= 0 {
+			upd["expiryTime"] = expMs
+		}
+		if subID != "" {
+			upd["subId"] = subID
+		}
+		payload, _ := json.Marshal(upd)
+		if req, rerr := http.NewRequest("POST", c.BaseURL+"/panel/api/clients/update/"+url.PathEscape(email), bytes.NewReader(payload)); rerr == nil {
+			c.applyHeaders(req, true)
+			if resp, derr := c.HTTP.Do(req); derr == nil {
+				body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+				resp.Body.Close()
+				var out struct {
+					Success bool `json:"success"`
+				}
+				if resp.StatusCode == 200 && json.Unmarshal(body, &out) == nil && out.Success {
+					return nil
+				}
+			}
+		}
+	}
+	updated := 0
+	var lastErr error
+	for idx, inbID := range inboundIDs {
+		clEmail := email
+		if idx > 0 && !strings.HasSuffix(email, fmt.Sprintf("_%d", inbID)) {
+			clEmail = fmt.Sprintf("%s_%d", email, inbID)
+		}
+		clientObj := map[string]any{
+			"id":       uuid,
+			"password": uuid,
+			"email":    clEmail,
+			"limitIp":  ipLimit,
+			"enable":   enable,
+			"tgId":     "",
+			"subId":    subID,
+		}
+		if totalBytes >= 0 {
+			clientObj["totalGB"] = totalBytes
+		}
+		if expMs >= 0 {
+			clientObj["expiryTime"] = expMs
+		}
+		if resetDays >= 0 {
+			clientObj["reset"] = resetDays
+		}
+		settingsBytes, _ := json.Marshal(map[string]any{"clients": []any{clientObj}})
+		payload, _ := json.Marshal(map[string]any{"id": inbID, "settings": string(settingsBytes)})
+		updURL := fmt.Sprintf("%s/panel/api/inbounds/updateClient/%s", c.BaseURL, url.PathEscape(uuid))
+		req, err := http.NewRequest("POST", updURL, bytes.NewReader(payload))
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		c.applyHeaders(req, useBearer)
+		resp, err := c.HTTP.Do(req)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+		resp.Body.Close()
+		var out struct {
+			Success bool   `json:"success"`
+			Msg     string `json:"msg"`
+		}
+		if err := json.Unmarshal(body, &out); err != nil || !out.Success {
+			lastErr = fmt.Errorf("inbound #%d toggle failed: %s", inbID, out.Msg)
+			continue
+		}
+		updated++
+	}
+	if updated == 0 && lastErr != nil {
+		return lastErr
+	}
+	return nil
+}

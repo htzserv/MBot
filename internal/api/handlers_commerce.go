@@ -20,6 +20,59 @@ func (s *Server) handleListUsers(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"ok": true, "users": users, "total": total})
 }
 
+func (s *Server) handleGetUser(w http.ResponseWriter, r *http.Request) {
+	botID := s.resolveBotID(r)
+	id, ok := pathID(w, r)
+	if !ok { return }
+	u, err := s.store.GetUser(botID, id)
+	if err != nil { fail(w, 404, "user not found"); return }
+	ords, _ := s.store.ListOrders(botID, id, 50)
+	writeJSON(w, 200, map[string]any{"ok": true, "user": u, "orders": ords})
+}
+
+func (s *Server) handleUpdateUser(w http.ResponseWriter, r *http.Request) {
+	botID := s.resolveBotID(r)
+	id, ok := pathID(w, r)
+	if !ok { return }
+	var req struct {
+		FullName   string `json:"full_name"`
+		Username   string `json:"username"`
+		BalanceIRR int64  `json:"balance_irr"`
+		GroupID    int64  `json:"group_id"`
+		TrialUsed  int    `json:"trial_used"`
+		Blocked    bool   `json:"blocked"`
+	}
+	if !readJSON(w, r, &req) { return }
+	if err := s.store.UpdateUser(botID, id, req.FullName, req.Username, req.BalanceIRR, req.GroupID, req.TrialUsed, req.Blocked); err != nil {
+		fail(w, 500, err.Error()); return
+	}
+	s.store.AddAuditLog(botID, r.Header.Get("X-MB-User"), "user.update", fmt.Sprintf("User %d (bal=%d T, grp=%d)", id, req.BalanceIRR, req.GroupID), r.RemoteAddr)
+	writeJSON(w, 200, map[string]any{"ok": true, "message": "اطلاعات کاربر بروزرسانی شد."})
+}
+
+func (s *Server) handleDeleteUser(w http.ResponseWriter, r *http.Request) {
+	botID := s.resolveBotID(r)
+	id, ok := pathID(w, r)
+	if !ok { return }
+	removeXUI := r.URL.Query().Get("remove_xui") != "0"
+	if err := s.fulfiller.DeleteUserAndServices(botID, id, removeXUI); err != nil {
+		fail(w, 500, err.Error()); return
+	}
+	s.store.AddAuditLog(botID, r.Header.Get("X-MB-User"), "user.delete", fmt.Sprintf("Deleted user %d (xui=%v)", id, removeXUI), r.RemoteAddr)
+	writeJSON(w, 200, map[string]any{"ok": true, "message": "کاربر و سرویس‌های مرتبط حذف شدند."})
+}
+
+func (s *Server) handleDeleteOrder(w http.ResponseWriter, r *http.Request) {
+	botID := s.resolveBotID(r)
+	id, ok := pathID(w, r)
+	if !ok { return }
+	if err := s.fulfiller.DeleteOrderService(botID, id); err != nil {
+		fail(w, 400, err.Error()); return
+	}
+	s.store.AddAuditLog(botID, r.Header.Get("X-MB-User"), "order.delete", fmt.Sprintf("Deleted order #%d", id), r.RemoteAddr)
+	writeJSON(w, 200, map[string]any{"ok": true, "message": "سرویس از 3X-UI و دیتابیس حذف شد."})
+}
+
 func (s *Server) handleAdjustBalance(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {

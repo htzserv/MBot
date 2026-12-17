@@ -78,10 +78,25 @@ func (s *Server) handleSaveSettings(w http.ResponseWriter, r *http.Request) {
 	if strings.TrimSpace(st.BotToken) != "" && strings.TrimSpace(prev.BotToken) == "" && !st.BotEnabled {
 		st.BotEnabled = true
 	}
-	// Only superadmin can modify system updater repo/token
+	// Always preserve SMTP config unless explicitly sent (managed in Security/Recovery pane)
+	if strings.TrimSpace(st.SMTPHost) == "" {
+		st.SMTPHost = prev.SMTPHost
+		st.SMTPPort = prev.SMTPPort
+		st.SMTPUser = prev.SMTPUser
+		st.SMTPPass = prev.SMTPPass
+		st.SMTPFrom = prev.SMTPFrom
+	}
+	// Preserve Updater repo/token unless explicitly set by superadmin
 	if r.Header.Get("X-MB-Role") != "superadmin" {
 		st.UpdaterRepo = prev.UpdaterRepo
 		st.UpdaterToken = prev.UpdaterToken
+	} else {
+		if strings.TrimSpace(st.UpdaterRepo) == "" {
+			st.UpdaterRepo = prev.UpdaterRepo
+		}
+		if strings.TrimSpace(st.UpdaterToken) == "" {
+			st.UpdaterToken = prev.UpdaterToken
+		}
 	}
 	if err := s.store.SaveBotSettings(botID, st); err != nil {
 		fail(w, 500, err.Error())
@@ -406,8 +421,12 @@ func (s *Server) handleQRPreview(w http.ResponseWriter, r *http.Request) {
 	if v := r.URL.Query().Get("size"); v != "" {
 		_, _ = fmt.Sscanf(v, "%d", &sizePct)
 	}
+	tpl := r.URL.Query().Get("tpl")
+	if tpl == "" { tpl = st.QRTemplate }
+	if !st.QRBgEnabled && r.URL.Query().Get("tpl") == "" { tpl = "" }
 	pngBytes, err := qrgen.GeneratePNG("https://sub.example.com/sub/mbot-preview-demo", qrgen.Options{
 		BgPath:   bgPath,
+		Template: tpl,
 		Position: pos,
 		SizePct:  sizePct,
 		Padding:  st.QRPadding,

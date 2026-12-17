@@ -112,10 +112,14 @@ func (s *Server) Routes() http.Handler {
 
 	// Commerce: Users, Orders, Payments (scoped to active bot)
 	mux.HandleFunc("GET /api/users", s.auth(s.handleListUsers))
+	mux.HandleFunc("GET /api/users/{id}", s.auth(s.handleGetUser))
+	mux.HandleFunc("PUT /api/users/{id}", s.auth(s.handleUpdateUser))
+	mux.HandleFunc("DELETE /api/users/{id}", s.authBotAdmin(s.handleDeleteUser))
 	mux.HandleFunc("POST /api/users/{id}/balance", s.auth(s.handleAdjustBalance))
 	mux.HandleFunc("POST /api/users/{id}/block", s.auth(s.handleToggleBlock))
 	mux.HandleFunc("POST /api/users/{id}/group", s.auth(s.handleSetUserGroup))
 	mux.HandleFunc("GET /api/orders", s.auth(s.handleListOrders))
+	mux.HandleFunc("DELETE /api/orders/{id}", s.authBotAdmin(s.handleDeleteOrder))
 	mux.HandleFunc("POST /api/orders/{id}/deliver", s.auth(s.handleManualDeliverOrder))
 	mux.HandleFunc("GET /api/payments", s.auth(s.handleListPayments))
 	mux.HandleFunc("POST /api/payments/{id}/approve", s.auth(s.handleApprovePayment))
@@ -141,6 +145,16 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/admins/telegram", s.authBotAdmin(s.handleListTGAdmins))
 	mux.HandleFunc("POST /api/admins/telegram", s.authBotAdmin(s.handleSaveTGAdmin))
 	mux.HandleFunc("DELETE /api/admins/telegram/{id}", s.authBotAdmin(s.handleDeleteTGAdmin))
+
+	// Dedicated Admin Bot Operators (Telegram ID / Email / Activation Code)
+	mux.HandleFunc("GET /api/adminbot/operators", s.authBotAdmin(s.handleListAdminBotOps))
+	mux.HandleFunc("POST /api/adminbot/operators", s.authBotAdmin(s.handleCreateAdminBotOp))
+	mux.HandleFunc("GET /api/adminbot/operators/{id}/report", s.authBotAdmin(s.handleGetAdminBotReport))
+	mux.HandleFunc("GET /api/adminbot/operators/{id}/live-traffic", s.authBotAdmin(s.handleGetAdminBotLiveTraffic))
+	mux.HandleFunc("POST /api/adminbot/operators/{id}/credit", s.authBotAdmin(s.handleChargeAdminBotOp))
+	mux.HandleFunc("PUT /api/adminbot/operators/{id}", s.authBotAdmin(s.handleUpdateAdminBotOp))
+	mux.HandleFunc("POST /api/adminbot/operators/{id}/toggle", s.authBotAdmin(s.handleToggleAdminBotOp))
+	mux.HandleFunc("DELETE /api/adminbot/operators/{id}", s.authBotAdmin(s.handleDeleteAdminBotOp))
 
 	// Settings, MControl Ecosystem, Updater & Backup
 	mux.HandleFunc("GET /api/settings", s.auth(s.handleGetSettings))

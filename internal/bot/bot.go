@@ -9,8 +9,10 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"math/big"
 	"mime/multipart"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -62,6 +64,9 @@ type Bot struct {
 	states      map[int64]*tgState
 	coupons     map[int64]*activeCoupon
 	replyMap    map[int64]map[string]string
+	admTargets  map[int64]*adminClientTarget
+	admWiz      map[int64]*adminWizard
+	custView    map[int64]bool
 }
 
 func New(botID int64, store *db.Store, fulfiller *fulfill.Service) *Bot {
@@ -69,14 +74,17 @@ func New(botID int64, store *db.Store, fulfiller *fulfill.Service) *Bot {
 		botID = 1
 	}
 	return &Bot{
-		botID:     botID,
-		store:     store,
-		fulfiller: fulfiller,
-		stopCh:    make(chan struct{}),
-		reloadCh:  make(chan struct{}, 2),
-		states:    map[int64]*tgState{},
-		coupons:   map[int64]*activeCoupon{},
-		replyMap:  map[int64]map[string]string{},
+		botID:      botID,
+		store:      store,
+		fulfiller:  fulfiller,
+		stopCh:     make(chan struct{}),
+		reloadCh:   make(chan struct{}, 2),
+		states:     map[int64]*tgState{},
+		coupons:    map[int64]*activeCoupon{},
+		replyMap:   map[int64]map[string]string{},
+		admTargets: map[int64]*adminClientTarget{},
+		admWiz:     map[int64]*adminWizard{},
+		custView:   map[int64]bool{},
 	}
 }
 
@@ -404,10 +412,86 @@ func (b *Bot) NotifySuperAdmins(html string) {
 
 func normBtnStyle(s string) string {
 	switch strings.ToLower(strings.TrimSpace(s)) {
-	case "primary", "success", "danger":
-		return strings.ToLower(strings.TrimSpace(s))
+	case "primary", "cyan", "purple":
+		return "primary"
+	case "success":
+		return "success"
+	case "danger", "pink", "amber":
+		return "danger"
 	default:
 		return ""
+	}
+}
+
+func extColorPrefix(color string) string {
+	switch strings.ToLower(strings.TrimSpace(color)) {
+	case "purple":
+		return "🟣 "
+	case "amber":
+		return "🟠 "
+	case "yellow":
+		return "🟡 "
+	case "cyan":
+		return "💠 "
+	case "pink":
+		return "🌸 "
+	case "dark":
+		return "⚫ "
+	default:
+		return ""
+	}
+}
+
+func (b *Bot) sendChatAction(token string, chatID int64, action string) {
+	st := b.settings()
+	if !db.BoolVal(st.TypingAnim, true) || chatID == 0 {
+		return
+	}
+	_, _, _ = b.tgAPI(token, "sendChatAction", map[string]any{
+		"chat_id": chatID,
+		"action":  action,
+	}, 5*time.Second)
+}
+
+func (b *Bot) formatCard(st db.Settings, title string, lines []string) string {
+	hic := strings.TrimSpace(st.MsgHeaderIcon)
+	if hic == "" {
+		hic = "◆"
+	}
+	bul := strings.TrimSpace(st.MsgBullet)
+	if bul == "" {
+		bul = "▪"
+	}
+	var bodyLines []string
+	for _, ln := range lines {
+		ln = strings.TrimSpace(ln)
+		if ln == "" {
+			continue
+		}
+		if strings.HasPrefix(ln, "▪ ") {
+			ln = bul + " " + strings.TrimPrefix(ln, "▪ ")
+		}
+		bodyLines = append(bodyLines, ln)
+	}
+	body := strings.Join(bodyLines, "\n")
+
+	switch st.MsgFrameStyle {
+	case "double":
+		return fmt.Sprintf("<b>%s %s</b>\n════════════════════\n%s", esc(hic), title, body)
+	case "dotted":
+		return fmt.Sprintf("<b>%s %s</b>\n· · · · · · · · · · · ·\n%s", esc(hic), title, body)
+	case "boxed":
+		var boxed []string
+		for _, ln := range bodyLines {
+			boxed = append(boxed, "│ "+ln)
+		}
+		return fmt.Sprintf("╭─ <b>%s %s</b>\n%s\n╰──────────────────", esc(hic), title, strings.Join(boxed, "\n"))
+	case "blockquote":
+		return fmt.Sprintf("<b>%s %s</b>\n<blockquote>%s</blockquote>", esc(hic), title, body)
+	case "expandable":
+		return fmt.Sprintf("<b>%s %s</b>\n<blockquote expandable>%s</blockquote>", esc(hic), title, body)
+	default:
+		return fmt.Sprintf("<b>%s %s</b>\n────────────────────\n%s", esc(hic), title, body)
 	}
 }
 
@@ -433,6 +517,10 @@ func stripKBStyles(kb [][]map[string]string) ([][]map[string]string, bool) {
 }
 
 func (b *Bot) sendKB(token string, chatID int64, html string, kb [][]map[string]string) int64 {
+	return b.sendKBEff(token, chatID, html, kb, "")
+}
+
+func (b *Bot) sendKBEff(token string, chatID int64, html string, kb [][]map[string]string, effectID string) int64 {
 	p := map[string]any{
 		"chat_id":                  chatID,
 		"text":                     html,
@@ -442,10 +530,23 @@ func (b *Bot) sendKB(token string, chatID int64, html string, kb [][]map[string]
 	if len(kb) > 0 {
 		p["reply_markup"] = map[string]any{"inline_keyboard": kb}
 	}
+	if strings.TrimSpace(effectID) != "" {
+		p["message_effect_id"] = strings.TrimSpace(effectID)
+	}
 	res, _, err := b.tgAPI(token, "sendMessage", p, 15*time.Second)
-	if err != nil && len(kb) > 0 {
-		if plain, had := stripKBStyles(kb); had {
-			p["reply_markup"] = map[string]any{"inline_keyboard": plain}
+	if err != nil {
+		retry := false
+		if _, hasEff := p["message_effect_id"]; hasEff {
+			delete(p, "message_effect_id")
+			retry = true
+		}
+		if len(kb) > 0 {
+			if plain, had := stripKBStyles(kb); had {
+				p["reply_markup"] = map[string]any{"inline_keyboard": plain}
+				retry = true
+			}
+		}
+		if retry {
 			res, _, err = b.tgAPI(token, "sendMessage", p, 15*time.Second)
 		}
 	}
@@ -474,6 +575,10 @@ func (b *Bot) buildReplyMarkup(kb [][]map[string]string, placeholder string) map
 }
 
 func (b *Bot) sendReplyKB(token string, chatID int64, html string, kb [][]map[string]string, placeholder string) int64 {
+	return b.sendReplyKBEff(token, chatID, html, kb, placeholder, "")
+}
+
+func (b *Bot) sendReplyKBEff(token string, chatID int64, html string, kb [][]map[string]string, placeholder, effectID string) int64 {
 	p := map[string]any{
 		"chat_id":                  chatID,
 		"text":                     html,
@@ -481,10 +586,23 @@ func (b *Bot) sendReplyKB(token string, chatID int64, html string, kb [][]map[st
 		"disable_web_page_preview": true,
 		"reply_markup":             b.buildReplyMarkup(kb, placeholder),
 	}
+	if strings.TrimSpace(effectID) != "" {
+		p["message_effect_id"] = strings.TrimSpace(effectID)
+	}
 	res, _, err := b.tgAPI(token, "sendMessage", p, 15*time.Second)
-	if err != nil && len(kb) > 0 {
-		if plain, had := stripKBStyles(kb); had {
-			p["reply_markup"] = b.buildReplyMarkup(plain, placeholder)
+	if err != nil {
+		retry := false
+		if _, hasEff := p["message_effect_id"]; hasEff {
+			delete(p, "message_effect_id")
+			retry = true
+		}
+		if len(kb) > 0 {
+			if plain, had := stripKBStyles(kb); had {
+				p["reply_markup"] = b.buildReplyMarkup(plain, placeholder)
+				retry = true
+			}
+		}
+		if retry {
 			res, _, err = b.tgAPI(token, "sendMessage", p, 15*time.Second)
 		}
 	}
@@ -588,6 +706,9 @@ func (b *Bot) render(token string, chatID, msgID int64, html string, kb [][]map[
 		if err == nil || strings.Contains(strings.ToLower(err.Error()), "message is not modified") {
 			return msgID
 		}
+		if strings.Contains(strings.ToLower(err.Error()), "no text in the message") {
+			b.deleteMsg(token, chatID, msgID)
+		}
 	}
 	return b.sendKB(token, chatID, html, kb)
 }
@@ -677,6 +798,17 @@ func (b *Bot) superAdminIDs(st db.Settings) []int64 {
 }
 
 func (b *Bot) resolveAdmin(uid int64, st db.Settings) (*db.TGAdmin, bool) {
+	if op, ok := b.store.GetAdminBotOperatorByTG(b.botID, uid); ok {
+		if !op.Enabled {
+			return nil, false
+		}
+		return &db.TGAdmin{
+			BotID: b.botID, TelegramID: op.TelegramID, Name: op.Name,
+			SuperAdmin: op.SuperAdmin, CanPayments: op.CanPayments,
+			CanOrders: op.CanOrders, CanUsers: op.CanUsers,
+			CanBroadcast: op.CanBroadcast, Enabled: true,
+		}, true
+	}
 	if a, ok := b.store.GetTGAdmin(b.botID, uid); ok {
 		if !a.Enabled {
 			return nil, false
@@ -824,7 +956,13 @@ func (b *Bot) SyncProfile() error {
 			{"command": "shop", "description": "خرید سرویس و محصولات"},
 			{"command": "orders", "description": "سرویس‌ها و سفارش‌های من"},
 			{"command": "wallet", "description": "کیف پول و شارژ حساب"},
-			{"command": "help", "description": "راهنمای اتصال و پشتیبانی"},
+			{"command": "quickapp", "description": "افزودن سریع سرورها به برنامه"},
+			{"command": "tutorial", "description": "آموزش اتصال"},
+			{"command": "invite", "description": "دعوت از دیگران"},
+			{"command": "referral", "description": "زیرمجموعه‌گیری و درآمد"},
+			{"command": "wheel", "description": "گردونه شانس"},
+			{"command": "rules", "description": "قوانین و شرایط استفاده"},
+			{"command": "welcome", "description": "پیام خوش‌آمدگویی"},
 		},
 	}, 12*time.Second)
 	return err
@@ -1014,63 +1152,103 @@ func (b *Bot) formatWelcome(u *db.User, st db.Settings) string {
 		tpl = "<b>{brand}</b>\n────────────────────\n▪ کاربر: <b>{name}</b> (<code>{id}</code>)\n▪ موجودی کیف پول: <b>{balance} تومان</b>\n\nبخش مورد نظر را انتخاب کنید:"
 	}
 	out := b.expandVars(tpl, u, st)
+	if bul := strings.TrimSpace(st.MsgBullet); bul != "" && bul != "▪" {
+		out = strings.ReplaceAll(out, "▪ ", bul+" ")
+	}
+	switch st.MsgFrameStyle {
+	case "double":
+		out = strings.ReplaceAll(out, "────────────────────", "════════════════════")
+	case "dotted":
+		out = strings.ReplaceAll(out, "────────────────────", "· · · · · · · · · · · ·")
+	case "blockquote":
+		out = "<blockquote>" + out + "</blockquote>"
+	case "expandable":
+		out = "<blockquote expandable>" + out + "</blockquote>"
+	case "boxed":
+		out = "╭────────────────────╮\n" + out + "\n╰────────────────────╯"
+	}
 	if ft := strings.TrimSpace(st.MessageFooter); ft != "" {
 		out += "\n\n" + b.expandVars(ft, u, st)
 	}
 	return out
 }
 
+func menuBtnDisplay(mb db.MenuButton) string {
+	lbl := strings.TrimSpace(mb.Label)
+	ic := strings.TrimSpace(mb.Icon)
+	if mb.ShowIcon && ic != "" {
+		if lbl == "" {
+			return ic
+		}
+		return ic + " " + lbl
+	}
+	if pfx := extColorPrefix(mb.Color); pfx != "" && !mb.ShowIcon {
+		return pfx + lbl
+	}
+	return lbl
+}
+
 func (b *Bot) mainMenu(u *db.User, st db.Settings, isAdmin bool) (string, [][]map[string]string, [][]map[string]string) {
 	hdr := b.formatWelcome(u, st)
 	colored := db.BoolVal(st.ColoredButtons, true)
 	type item struct {
-		label string
-		cb    string
-		url   string
-		style string
+		label     string
+		cb        string
+		url       string
+		style     string
+		customEmo string
+		fullWidth bool
 	}
 	var items []item
-	if db.BoolVal(st.ShowShop, true) {
-		items = append(items, item{label: st.BtnShop, cb: "mb:shop", style: st.BtnShopStyle})
-	}
-	if db.BoolVal(st.ShowOrders, true) {
-		items = append(items, item{label: st.BtnOrders, cb: "mb:orders", style: st.BtnOrdersStyle})
-	}
-	if db.BoolVal(st.ShowWallet, true) {
-		items = append(items, item{label: st.BtnWallet, cb: "mb:wallet", style: st.BtnWalletStyle})
-	}
-	if st.TrialEnabled {
-		items = append(items, item{label: st.BtnTrial, cb: "mb:trial", style: st.BtnTrialStyle})
-	}
-	if st.ReferralEnabled {
-		items = append(items, item{label: st.BtnReferral, cb: "mb:ref", style: st.BtnReferralStyle})
-	}
-	if db.BoolVal(st.ShowSupport, true) {
-		items = append(items, item{label: st.BtnSupport, cb: "mb:support", style: st.BtnSupportStyle})
-	}
-	if db.BoolVal(st.ShowHelp, true) {
-		items = append(items, item{label: st.BtnHelp, cb: "mb:help", style: st.BtnHelpStyle})
-	}
-	for idx, cb := range st.CustomButtons {
-		lbl := strings.TrimSpace(cb.Label)
+	hasAdminBtn := false
+	for idx, mb := range st.MenuButtons {
+		if !mb.Enabled {
+			continue
+		}
+		if (mb.AdminOnly || mb.Action == "admin") && !isAdmin {
+			continue
+		}
+		if mb.Action == "admin" {
+			hasAdminBtn = true
+		}
+		lbl := menuBtnDisplay(mb)
 		if lbl == "" {
 			continue
 		}
-		if cb.Kind == "url" && strings.TrimSpace(cb.Value) != "" {
-			items = append(items, item{label: lbl, url: strings.TrimSpace(cb.Value), style: cb.Style})
-		} else {
-			items = append(items, item{label: lbl, cb: fmt.Sprintf("mb:cbtn:%d", idx), style: cb.Style})
+		it := item{
+			label:     lbl,
+			cb:        fmt.Sprintf("mb:op:%d", idx),
+			style:     mb.Color,
+			customEmo: strings.TrimSpace(mb.CustomEmojiID),
+			fullWidth: mb.FullWidth,
 		}
+		if mb.Action == "custom_url" && strings.TrimSpace(mb.Payload) != "" {
+			it.url = strings.TrimSpace(mb.Payload)
+		}
+		items = append(items, it)
+	}
+	if isAdmin && !hasAdminBtn {
+		items = append(items, item{label: "⚙️ پنل مدیریت ادمین", cb: "mb:admin", style: st.BtnAdminStyle, fullWidth: true})
 	}
 
 	makeInline := func(it item) map[string]string {
+		var m map[string]string
 		if it.url != "" {
-			return ubtnS(it.label, it.url, it.style, colored)
+			m = ubtnS(it.label, it.url, it.style, colored)
+		} else {
+			m = btnS(it.label, it.cb, it.style, colored)
 		}
-		return btnS(it.label, it.cb, it.style, colored)
+		if it.customEmo != "" {
+			m["icon_custom_emoji_id"] = it.customEmo
+		}
+		return m
 	}
 	makeReply := func(it item) map[string]string {
-		return rbtnS(it.label, it.style, colored)
+		m := rbtnS(it.label, it.style, colored)
+		if it.customEmo != "" {
+			m["icon_custom_emoji_id"] = it.customEmo
+		}
+		return m
 	}
 
 	cols := 2
@@ -1088,30 +1266,90 @@ func (b *Bot) mainMenu(u *db.User, st db.Settings, isAdmin bool) (string, [][]ma
 
 	var inlineKB [][]map[string]string
 	var replyKB [][]map[string]string
-	startIdx := 0
-	if hero && len(items) > 0 {
-		inlineKB = append(inlineKB, []map[string]string{makeInline(items[0])})
-		replyKB = append(replyKB, []map[string]string{makeReply(items[0])})
-		startIdx = 1
-	}
-	for i := startIdx; i < len(items); i += cols {
-		end := i + cols
-		if end > len(items) {
-			end = len(items)
+	var curI, curR []map[string]string
+	flush := func() {
+		if len(curI) > 0 {
+			inlineKB = append(inlineKB, curI)
+			replyKB = append(replyKB, curR)
+			curI, curR = nil, nil
 		}
-		var iRow, rRow []map[string]string
-		for j := i; j < end; j++ {
-			iRow = append(iRow, makeInline(items[j]))
-			rRow = append(rRow, makeReply(items[j]))
+	}
+	for i, it := range items {
+		if it.fullWidth || (hero && i == 0) {
+			flush()
+			inlineKB = append(inlineKB, []map[string]string{makeInline(it)})
+			replyKB = append(replyKB, []map[string]string{makeReply(it)})
+			continue
 		}
-		inlineKB = append(inlineKB, iRow)
-		replyKB = append(replyKB, rRow)
+		curI = append(curI, makeInline(it))
+		curR = append(curR, makeReply(it))
+		if len(curI) >= cols {
+			flush()
+		}
 	}
-	if isAdmin {
-		inlineKB = append(inlineKB, []map[string]string{btnS("≡ پنل مدیریت ادمین", "mb:admin", st.BtnAdminStyle, colored)})
-		replyKB = append(replyKB, []map[string]string{rbtnS("≡ پنل مدیریت ادمین", st.BtnAdminStyle, colored)})
-	}
+	flush()
 	return hdr, inlineKB, replyKB
+}
+
+func (b *Bot) execMenuButton(token string, u *db.User, msgID int64, mb db.MenuButton, admObj *db.TGAdmin, st db.Settings) {
+	colOn := db.BoolVal(st.ColoredButtons, true)
+	switch mb.Action {
+	case "shop":
+		b.handleCallback(token, u, msgID, "mb:shop", admObj, st)
+	case "orders":
+		b.handleCallback(token, u, msgID, "mb:orders", admObj, st)
+	case "wallet":
+		b.handleCallback(token, u, msgID, "mb:wallet", admObj, st)
+	case "custom_plan":
+		b.handleCallback(token, u, msgID, "mb:custom:start", admObj, st)
+	case "trial":
+		b.handleCallback(token, u, msgID, "mb:trial", admObj, st)
+	case "welcome":
+		b.handleCallback(token, u, msgID, "mb:welcome", admObj, st)
+	case "invite":
+		b.handleCallback(token, u, msgID, "mb:invite", admObj, st)
+	case "referral":
+		b.handleCallback(token, u, msgID, "mb:ref", admObj, st)
+	case "wheel":
+		b.handleCallback(token, u, msgID, "mb:wheel", admObj, st)
+	case "quick_app":
+		b.handleCallback(token, u, msgID, "mb:quickapp:menu", admObj, st)
+	case "gift_redeem":
+		b.handleCallback(token, u, msgID, "mb:gift:redeem", admObj, st)
+	case "coupons":
+		b.render(token, u.ID, msgID,
+			"<b>🏷️ اعمال کد تخفیف</b>\n────────────────────\nبرای استفاده از کد تخفیف، وارد <b>فروشگاه</b> شوید، محصول مورد نظر را انتخاب کنید و روی دکمه <b>«اعمال کد تخفیف»</b> بزنید تا تخفیف به صورت خودکار روی قیمت اعمال شود.",
+			[][]map[string]string{
+				{btnS("🛒 ورود به فروشگاه", "mb:shop", "primary", colOn)},
+				{btn("‹ منوی اصلی", "mb:home")},
+			})
+	case "support":
+		b.handleCallback(token, u, msgID, "mb:support", admObj, st)
+	case "help":
+		b.handleCallback(token, u, msgID, "mb:help", admObj, st)
+	case "rules":
+		b.handleCallback(token, u, msgID, "mb:rules", admObj, st)
+	case "admin":
+		if admObj != nil {
+			b.handleCallback(token, u, msgID, "mb:admin", admObj, st)
+		}
+	case "custom_url":
+		uStr := strings.TrimSpace(mb.Payload)
+		if uStr != "" {
+			b.sendKB(token, u.ID, fmt.Sprintf("<b>%s</b>\nبرای باز کردن لینک روی دکمه زیر بزنید:", esc(menuBtnDisplay(mb))), [][]map[string]string{
+				{ubtnS("▸ باز کردن لینک", uStr, mb.Color, colOn)},
+				{btn("‹ منوی اصلی", "mb:home")},
+			})
+		}
+	case "custom_text":
+		txt := strings.TrimSpace(mb.Payload)
+		if txt == "" {
+			txt = "محتوایی برای این دکمه ثبت نشده است."
+		}
+		b.render(token, u.ID, msgID, b.expandVars(txt, u, st), [][]map[string]string{{btn("‹ منوی اصلی", "mb:home")}})
+	default:
+		b.sendMainMenu(token, u, msgID, st, admObj != nil)
+	}
 }
 
 func (b *Bot) loadWelcomePhoto() []byte {
@@ -1163,7 +1401,11 @@ func (b *Bot) sendMainMenu(token string, u *db.User, msgID int64, st db.Settings
 				}
 			}
 		}
-		b.sendReplyKB(token, u.ID, hdr, replyKB, st.InputPlaceholder)
+		eff := ""
+		if msgID == 0 {
+			eff = st.MsgEffectWelcome
+		}
+		b.sendReplyKBEff(token, u.ID, hdr, replyKB, st.InputPlaceholder, eff)
 		return
 	}
 
@@ -1179,7 +1421,7 @@ func (b *Bot) sendMainMenu(token string, u *db.User, msgID int64, st db.Settings
 				}
 			}
 		}
-		b.sendKB(token, u.ID, hdr, inlineKB)
+		b.sendKBEff(token, u.ID, hdr, inlineKB, st.MsgEffectWelcome)
 		return
 	}
 
@@ -1192,6 +1434,10 @@ func (b *Bot) sendMainMenu(token string, u *db.User, msgID int64, st db.Settings
 				return
 			}
 		}
+	}
+	if msgID == 0 && strings.TrimSpace(st.MsgEffectWelcome) != "" {
+		b.sendKBEff(token, u.ID, hdr, inlineKB, st.MsgEffectWelcome)
+		return
 	}
 	b.render(token, u.ID, msgID, hdr, inlineKB)
 }
@@ -1249,6 +1495,11 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 		}
 		if !isAdm && st.RulesEnabled && !u.RulesAccepted {
 			b.render(token, uid, msgID, st.RulesText, [][]map[string]string{{btn("✓ قوانین را می‌پذیرم", "mb:rules:accept")}})
+			return
+		}
+		if strings.HasPrefix(data, "ab:") {
+			admOp, _ := b.resolveAdminOperator(uid, st)
+			b.handleAdminBotCallback(token, u, msgID, data, admOp, st)
 			return
 		}
 		b.handleCallback(token, u, msgID, data, admObj, st)
@@ -1335,21 +1586,76 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 			b.showOrders(token, uid, 0)
 		case "/wallet":
 			b.showWallet(token, u, 0, st)
-		case "/help":
-			b.sendKB(token, uid, b.expandVars(st.HelpText, u, st), [][]map[string]string{{btn("‹ منوی اصلی", "mb:home")}})
+		case "/help", "/tutorial":
+			b.handleCallback(token, u, 0, "mb:help", admObj, st)
+		case "/welcome":
+			b.handleCallback(token, u, 0, "mb:welcome", admObj, st)
+		case "/invite":
+			b.handleCallback(token, u, 0, "mb:invite", admObj, st)
+		case "/referral":
+			b.handleCallback(token, u, 0, "mb:ref", admObj, st)
+		case "/wheel":
+			b.handleCallback(token, u, 0, "mb:wheel", admObj, st)
+		case "/quickapp":
+			b.handleCallback(token, u, 0, "mb:quickapp:menu", admObj, st)
+		case "/rules":
+			b.handleCallback(token, u, 0, "mb:rules", admObj, st)
+		case "/activate":
+			arg := strings.TrimSpace(strings.TrimPrefix(text, strings.Fields(text)[0]))
+			if arg == "" {
+				b.sendKB(token, uid, "برای فعال‌سازی ربات ادمین، ایمیل یا کد فعال‌سازی خود را همراه دستور ارسال کنید:\n<code>/activate ADM-XXXX-XXXX</code>\nیا:\n<code>/activate admin@domain.com</code>", nil)
+				return
+			}
+			op, aerr := b.store.ActivateAdminOperator(b.botID, arg, uid)
+			if aerr != nil {
+				b.sendKB(token, uid, "✕ "+esc(aerr.Error()), nil)
+				return
+			}
+			b.store.AddAuditLog(b.botID, op.Name, "adminbot.activate", fmt.Sprintf("TG %d activated via %s", uid, arg), "telegram")
+			b.showAdminBotHome(token, u, 0, op, st)
 		case "/admin":
-			if admObj != nil {
+			arg := strings.TrimSpace(strings.TrimPrefix(text, strings.Fields(text)[0]))
+			if arg != "" && admObj == nil {
+				if op, aerr := b.store.ActivateAdminOperator(b.botID, arg, uid); aerr == nil {
+					b.store.AddAuditLog(b.botID, op.Name, "adminbot.activate", fmt.Sprintf("TG %d activated via /admin", uid), "telegram")
+					b.showAdminBotHome(token, u, 0, op, st)
+					return
+				}
+			}
+			if admOp, ok := b.resolveAdminOperator(uid, st); ok && db.BoolVal(st.AdminBotEnabled, true) {
+				b.showAdminBotHome(token, u, 0, admOp, st)
+			} else if admObj != nil {
 				b.handleCallback(token, u, 0, "mb:admin", admObj, st)
 			} else {
 				b.sendMainMenu(token, u, 0, st, false)
 			}
 		default:
+			if admOp, ok := b.resolveAdminOperator(uid, st); ok && b.shouldAutoOpenAdminBot(uid, admOp, st) {
+				b.showAdminBotHome(token, u, 0, admOp, st)
+				return
+			}
 			if isNewUser && strings.TrimSpace(st.FirstWelcomeText) != "" {
 				b.sendKB(token, uid, b.expandVars(st.FirstWelcomeText, u, st), nil)
 			}
 			b.sendMainMenu(token, u, 0, st, isAdm)
 		}
 		return
+	}
+
+	// Dynamic MenuButton dispatch for Reply Keyboard taps
+	for _, mb := range st.MenuButtons {
+		if !mb.Enabled {
+			continue
+		}
+		if (mb.AdminOnly || mb.Action == "admin") && admObj == nil {
+			continue
+		}
+		disp := menuBtnDisplay(mb)
+		if disp != "" && text == disp {
+			b.setState(uid, nil)
+			b.execMenuButton(token, u, 0, mb, admObj, st)
+			return
+		}
 	}
 
 	switch text {
@@ -1372,6 +1678,10 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 	case st.BtnReferral:
 		b.setState(uid, nil)
 		b.handleCallback(token, u, 0, "mb:ref", admObj, st)
+		return
+	case st.BtnWheel:
+		b.setState(uid, nil)
+		b.handleCallback(token, u, 0, "mb:wheel", admObj, st)
 		return
 	case st.BtnSupport:
 		b.setState(uid, nil)
@@ -1402,8 +1712,28 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 		}
 	}
 
+	// Direct activation by pasting ADM-XXXX-XXXX code
+	if !isAdm && strings.HasPrefix(strings.ToUpper(text), "ADM-") && len(text) <= 24 {
+		if op, aerr := b.store.ActivateAdminOperator(b.botID, text, uid); aerr == nil {
+			b.store.AddAuditLog(b.botID, op.Name, "adminbot.activate", fmt.Sprintf("TG %d activated via code", uid), "telegram")
+			b.showAdminBotHome(token, u, 0, op, st)
+			return
+		}
+	}
+
 	// Dynamic Reply Keyboard button dispatch (changes bottom keyboard on every click!)
 	if cbData, ok := b.lookupReplyAction(uid, text); ok {
+		if strings.HasPrefix(cbData, "ab:") {
+			if cbData == "ab:home" || cbData == "ab:cl:refresh" || cbData == "ab:custview" {
+				b.setAdminWiz(uid, nil)
+			}
+			admOp, _ := b.resolveAdminOperator(uid, st)
+			b.handleAdminBotCallback(token, u, 0, cbData, admOp, st)
+			return
+		}
+		if cbData == "mb:home" || cbData == "mb:shop" || cbData == "mb:wallet" || cbData == "mb:orders" || cbData == "mb:support" || strings.HasPrefix(cbData, "mb:ord:") || strings.HasPrefix(cbData, "mb:prod:") {
+			b.setState(uid, nil)
+		}
 		if cbData == "mb:fj:check" {
 			if !b.checkForceJoin(token, uid, st) {
 				b.sendForceJoinGate(token, uid, 0, st)
@@ -1420,6 +1750,13 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 		}
 		b.handleCallback(token, u, 0, cbData, admObj, st)
 		return
+	}
+
+	if aw := b.getAdminWiz(uid); aw != nil {
+		if admOp, ok := b.resolveAdminOperator(uid, st); ok {
+			b.handleAdminWizardInput(token, u, userMsgID, aw, text, admOp, st)
+			return
+		}
 	}
 
 	if active := b.getState(uid); active != nil {
@@ -1440,6 +1777,15 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 	colOn := db.BoolVal(st.ColoredButtons, true)
 
 	switch {
+	case strings.HasPrefix(data, "mb:op:"):
+		idx, _ := strconv.Atoi(strings.TrimPrefix(data, "mb:op:"))
+		if idx >= 0 && idx < len(st.MenuButtons) {
+			b.setState(uid, nil)
+			b.execMenuButton(token, u, msgID, st.MenuButtons[idx], adm, st)
+			return
+		}
+		b.sendMainMenu(token, u, msgID, st, isAdmin)
+
 	case data == "mb:home":
 		b.setState(uid, nil)
 		b.sendMainMenu(token, u, msgID, st, isAdmin)
@@ -1476,12 +1822,19 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 		}
 
 	case strings.HasPrefix(data, "mb:custom:pay:"):
+		if !st.AllowCustomVolume && !st.AllowCustomDuration {
+			return
+		}
 		parts := strings.Split(strings.TrimPrefix(data, "mb:custom:pay:"), ":")
 		if len(parts) != 2 {
 			return
 		}
 		gb, _ := strconv.Atoi(parts[0])
 		days, _ := strconv.Atoi(parts[1])
+		if gb < 1 || days < 1 || (st.AllowCustomVolume && (gb < st.MinCustomGB || gb > st.MaxCustomGB)) || (st.AllowCustomDuration && (days < st.MinCustomDays || days > st.MaxCustomDays)) {
+			b.render(token, uid, msgID, "✕ مقادیر حجم یا مدت انتخاب‌شده خارج از بازه مجاز است.", [][]map[string]string{{btn("‹ فروشگاه", "mb:shop")}})
+			return
+		}
 		if b.needsCustomName(st) {
 			b.setState(uid, &tgState{Step: "custom_name", BuyMethod: "custom_plan", CustomGB: gb, CustomDays: days, MenuMsgID: msgID})
 			b.render(token, uid, msgID, "<b>▸ نام دلخواه کانفیگ</b>\n────────────────────\nیک نام انگلیسی کوتاه برای کانفیگ خود تایپ و ارسال کنید (مثلاً <code>ali_vip</code>):", [][]map[string]string{{btn("× انصراف", "mb:shop")}})
@@ -1532,20 +1885,182 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 		}
 		b.showOrderDetail(token, uid, msgID, ord.ID, true)
 
+	case data == "mb:welcome":
+		hdr := b.formatWelcome(u, st)
+		wkb := [][]map[string]string{
+			{btnS("🛒 فروشگاه و خرید", "mb:shop", "primary", colOn), btn("📘 آموزش اتصال", "mb:help")},
+			{btn("📲 افزودن سریع به برنامه", "mb:quickapp:menu"), btn("📜 قوانین", "mb:rules")},
+			{btn("‹ منوی اصلی", "mb:home")},
+		}
+		if st.WelcomePhotoEnabled {
+			if banner := b.loadWelcomePhoto(); len(banner) > 0 && len([]rune(hdr)) <= 1000 {
+				if msgID > 0 {
+					b.deleteMsg(token, uid, msgID)
+				}
+				if _, err := b.sendPhotoKB(token, uid, "welcome.jpg", banner, hdr, wkb); err == nil {
+					return
+				}
+			}
+		}
+		if strings.TrimSpace(st.MsgEffectWelcome) != "" && st.MenuMode != "reply" {
+			b.sendKBEff(token, uid, hdr, wkb, st.MsgEffectWelcome)
+			return
+		}
+		b.render(token, uid, msgID, hdr, wkb)
+
+	case data == "mb:invite":
+		b.mu.Lock()
+		botUser := b.botUsername
+		b.mu.Unlock()
+		link := fmt.Sprintf("https://t.me/%s?start=ref_%d", botUser, uid)
+		tpl := strings.TrimSpace(st.InviteText)
+		if tpl == "" {
+			tpl = "<b>📨 دعوت از دوستان به {brand}</b>\n────────────────────\nلینک زیر را برای دوستانتان بفرستید تا با هر خرید آن‌ها <b>{percent}% پورسانت</b> دریافت کنید:\n\n<code>{link}</code>"
+		}
+		txt := strings.NewReplacer(
+			"{percent}", strconv.Itoa(st.ReferralPercent),
+			"{count}", strconv.Itoa(u.ReferralCount),
+			"{earned}", strconv.FormatInt(u.ReferralEarningsIRR, 10),
+			"{link}", esc(link),
+		).Replace(b.expandVars(tpl, u, st))
+		shareText := strings.TrimSpace(st.InviteShareText)
+		if shareText == "" {
+			shareText = fmt.Sprintf("سرویس پرسرعت VPN در %s! با لینک من عضو شو:", st.BrandName)
+		}
+		shareText = b.expandVars(shareText, u, st)
+		shareURL := "https://t.me/share/url?url=" + url.QueryEscape(link) + "&text=" + url.QueryEscape(shareText)
+		b.render(token, uid, msgID, txt, [][]map[string]string{
+			{ubtnS("📨 اشتراک‌گذاری مستقیم با دوستان", shareURL, "success", colOn)},
+			{btn("👥 آمار زیرمجموعه‌های من", "mb:ref"), btn("‹ منوی اصلی", "mb:home")},
+		})
+
 	case data == "mb:ref":
 		b.mu.Lock()
 		botUser := b.botUsername
 		b.mu.Unlock()
 		link := fmt.Sprintf("https://t.me/%s?start=ref_%d", botUser, uid)
-		txt := fmt.Sprintf(
-			"<b>◎ دعوت از دوستان و کسب درآمد</b>\n────────────────────\n"+
-				"▪ درصد پورسانت از هر خرید دوستان: <b>%d%%</b>\n"+
-				"▪ تعداد دعوت‌شده‌ها: <b>%d نفر</b>\n"+
-				"▪ کل درآمد کسب‌شده: <b>%d تومان</b>\n\n"+
-				"لینک اختصاصی شما (برای کپی لمس کنید):\n<code>%s</code>",
-			st.ReferralPercent, u.ReferralCount, u.ReferralEarningsIRR, esc(link),
-		)
-		b.render(token, uid, msgID, txt, [][]map[string]string{{btn("‹ منوی اصلی", "mb:home")}})
+		lines := []string{
+			fmt.Sprintf("▪ درصد پورسانت از هر خرید زیرمجموعه: <b>%d%%</b>", st.ReferralPercent),
+			fmt.Sprintf("▪ تعداد کل زیرمجموعه‌های شما: <b>%d نفر</b>", u.ReferralCount),
+			fmt.Sprintf("▪ کل درآمد کسب‌شده: <b>%d تومان</b>", u.ReferralEarningsIRR),
+		}
+		if st.ReferralBonusIRR > 0 {
+			lines = append(lines, fmt.Sprintf("▪ پاداش ثابت عضویت هر نفر: <b>%d تومان</b>", st.ReferralBonusIRR))
+		}
+		if refs, rerr := b.store.ListReferredUsers(b.botID, uid, 6); rerr == nil && len(refs) > 0 {
+			lines = append(lines, "▪ آخرین افراد دعوت‌شده:")
+			for _, ru := range refs {
+				nm := ru.FullName
+				if nm == "" {
+					nm = fmt.Sprintf("کاربر %d", ru.ID)
+				}
+				lines = append(lines, fmt.Sprintf("   • %s (%s)", esc(nm), time.Unix(ru.CreatedAt, 0).Format("2006/01/02")))
+			}
+		}
+		txt := b.formatCard(st, "زیرمجموعه‌گیری و درآمد (Affiliate)", lines) + fmt.Sprintf("\n\n%s لینک اختصاصی شما:\n<code>%s</code>", esc(st.MsgBullet), esc(link))
+		b.render(token, uid, msgID, txt, [][]map[string]string{
+			{btnS("📨 دریافت بنر دعوت از دیگران", "mb:invite", "primary", colOn)},
+			{btn("💳 کیف پول من", "mb:wallet"), btn("‹ منوی اصلی", "mb:home")},
+		})
+
+	case data == "mb:rules":
+		stLine := "▪ وضعیت تایید شما: <b>در انتظار تایید</b>"
+		if u.RulesAccepted {
+			stLine = "▪ وضعیت تایید شما: <b>تایید شده ✓</b>"
+		}
+		rTxt := b.formatCard(st, "قوانین و شرایط استفاده", []string{stLine}) + "\n\n" + b.expandVars(st.RulesText, u, st)
+		var rkb [][]map[string]string
+		if !u.RulesAccepted {
+			rkb = append(rkb, []map[string]string{btnS("✓ قوانین را می‌پذیرم", "mb:rules:accept", "success", colOn)})
+		}
+		rkb = append(rkb, []map[string]string{btn("‹ منوی اصلی", "mb:home")})
+		b.render(token, uid, msgID, rTxt, rkb)
+
+	case data == "mb:wheel":
+		if !st.WheelEnabled {
+			b.render(token, uid, msgID, b.formatCard(st, "گردونه شانس", []string{"▪ گردونه شانس در حال حاضر غیرفعال است."}), [][]map[string]string{{btn("‹ منوی اصلی", "mb:home")}})
+			return
+		}
+		lastAt := b.store.GetUserLastWheelAt(b.botID, uid)
+		cdSec := int64(st.WheelCooldownHours) * 3600
+		rem := (lastAt + cdSec) - time.Now().Unix()
+		if lastAt > 0 && rem > 0 {
+			hrs := rem / 3600
+			mins := (rem % 3600) / 60
+			b.render(token, uid, msgID, b.formatCard(st, "گردونه شانس", []string{
+				"▪ شما نوبت این دوره خود را استفاده کرده‌اید.",
+				fmt.Sprintf("▪ زمان باقی‌مانده تا چرخش بعدی: <b>%d ساعت و %d دقیقه</b>", hrs, mins),
+			}), [][]map[string]string{{btn("‹ منوی اصلی", "mb:home")}})
+			return
+		}
+		wLines := []string{
+			fmt.Sprintf("▪ هر <b>%d ساعت</b> یک بار شانس خود را امتحان کنید و اعتبار کیف پول برنده شوید!", st.WheelCooldownHours),
+			"▪ جوایز این دوره:",
+		}
+		for _, ln := range strings.Split(st.WheelPrizesText, "\n") {
+			parts := strings.Split(strings.TrimSpace(ln), "|")
+			if len(parts) >= 2 && strings.TrimSpace(parts[0]) != "" {
+				wLines = append(wLines, "   • "+esc(strings.TrimSpace(parts[0])))
+			}
+		}
+		b.render(token, uid, msgID, b.formatCard(st, "گردونه شانس "+esc(st.BrandName), wLines), [][]map[string]string{
+			{btnS("🎡 چرخاندن گردونه شانس!", "mb:wheel:spin", "success", colOn)},
+			{btn("‹ منوی اصلی", "mb:home")},
+		})
+
+	case data == "mb:wheel:spin":
+		if !st.WheelEnabled { return }
+		lastAt := b.store.GetUserLastWheelAt(b.botID, uid)
+		cdSec := int64(st.WheelCooldownHours) * 3600
+		if lastAt > 0 && (lastAt+cdSec) > time.Now().Unix() {
+			b.handleCallback(token, u, msgID, "mb:wheel", adm, st)
+			return
+		}
+		type wPrize struct { Label string; Amt int64; Weight int64 }
+		var prizes []wPrize
+		var totalW int64
+		for _, ln := range strings.Split(st.WheelPrizesText, "\n") {
+			parts := strings.Split(strings.TrimSpace(ln), "|")
+			if len(parts) < 2 { continue }
+			amt, _ := strconv.ParseInt(strings.TrimSpace(parts[1]), 10, 64)
+			w := int64(10)
+			if len(parts) >= 3 {
+				if pw, _ := strconv.ParseInt(strings.TrimSpace(parts[2]), 10, 64); pw > 0 { w = pw }
+			}
+			prizes = append(prizes, wPrize{Label: strings.TrimSpace(parts[0]), Amt: amt, Weight: w})
+			totalW += w
+		}
+		if len(prizes) == 0 || totalW <= 0 {
+			prizes = []wPrize{{Label: "۵٬۰۰۰ تومان شارژ کیف پول", Amt: 5000, Weight: 1}}
+			totalW = 1
+		}
+		rndN, _ := rand.Int(rand.Reader, big.NewInt(totalW))
+		pick := rndN.Int64()
+		win := prizes[0]
+		var acc int64
+		for _, pr := range prizes {
+			acc += pr.Weight
+			if pick < acc { win = pr; break }
+		}
+		b.store.SetUserLastWheelAt(b.botID, uid, time.Now().Unix())
+		if win.Amt > 0 {
+			newBal, _ := b.store.AdjustUserBalance(b.botID, uid, win.Amt)
+			winTxt := b.formatCard(st, "تبریک! برنده گردونه شدید", []string{
+				fmt.Sprintf("▪ جایزه شما: <b>%s</b>", esc(win.Label)),
+				fmt.Sprintf("▪ موجودی فعلی کیف پول: <b>%d تومان</b>", newBal),
+			})
+			winKB := [][]map[string]string{
+				{btnS("◆ رفتن به فروشگاه", "mb:shop", "primary", colOn)},
+				{btn("‹ منوی اصلی", "mb:home")},
+			}
+			if st.MenuMode != "reply" && strings.TrimSpace(st.MsgEffectWheel) != "" {
+				b.sendKBEff(token, uid, winTxt, winKB, st.MsgEffectWheel)
+			} else {
+				b.render(token, uid, msgID, winTxt, winKB)
+			}
+		} else {
+			b.render(token, uid, msgID, fmt.Sprintf("✦ <b>نتیجه گردونه شانس</b>\n────────────────────\n▪ نتیجه: <b>%s</b>\nفردا دوباره شانس خود را امتحان کنید!", esc(win.Label)), [][]map[string]string{{btn("‹ منوی اصلی", "mb:home")}})
+		}
 
 	case strings.HasPrefix(data, "mb:cbtn:"):
 		idx, _ := strconv.Atoi(strings.TrimPrefix(data, "mb:cbtn:"))
@@ -1557,7 +2072,35 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 		b.sendMainMenu(token, u, msgID, st, isAdmin)
 
 	case data == "mb:help":
-		b.render(token, uid, msgID, b.expandVars(st.HelpText, u, st), [][]map[string]string{{btn("‹ منوی اصلی", "mb:home")}})
+		kb := [][]map[string]string{
+			{btn("🤖 اندروید (Android)", "mb:tut:android"), btn("🍎 آیفون (iOS)", "mb:tut:ios")},
+			{btn("🪟 ویندوز (Windows)", "mb:tut:windows"), btn("💻 مک (macOS)", "mb:tut:mac")},
+		}
+		if db.BoolVal(st.QuickAppEnabled, true) {
+			kb = append(kb, []map[string]string{btnS("📲 افزودن سریع سرورها به برنامه", "mb:quickapp:menu", "primary", colOn)})
+		}
+		kb = append(kb, []map[string]string{btn("‹ منوی اصلی", "mb:home")})
+		b.render(token, uid, msgID, b.expandVars(st.HelpText, u, st), kb)
+
+	case strings.HasPrefix(data, "mb:tut:"):
+		osName := strings.TrimPrefix(data, "mb:tut:")
+		txt := st.HelpText
+		switch osName {
+		case "android":
+			if strings.TrimSpace(st.TutorialAndroid) != "" { txt = st.TutorialAndroid }
+		case "ios":
+			if strings.TrimSpace(st.TutorialIOS) != "" { txt = st.TutorialIOS }
+		case "windows":
+			if strings.TrimSpace(st.TutorialWindows) != "" { txt = st.TutorialWindows }
+		case "mac":
+			if strings.TrimSpace(st.TutorialMac) != "" { txt = st.TutorialMac }
+		}
+		tkb := [][]map[string]string{}
+		if db.BoolVal(st.QuickAppEnabled, true) {
+			tkb = append(tkb, []map[string]string{btnS("📲 افزودن سریع سرویس من به برنامه", "mb:quickapp:menu", "primary", colOn)})
+		}
+		tkb = append(tkb, []map[string]string{btn("‹ انتخاب سیستم‌عامل دیگر", "mb:help"), btn("‹ منوی اصلی", "mb:home")})
+		b.render(token, uid, msgID, b.expandVars(txt, u, st), tkb)
 
 	case data == "mb:orders":
 		b.showOrders(token, uid, msgID)
@@ -1633,6 +2176,108 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 		}
 		b.showOrderDetail(token, uid, msgID, oid, true)
 
+	case data == "mb:quickapp:menu":
+		if !db.BoolVal(st.QuickAppEnabled, true) {
+			b.render(token, uid, msgID, b.formatCard(st, "افزودن سریع به برنامه", []string{"▪ این بخش در حال حاضر غیرفعال است."}), [][]map[string]string{{btn("‹ منوی اصلی", "mb:home")}})
+			return
+		}
+		ords, _ := b.store.ListOrders(b.botID, uid, 20)
+		var activeSubs []db.Order
+		for _, o := range ords {
+			if o.SubURL != "" && o.Status == "active" {
+				activeSubs = append(activeSubs, o)
+			}
+		}
+		if len(activeSubs) == 0 {
+			var ekb [][]map[string]string
+			ekb = append(ekb, []map[string]string{btnS("🛒 خرید سرویس جدید", "mb:shop", "primary", colOn)})
+			if st.TrialEnabled {
+				ekb = append(ekb, []map[string]string{btnS("⚡ دریافت اکانت تست رایگان", "mb:trial", "success", colOn)})
+			}
+			ekb = append(ekb, []map[string]string{btn("‹ منوی اصلی", "mb:home")})
+			b.render(token, uid, msgID, b.formatCard(st, "افزودن سریع سرورها به برنامه", []string{
+				"▪ شما در حال حاضر سرویس فعالی ندارید.",
+				"▪ ابتدا یک سرویس تهیه کنید تا بتوانید با یک کلیک سرورها را وارد برنامه کنید.",
+			}), ekb)
+			return
+		}
+		if len(activeSubs) == 1 {
+			b.handleCallback(token, u, msgID, fmt.Sprintf("mb:quickapp:%d", activeSubs[0].ID), adm, st)
+			return
+		}
+		var skb [][]map[string]string
+		for _, o := range activeSubs {
+			lbl := fmt.Sprintf("📲 %s · %s", o.OrderCode, o.ProductName)
+			skb = append(skb, []map[string]string{btn(lbl, fmt.Sprintf("mb:quickapp:%d", o.ID))})
+		}
+		skb = append(skb, []map[string]string{btn("‹ منوی اصلی", "mb:home")})
+		intro := strings.TrimSpace(st.QuickAppText)
+		if intro == "" {
+			intro = "سرویس مورد نظر را انتخاب کنید تا دکمه‌های افزودن مستقیم به برنامه نمایش داده شوند:"
+		}
+		b.render(token, uid, msgID, b.formatCard(st, "افزودن سریع سرورها به برنامه", []string{"▪ " + esc(intro)}), skb)
+
+	case strings.HasPrefix(data, "mb:quickapp:"):
+		oid, _ := strconv.ParseInt(strings.TrimPrefix(data, "mb:quickapp:"), 10, 64)
+		o, err := b.store.GetOrder(oid)
+		if err != nil || o.UserID != uid || o.BotID != b.botID || o.SubURL == "" {
+			return
+		}
+		encSub := url.QueryEscape(o.SubURL)
+		encName := url.QueryEscape(st.BrandName + "-" + o.OrderCode)
+		var qkb [][]map[string]string
+		if db.BoolVal(st.QuickAppV2rayNG, true) {
+			qkb = append(qkb, []map[string]string{ubtn("🤖 افزودن به v2rayNG (اندروید)", "v2rayng://install-sub?url="+encSub+"&name="+encName)})
+		}
+		if db.BoolVal(st.QuickAppHiddify, true) {
+			qkb = append(qkb, []map[string]string{ubtn("🌐 افزودن به Hiddify (اندروید/آیفون/ویندوز/مک)", "hiddify://import/"+o.SubURL+"#"+encName)})
+		}
+		if db.BoolVal(st.QuickAppStreisand, true) {
+			qkb = append(qkb, []map[string]string{ubtn("🍎 افزودن به Streisand (آیفون)", "streisand://import/"+o.SubURL)})
+		}
+		if db.BoolVal(st.QuickAppV2Box, true) {
+			qkb = append(qkb, []map[string]string{ubtn("📦 افزودن به V2Box (آیفون / مک)", "v2box://install-sub?url="+encSub+"&name="+encName)})
+		}
+		if db.BoolVal(st.QuickAppHapp, true) {
+			qkb = append(qkb, []map[string]string{ubtn("⚡ افزودن به Happ (اندروید / آیفون)", "happ://add/"+o.SubURL)})
+		}
+		qkb = append(qkb, []map[string]string{btn("‹ بازگشت به سرویس", fmt.Sprintf("mb:ord:%d", o.ID)), btn("‹ منوی اصلی", "mb:home")})
+		qIntro := strings.TrimSpace(st.QuickAppText)
+		if qIntro == "" {
+			qIntro = "برنامه نصب‌شده روی گوشی یا سیستم خود را انتخاب کنید تا لینک اشتراک خودکار وارد شود:"
+		}
+		b.sendKB(token, uid, b.formatCard(st, "افزودن سریع سرویس "+esc(o.OrderCode), []string{
+			"▪ " + esc(qIntro),
+			fmt.Sprintf("▪ سرویس: <b>%s</b>", esc(o.ProductName)),
+		}), qkb)
+		return
+
+	case strings.HasPrefix(data, "mb:delord:ask:"):
+		if !db.BoolVal(st.ClientCanDeleteService, true) { return }
+		oid, _ := strconv.ParseInt(strings.TrimPrefix(data, "mb:delord:ask:"), 10, 64)
+		o, err := b.store.GetOrder(oid)
+		if err != nil || o.UserID != uid { return }
+		b.render(token, uid, msgID, fmt.Sprintf(
+			"! <b>تایید حذف سرویس</b>\n────────────────────\nآیا مطمئن هستید که می‌خواهید سرویس <b>%s</b> (کد <code>%s</code>) را به‌صورت دائمی حذف کنید؟\n<i>کانفیگ شما از سرور پاک خواهد شد.</i>",
+			esc(o.ProductName), esc(o.OrderCode),
+		), [][]map[string]string{
+			{btnS("✓ بله، سرویس حذف شود", fmt.Sprintf("mb:delord:yes:%d", o.ID), "danger", colOn)},
+			{btn("‹ انصراف و بازگشت", fmt.Sprintf("mb:ord:%d", o.ID))},
+		})
+
+	case strings.HasPrefix(data, "mb:delord:yes:"):
+		if !db.BoolVal(st.ClientCanDeleteService, true) { return }
+		oid, _ := strconv.ParseInt(strings.TrimPrefix(data, "mb:delord:yes:"), 10, 64)
+		o, err := b.store.GetOrder(oid)
+		if err != nil || o.UserID != uid { return }
+		if derr := b.fulfiller.DeleteOrderService(b.botID, oid); derr != nil {
+			b.render(token, uid, msgID, "✕ خطا در حذف سرویس: <code>"+esc(derr.Error())+"</code>", [][]map[string]string{{btn("‹ لیست سفارش‌ها", "mb:orders")}})
+			return
+		}
+		b.render(token, uid, msgID, fmt.Sprintf("✓ سرویس <b>%s</b> (کد <code>%s</code>) با موفقیت حذف شد.", esc(o.ProductName), esc(o.OrderCode)), [][]map[string]string{
+			{btn("▪ سرویس‌های من", "mb:orders"), btn("‹ منوی اصلی", "mb:home")},
+		})
+
 	case strings.HasPrefix(data, "mb:resettr:"):
 		if !db.BoolVal(st.ClientCanResetTraffic, false) {
 			return
@@ -1682,6 +2327,10 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 
 	case data == "mb:admin":
 		if !isAdmin {
+			return
+		}
+		if admOp, ok := b.resolveAdminOperator(uid, st); ok && db.BoolVal(st.AdminBotEnabled, true) {
+			b.showAdminBotHome(token, u, msgID, admOp, st)
 			return
 		}
 		ds := b.store.GetDashboardStats(b.botID)
@@ -1743,6 +2392,10 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 			return
 		}
 		pid, _ := strconv.ParseInt(strings.TrimPrefix(data, "mb:adm:ok:"), 10, 64)
+		if existingPay, gerr := b.store.GetPayment(pid); gerr != nil || existingPay.BotID != b.botID {
+			b.render(token, uid, msgID, "✕ تراکنش یافت نشد.", [][]map[string]string{{btn("‹ لیست انتظار", "mb:adm:pays")}})
+			return
+		}
 		pay, err := b.fulfiller.SettlePayment(pid, "Approved via Telegram Admin")
 		if err != nil {
 			b.render(token, uid, msgID, "✕ خطا در تایید: <code>"+esc(err.Error())+"</code>", [][]map[string]string{{btn("‹ بازگشت", "mb:adm:pays")}})
@@ -1755,7 +2408,11 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 			return
 		}
 		pid, _ := strconv.ParseInt(strings.TrimPrefix(data, "mb:adm:no:"), 10, 64)
-		pay, _ := b.store.GetPayment(pid)
+		pay, perr := b.store.GetPayment(pid)
+		if perr != nil || pay.BotID != b.botID {
+			b.render(token, uid, msgID, "✕ تراکنش یافت نشد.", [][]map[string]string{{btn("‹ لیست انتظار", "mb:adm:pays")}})
+			return
+		}
 		_ = b.store.RejectPayment(pid, "Rejected via Telegram Admin")
 		if pay != nil {
 			b.SendMessage(pay.UserID, fmt.Sprintf("× پرداخت شما با کد <code>%s</code> توسط مدیریت رد شد.", esc(pay.RefCode)))
@@ -2406,8 +3063,7 @@ func (b *Bot) buildOrderCard(o *db.Order, refresh bool) (string, bool, [][]map[s
 		}
 	}
 
-	var sb strings.Builder
-	sb.WriteString(fmt.Sprintf("<b>◆ %s</b>\n────────────────────\n", esc(o.ProductName)))
+	var cardLines []string
 
 	if showDetails {
 		statusFa := o.Status
@@ -2421,19 +3077,20 @@ func (b *Bot) buildOrderCard(o *db.Order, refresh bool) (string, bool, [][]map[s
 		case "failed":
 			statusFa = "خطا ✕"
 		}
-		sb.WriteString(fmt.Sprintf("▪ کد سفارش: <code>%s</code>\n▪ وضعیت: <b>%s</b>\n", esc(o.OrderCode), esc(statusFa)))
+		cardLines = append(cardLines, fmt.Sprintf("▪ کد سفارش: <code>%s</code>", esc(o.OrderCode)))
+		cardLines = append(cardLines, fmt.Sprintf("▪ وضعیت: <b>%s</b>", esc(statusFa)))
 		if o.ClientEmail != "" {
-			sb.WriteString(fmt.Sprintf("▪ شناسه سرویس: <code>%s</code>\n", esc(o.ClientEmail)))
+			cardLines = append(cardLines, fmt.Sprintf("▪ شناسه سرویس: <code>%s</code>", esc(o.ClientEmail)))
 		}
 		if srv != nil && srv.Name != "" {
-			sb.WriteString(fmt.Sprintf("▪ سرور: <b>%s</b>\n", esc(srv.Name)))
+			cardLines = append(cardLines, fmt.Sprintf("▪ سرور: <b>%s</b>", esc(srv.Name)))
 		}
 		if o.ExpiresAt > 0 {
 			rem := time.Until(time.Unix(o.ExpiresAt, 0))
 			if rem > 0 {
-				sb.WriteString(fmt.Sprintf("▪ اعتبار باقی‌مانده: <b>%d روز و %d ساعت</b>\n", int(rem.Hours())/24, int(rem.Hours())%24))
+				cardLines = append(cardLines, fmt.Sprintf("▪ اعتبار باقی‌مانده: <b>%d روز و %d ساعت</b>", int(rem.Hours())/24, int(rem.Hours())%24))
 			} else {
-				sb.WriteString("▪ اعتبار: <b>منقضی شده</b>\n")
+				cardLines = append(cardLines, "▪ اعتبار: <b>منقضی شده</b>")
 			}
 		}
 		if o.ProductKind == "vpn_3xui" && srv != nil && o.ClientEmail != "" {
@@ -2444,8 +3101,8 @@ func (b *Bot) buildOrderCard(o *db.Order, refresh bool) (string, bool, [][]map[s
 				if tr.Total > 0 {
 					totStr = fmtBytesGB(tr.Total)
 				}
-				sb.WriteString(fmt.Sprintf("▪ مصرف حجم: <code>%s / %s</code>\n▪ نمودار: <code>%s</code>\n",
-					fmtBytesGB(used), totStr, usageBar(used, tr.Total)))
+				cardLines = append(cardLines, fmt.Sprintf("▪ مصرف حجم: <code>%s / %s</code>", fmtBytesGB(used), totStr))
+				cardLines = append(cardLines, fmt.Sprintf("▪ نمودار: <code>%s</code>", usageBar(used, tr.Total)))
 			}
 		}
 	}
@@ -2453,28 +3110,27 @@ func (b *Bot) buildOrderCard(o *db.Order, refresh bool) (string, bool, [][]map[s
 	if showFlags && o.SubURL != "" {
 		insp := xui.InspectSubscriptionFlags(o.SubURL, b.activeProxy(st), refresh)
 		if len(insp.Flags) > 0 {
-			sb.WriteString(fmt.Sprintf("▪ کشورها: %s", strings.Join(insp.Flags, " ")))
+			flLine := fmt.Sprintf("▪ کشورها: %s", strings.Join(insp.Flags, " "))
 			if insp.ConfigCount > 0 {
-				sb.WriteString(fmt.Sprintf(" (<b>%d</b> کانفیگ)", insp.ConfigCount))
+				flLine += fmt.Sprintf(" (<b>%d</b> کانفیگ)", insp.ConfigCount)
 			}
-			sb.WriteString("\n")
+			cardLines = append(cardLines, flLine)
 		} else if insp.ConfigCount > 0 {
-			sb.WriteString(fmt.Sprintf("▪ تعداد کانفیگ‌ها: <b>%d</b>\n", insp.ConfigCount))
+			cardLines = append(cardLines, fmt.Sprintf("▪ تعداد کانفیگ‌ها: <b>%d</b>", insp.ConfigCount))
 		}
 	}
 
-	// Respect ConfigDeliveryMode (sub_only | configs_only | both)
+	cardOut := b.formatCard(st, esc(o.ProductName), cardLines)
 	if showLink && o.SubURL != "" && st.ConfigDeliveryMode != "configs_only" {
-		sb.WriteString(fmt.Sprintf("\n▪ لینک اشتراک (برای کپی لمس کنید):\n<code>%s</code>\n", esc(o.SubURL)))
+		cardOut += fmt.Sprintf("\n\n%s لینک اشتراک (برای کپی لمس کنید):\n<code>%s</code>", esc(st.MsgBullet), esc(o.SubURL))
 	}
 	if o.SubURL != "" && (st.ConfigDeliveryMode == "configs_only" || st.ConfigDeliveryMode == "both") {
 		if lines := xui.FetchRawConfigLines(o.SubURL, b.activeProxy(st)); len(lines) > 0 {
-			sb.WriteString("\n▪ کانفیگ تکی اول:\n<code>" + esc(lines[0]) + "</code>\n")
+			cardOut += "\n\n" + esc(st.MsgBullet) + " کانفیگ تکی اول:\n<code>" + esc(lines[0]) + "</code>"
 		}
 	}
-
 	if o.DeliveredData != "" && o.SubURL == "" {
-		sb.WriteString(fmt.Sprintf("\n<pre>%s</pre>", esc(o.DeliveredData)))
+		cardOut += fmt.Sprintf("\n\n<pre>%s</pre>", esc(o.DeliveredData))
 	}
 
 	var kb [][]map[string]string
@@ -2506,17 +3162,23 @@ func (b *Bot) buildOrderCard(o *db.Order, refresh bool) (string, bool, [][]map[s
 		if db.BoolVal(st.ClientCanResetTraffic, false) {
 			row3 = append(row3, btn("↻ ریست حجم", fmt.Sprintf("mb:resettr:%d", o.ID)))
 		}
+		if db.BoolVal(st.ClientCanDeleteService, true) {
+			row3 = append(row3, btnS("✕ حذف سرویس", fmt.Sprintf("mb:delord:ask:%d", o.ID), "danger", colOn))
+		}
 		if len(row3) > 0 {
 			kb = append(kb, row3)
 		}
+		if db.BoolVal(st.QuickAppEnabled, true) && o.SubURL != "" {
+			kb = append(kb, []map[string]string{btnS("▸ افزودن سریع به برنامه (v2rayNG / Hiddify / iOS)", fmt.Sprintf("mb:quickapp:%d", o.ID), "primary", colOn)})
+		}
 	}
 	kb = append(kb, []map[string]string{btn("‹ لیست سفارش‌ها", "mb:orders"), btn("‹ منوی اصلی", "mb:home")})
-	return sb.String(), showQR && o.SubURL != "", kb
+	return cardOut, showQR && o.SubURL != "", kb
 }
 
 func (b *Bot) showOrderDetail(token string, uid, msgID, oid int64, refresh bool) {
 	o, err := b.store.GetOrder(oid)
-	if err != nil || o.UserID != uid {
+	if err != nil || o.UserID != uid || o.BotID != b.botID {
 		b.showOrders(token, uid, msgID)
 		return
 	}
@@ -2524,17 +3186,21 @@ func (b *Bot) showOrderDetail(token string, uid, msgID, oid int64, refresh bool)
 	txt, wantQR, kb := b.buildOrderCard(o, refresh)
 
 	if wantQR {
+		b.sendChatAction(token, uid, "upload_photo")
 		if refresh && msgID > 0 && len([]rune(txt)) <= 1000 {
 			if b.editCaptionKB(token, uid, msgID, txt, kb) {
 				return
 			}
 		}
 		bgPath := ""
+		tpl := ""
 		if st.QRBgEnabled {
 			bgPath = b.qrBgPath()
+			tpl = st.QRTemplate
 		}
 		pngBytes, qerr := qrgen.GeneratePNG(o.SubURL, qrgen.Options{
 			BgPath:   bgPath,
+			Template: tpl,
 			Position: st.QRPosition,
 			SizePct:  st.QRSizePct,
 			Padding:  st.QRPadding,
@@ -2609,12 +3275,12 @@ func (b *Bot) showWallet(token string, u *db.User, msgID int64, st db.Settings) 
 	}
 	kb = append(kb, []map[string]string{btnS("◈ شارژ با کارت هدیه", "mb:gift:redeem", "primary", db.BoolVal(st.ColoredButtons, true))})
 	kb = append(kb, []map[string]string{btn("‹ منوی اصلی", "mb:home")})
-	grpLine := ""
-	if u.GroupName != "" {
-		grpLine = fmt.Sprintf("\n▪ گروه کاربری: <b>%s</b>", esc(u.GroupName))
+	wLines := []string{
+		fmt.Sprintf("▪ موجودی فعلی: <b>%d تومان</b>", u.BalanceIRR),
+		fmt.Sprintf("▪ شناسه کاربری: <code>%d</code>", u.ID),
 	}
-	b.render(token, u.ID, msgID, fmt.Sprintf(
-		"<b>◈ کیف پول من</b>\n────────────────────\n▪ موجودی فعلی: <b>%d تومان</b>\n▪ شناسه کاربری: <code>%d</code>%s",
-		u.BalanceIRR, u.ID, grpLine,
-	), kb)
+	if u.GroupName != "" {
+		wLines = append(wLines, fmt.Sprintf("▪ گروه کاربری: <b>%s</b>", esc(u.GroupName)))
+	}
+	b.render(token, u.ID, msgID, b.formatCard(st, "کیف پول من", wLines), kb)
 }

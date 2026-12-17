@@ -154,6 +154,6 @@ func (s *Server) handleDeleteStock(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	_ = s.store.DeleteStockItem(id)
+	_ = s.store.DeleteStockItem(s.resolveBotID(r), id)
 	writeJSON(w, 200, map[string]any{"ok": true})
 }

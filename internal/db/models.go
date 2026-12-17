@@ -158,9 +158,10 @@ type Order struct {
 	SubID          string `json:"sub_id"`
 	SubURL         string `json:"sub_url"`
 	DeliveredData  string `json:"delivered_data"`
-	ExpiresAt      int64  `json:"expires_at"`
-	ExpiryNotified bool   `json:"expiry_notified"`
-	CreatedAt      int64  `json:"created_at"`
+	ExpiresAt        int64  `json:"expires_at"`
+	ExpiryNotified   bool   `json:"expiry_notified"`
+	CreatedByAdminID int64  `json:"created_by_admin_id"`
+	CreatedAt        int64  `json:"created_at"`
 }
 
 type Payment struct {
@@ -219,6 +220,11 @@ type Settings struct {
 	AdminIDs    string `json:"admin_ids"`
 	SupportUser string `json:"support_user"`
 
+	// Dedicated Admin Bot Mode (v0.5.0)
+	AdminBotEnabled  *bool  `json:"admin_bot_enabled"`
+	AdminBotAutoOpen *bool  `json:"admin_bot_auto_open"`
+	AdminBotWelcome  string `json:"admin_bot_welcome"`
+
 	// Bot Appearance, Texts & Menu Customization (Bot Studio Pro)
 	MenuMode            string `json:"menu_mode"`
 	MenuLayout          string `json:"menu_layout"`
@@ -228,6 +234,13 @@ type Settings struct {
 	FirstWelcomeText    string `json:"first_welcome_text"`
 	WelcomeText         string `json:"welcome_text"`
 	MessageFooter       string `json:"message_footer"`
+	MsgFrameStyle       string `json:"msg_frame_style"`    // minimal | double | boxed | blockquote | expandable | dotted
+	MsgBullet           string `json:"msg_bullet"`         // ▪ | ◈ | ✦ | ▸ | • | 🔹 | ⚡️
+	MsgHeaderIcon       string `json:"msg_header_icon"`    // ◆ | 🚀 | 💎 | ✨ | 🛡️
+	MsgEffectWelcome    string `json:"msg_effect_welcome"` // Telegram message_effect_id (fire/party/heart/thumbs/star)
+	MsgEffectOrder      string `json:"msg_effect_order"`
+	MsgEffectWheel      string `json:"msg_effect_wheel"`
+	TypingAnim          *bool  `json:"typing_anim"`
 	BotDescription      string `json:"bot_description"`
 	BotShortAbout       string `json:"bot_short_about"`
 	HelpText            string `json:"help_text"`
@@ -236,9 +249,36 @@ type Settings struct {
 	MaintenanceMode     bool   `json:"maintenance_mode"`
 	MaintenanceText     string `json:"maintenance_text"`
 
-	// QR Code Branded Background Studio (v0.3.0)
+	// QR Code Branded Background Studio
 	QRBgEnabled bool   `json:"qr_bg_enabled"`
+	QRTemplate  string `json:"qr_template"` // cyber_dark | midnight_gold | emerald_mesh | clean_light | custom
 	QRPosition  string `json:"qr_position"` // center | top | bottom
+
+	// Connection Tutorials per Platform
+	TutorialAndroid string `json:"tutorial_android"`
+	TutorialIOS     string `json:"tutorial_ios"`
+	TutorialWindows string `json:"tutorial_windows"`
+	TutorialMac     string `json:"tutorial_mac"`
+
+	// Custom Invite Banner & Share Text (separate from Affiliate dashboard)
+	InviteText      string `json:"invite_text"`
+	InviteShareText string `json:"invite_share_text"`
+
+	// Lucky Wheel (Spin-to-Win)
+	WheelEnabled       bool   `json:"wheel_enabled"`
+	WheelCooldownHours int    `json:"wheel_cooldown_hours"`
+	WheelPrizesText    string `json:"wheel_prizes_text"` // lines: "Label|AmountIRR|Weight"
+	BtnWheel           string `json:"btn_wheel"`
+	BtnWheelStyle      string `json:"btn_wheel_style"`
+
+	// Quick Add to App (1-Click Deep-Link Import)
+	QuickAppEnabled   *bool  `json:"quick_app_enabled"`
+	QuickAppText      string `json:"quick_app_text"`
+	QuickAppV2rayNG   *bool `json:"quick_app_v2rayng"`
+	QuickAppHiddify   *bool `json:"quick_app_hiddify"`
+	QuickAppStreisand *bool `json:"quick_app_streisand"`
+	QuickAppV2Box     *bool `json:"quick_app_v2box"`
+	QuickAppHapp      *bool `json:"quick_app_happ"`
 	QRSizePct   int    `json:"qr_size_pct"` // 35..80
 	QRPadding   int    `json:"qr_padding"`  // 8..36
 
@@ -262,7 +302,8 @@ type Settings struct {
 	ClientCanAddTime      *bool  `json:"client_can_add_time"`
 	ClientCanRevokeSub    *bool  `json:"client_can_revoke_sub"`
 	ClientCanResetTraffic *bool  `json:"client_can_reset_traffic"`
-	ClientCanViewConfigs  *bool  `json:"client_can_view_configs"`
+	ClientCanViewConfigs   *bool  `json:"client_can_view_configs"`
+	ClientCanDeleteService *bool  `json:"client_can_delete_service"`
 
 	// Custom Menu Button Labels, Colors & Visibility
 	BtnShop          string         `json:"btn_shop"`
@@ -287,6 +328,7 @@ type Settings struct {
 	ShowHelp         *bool          `json:"show_help"`
 	ShowCoupons      *bool          `json:"show_coupons"`
 	CustomButtons    []CustomButton `json:"custom_buttons"`
+	MenuButtons      []MenuButton   `json:"menu_buttons"`
 
 	// Force-Join Channel
 	ForceJoinEnabled bool   `json:"force_join_enabled"`
@@ -366,6 +408,20 @@ type CustomButton struct {
 	Style string `json:"style"`
 }
 
+type MenuButton struct {
+	ID            string `json:"id"`
+	Label         string `json:"label"`
+	Icon          string `json:"icon"`
+	CustomEmojiID string `json:"custom_emoji_id"` // optional Telegram animated custom emoji ID
+	ShowIcon      bool   `json:"show_icon"`
+	Color         string `json:"color"` // "" | primary | success | danger | purple | amber | yellow | cyan | pink | dark
+	Action    string `json:"action"`     // shop | orders | wallet | custom_plan | trial | referral | wheel | gift_redeem | coupons | support | help | rules | custom_text | custom_url | admin
+	Payload   string `json:"payload"`    // custom text or URL for custom_text / custom_url
+	FullWidth bool   `json:"full_width"` // render on its own full-width row
+	AdminOnly bool   `json:"admin_only"` // only visible to bot admins
+	Enabled   bool   `json:"enabled"`
+}
+
 type WebAdmin struct {
 	ID            int64  `json:"id"`
 	Username      string `json:"username"`
@@ -391,6 +447,86 @@ type TGAdmin struct {
 	CanBroadcast bool   `json:"can_broadcast"`
 	Enabled      bool   `json:"enabled"`
 	CreatedAt    int64  `json:"created_at"`
+}
+
+type AdminBotOperator struct {
+	ID                int64  `json:"id"`
+	BotID             int64  `json:"bot_id"`
+	Name              string `json:"name"`
+	PanelName         string `json:"panel_name"`
+	PanelURL          string `json:"panel_url"`
+	AssignedServerID  int64  `json:"assigned_server_id"`
+	TelegramID        int64  `json:"telegram_id"`
+	Email             string `json:"email"`
+	ActivationCode    string `json:"activation_code"`
+	AutoOpen          bool   `json:"auto_open"`
+	BillingMode       string `json:"billing_mode"` // "standard" | "prepaid"
+	BalanceIRR        int64  `json:"balance_irr"`
+	PricePerGBIRR     int64  `json:"price_per_gb_irr"`
+	PricePerDayIRR    int64  `json:"price_per_day_irr"`
+	BaseCreateFeeIRR  int64  `json:"base_create_fee_irr"`
+	SuperAdmin        bool   `json:"super_admin"`
+	CanCreateUsers    bool   `json:"can_create_users"`
+	CanManageClients  bool   `json:"can_manage_clients"`
+	CanAddVolume      bool   `json:"can_add_volume"`
+	CanAddDays        bool   `json:"can_add_days"`
+	CanResetTraffic   bool   `json:"can_reset_traffic"`
+	CanRotateCreds    bool   `json:"can_rotate_creds"`
+	CanDeleteClients  bool   `json:"can_delete_clients"`
+	CanPayments       bool   `json:"can_payments"`
+	CanOrders         bool   `json:"can_orders"`
+	CanUsers          bool   `json:"can_users"`
+	CanBroadcast      bool   `json:"can_broadcast"`
+	Enabled           bool   `json:"enabled"`
+	// Summary fields for list view (last 7 days)
+	UsersCreated7d    int    `json:"users_created_7d,omitempty"`
+	Renewals7d        int    `json:"renewals_7d,omitempty"`
+	AssignedGB7d      int    `json:"assigned_gb_7d,omitempty"`
+	CreatedAt         int64  `json:"created_at"`
+}
+
+type AdminActivity struct {
+	ID          int64  `json:"id"`
+	BotID       int64  `json:"bot_id"`
+	AdminID     int64  `json:"admin_id"`
+	AdminTGID   int64  `json:"admin_tg_id"`
+	AdminName   string `json:"admin_name"`
+	Action      string `json:"action"` // create_user | renew | add_volume | add_days | reset_traffic | rotate_creds | toggle_client | delete_client | credit_charge | credit_deduct
+	TargetEmail string `json:"target_email"`
+	ServerID    int64  `json:"server_id"`
+	ServerName  string `json:"server_name"`
+	VolumeGB    int    `json:"volume_gb"`
+	Days        int    `json:"days"`
+	CostIRR     int64  `json:"cost_irr"`
+	Note        string `json:"note"`
+	CreatedAt   int64  `json:"created_at"`
+}
+
+type AdminDailyStat struct {
+	Day        string `json:"day"`
+	Created    int    `json:"created"`
+	Renewals   int    `json:"renewals"`
+	AssignedGB int    `json:"assigned_gb"`
+	SpentIRR   int64  `json:"spent_irr"`
+}
+
+type AdminOperatorReport struct {
+	Operator        AdminBotOperator `json:"operator"`
+	RangeDays       int              `json:"range_days"`
+	UsersCreated    int              `json:"users_created"`
+	RenewalsCount   int              `json:"renewals_count"`
+	AddVolumeCount  int              `json:"add_volume_count"`
+	ResetsCount     int              `json:"resets_count"`
+	RotatesCount    int              `json:"rotates_count"`
+	DeletesCount    int              `json:"deletes_count"`
+	TotalAssignedGB int              `json:"total_assigned_gb"`
+	TotalAddedDays  int              `json:"total_added_days"`
+	TotalSpentIRR   int64            `json:"total_spent_irr"`
+	TotalChargedIRR int64            `json:"total_charged_irr"`
+	ActiveOrdersCnt int              `json:"active_orders_count"`
+	Daily           []AdminDailyStat `json:"daily"`
+	Activities      []AdminActivity  `json:"activities"`
+	Orders          []Order          `json:"orders"`
 }
 
 type AuditLog struct {

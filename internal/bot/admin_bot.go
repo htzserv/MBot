@@ -1,0 +1,1252 @@
+package bot
+
+import (
+	"fmt"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/htzserv/MBot/internal/db"
+	"github.com/htzserv/MBot/internal/fulfill"
+	"github.com/htzserv/MBot/internal/qrgen"
+	"github.com/htzserv/MBot/internal/version"
+	"github.com/htzserv/MBot/internal/xui"
+)
+
+type adminClientTarget struct {
+	ServerID   int64
+	ServerName string
+	OrderID    int64
+	OrderCode  string
+	Email      string
+	UUID       string
+	SubID      string
+	SubURL     string
+	Enable     bool
+	Up         int64
+	Down       int64
+	Total      int64
+	ExpiryMs   int64
+	IPLimit    int
+	ResetDays  int
+	InboundIDs []int
+	Comment    string
+	UpdatedAt  time.Time
+}
+
+type adminWizard struct {
+	Step          string // "adm_search" | "adm_clone_link" | "adm_new_name" | "adm_new_gb" | "adm_new_days" | "adm_new_ip" | "adm_add_vol" | "adm_add_days"
+	ServerID      int64
+	SuggestedName string
+	Name          string
+	GB            int
+	Days          int
+	MenuMsgID     int64
+	CreatedAt     time.Time
+}
+
+func (b *Bot) setCustomerView(uid int64, v bool) {
+	b.mu.Lock()
+	if v {
+		b.custView[uid] = true
+	} else {
+		delete(b.custView, uid)
+	}
+	b.mu.Unlock()
+}
+
+func (b *Bot) isCustomerView(uid int64) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.custView[uid]
+}
+
+func (b *Bot) setAdminTarget(uid int64, t *adminClientTarget) {
+	b.mu.Lock()
+	if t == nil {
+		delete(b.admTargets, uid)
+	} else {
+		t.UpdatedAt = time.Now()
+		b.admTargets[uid] = t
+	}
+	b.mu.Unlock()
+}
+
+func (b *Bot) getAdminTarget(uid int64) *adminClientTarget {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	t := b.admTargets[uid]
+	if t != nil && time.Since(t.UpdatedAt) > 45*time.Minute {
+		delete(b.admTargets, uid)
+		return nil
+	}
+	return t
+}
+
+func (b *Bot) setAdminWiz(uid int64, w *adminWizard) {
+	b.mu.Lock()
+	if w == nil {
+		delete(b.admWiz, uid)
+	} else {
+		w.CreatedAt = time.Now()
+		b.admWiz[uid] = w
+	}
+	b.mu.Unlock()
+}
+
+func (b *Bot) getAdminWiz(uid int64) *adminWizard {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	w := b.admWiz[uid]
+	if w != nil && time.Since(w.CreatedAt) > 25*time.Minute {
+		delete(b.admWiz, uid)
+		return nil
+	}
+	return w
+}
+
+// resolveAdminOperator checks dedicated admin_bot_users FIRST, then falls back to legacy bot_tg_admins / st.AdminIDs.
+func (b *Bot) resolveAdminOperator(uid int64, st db.Settings) (*db.AdminBotOperator, bool) {
+	if op, ok := b.store.GetAdminBotOperatorByTG(b.botID, uid); ok {
+		if !op.Enabled {
+			return nil, false
+		}
+		return op, true
+	}
+	if a, ok := b.resolveAdmin(uid, st); ok {
+		return &db.AdminBotOperator{
+			BotID:            b.botID,
+			Name:             a.Name,
+			TelegramID:       a.TelegramID,
+			AutoOpen:         db.BoolVal(st.AdminBotAutoOpen, true),
+			BillingMode:      "standard",
+			SuperAdmin:       a.SuperAdmin,
+			CanCreateUsers:   a.SuperAdmin || a.CanOrders,
+			CanManageClients: a.SuperAdmin || a.CanOrders || a.CanUsers,
+			CanAddVolume:     a.SuperAdmin || a.CanOrders || a.CanUsers,
+			CanAddDays:       a.SuperAdmin || a.CanOrders || a.CanUsers,
+			CanResetTraffic:  a.SuperAdmin || a.CanOrders || a.CanUsers,
+			CanRotateCreds:   a.SuperAdmin || a.CanOrders || a.CanUsers,
+			CanDeleteClients: a.SuperAdmin || a.CanOrders,
+			CanPayments:      a.SuperAdmin || a.CanPayments,
+			CanOrders:        a.SuperAdmin || a.CanOrders,
+			CanUsers:         a.SuperAdmin || a.CanUsers,
+			CanBroadcast:     a.SuperAdmin || a.CanBroadcast,
+			Enabled:          true,
+		}, true
+	}
+	return nil, false
+}
+
+func (b *Bot) shouldAutoOpenAdminBot(uid int64, op *db.AdminBotOperator, st db.Settings) bool {
+	if op == nil || !db.BoolVal(st.AdminBotEnabled, true) {
+		return false
+	}
+	if b.isCustomerView(uid) {
+		return false
+	}
+	return op.AutoOpen && db.BoolVal(st.AdminBotAutoOpen, true)
+}
+
+func (b *Bot) showAdminBotHome(token string, u *db.User, msgID int64, op *db.AdminBotOperator, st db.Settings) {
+	b.setCustomerView(u.ID, false)
+	b.setAdminWiz(u.ID, nil)
+	b.setState(u.ID, nil)
+
+	colOn := db.BoolVal(st.ColoredButtons, true)
+	ds := b.store.GetDashboardStats(b.botID)
+	tpl := strings.TrimSpace(st.AdminBotWelcome)
+	if tpl == "" {
+		tpl = "<b>⚙️ ربات مدیریت {brand}</b>\n────────────────────\n▪ ادمین: <b>{name}</b>\n▪ بخش مورد نظر را از منوی مدیریت انتخاب کنید:"
+	}
+	hdr := b.expandVars(tpl, u, st)
+	if op.PanelName != "" {
+		hdr += fmt.Sprintf("\n▪ پنل اختصاصی: <b>%s</b>", esc(op.PanelName))
+	}
+	if op.PanelURL != "" {
+		hdr += fmt.Sprintf("\n▪ آدرس پنل: <code>%s</code>", esc(op.PanelURL))
+	}
+	if op.BillingMode == "prepaid" {
+		hdr += fmt.Sprintf("\n▪ نوع حساب: <b>شارژی (Prepaid)</b> | موجودی: <b>%d تومان</b>\n▪ تعرفه شما: هر GB <code>%d</code> ت | هر روز <code>%d</code> ت",
+			op.BalanceIRR, op.PricePerGBIRR, op.PricePerDayIRR)
+	} else {
+		hdr += "\n▪ نوع حساب: <b>استاندارد (آزاد)</b>"
+	}
+	hdr += fmt.Sprintf(
+		"\n▪ سرورها: <b>%d/%d</b> آنلاین | سرویس فعال: <b>%d</b>\n▪ فیش در انتظار: <b>%d</b> | تیکت باز: <b>%d</b>",
+		ds.ServersOnline, ds.ServersTotal, ds.OrdersActive, ds.PaymentsWait, ds.TicketsOpen,
+	)
+
+	var kb [][]map[string]string
+	if op.SuperAdmin || op.CanManageClients || op.CanOrders {
+		kb = append(kb, []map[string]string{
+			btnS("🔍 جستجو / استعلام لینک و کاربر", "ab:search", "primary", colOn),
+		})
+	}
+	var row2 []map[string]string
+	if op.SuperAdmin || op.CanCreateUsers {
+		row2 = append(row2, btnS("➕ ساخت یوزر سریع", "ab:create", "success", colOn))
+		row2 = append(row2, btnS("🔗 ساخت / کلون از لینک", "ab:clone", "primary", colOn))
+	}
+	if len(row2) > 0 {
+		kb = append(kb, row2)
+	}
+	var row3 []map[string]string
+	if op.SuperAdmin || op.CanManageClients || op.CanOrders {
+		row3 = append(row3, btn("📋 لیست سرویس‌ها و کاربران", "ab:list:0"))
+	}
+	if op.SuperAdmin || op.CanPayments {
+		row3 = append(row3, btn(fmt.Sprintf("💳 تراکنش‌ها (%d)", ds.PaymentsWait), "mb:adm:pays"))
+	}
+	if len(row3) > 0 {
+		kb = append(kb, row3)
+	}
+	var row4 []map[string]string
+	if op.ID > 0 {
+		row4 = append(row4, btn("📈 عملکرد ۷ روزه من", "ab:mystats"))
+	}
+	row4 = append(row4, btn("📊 وضعیت سرورها", "ab:stats"))
+	if op.SuperAdmin {
+		kb = append(kb, row4)
+		kb = append(kb, []map[string]string{btn("💾 بکاپ فوری (.zip)", "mb:adm:backup")})
+	} else {
+		kb = append(kb, row4)
+	}
+	kb = append(kb, []map[string]string{btn("👤 تغییر به نمای مشتری", "ab:custview")})
+
+	b.render(token, u.ID, msgID, hdr, kb)
+}
+
+// handleAdminBotCallback handles all `ab:*` callbacks (both inline and dynamic reply keyboard).
+func (b *Bot) handleAdminBotCallback(token string, u *db.User, msgID int64, data string, op *db.AdminBotOperator, st db.Settings) bool {
+	if !strings.HasPrefix(data, "ab:") {
+		return false
+	}
+	if op == nil || !db.BoolVal(st.AdminBotEnabled, true) {
+		return true
+	}
+	uid := u.ID
+	colOn := db.BoolVal(st.ColoredButtons, true)
+
+	switch {
+	case data == "ab:home":
+		b.showAdminBotHome(token, u, msgID, op, st)
+
+	case data == "ab:custview":
+		b.setAdminWiz(uid, nil)
+		b.setCustomerView(uid, true)
+		b.sendMainMenu(token, u, msgID, st, true)
+
+	case data == "ab:search":
+		if !op.SuperAdmin && !op.CanManageClients && !op.CanOrders {
+			b.render(token, uid, msgID, "✕ دسترسی استعلام و مدیریت کلاینت برای شما فعال نیست.", [][]map[string]string{{btn("‹ منوی ربات ادمین", "ab:home")}})
+			return true
+		}
+		b.setAdminWiz(uid, &adminWizard{Step: "adm_search", MenuMsgID: msgID})
+		b.render(token, uid, msgID,
+			"<b>🔍 جستجو و استعلام لینک / کاربر</b>\n────────────────────\nیکی از موارد زیر را ارسال کنید:\n▪ <b>اسم کلاینت</b> (مثلاً <code>DedBot_008</code>)\n▪ <b>لینک اشتراک</b> (<code>https://.../sub/...</code>)\n▪ <b>لینک کانفیگ تکی</b> (<code>vless://...</code> / <code>vmess://...</code> / <code>trojan://...</code>)\n▪ <b>کد سفارش</b> یا <b>آیدی عددی کاربر</b>",
+			[][]map[string]string{{btn("× انصراف و بازگشت", "ab:home")}})
+
+	case data == "ab:clone":
+		if !op.SuperAdmin && !op.CanCreateUsers {
+			b.render(token, uid, msgID, "✕ دسترسی ساخت کاربر برای شما فعال نیست.", [][]map[string]string{{btn("‹ منوی ربات ادمین", "ab:home")}})
+			return true
+		}
+		b.setAdminWiz(uid, &adminWizard{Step: "adm_clone_link", MenuMsgID: msgID})
+		b.render(token, uid, msgID,
+			"<b>🔗 ساخت یا استعلام از روی لینک</b>\n────────────────────\nلینک اشتراک (<code>https://.../sub/...</code>) یا یک کانفیگ (<code>vless://</code> / <code>vmess://</code> / <code>trojan://</code>) را بفرستید:\n▪ اگر داخل پنل موجود باشد، پنل مدیریت همان کاربر باز می‌شود.\n▪ اگر در پنل نباشد، بلافاصله می‌توانید از روی آن کاربر جدید بسازید.",
+			[][]map[string]string{{btn("× انصراف و بازگشت", "ab:home")}})
+
+	case data == "ab:create":
+		if !op.SuperAdmin && !op.CanCreateUsers {
+			b.render(token, uid, msgID, "✕ دسترسی ساخت کاربر جدید برای شما فعال نیست.", [][]map[string]string{{btn("‹ منوی ربات ادمین", "ab:home")}})
+			return true
+		}
+		b.startAdminCreateFlow(token, uid, msgID, "", st)
+
+	case strings.HasPrefix(data, "ab:createfrom:"):
+		if !op.SuperAdmin && !op.CanCreateUsers {
+			return true
+		}
+		sug := strings.TrimPrefix(data, "ab:createfrom:")
+		b.startAdminCreateFlow(token, uid, msgID, sug, st)
+
+	case strings.HasPrefix(data, "ab:csrv:"):
+		sid, _ := strconv.ParseInt(strings.TrimPrefix(data, "ab:csrv:"), 10, 64)
+		w := b.getAdminWiz(uid)
+		sug := ""
+		if w != nil {
+			sug = w.SuggestedName
+		}
+		b.askAdminCreateName(token, uid, msgID, sid, sug)
+
+	case strings.HasPrefix(data, "ab:list:"):
+		page, _ := strconv.Atoi(strings.TrimPrefix(data, "ab:list:"))
+		b.showAdminOrdersList(token, uid, msgID, page)
+
+	case strings.HasPrefix(data, "ab:ord:"):
+		oid, _ := strconv.ParseInt(strings.TrimPrefix(data, "ab:ord:"), 10, 64)
+		b.openAdminOrderTarget(token, uid, msgID, oid, op, st)
+
+	case data == "ab:stats":
+		b.showAdminStatsReport(token, uid, msgID, st)
+
+	case data == "ab:mystats":
+		b.showAdminMyStats(token, uid, msgID, op, st)
+
+	case data == "ab:cl:refresh":
+		t := b.getAdminTarget(uid)
+		if t == nil {
+			b.showAdminBotHome(token, u, msgID, op, st)
+			return true
+		}
+		b.refreshAdminTargetAndRender(token, uid, msgID, t, op, st)
+
+	case data == "ab:cl:addvol":
+		if !op.SuperAdmin && (!op.CanManageClients || !op.CanAddVolume) {
+			b.render(token, uid, msgID, "✕ دسترسی افزودن حجم برای شما فعال نیست.", [][]map[string]string{{btn("‹ بازگشت", "ab:cl:refresh")}})
+			return true
+		}
+		t := b.getAdminTarget(uid)
+		if t == nil {
+			b.showAdminBotHome(token, u, msgID, op, st)
+			return true
+		}
+		b.setAdminWiz(uid, &adminWizard{Step: "adm_add_vol", MenuMsgID: msgID})
+		b.render(token, uid, msgID, fmt.Sprintf("<b>➕ افزودن حجم به <code>%s</code></b>\n────────────────────\nمقدار حجم اضافه را به <b>گیگابایت (GB)</b> ارسال کنید (مثلاً <code>20</code> یا برای کسر <code>-10</code>):", esc(t.Email)), [][]map[string]string{{btn("× انصراف", "ab:cl:refresh")}})
+
+	case data == "ab:cl:adddays":
+		if !op.SuperAdmin && (!op.CanManageClients || !op.CanAddDays) {
+			b.render(token, uid, msgID, "✕ دسترسی افزودن زمان/تمدید برای شما فعال نیست.", [][]map[string]string{{btn("‹ بازگشت", "ab:cl:refresh")}})
+			return true
+		}
+		t := b.getAdminTarget(uid)
+		if t == nil {
+			b.showAdminBotHome(token, u, msgID, op, st)
+			return true
+		}
+		b.setAdminWiz(uid, &adminWizard{Step: "adm_add_days", MenuMsgID: msgID})
+		b.render(token, uid, msgID, fmt.Sprintf("<b>⏳ افزودن زمان به <code>%s</code></b>\n────────────────────\nتعداد روز اضافه را ارسال کنید (مثلاً <code>30</code>):", esc(t.Email)), [][]map[string]string{{btn("× انصراف", "ab:cl:refresh")}})
+
+	case data == "ab:cl:reset":
+		if !op.SuperAdmin && (!op.CanManageClients || !op.CanResetTraffic) {
+			b.render(token, uid, msgID, "✕ دسترسی ریست حجم برای شما فعال نیست.", [][]map[string]string{{btn("‹ بازگشت", "ab:cl:refresh")}})
+			return true
+		}
+		b.adminActionResetTraffic(token, uid, msgID, op, st)
+
+	case data == "ab:cl:rotate":
+		if !op.SuperAdmin && (!op.CanManageClients || !op.CanRotateCreds) {
+			b.render(token, uid, msgID, "✕ دسترسی تعویض UUID و لینک برای شما فعال نیست.", [][]map[string]string{{btn("‹ بازگشت", "ab:cl:refresh")}})
+			return true
+		}
+		t := b.getAdminTarget(uid)
+		if t == nil {
+			return true
+		}
+		b.render(token, uid, msgID, fmt.Sprintf(
+			"🔑 <b>تایید تعویض UUID و لینک اشتراک</b>\n────────────────────\nآیا می‌خواهید <b>UUID</b> و <b>Sub Link</b> کاربر <code>%s</code> عوض شود؟\n<i>لینک قبلی بلافاصله از کار می‌افتد و لینک جدید + QR ارسال می‌شود.</i>",
+			esc(t.Email),
+		), [][]map[string]string{
+			{btnS("✓ بله، UUID و لینک عوض شود", "ab:cl:rotate:yes", "danger", colOn)},
+			{btn("‹ بازگشت", "ab:cl:refresh")},
+		})
+
+	case data == "ab:cl:rotate:yes":
+		if !op.SuperAdmin && !op.CanManageClients {
+			return true
+		}
+		b.adminActionRotateCreds(token, uid, msgID, op, st)
+
+	case data == "ab:cl:toggle":
+		if !op.SuperAdmin && !op.CanManageClients {
+			return true
+		}
+		b.adminActionToggleEnable(token, uid, msgID, op, st)
+
+	case data == "ab:cl:sendcard":
+		b.adminActionSendCustomerCard(token, uid, st)
+
+	case data == "ab:cl:del":
+		if !op.SuperAdmin && (!op.CanManageClients || !op.CanDeleteClients) {
+			b.render(token, uid, msgID, "✕ دسترسی حذف کلاینت برای شما فعال نیست.", [][]map[string]string{{btn("‹ بازگشت", "ab:cl:refresh")}})
+			return true
+		}
+		t := b.getAdminTarget(uid)
+		if t == nil {
+			return true
+		}
+		b.render(token, uid, msgID, fmt.Sprintf(
+			"🗑 <b>تایید حذف دائمی کاربر</b>\n────────────────────\nآیا مطمئن هستید که کاربر <code>%s</code> روی سرور <b>%s</b> برای همیشه حذف شود؟",
+			esc(t.Email), esc(t.ServerName),
+		), [][]map[string]string{
+			{btnS("✓ بله، حذف شود", "ab:cl:del:yes", "danger", colOn)},
+			{btn("‹ انصراف", "ab:cl:refresh")},
+		})
+
+	case data == "ab:cl:del:yes":
+		if !op.SuperAdmin && !op.CanManageClients {
+			return true
+		}
+		b.adminActionDeleteClient(token, uid, msgID, op, st)
+	}
+	return true
+}
+
+func (b *Bot) handleAdminWizardInput(token string, u *db.User, userMsgID int64, w *adminWizard, text string, op *db.AdminBotOperator, st db.Settings) {
+	uid := u.ID
+	colOn := db.BoolVal(st.ColoredButtons, true)
+
+	switch w.Step {
+	case "adm_search", "adm_clone_link":
+		b.setAdminWiz(uid, nil)
+		b.sendChatAction(token, uid, "typing")
+		b.runAdminSearchOrClone(token, uid, w.MenuMsgID, text, w.Step == "adm_clone_link", op, st)
+
+	case "adm_new_name":
+		name := strings.TrimSpace(text)
+		if name == "-" || strings.EqualFold(name, "auto") {
+			name = ""
+		}
+		w.Name = name
+		w.Step = "adm_new_gb"
+		b.setAdminWiz(uid, w)
+		b.render(token, uid, w.MenuMsgID,
+			"<b>➕ ساخت یوزر (۲/۴ — حجم)</b>\n────────────────────\nحجم را به <b>گیگابایت (GB)</b> ارسال کنید (عدد <code>0</code> برای نامحدود):",
+			[][]map[string]string{{btn("× انصراف", "ab:home")}})
+
+	case "adm_new_gb":
+		gb, err := strconv.Atoi(strings.TrimSpace(text))
+		if err != nil || gb < 0 || gb > 100000 {
+			b.render(token, uid, w.MenuMsgID, "✕ عدد صحیح ۰ یا بیشتر (به GB) ارسال کنید:", [][]map[string]string{{btn("× انصراف", "ab:home")}})
+			return
+		}
+		w.GB = gb
+		w.Step = "adm_new_days"
+		b.setAdminWiz(uid, w)
+		b.render(token, uid, w.MenuMsgID,
+			fmt.Sprintf("<b>➕ ساخت یوزر (۳/۴ — مدت اعتبار)</b>\n────────────────────\n▪ حجم: <b>%d GB</b>\nتعداد روز اعتبار را ارسال کنید (عدد <code>0</code> برای نامحدود):", gb),
+			[][]map[string]string{{btn("× انصراف", "ab:home")}})
+
+	case "adm_new_days":
+		days, err := strconv.Atoi(strings.TrimSpace(text))
+		if err != nil || days < 0 || days > 3650 {
+			b.render(token, uid, w.MenuMsgID, "✕ تعداد روز معتبر (۰ تا ۳۶۵۰) ارسال کنید:", [][]map[string]string{{btn("× انصراف", "ab:home")}})
+			return
+		}
+		w.Days = days
+		w.Step = "adm_new_ip"
+		b.setAdminWiz(uid, w)
+		b.render(token, uid, w.MenuMsgID,
+			fmt.Sprintf("<b>➕ ساخت یوزر (۴/۴ — محدودیت IP)</b>\n────────────────────\n▪ حجم: <b>%d GB</b> | مدت: <b>%d روز</b>\nمحدودیت تعداد کاربر هم‌زمان (IP Limit) را بفرستید (مثلاً <code>2</code> یا <code>0</code> برای نامحدود):", w.GB, days),
+			[][]map[string]string{{btn("× انصراف", "ab:home")}})
+
+	case "adm_new_ip":
+		ipLim, err := strconv.Atoi(strings.TrimSpace(text))
+		if err != nil || ipLim < 0 || ipLim > 100 {
+			b.render(token, uid, w.MenuMsgID, "✕ عدد معتبر ۰ تا ۱۰۰ برای محدودیت IP ارسال کنید:", [][]map[string]string{{btn("× انصراف", "ab:home")}})
+			return
+		}
+		b.setAdminWiz(uid, nil)
+		b.executeAdminCreateUser(token, uid, w.MenuMsgID, w.ServerID, w.Name, w.GB, w.Days, ipLim, op, st)
+
+	case "adm_add_vol":
+		b.setAdminWiz(uid, nil)
+		gb, err := strconv.Atoi(strings.TrimSpace(text))
+		if err != nil || gb == 0 || gb < -5000 || gb > 50000 {
+			b.render(token, uid, w.MenuMsgID, "✕ مقدار معتبر بر حسب GB وارد کنید.", [][]map[string]string{{btn("‹ بازگشت", "ab:cl:refresh")}})
+			return
+		}
+		b.adminActionAddVolume(token, uid, w.MenuMsgID, gb, op, st)
+
+	case "adm_add_days":
+		b.setAdminWiz(uid, nil)
+		days, err := strconv.Atoi(strings.TrimSpace(text))
+		if err != nil || days == 0 || days < -365 || days > 3650 {
+			b.render(token, uid, w.MenuMsgID, "✕ تعداد روز معتبر وارد کنید.", [][]map[string]string{{btn("‹ بازگشت", "ab:cl:refresh")}})
+			return
+		}
+		b.adminActionAddDays(token, uid, w.MenuMsgID, days, op, st)
+
+	default:
+		b.setAdminWiz(uid, nil)
+		b.showAdminBotHome(token, u, 0, op, st)
+	}
+	_ = colOn
+	_ = userMsgID
+}
+
+// ── Admin Search / Link Inspector across DB + ALL live 3X-UI servers of this bot ──
+
+func extractSubIDFromURL(rawURL string) string {
+	pu, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil {
+		return ""
+	}
+	parts := strings.Split(strings.Trim(pu.Path, "/"), "/")
+	if len(parts) == 0 {
+		return ""
+	}
+	last := strings.TrimSpace(parts[len(parts)-1])
+	if len(last) >= 6 && len(last) <= 64 {
+		return last
+	}
+	return ""
+}
+
+func (b *Bot) runAdminSearchOrClone(token string, uid, msgID int64, raw string, cloneFocus bool, op *db.AdminBotOperator, st db.Settings) {
+	q := strings.TrimSpace(raw)
+	colOn := db.BoolVal(st.ColoredButtons, true)
+
+	// Parse if user pasted a subscription link or config URI
+	subURLs, cfgs := xui.ParseSampleBlock(q)
+	var searchTerms []string
+	var suggestedName string
+	var pastedSubURL string
+
+	if len(subURLs) > 0 {
+		pastedSubURL = subURLs[0]
+		if sid := extractSubIDFromURL(pastedSubURL); sid != "" {
+			searchTerms = append(searchTerms, sid)
+		}
+	}
+	if len(cfgs) > 0 {
+		if cfgs[0].Remark != "" {
+			suggestedName = cfgs[0].Remark
+			searchTerms = append(searchTerms, cfgs[0].Remark)
+		}
+		// Extract UUID from vless://uuid@ or trojan://pass@
+		if pu, err := url.Parse(strings.TrimSpace(q)); err == nil && pu.User != nil && pu.User.Username() != "" {
+			searchTerms = append(searchTerms, pu.User.Username())
+		}
+	}
+	if len(searchTerms) == 0 {
+		searchTerms = append(searchTerms, q)
+		suggestedName = q
+	}
+
+	// 1. Search local DB orders first
+	var matchedOrders []db.Order
+	for _, term := range searchTerms {
+		if list, err := b.store.SearchOrdersAdmin(b.botID, term, 8); err == nil && len(list) > 0 {
+			matchedOrders = list
+			break
+		}
+	}
+	if len(matchedOrders) == 1 {
+		b.openAdminOrderTarget(token, uid, msgID, matchedOrders[0].ID, op, st)
+		return
+	}
+	if len(matchedOrders) > 1 {
+		var kb [][]map[string]string
+		for _, o := range matchedOrders {
+			lbl := fmt.Sprintf("▪ %s · %s (%s)", o.ClientEmail, o.OrderCode, o.Status)
+			if o.ClientEmail == "" {
+				lbl = fmt.Sprintf("▪ %s · %s", o.OrderCode, o.ProductName)
+			}
+			kb = append(kb, []map[string]string{btn(lbl, fmt.Sprintf("ab:ord:%d", o.ID))})
+		}
+		kb = append(kb, []map[string]string{btn("‹ منوی ربات ادمین", "ab:home")})
+		b.render(token, uid, msgID, fmt.Sprintf("<b>🔍 %d مورد در سفارش‌های ربات یافت شد</b>\nیکی را برای مدیریت انتخاب کنید:", len(matchedOrders)), kb)
+		return
+	}
+
+	// 2. Search LIVE across ALL enabled 3X-UI servers belonging to this bot!
+	srvs, _ := b.store.ListServers(b.botID, true)
+	for _, srv := range srvs {
+		if !srv.Enabled {
+			continue
+		}
+		cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
+		for _, term := range searchTerms {
+			if rec, err := cli.FindClientLive(term); err == nil && rec != nil {
+				subBase := strings.TrimRight(srv.SubBaseURL, "/")
+				if subBase == "" {
+					subBase = strings.TrimRight(srv.PanelURL, "/") + "/sub"
+				}
+				subURL := ""
+				if rec.SubID != "" {
+					subURL = subBase + "/" + rec.SubID
+				}
+				inbIDs := rec.InboundIDs
+				if len(inbIDs) == 0 {
+					inbIDs = fulfill.ParseInboundIDs("", srv.InboundsJSON)
+				}
+				t := &adminClientTarget{
+					ServerID:   srv.ID,
+					ServerName: srv.Name,
+					Email:      rec.Email,
+					UUID:       rec.UUID,
+					SubID:      rec.SubID,
+					SubURL:     subURL,
+					Enable:     rec.Enable,
+					Up:         rec.Up,
+					Down:       rec.Down,
+					Total:      rec.Total,
+					ExpiryMs:   rec.ExpiryTime,
+					IPLimit:    rec.IPLimit,
+					ResetDays:  rec.ResetDays,
+					InboundIDs: inbIDs,
+					Comment:    rec.Comment,
+				}
+				b.setAdminTarget(uid, t)
+				b.renderAdminTargetCard(token, uid, msgID, t, op, st)
+				return
+			}
+		}
+	}
+
+	// 3. Not found in DB or 3X-UI — Analyze pasted link (if any) & offer instant 1-click creation!
+	var infoLines []string
+	infoLines = append(infoLines, "▪ جستجو در سفارش‌ها و تمام سرورهای 3X-UI انجام شد اما این کاربر/لینک پیدا نشد.")
+	if pastedSubURL != "" {
+		insp := xui.InspectSubscriptionFlags(pastedSubURL, b.activeProxy(st), true)
+		infoLines = append(infoLines, fmt.Sprintf("▪ لینک ارسالی بررسی شد: <b>%d</b> کانفیگ", insp.ConfigCount))
+		if len(insp.Flags) > 0 {
+			infoLines = append(infoLines, "▪ پرچم‌های داخل لینک: "+strings.Join(insp.Flags, " "))
+		}
+	} else if len(cfgs) > 0 {
+		infoLines = append(infoLines, fmt.Sprintf("▪ پروتکل شناسایی‌شده: <code>%s</code> | ریمارک: <code>%s</code>", strings.ToUpper(cfgs[0].Protocol), esc(cfgs[0].Remark)))
+	}
+	cleanSug := strings.TrimSpace(suggestedName)
+	if len(cleanSug) > 22 || strings.Contains(cleanSug, "://") || strings.Contains(cleanSug, " ") {
+		cleanSug = ""
+	}
+	var kb [][]map[string]string
+	if op.SuperAdmin || op.CanCreateUsers {
+		kb = append(kb, []map[string]string{btnS("➕ ساخت کاربر جدید از روی این لینک / نام", "ab:createfrom:"+cleanSug, "success", colOn)})
+	}
+	kb = append(kb, []map[string]string{btn("🔍 جستجوی مورد دیگر", "ab:search"), btn("‹ منوی ربات ادمین", "ab:home")})
+	title := "کاربر یا لینک در پنل یافت نشد"
+	if cloneFocus {
+		title = "لینک در پنل موجود نیست — آماده ساخت"
+	}
+	b.render(token, uid, msgID, b.formatCard(st, title, infoLines), kb)
+}
+
+func (b *Bot) openAdminOrderTarget(token string, uid, msgID, oid int64, op *db.AdminBotOperator, st db.Settings) {
+	o, err := b.store.GetOrder(oid)
+	if err != nil || o.BotID != b.botID {
+		b.render(token, uid, msgID, "✕ سفارش یافت نشد.", [][]map[string]string{{btn("‹ منوی ربات ادمین", "ab:home")}})
+		return
+	}
+	t := &adminClientTarget{
+		ServerID:  o.ServerID,
+		OrderID:   o.ID,
+		OrderCode: o.OrderCode,
+		Email:     o.ClientEmail,
+		UUID:      o.ClientUUID,
+		SubID:     o.SubID,
+		SubURL:    o.SubURL,
+		Enable:    o.Status == "active",
+		ExpiryMs:  o.ExpiresAt * 1000,
+	}
+	if o.ServerID > 0 {
+		if srv, serr := b.store.GetServer(o.ServerID, true); serr == nil {
+			t.ServerName = srv.Name
+			t.InboundIDs = fulfill.ParseInboundIDs("", srv.InboundsJSON)
+			if o.ProductID > 0 {
+				if prod, perr := b.store.GetProduct(o.ProductID); perr == nil {
+					t.InboundIDs = fulfill.ParseInboundIDs(prod.InboundIDs, srv.InboundsJSON)
+				}
+			}
+			cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
+			if rec, rerr := cli.FindClientLive(o.ClientEmail); rerr == nil && rec != nil {
+				t.Email = rec.Email
+				if rec.UUID != "" {
+					t.UUID = rec.UUID
+				}
+				if rec.SubID != "" {
+					t.SubID = rec.SubID
+				}
+				t.Enable = rec.Enable
+				t.Up = rec.Up
+				t.Down = rec.Down
+				t.Total = rec.Total
+				t.ExpiryMs = rec.ExpiryTime
+				t.IPLimit = rec.IPLimit
+				t.ResetDays = rec.ResetDays
+				if len(rec.InboundIDs) > 0 {
+					t.InboundIDs = rec.InboundIDs
+				}
+			} else if tr, terr := cli.GetClientTraffic(o.ClientEmail); terr == nil && tr != nil {
+				t.Up = tr.Up
+				t.Down = tr.Down
+				t.Total = tr.Total
+				if tr.ExpiryTime != 0 {
+					t.ExpiryMs = tr.ExpiryTime
+				}
+				t.Enable = tr.Enable
+			}
+		}
+	}
+	b.setAdminTarget(uid, t)
+	b.renderAdminTargetCard(token, uid, msgID, t, op, st)
+}
+
+func (b *Bot) refreshAdminTargetAndRender(token string, uid, msgID int64, t *adminClientTarget, op *db.AdminBotOperator, st db.Settings) {
+	if t.ServerID > 0 && t.Email != "" {
+		if srv, err := b.store.GetServer(t.ServerID, true); err == nil {
+			cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
+			if rec, rerr := cli.FindClientLive(t.Email); rerr == nil && rec != nil {
+				t.UUID = rec.UUID
+				t.SubID = rec.SubID
+				t.Enable = rec.Enable
+				t.Up = rec.Up
+				t.Down = rec.Down
+				t.Total = rec.Total
+				t.ExpiryMs = rec.ExpiryTime
+				t.IPLimit = rec.IPLimit
+				t.ResetDays = rec.ResetDays
+				if len(rec.InboundIDs) > 0 {
+					t.InboundIDs = rec.InboundIDs
+				}
+				if rec.SubID != "" {
+					subBase := strings.TrimRight(srv.SubBaseURL, "/")
+					if subBase == "" {
+						subBase = strings.TrimRight(srv.PanelURL, "/") + "/sub"
+					}
+					t.SubURL = subBase + "/" + rec.SubID
+				}
+			}
+		}
+	}
+	b.setAdminTarget(uid, t)
+	b.renderAdminTargetCard(token, uid, msgID, t, op, st)
+}
+
+func (b *Bot) renderAdminTargetCard(token string, uid, msgID int64, t *adminClientTarget, op *db.AdminBotOperator, st db.Settings) {
+	colOn := db.BoolVal(st.ColoredButtons, true)
+	statusTxt := "فعال ●"
+	if !t.Enable {
+		statusTxt = "غیرفعال ○"
+	}
+	used := t.Up + t.Down
+	totStr := "نامحدود"
+	if t.Total > 0 {
+		totStr = fmtBytesGB(t.Total)
+	}
+	expStr := "نامحدود"
+	if t.ExpiryMs > 0 {
+		rem := time.Until(time.Unix(t.ExpiryMs/1000, 0))
+		if rem > 0 {
+			expStr = fmt.Sprintf("%d روز و %d ساعت (%s)", int(rem.Hours())/24, int(rem.Hours())%24, time.Unix(t.ExpiryMs/1000, 0).Format("2006-01-02"))
+		} else {
+			expStr = "منقضی شده"
+		}
+	}
+
+	lines := []string{
+		fmt.Sprintf("▪ کاربر: <code>%s</code>", esc(t.Email)),
+		fmt.Sprintf("▪ سرور: <b>%s</b> | وضعیت: <b>%s</b>", esc(t.ServerName), statusTxt),
+		fmt.Sprintf("▪ مصرف: <code>%s / %s</code>", fmtBytesGB(used), totStr),
+		fmt.Sprintf("▪ نمودار: <code>%s</code>", usageBar(used, t.Total)),
+		fmt.Sprintf("▪ اعتبار: <b>%s</b>", expStr),
+		fmt.Sprintf("▪ محدودیت IP: <b>%d</b> | اینباندها: <code>%d</code>", t.IPLimit, len(t.InboundIDs)),
+	}
+	if t.UUID != "" {
+		lines = append(lines, fmt.Sprintf("▪ UUID: <code>%s</code>", esc(t.UUID)))
+	}
+	if t.SubURL != "" {
+		insp := xui.InspectSubscriptionFlags(t.SubURL, b.activeProxy(st), false)
+		if len(insp.Flags) > 0 {
+			lines = append(lines, fmt.Sprintf("▪ کشورها: %s (<b>%d</b> کانفیگ)", strings.Join(insp.Flags, " "), insp.ConfigCount))
+		}
+	}
+
+	txt := b.formatCard(st, "پنل مدیریت کلاینت", lines)
+	if t.SubURL != "" {
+		txt += fmt.Sprintf("\n\n▪ لینک اشتراک:\n<code>%s</code>", esc(t.SubURL))
+	}
+
+	var kb [][]map[string]string
+	if op.SuperAdmin || op.CanManageClients {
+		var r1 []map[string]string
+		if op.SuperAdmin || op.CanAddVolume {
+			r1 = append(r1, btnS("➕ افزودن حجم (GB)", "ab:cl:addvol", "success", colOn))
+		}
+		if op.SuperAdmin || op.CanAddDays {
+			r1 = append(r1, btnS("⏳ افزودن زمان (روز)", "ab:cl:adddays", "primary", colOn))
+		}
+		if len(r1) > 0 { kb = append(kb, r1) }
+
+		var r2 []map[string]string
+		if op.SuperAdmin || op.CanResetTraffic {
+			r2 = append(r2, btn("🔄 ریست حجم مصرفی", "ab:cl:reset"))
+		}
+		togLbl := "⏸ غیرفعال کردن"
+		if !t.Enable { togLbl = "▶ فعال‌سازی مجدد" }
+		r2 = append(r2, btn(togLbl, "ab:cl:toggle"))
+		kb = append(kb, r2)
+
+		var r3 []map[string]string
+		if op.SuperAdmin || op.CanRotateCreds {
+			r3 = append(r3, btnS("🔑 تعویض UUID + لینک ساب", "ab:cl:rotate", "danger", colOn))
+		}
+		r3 = append(r3, btnS("📲 ارسال QR + لینک مشتری", "ab:cl:sendcard", "primary", colOn))
+		kb = append(kb, r3)
+
+		var r4 []map[string]string
+		r4 = append(r4, btn("↻ بروزرسانی زنده", "ab:cl:refresh"))
+		if op.SuperAdmin || op.CanDeleteClients {
+			r4 = append(r4, btnS("🗑 حذف دائمی", "ab:cl:del", "danger", colOn))
+		}
+		kb = append(kb, r4)
+	} else {
+		kb = append(kb, []map[string]string{btnS("📲 ارسال QR + لینک مشتری", "ab:cl:sendcard", "primary", colOn)})
+	}
+	kb = append(kb, []map[string]string{btn("🔍 جستجوی جدید", "ab:search"), btn("‹ منوی ربات ادمین", "ab:home")})
+	b.render(token, uid, msgID, txt, kb)
+}
+
+// ── Admin Direct Client Actions (Add Volume, Add Days, Reset, Rotate UUID+Sub, Toggle, Send QR Card, Delete) ──
+
+func (b *Bot) adminActionAddVolume(token string, uid, msgID int64, addGB int, op *db.AdminBotOperator, st db.Settings) {
+	t := b.getAdminTarget(uid)
+	if t == nil {
+		return
+	}
+	srv, err := b.store.GetServer(t.ServerID, true)
+	if err != nil {
+		b.render(token, uid, msgID, "✕ سرور یافت نشد.", [][]map[string]string{{btn("‹ بازگشت", "ab:cl:refresh")}})
+		return
+	}
+	var cost int64
+	if op.BillingMode == "prepaid" && op.ID > 0 && addGB > 0 {
+		cost = int64(addGB) * op.PricePerGBIRR
+		if curBal, derr := b.store.DeductAdminBalanceAtomic(b.botID, op.ID, cost); derr != nil {
+			b.render(token, uid, msgID, fmt.Sprintf("✕ <b>موجودی کیف پول ادمین کافی نیست!</b>\n▪ هزینه %dGB: <b>%d تومان</b>\n▪ موجودی فعلی شما: <b>%d تومان</b>\nبرای شارژ کیف پول با مدیر کل تماس بگیرید.", addGB, cost, curBal), [][]map[string]string{{btn("‹ بازگشت", "ab:cl:refresh")}})
+			return
+		}
+	}
+	cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
+	newTotal := t.Total + int64(addGB)*1024*1024*1024
+	if newTotal < 0 {
+		newTotal = 0
+	}
+	if err := cli.ModifyClientParams(t.InboundIDs, t.UUID, t.Email, t.SubID, newTotal, t.ExpiryMs, t.IPLimit, t.ResetDays, false, "AdminBot Volume"); err != nil {
+		if cost > 0 && op.ID > 0 {
+			_, _ = b.store.AdjustAdminBalance(b.botID, op.ID, cost, "system", "برگشت وجه خطای 3X-UI")
+		}
+		b.render(token, uid, msgID, "✕ خطا در تغییر حجم روی 3X-UI:\n<code>"+esc(err.Error())+"</code>", [][]map[string]string{{btn("‹ بازگشت", "ab:cl:refresh")}})
+		return
+	}
+	t.Total = newTotal
+	b.store.RecordAdminActivity(db.AdminActivity{
+		BotID: b.botID, AdminID: op.ID, AdminTGID: uid, AdminName: op.Name,
+		Action: "add_volume", TargetEmail: t.Email, ServerID: srv.ID, ServerName: srv.Name,
+		VolumeGB: addGB, CostIRR: cost, Note: fmt.Sprintf("%+d GB", addGB),
+	})
+	b.store.AddAuditLog(b.botID, op.Name, "adminbot.addvol", fmt.Sprintf("%s %+dGB (cost=%d)", t.Email, addGB, cost), "telegram")
+	b.refreshAdminTargetAndRender(token, uid, msgID, t, op, st)
+}
+
+func (b *Bot) adminActionAddDays(token string, uid, msgID int64, addDays int, op *db.AdminBotOperator, st db.Settings) {
+	t := b.getAdminTarget(uid)
+	if t == nil {
+		return
+	}
+	srv, err := b.store.GetServer(t.ServerID, true)
+	if err != nil {
+		return
+	}
+	var cost int64
+	if op.BillingMode == "prepaid" && op.ID > 0 && addDays > 0 {
+		cost = int64(addDays) * op.PricePerDayIRR
+		if curBal, derr := b.store.DeductAdminBalanceAtomic(b.botID, op.ID, cost); derr != nil {
+			b.render(token, uid, msgID, fmt.Sprintf("✕ <b>موجودی کیف پول ادمین کافی نیست!</b>\n▪ هزینه %d روز تمدید: <b>%d تومان</b>\n▪ موجودی فعلی شما: <b>%d تومان</b>", addDays, cost, curBal), [][]map[string]string{{btn("‹ بازگشت", "ab:cl:refresh")}})
+			return
+		}
+	}
+	cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
+	base := time.Now()
+	if t.ExpiryMs > base.Unix()*1000 {
+		base = time.Unix(t.ExpiryMs/1000, 0)
+	}
+	newExpUnix := base.Add(time.Duration(addDays) * 24 * time.Hour).Unix()
+	if err := cli.ModifyClientParams(t.InboundIDs, t.UUID, t.Email, t.SubID, t.Total, newExpUnix*1000, t.IPLimit, t.ResetDays, false, "AdminBot Days"); err != nil {
+		if cost > 0 && op.ID > 0 {
+			_, _ = b.store.AdjustAdminBalance(b.botID, op.ID, cost, "system", "برگشت وجه خطای 3X-UI")
+		}
+		b.render(token, uid, msgID, "✕ خطا در تغییر تاریخ:\n<code>"+esc(err.Error())+"</code>", [][]map[string]string{{btn("‹ بازگشت", "ab:cl:refresh")}})
+		return
+	}
+	t.ExpiryMs = newExpUnix * 1000
+	if t.OrderID > 0 {
+		_ = b.store.UpdateOrderExpiry(t.OrderID, newExpUnix)
+	}
+	b.store.RecordAdminActivity(db.AdminActivity{
+		BotID: b.botID, AdminID: op.ID, AdminTGID: uid, AdminName: op.Name,
+		Action: "add_days", TargetEmail: t.Email, ServerID: srv.ID, ServerName: srv.Name,
+		Days: addDays, CostIRR: cost, Note: fmt.Sprintf("تمدید %+d روز", addDays),
+	})
+	b.store.AddAuditLog(b.botID, op.Name, "adminbot.adddays", fmt.Sprintf("%s %+dd (cost=%d)", t.Email, addDays, cost), "telegram")
+	b.refreshAdminTargetAndRender(token, uid, msgID, t, op, st)
+}
+
+func (b *Bot) adminActionResetTraffic(token string, uid, msgID int64, op *db.AdminBotOperator, st db.Settings) {
+	t := b.getAdminTarget(uid)
+	if t == nil {
+		return
+	}
+	srv, err := b.store.GetServer(t.ServerID, true)
+	if err != nil {
+		return
+	}
+	cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
+	if err := cli.ModifyClientParams(t.InboundIDs, t.UUID, t.Email, "", -1, -1, 0, -1, true, "AdminBot Reset"); err != nil {
+		b.render(token, uid, msgID, "✕ خطا در ریست حجم:\n<code>"+esc(err.Error())+"</code>", [][]map[string]string{{btn("‹ بازگشت", "ab:cl:refresh")}})
+		return
+	}
+	t.Up, t.Down = 0, 0
+	b.store.RecordAdminActivity(db.AdminActivity{BotID: b.botID, AdminID: op.ID, AdminTGID: uid, AdminName: op.Name, Action: "reset_traffic", TargetEmail: t.Email, ServerID: srv.ID, ServerName: srv.Name, Note: "ریست حجم مصرفی"})
+	b.store.AddAuditLog(b.botID, op.Name, "adminbot.reset", t.Email, "telegram")
+	b.refreshAdminTargetAndRender(token, uid, msgID, t, op, st)
+}
+
+func (b *Bot) adminActionRotateCreds(token string, uid, msgID int64, op *db.AdminBotOperator, st db.Settings) {
+	t := b.getAdminTarget(uid)
+	if t == nil {
+		return
+	}
+	srv, err := b.store.GetServer(t.ServerID, true)
+	if err != nil {
+		return
+	}
+	cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
+	newUUID, newSubID, err := cli.RotateClientCredentials(t.InboundIDs, t.UUID, t.Email, t.Total, t.ExpiryMs, t.IPLimit, t.ResetDays, t.Enable, "AdminBot Rotate")
+	if err != nil {
+		b.render(token, uid, msgID, "✕ خطا در تعویض UUID و ساب:\n<code>"+esc(err.Error())+"</code>", [][]map[string]string{{btn("‹ بازگشت", "ab:cl:refresh")}})
+		return
+	}
+	subBase := strings.TrimRight(srv.SubBaseURL, "/")
+	if subBase == "" {
+		subBase = strings.TrimRight(srv.PanelURL, "/") + "/sub"
+	}
+	t.UUID = newUUID
+	t.SubID = newSubID
+	t.SubURL = subBase + "/" + newSubID
+	if t.OrderID > 0 {
+		_ = b.store.UpdateOrderCredentials(t.OrderID, newUUID, newSubID, t.SubURL)
+	}
+	b.store.RecordAdminActivity(db.AdminActivity{BotID: b.botID, AdminID: op.ID, AdminTGID: uid, AdminName: op.Name, Action: "rotate_creds", TargetEmail: t.Email, ServerID: srv.ID, ServerName: srv.Name, Note: "تعویض UUID + SubID"})
+	b.store.AddAuditLog(b.botID, op.Name, "adminbot.rotate", fmt.Sprintf("%s newSub=%s", t.Email, newSubID), "telegram")
+	b.setAdminTarget(uid, t)
+	b.adminActionSendCustomerCard(token, uid, st)
+	b.renderAdminTargetCard(token, uid, 0, t, op, st)
+}
+
+func (b *Bot) adminActionToggleEnable(token string, uid, msgID int64, op *db.AdminBotOperator, st db.Settings) {
+	t := b.getAdminTarget(uid)
+	if t == nil {
+		return
+	}
+	srv, err := b.store.GetServer(t.ServerID, true)
+	if err != nil {
+		return
+	}
+	nextEn := !t.Enable
+	cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
+	if err := cli.SetClientEnabled(t.InboundIDs, t.UUID, t.Email, t.SubID, t.Total, t.ExpiryMs, t.IPLimit, t.ResetDays, nextEn); err != nil {
+		b.render(token, uid, msgID, "✕ خطا در تغییر وضعیت:\n<code>"+esc(err.Error())+"</code>", [][]map[string]string{{btn("‹ بازگشت", "ab:cl:refresh")}})
+		return
+	}
+	t.Enable = nextEn
+	b.store.RecordAdminActivity(db.AdminActivity{BotID: b.botID, AdminID: op.ID, AdminTGID: uid, AdminName: op.Name, Action: "toggle_client", TargetEmail: t.Email, ServerID: srv.ID, ServerName: srv.Name, Note: fmt.Sprintf("enable=%v", nextEn)})
+	b.store.AddAuditLog(b.botID, op.Name, "adminbot.toggle", fmt.Sprintf("%s enable=%v", t.Email, nextEn), "telegram")
+	b.refreshAdminTargetAndRender(token, uid, msgID, t, op, st)
+}
+
+func (b *Bot) adminActionSendCustomerCard(token string, uid int64, st db.Settings) {
+	t := b.getAdminTarget(uid)
+	if t == nil || t.SubURL == "" {
+		b.sendKB(token, uid, "✕ لینک اشتراک برای این کاربر ثبت نشده است.", nil)
+		return
+	}
+	b.sendChatAction(token, uid, "upload_photo")
+	totStr := "نامحدود"
+	if t.Total > 0 {
+		totStr = fmtBytesGB(t.Total)
+	}
+	expStr := "نامحدود"
+	if t.ExpiryMs > 0 {
+		rem := time.Until(time.Unix(t.ExpiryMs/1000, 0))
+		if rem > 0 {
+			expStr = fmt.Sprintf("%d روز و %d ساعت", int(rem.Hours())/24, int(rem.Hours())%24)
+		} else {
+			expStr = "منقضی شده"
+		}
+	}
+	lines := []string{
+		fmt.Sprintf("▪ شناسه سرویس: <code>%s</code>", esc(t.Email)),
+		fmt.Sprintf("▪ حجم: <code>%s / %s</code>", fmtBytesGB(t.Up+t.Down), totStr),
+		fmt.Sprintf("▪ اعتبار: <b>%s</b>", expStr),
+	}
+	insp := xui.InspectSubscriptionFlags(t.SubURL, b.activeProxy(st), true)
+	if len(insp.Flags) > 0 {
+		lines = append(lines, fmt.Sprintf("▪ کشورها: %s (<b>%d</b> کانفیگ)", strings.Join(insp.Flags, " "), insp.ConfigCount))
+	}
+	capTxt := b.formatCard(st, esc(st.BrandName), lines) + fmt.Sprintf("\n\n%s لینک اشتراک (برای کپی لمس کنید):\n<code>%s</code>", esc(st.MsgBullet), esc(t.SubURL))
+
+	bgPath, tpl := "", ""
+	if st.QRBgEnabled {
+		bgPath = b.qrBgPath()
+		tpl = st.QRTemplate
+	}
+	if pngBytes, err := qrgen.GeneratePNG(t.SubURL, qrgen.Options{
+		BgPath: bgPath, Template: tpl, Position: st.QRPosition, SizePct: st.QRSizePct, Padding: st.QRPadding,
+	}); err == nil && len(pngBytes) > 0 {
+		_, _ = b.sendPhotoKB(token, uid, "qrcode.png", pngBytes, capTxt, nil)
+		return
+	}
+	b.sendKB(token, uid, capTxt, nil)
+}
+
+func (b *Bot) adminActionDeleteClient(token string, uid, msgID int64, op *db.AdminBotOperator, st db.Settings) {
+	t := b.getAdminTarget(uid)
+	if t == nil {
+		return
+	}
+	if t.OrderID > 0 {
+		_ = b.fulfiller.DeleteOrderService(b.botID, t.OrderID)
+	} else if t.ServerID > 0 {
+		if srv, err := b.store.GetServer(t.ServerID, true); err == nil {
+			cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
+			_ = cli.DeleteClient(t.InboundIDs, t.UUID, t.Email)
+		}
+	}
+	b.store.RecordAdminActivity(db.AdminActivity{BotID: b.botID, AdminID: op.ID, AdminTGID: uid, AdminName: op.Name, Action: "delete_client", TargetEmail: t.Email, ServerID: t.ServerID, ServerName: t.ServerName, Note: "حذف کلاینت"})
+	b.store.AddAuditLog(b.botID, op.Name, "adminbot.delete", t.Email, "telegram")
+	b.setAdminTarget(uid, nil)
+	b.render(token, uid, msgID, fmt.Sprintf("✓ کاربر <code>%s</code> با موفقیت از سرور حذف شد.", esc(t.Email)), [][]map[string]string{
+		{btn("🔍 جستجوی دیگر", "ab:search"), btn("‹ منوی ربات ادمین", "ab:home")},
+	})
+}
+
+// ── Admin Guided Fast User Creation Flow ──
+
+func (b *Bot) startAdminCreateFlow(token string, uid, msgID int64, suggestedName string, st db.Settings) {
+	admOp, _ := b.resolveAdminOperator(uid, st)
+	if admOp != nil && admOp.AssignedServerID > 0 {
+		b.askAdminCreateName(token, uid, msgID, admOp.AssignedServerID, suggestedName)
+		return
+	}
+	srvs, _ := b.store.ListServers(b.botID, false)
+	var active []db.Server3XUI
+	for _, s := range srvs {
+		if s.Enabled {
+			active = append(active, s)
+		}
+	}
+	if len(active) == 0 {
+		b.render(token, uid, msgID, "✕ هیچ سرور 3X-UI فعالی برای این ربات ثبت نشده است.", [][]map[string]string{{btn("‹ منوی ربات ادمین", "ab:home")}})
+		return
+	}
+	if len(active) == 1 {
+		b.askAdminCreateName(token, uid, msgID, active[0].ID, suggestedName)
+		return
+	}
+	b.setAdminWiz(uid, &adminWizard{SuggestedName: suggestedName, MenuMsgID: msgID})
+	var kb [][]map[string]string
+	for _, s := range active {
+		stIcon := "●"
+		if s.Status != "online" {
+			stIcon = "○"
+		}
+		kb = append(kb, []map[string]string{btn(fmt.Sprintf("%s %s", stIcon, s.Name), fmt.Sprintf("ab:csrv:%d", s.ID))})
+	}
+	kb = append(kb, []map[string]string{btn("× انصراف", "ab:home")})
+	b.render(token, uid, msgID, "<b>➕ ساخت یوزر سریع — انتخاب سرور 3X-UI</b>\nسرور مقصد را انتخاب کنید:", kb)
+}
+
+func (b *Bot) askAdminCreateName(token string, uid, msgID, serverID int64, suggestedName string) {
+	b.setAdminWiz(uid, &adminWizard{Step: "adm_new_name", ServerID: serverID, SuggestedName: suggestedName, MenuMsgID: msgID})
+	hint := "نام انگلیسی کاربر را ارسال کنید (یا <code>-</code> بفرستید تا خودکار تولید شود):"
+	if suggestedName != "" {
+		hint = fmt.Sprintf("نام انگلیسی کاربر را ارسال کنید (پیشنهاد استخراج‌شده از لینک: <code>%s</code> — یا <code>-</code> برای نام خودکار):", esc(suggestedName))
+	}
+	b.render(token, uid, msgID, "<b>➕ ساخت یوزر (۱/۴ — نام کاربر)</b>\n────────────────────\n"+hint, [][]map[string]string{{btn("× انصراف", "ab:home")}})
+}
+
+func (b *Bot) executeAdminCreateUser(token string, uid, msgID, serverID int64, customName string, gb, days, ipLimit int, op *db.AdminBotOperator, st db.Settings) {
+	b.sendChatAction(token, uid, "typing")
+	srv, err := b.store.GetServer(serverID, true)
+	if err != nil || srv.BotID != b.botID {
+		b.render(token, uid, msgID, "✕ سرور انتخاب‌شده یافت نشد.", [][]map[string]string{{btn("‹ منوی ربات ادمین", "ab:home")}})
+		return
+	}
+	inbIDs := fulfill.ParseInboundIDs("", srv.InboundsJSON)
+	if len(inbIDs) == 0 {
+		b.render(token, uid, msgID, "✕ هیچ اینباندی روی سرور "+esc(srv.Name)+" انتخاب نشده است.", [][]map[string]string{{btn("‹ منوی ربات ادمین", "ab:home")}})
+		return
+	}
+	email := strings.TrimSpace(customName)
+	if email == "" {
+		email = b.fulfiller.GenerateClientEmail(b.botID, uid, 0, "")
+	}
+	var totalBytes int64
+	if gb > 0 {
+		totalBytes = int64(gb) * 1024 * 1024 * 1024
+	}
+	var dur time.Duration
+	if days > 0 {
+		dur = time.Duration(days) * 24 * time.Hour
+	}
+	var cost int64
+	if op.BillingMode == "prepaid" && op.ID > 0 {
+		cost = op.BaseCreateFeeIRR + int64(gb)*op.PricePerGBIRR + int64(days)*op.PricePerDayIRR
+		if curBal, derr := b.store.DeductAdminBalanceAtomic(b.botID, op.ID, cost); derr != nil {
+			b.render(token, uid, msgID, fmt.Sprintf("✕ <b>موجودی کیف پول ادمین کافی نیست!</b>\n▪ هزینه ساخت (%dGB · %d روز): <b>%d تومان</b>\n▪ موجودی فعلی شما: <b>%d تومان</b>\nبرای شارژ کیف پول با مدیر کل تماس بگیرید.", gb, days, cost, curBal), [][]map[string]string{{btn("‹ منوی ربات ادمین", "ab:home")}})
+			return
+		}
+	}
+	resetDays := xui.ResetDaysFromPolicy(st.TrafficResetPolicy)
+	cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
+	created, err := cli.AddClientToInboundsFull(inbIDs, email, totalBytes, dur, ipLimit, resetDays, "AdminBot by "+op.Name)
+	if err != nil {
+		if cost > 0 && op.ID > 0 {
+			_, _ = b.store.AdjustAdminBalance(b.botID, op.ID, cost, "system", "برگشت وجه خطای 3X-UI")
+		}
+		b.render(token, uid, msgID, "✕ خطا در ساخت کاربر روی 3X-UI:\n<code>"+esc(err.Error())+"</code>", [][]map[string]string{{btn("‹ منوی ربات ادمین", "ab:home")}})
+		return
+	}
+	subBase := strings.TrimRight(srv.SubBaseURL, "/")
+	if subBase == "" {
+		subBase = strings.TrimRight(srv.PanelURL, "/") + "/sub"
+	}
+	subURL := subBase + "/" + created.SubID
+	ordCode := randCode("ADM-")
+	oid, _ := b.store.CreateOrder(&db.Order{
+		BotID:            b.botID,
+		OrderCode:        ordCode,
+		UserID:           uid,
+		ProductID:        0,
+		ProductName:      fmt.Sprintf("ساخت ادمین (%dGB · %d روز)", gb, days),
+		ProductKind:      "vpn_3xui",
+		ServerID:         srv.ID,
+		AmountIRR:        cost,
+		AmountUSD:        "0",
+		Status:           "active",
+		ClientEmail:      created.Email,
+		ClientUUID:       created.UUID,
+		SubID:            created.SubID,
+		SubURL:           subURL,
+		DeliveredData:    "Subscription: " + subURL,
+		ExpiresAt:        created.ExpiresAt,
+		CreatedByAdminID: op.ID,
+	})
+	b.store.RecordAdminActivity(db.AdminActivity{
+		BotID: b.botID, AdminID: op.ID, AdminTGID: uid, AdminName: op.Name,
+		Action: "create_user", TargetEmail: created.Email, ServerID: srv.ID, ServerName: srv.Name,
+		VolumeGB: gb, Days: days, CostIRR: cost, Note: fmt.Sprintf("ساخت %dGB · %d روز", gb, days),
+	})
+	b.store.AddAuditLog(b.botID, op.Name, "adminbot.create", fmt.Sprintf("%s on %s (%dGB/%dd, cost=%d)", created.Email, srv.Name, gb, days, cost), "telegram")
+
+	t := &adminClientTarget{
+		ServerID:   srv.ID,
+		ServerName: srv.Name,
+		OrderID:    oid,
+		OrderCode:  ordCode,
+		Email:      created.Email,
+		UUID:       created.UUID,
+		SubID:      created.SubID,
+		SubURL:     subURL,
+		Enable:     true,
+		Total:      totalBytes,
+		ExpiryMs:   created.ExpiresAt * 1000,
+		IPLimit:    ipLimit,
+		ResetDays:  resetDays,
+		InboundIDs: inbIDs,
+	}
+	b.setAdminTarget(uid, t)
+	b.adminActionSendCustomerCard(token, uid, st)
+	b.renderAdminTargetCard(token, uid, 0, t, op, st)
+}
+
+func (b *Bot) showAdminOrdersList(token string, uid, msgID int64, page int) {
+	if page < 0 {
+		page = 0
+	}
+	ords, _ := b.store.ListOrders(b.botID, 0, 50)
+	const perPage = 8
+	start := page * perPage
+	if start >= len(ords) {
+		start = 0
+		page = 0
+	}
+	end := start + perPage
+	if end > len(ords) {
+		end = len(ords)
+	}
+	var kb [][]map[string]string
+	for _, o := range ords[start:end] {
+		nm := o.ClientEmail
+		if nm == "" {
+			nm = o.OrderCode
+		}
+		kb = append(kb, []map[string]string{btn(fmt.Sprintf("▪ %s · %s (%s)", nm, o.ProductName, o.Status), fmt.Sprintf("ab:ord:%d", o.ID))})
+	}
+	var nav []map[string]string
+	if page > 0 {
+		nav = append(nav, btn("‹ صفحه قبل", fmt.Sprintf("ab:list:%d", page-1)))
+	}
+	if end < len(ords) {
+		nav = append(nav, btn("صفحه بعد ›", fmt.Sprintf("ab:list:%d", page+1)))
+	}
+	if len(nav) > 0 {
+		kb = append(kb, nav)
+	}
+	kb = append(kb, []map[string]string{btn("🔍 جستجو با اسم / لینک", "ab:search"), btn("‹ منوی ربات ادمین", "ab:home")})
+	b.render(token, uid, msgID, fmt.Sprintf("<b>📋 لیست سرویس‌ها و کاربران (%d مورد)</b>\nبرای مدیریت کامل روی هر مورد بزنید:", len(ords)), kb)
+}
+
+func (b *Bot) showAdminStatsReport(token string, uid, msgID int64, st db.Settings) {
+	ds := b.store.GetDashboardStats(b.botID)
+	srvs, _ := b.store.ListServers(b.botID, false)
+	lines := []string{
+		fmt.Sprintf("▪ نسخه سیستم: <code>v%s</code> | ربات: <b>#%d</b>", version.Current, b.botID),
+		fmt.Sprintf("▪ کل کاربران: <b>%d</b> | سرویس فعال: <b>%d</b>", ds.UsersTotal, ds.OrdersActive),
+		fmt.Sprintf("▪ کل فروش تاییدشده: <b>%d تومان</b>", ds.RevenueIRR),
+		fmt.Sprintf("▪ فیش در انتظار: <b>%d</b> | تیکت باز: <b>%d</b>", ds.PaymentsWait, ds.TicketsOpen),
+	}
+	for _, s := range srvs {
+		ic := "● آنلاین"
+		if !s.Enabled {
+			ic = "⏸ خاموش"
+		} else if s.Status != "online" {
+			ic = "○ آفلاین"
+		}
+		lines = append(lines, fmt.Sprintf("▪ سرور <b>%s</b>: %s", esc(s.Name), ic))
+	}
+	b.render(token, uid, msgID, b.formatCard(st, "آمار و وضعیت لحظه‌ای", lines), [][]map[string]string{
+		{btn("↻ بروزرسانی", "ab:stats"), btn("‹ منوی ربات ادمین", "ab:home")},
+	})
+}
+
+func (b *Bot) showAdminMyStats(token string, uid, msgID int64, op *db.AdminBotOperator, st db.Settings) {
+	if op.ID <= 0 {
+		b.showAdminStatsReport(token, uid, msgID, st)
+		return
+	}
+	rep, err := b.store.GetAdminOperatorReport(b.botID, op.ID, 7)
+	if err != nil {
+		b.render(token, uid, msgID, "✕ خطا در دریافت گزارش.", [][]map[string]string{{btn("‹ منوی ربات ادمین", "ab:home")}})
+		return
+	}
+	lines := []string{
+		fmt.Sprintf("▪ ادمین: <b>%s</b>", esc(rep.Operator.Name)),
+		fmt.Sprintf("▪ یوزرهای ساخته‌شده (۷ روز): <b>%d</b>", rep.UsersCreated),
+		fmt.Sprintf("▪ تعداد تمدید / افزودن زمان: <b>%d</b> (%d روز)", rep.RenewalsCount, rep.TotalAddedDays),
+		fmt.Sprintf("▪ کل حجم تخصیص‌یافته: <b>%d GB</b>", rep.TotalAssignedGB),
+		fmt.Sprintf("▪ ریست حجم: <b>%d</b> | تعویض لینک: <b>%d</b> | حذف: <b>%d</b>", rep.ResetsCount, rep.RotatesCount, rep.DeletesCount),
+		fmt.Sprintf("▪ سرویس‌های فعال شما: <b>%d</b>", rep.ActiveOrdersCnt),
+	}
+	if rep.Operator.BillingMode == "prepaid" {
+		lines = append(lines, fmt.Sprintf("▪ کل هزینه ۷ روز اخیر: <b>%d تومان</b>", rep.TotalSpentIRR))
+		lines = append(lines, fmt.Sprintf("▪ موجودی فعلی کیف پول: <b>%d تومان</b>", rep.Operator.BalanceIRR))
+	}
+	b.render(token, uid, msgID, b.formatCard(st, "گزارش عملکرد ۷ روز اخیر شما", lines), [][]map[string]string{
+		{btn("↻ بروزرسانی", "ab:mystats"), btn("‹ منوی ربات ادمین", "ab:home")},
+	})
+}

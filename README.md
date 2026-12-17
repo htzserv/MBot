@@ -5,7 +5,7 @@
   <a href="README.fa.md">🇮🇷 فارسی</a>
 </p>
 
-<h1>MBot (v0.4.1)</h1>
+<h1>MBot (v0.6.1)</h1>
 
 <p>
   <b>Lightweight Single-Binary Go VPN &amp; Digital Store Bot + NOC Dashboard &amp; Mobile Web App (PWA)</b><br/>
