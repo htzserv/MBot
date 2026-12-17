@@ -28,15 +28,21 @@ import (
 var webFS embed.FS
 
 func main() {
-	// Dispatch CLI subcommands before flag parsing (e.g. mbot menu | status | update | reset-password)
+	cliData := "/var/lib/mbot"
+	if envData := os.Getenv("MBOT_DATA"); envData != "" {
+		cliData = envData
+	}
+	// Dispatch CLI subcommands before flag parsing (e.g. mbot menu | status | update | reset-password | serve)
 	if len(os.Args) > 1 && !strings.HasPrefix(os.Args[1], "-") {
-		cliData := "/var/lib/mbot"
-		if envData := os.Getenv("MBOT_DATA"); envData != "" {
-			cliData = envData
-		}
-		if cli.Dispatch(os.Args[1:], cliData) {
+		if strings.EqualFold(os.Args[1], "serve") {
+			os.Args = append([]string{os.Args[0]}, os.Args[2:]...)
+		} else if cli.Dispatch(os.Args[1:], cliData) {
 			return
 		}
+	} else if len(os.Args) == 1 && os.Getenv("INVOCATION_ID") == "" && cli.IsInteractiveTTY() {
+		// Running bare `mbot` in an interactive terminal opens the CLI menu (systemd always passes flags & INVOCATION_ID)
+		cli.RunInteractiveMenu(cliData)
+		return
 	}
 
 	port := flag.String("port", "2083", "HTTP/HTTPS listen port")

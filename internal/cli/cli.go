@@ -81,7 +81,9 @@ func Dispatch(args []string, dataDir string) bool {
 func PrintHelp() {
 	fmt.Printf("%s%sMBot v%s — Command Line Interface%s\n\n", cBold, cCyan, version.Current, cReset)
 	fmt.Println("Usage:")
+	fmt.Println("  mbot                      Open interactive management menu (in terminal)")
 	fmt.Println("  mbot menu                 Open interactive management menu (or: mbot-cli)")
+	fmt.Println("  mbot serve [flags]        Run web server & Telegram bots in foreground")
 	fmt.Println("  mbot status               Show service status, bots, servers & revenue report")
 	fmt.Println("  mbot update               Check & install latest GitHub release (SHA-256 + ELF)")
 	fmt.Println("  mbot reset-password       Reset SuperAdmin username & password")
@@ -319,9 +321,11 @@ func RunInteractiveMenu(dataDir string) {
 		if svc != "active" {
 			svcCol = cRed
 		}
-		fmt.Printf("\n%s%s╔══════════════════════════════════════════════╗%s\n", cBold, cCyan, cReset)
-		fmt.Printf("%s%s║       MBot v%s — Interactive CLI Menu       ║%s\n", cBold, cCyan, version.Current, cReset)
-		fmt.Printf("%s%s╚══════════════════════════════════════════════╝%s\n", cBold, cCyan, cReset)
+		title := fmt.Sprintf("  MBot v%s — Interactive CLI Menu  ", version.Current)
+		bar := strings.Repeat("═", len([]rune(title)))
+		fmt.Printf("\n%s%s╔%s╗%s\n", cBold, cCyan, bar, cReset)
+		fmt.Printf("%s%s║%s║%s\n", cBold, cCyan, title, cReset)
+		fmt.Printf("%s%s╚%s╝%s\n", cBold, cCyan, bar, cReset)
 		fmt.Printf("  Service: %s%s%s | Data: %s%s%s\n\n", svcCol, svc, cReset, cDim, dataDir, cReset)
 		fmt.Println("  1) Status & Full Report (گزارش کامل ربات‌ها، سرورها و فروش)")
 		fmt.Println("  2) Install / Change Port (نصب سرویس و تغییر پورت)")
@@ -332,10 +336,11 @@ func RunInteractiveMenu(dataDir string) {
 		fmt.Println("  7) Backup Database Now (بکاپ فوری دیتابیس)")
 		fmt.Println("  8) Restart Service (ریستارت سرویس)")
 		fmt.Println("  9) Stop Service (توقف سرویس)")
+		fmt.Println(" 10) Start Service (شروع سرویس)")
 		fmt.Println("  0) Exit (خروج)")
 		fmt.Println()
 
-		choice := promptLine(r, fmt.Sprintf("%sSelect [0-9]: %s", cBold, cReset))
+		choice := promptLine(r, fmt.Sprintf("%sSelect [0-10]: %s", cBold, cReset))
 		switch choice {
 		case "1":
 			PrintStatusReport(dataDir)
@@ -359,6 +364,8 @@ func RunInteractiveMenu(dataDir string) {
 			runSystemctl("restart")
 		case "9":
 			runSystemctl("stop")
+		case "10":
+			runSystemctl("start")
 		case "0", "q", "exit":
 			return
 		default:

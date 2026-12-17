@@ -20,3 +20,22 @@ func TestSelectReleaseAssetsPairsMatchingSHA256(t *testing.T) {
 		t.Fatalf("expected zip + zip sha256, got dl=%q sha=%q", dl2, sha2)
 	}
 }
+
+func TestCompareSemverFourPart(t *testing.T) {
+	cases := []struct {
+		a, b string
+		want int
+	}{
+		{"0.6.5.0", "0.6.4", 1},
+		{"0.6.5.1", "0.6.5.0", 1},
+		{"0.6.5.10", "0.6.5.9", 1},
+		{"0.6.5.0", "0.6.5", 0},
+		{"v0.6.4.9", "v0.6.5.0", -1},
+		{"1.0.0.0", "0.9.9.9", 1},
+	}
+	for _, tc := range cases {
+		if got := compareSemver(tc.a, tc.b); got != tc.want {
+			t.Fatalf("compareSemver(%q, %q) = %d, want %d", tc.a, tc.b, got, tc.want)
+		}
+	}
+}

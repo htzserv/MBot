@@ -414,7 +414,7 @@ tr:last-child td { border-bottom: 0; }
 }
 
 
-/* v0.6.3 Airy Single-Focus Page Polish */
+/* v0.6.5.0 Airy Single-Focus Page Polish */
 .page-wrap { max-width: 1120px; }
 .page-narrow { max-width: 780px; }
 .page-desc { font-size: 12.5px; color: var(--mut); margin: -4px 0 16px; line-height: 1.7; }
@@ -425,7 +425,7 @@ tr:last-child td { border-bottom: 0; }
 .filter-pills .btn.active { background: var(--ac-s); color: var(--ac); border-color: var(--bd-hi); }
 
 
-/* v0.6.3 Analytics Chart & Ctrl+K Command Palette */
+/* v0.6.5.0 Analytics Chart & Ctrl+K Command Palette */
 .an-chart { display: flex; align-items: flex-end; gap: 8px; height: 140px; padding: 14px 8px 4px; background: var(--sf3); border: 1px solid var(--bd); border-radius: 12px; }
 .an-col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 5px; height: 100%; justify-content: flex-end; min-width: 0; }
 .an-bar-wrap { width: 100%; max-width: 34px; flex: 1; display: flex; align-items: flex-end; }
@@ -437,7 +437,7 @@ tr:last-child td { border-bottom: 0; }
 .cmdk-item:hover { background: var(--ac-s); border-color: var(--bd-hi); color: var(--ac); }
 
 
-/* v0.6.3 Interactive Dynamic Menu Button Builder */
+/* v0.6.5.0 Interactive Dynamic Menu Button Builder */
 .mb-btn-chip {
   cursor: pointer; position: relative; transition: transform .12s ease, box-shadow .15s ease, outline .15s ease;
   user-select: none;
@@ -468,7 +468,7 @@ tr:last-child td { border-bottom: 0; }
 }
 
 
-/* v0.6.3 Extended 10 Button Colors, Animations, Message Shape Studio & QR Gallery */
+/* v0.6.5.0 Extended 10 Button Colors, Animations, Message Shape Studio & QR Gallery */
 .tg-sim-btn.st-purple { background: linear-gradient(135deg,#7c3aed,#a855f7) !important; border-color: #a855f7 !important; color: #fff !important; }
 .tg-sim-btn.st-amber  { background: linear-gradient(135deg,#d97706,#f59e0b) !important; border-color: #fbbf24 !important; color: #fff !important; }
 .tg-sim-btn.st-yellow { background: linear-gradient(135deg,#ca8a04,#eab308) !important; border-color: #facc15 !important; color: #0f172a !important; }
@@ -517,7 +517,7 @@ tr:last-child td { border-bottom: 0; }
 @media (max-width: 640px) { .mb-color-grid { grid-template-columns: repeat(2, 1fr); } .qr-tpl-grid { grid-template-columns: repeat(2, 1fr); } }
 
 
-/* v0.6.3 Boot Splash & 4-Card Auto/System Theme Grid */
+/* v0.6.5.0 Boot Splash & 4-Card Auto/System Theme Grid */
 .boot-splash {
   position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center;
   background: var(--bg); color: var(--tx); padding: 20px; transition: opacity .2s ease;
@@ -535,7 +535,7 @@ tr:last-child td { border-bottom: 0; }
 .ui-theme-grid { grid-template-columns: repeat(2, 1fr); }
 
 
-/* v0.6.3 Unified Telegram Bot Profile Studio */
+/* v0.6.5.0 Unified Telegram Bot Profile Studio */
 .bp-card-sim {
   background: linear-gradient(180deg, #0d1629, #09101f);
   border: 1px solid rgba(148,163,184,.2); border-radius: 16px; padding: 18px; color: #f1f5f9;
@@ -551,6 +551,35 @@ tr:last-child td { border-bottom: 0; }
   display: grid; grid-template-columns: 120px 1fr auto; gap: 7px; align-items: center; margin-bottom: 7px;
 }
 .bp-char-cnt { font-size: 10.5px; font-family: var(--mono); color: var(--mut); float: inline-end; }
+
+
+/* v0.6.5.0 Centered Menus, Centered Pages & Clean Merged Sub-Tab Bar */
+.content { margin-inline: auto; }
+.page-wrap, .page-narrow { margin-inline: auto; width: 100%; }
+.nav-btn { outline: none; transition: background .15s ease, color .15s ease, border-color .15s ease; }
+.nav-btn:focus-visible { box-shadow: 0 0 0 2px var(--bd-hi); }
+
+/* Centered Sidebar Menu Alignment (default) + optional start alignment */
+[data-nav-align="center"] .rail-h-btn { justify-content: center; position: relative; padding-inline: 26px; text-align: center; }
+[data-nav-align="center"] .rail-chev { position: absolute; inset-inline-end: 9px; top: 50%; margin-top: -7px; }
+[data-nav-align="center"] .nav-btn { justify-content: center; text-align: center; }
+[data-nav-align="center"] .rail-top-row { justify-content: center; position: relative; }
+[data-nav-align="center"] #btn-rail-all { position: absolute; inset-inline-end: 6px; }
+
+/* Centered Sub-Tab Pill Bar for Merged Settings Sections */
+.st-tabs {
+  justify-content: center; flex-wrap: wrap;
+  max-width: 1120px; margin-inline: auto; margin-bottom: 18px;
+}
+.st-tab { justify-content: center; text-align: center; }
+.st-tab:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--bd-hi); }
+
+
+/* v0.6.5.0 Search Button & Magnifying Glass Icon Polish */
+.search-trig { display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; height: 32px; }
+.search-trig svg { flex-shrink: 0; color: var(--ac); }
+.search-kbd { font-size: 10.5px; color: var(--mut); background: var(--sf3); border: 1px solid var(--bd); border-radius: 5px; padding: 1px 5px; line-height: 1.3; }
+@media (max-width: 640px) { .search-kbd { display: none; } }
 
 </style>
 </head>
@@ -575,7 +604,7 @@ tr:last-child td { border-bottom: 0; }
       <div class="brand-ic">M</div>
       <div>
         <div style="font-weight:800;font-size:16px;" id="auth-brand">MBot NOC</div>
-        <div class="mono" style="font-size:11px;color:var(--mut);" id="auth-ver">v0.6.3 · Go Edition</div>
+        <div class="mono" style="font-size:11px;color:var(--mut);" id="auth-ver">v0.6.5.0 · Go Edition</div>
       </div>
     </div>
 
@@ -684,7 +713,7 @@ tr:last-child td { border-bottom: 0; }
         <div class="brand-ic" style="width:34px;height:34px;font-size:15px;">M</div>
         <div>
           <div style="font-weight:800;font-size:14px;" id="nav-brand">MBot NOC</div>
-          <div class="mono" style="font-size:10.5px;color:var(--mut);" id="nav-ver">v0.6.3</div>
+          <div class="mono" style="font-size:10.5px;color:var(--mut);" id="nav-ver">v0.6.5.0</div>
         </div>
       </div>
       <button type="button" class="btn ic sm" id="btn-rail-all" onclick="toggleAllRailGroups()" title="باز / بسته کردن همه دسته‌ها">
@@ -744,88 +773,32 @@ tr:last-child td { border-bottom: 0; }
       </div></div>
     </div>
 
-    <!-- Group 3: Telegram Bot (Each option has its own clean page!) -->
+    <!-- Group 3: Telegram Bot (6 clean merged hubs with centered horizontal sub-tabs) -->
     <div class="rail-grp" data-grp="bot">
       <button type="button" class="rail-h-btn" onclick="toggleRailGroup('bot')">
-        <span class="rail-h-l"><span>ربات تلگرام</span><span class="rail-h-cnt">20</span></span>
+        <span class="rail-h-l"><span>ربات تلگرام</span><span class="rail-h-cnt">6</span></span>
         <svg class="rail-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
       </button>
       <div class="rail-items"><div class="rail-items-in">
-        <button class="nav-btn super-only" data-t="set:bots" onclick="goSettingsTab('bots')">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><path d="M12 7v4"/><line x1="8" y1="16" x2="8.01" y2="16"/><line x1="16" y1="16" x2="16.01" y2="16"/></svg>
-          <span>ربات‌ها (ساخت چند ربات)</span>
-        </button>
         <button class="nav-btn" data-t="set:bot" onclick="goSettingsTab('bot')">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
-          <span>اتصال و توکن ربات</span>
-        </button>
-        <button class="nav-btn" data-t="set:admin_bot" onclick="goSettingsTab('admin_bot')">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><circle cx="12" cy="11" r="3"/></svg>
-          <span>ربات ادمین</span>
+          <span>ربات‌ها و اتصال</span>
         </button>
         <button class="nav-btn" data-t="set:bot_profile" onclick="goSettingsTab('bot_profile')">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/><path d="M18 4l2 2-2 2"/></svg>
-          <span>پروفایل کامل ربات</span>
-        </button>
-        <button class="nav-btn" data-t="set:welcome" onclick="goSettingsTab('welcome')">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
-          <span>خوش‌آمدگویی و بنر</span>
-        </button>
-        <button class="nav-btn" data-t="set:tutorial" onclick="goSettingsTab('tutorial')">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
-          <span>آموزش اتصال</span>
-        </button>
-        <button class="nav-btn" data-t="set:rules" onclick="goSettingsTab('rules')">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-          <span>قوانین ربات</span>
-        </button>
-        <button class="nav-btn" data-t="set:wheel" onclick="goSettingsTab('wheel')">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/><line x1="12" y1="2" x2="12" y2="9"/><line x1="12" y1="15" x2="12" y2="22"/><line x1="2" y1="12" x2="9" y2="12"/><line x1="15" y1="12" x2="22" y2="12"/></svg>
-          <span>گردونه شانس</span>
-        </button>
-        <button class="nav-btn" data-t="set:quickapp" onclick="goSettingsTab('quickapp')">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/><path d="M9 10l3-3 3 3"/><path d="M12 7v7"/></svg>
-          <span>افزودن سریع به برنامه</span>
+          <span>پروفایل و محتوا</span>
         </button>
         <button class="nav-btn" data-t="set:keyboard" onclick="goSettingsTab('keyboard')">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="4" width="20" height="16" rx="2"/><line x1="6" y1="9" x2="6.01" y2="9"/><line x1="10" y1="9" x2="10.01" y2="9"/><line x1="14" y1="9" x2="14.01" y2="9"/><line x1="18" y1="9" x2="18.01" y2="9"/><line x1="7" y1="15" x2="17" y2="15"/></svg>
-          <span>کیبورد، دکمه‌ها و رنگ</span>
-        </button>
-        <button class="nav-btn" data-t="set:msg_style" onclick="goSettingsTab('msg_style')">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l1.912 5.813a2 2 0 0 0 1.275 1.275L21 12l-5.813 1.912a2 2 0 0 0-1.275 1.275L12 21l-1.912-5.813a2 2 0 0 0-1.275-1.275L3 12l5.813-1.912a2 2 0 0 0 1.275-1.275L12 3z"/></svg>
-          <span>شکل و انیمیشن پیام‌ها</span>
+          <span>ظاهر، دکمه‌ها و QR</span>
         </button>
         <button class="nav-btn" data-t="set:provisioning" onclick="goSettingsTab('provisioning')">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
-          <span>ساخت یوزر و کلاینت‌ها</span>
-        </button>
-        <button class="nav-btn" data-t="set:qr_studio" onclick="goSettingsTab('qr_studio')">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM18 18h3v3h-3z"/></svg>
-          <span>بکگراند QR Code</span>
-        </button>
-        <button class="nav-btn" data-t="set:presets" onclick="goSettingsTab('presets')">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
-          <span>پریست‌های آماده</span>
-        </button>
-        <button class="nav-btn" data-t="set:groups" onclick="goSettingsTab('groups')">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="7" r="4"/><path d="M3 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/><circle cx="19" cy="8" r="2.5"/><path d="M21 21v-1.5a3 3 0 0 0-2.5-2.96"/></svg>
-          <span>گروه‌بندی کاربران</span>
+          <span>یوزر، پریست و گروه</span>
         </button>
         <button class="nav-btn" data-t="set:trial" onclick="goSettingsTab('trial')">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-          <span>اکانت تست رایگان</span>
-        </button>
-        <button class="nav-btn" data-t="set:forcejoin" onclick="goSettingsTab('forcejoin')">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-          <span>عضویت اجباری کانال</span>
-        </button>
-        <button class="nav-btn" data-t="set:invite" onclick="goSettingsTab('invite')">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
-          <span>دعوت از دیگران</span>
-        </button>
-        <button class="nav-btn" data-t="set:referral" onclick="goSettingsTab('referral')">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
-          <span>زیرمجموعه‌گیری (رفرال)</span>
+          <span>رشد، دعوت و گردونه</span>
         </button>
         <button class="nav-btn" data-t="set:broadcast" onclick="goSettingsTab('broadcast')">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 11l19-9-9 19-2-8-8-2z"/></svg>
@@ -864,28 +837,20 @@ tr:last-child td { border-bottom: 0; }
       </div></div>
     </div>
 
-    <!-- Group 5: Panel Settings & Appearance -->
+    <!-- Group 5: Panel Settings & Appearance (4 clean items) -->
     <div class="rail-grp" data-grp="panel_settings">
       <button type="button" class="rail-h-btn" onclick="toggleRailGroup('panel_settings')">
-        <span class="rail-h-l"><span>تنظیمات و ظاهر پنل</span><span class="rail-h-cnt">6</span></span>
+        <span class="rail-h-l"><span>تنظیمات و ظاهر پنل</span><span class="rail-h-cnt">4</span></span>
         <svg class="rail-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
       </button>
       <div class="rail-items"><div class="rail-items-in">
-        <button class="nav-btn super-only" data-t="set:bots" onclick="goSettingsTab('bots')">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><path d="M12 7v4"/><line x1="8" y1="16" x2="8.01" y2="16"/><line x1="16" y1="16" x2="16.01" y2="16"/></svg>
-          <span>مدیریت ربات‌ها (مستر)</span>
-        </button>
         <button class="nav-btn" data-t="set:ui_theme" onclick="goSettingsTab('ui_theme')">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
           <span>ظاهر و تم داشبورد</span>
         </button>
         <button class="nav-btn" data-t="set:tg_admins" onclick="goSettingsTab('tg_admins')">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
-          <span>ادمین‌های تلگرام</span>
-        </button>
-        <button class="nav-btn super-only" data-t="set:web_admins" onclick="goSettingsTab('web_admins')">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-          <span>ادمین‌های پنل وب</span>
+          <span>ادمین‌ها و دسترسی‌ها</span>
         </button>
         <button class="nav-btn super-only" data-t="set:ssl" onclick="goSettingsTab('ssl')">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
@@ -945,14 +910,14 @@ tr:last-child td { border-bottom: 0; }
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
           </span>
           <span class="ver-dot" id="nav-ver-dot"></span>
-          <span class="mono" id="nav-ver-lbl">v0.6.3</span>
+          <span class="mono" id="nav-ver-lbl">v0.6.5.0</span>
           <span class="ver-upd-drawer" id="nav-ver-drawer">
             <span style="opacity:.65">•</span>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
             <span>آپدیت</span>
           </span>
         </button>
-        <button type="button" class="btn sm" onclick="openCmdK()" title="جستجوی سریع (Ctrl+K)">⌘K</button>
+        <button type="button" class="btn sm search-trig" onclick="openCmdK()" title="جستجوی سریع (Ctrl+K)" aria-label="جستجوی سریع"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><span class="search-kbd mono">⌘K</span></button>
         <button class="btn pri sm" onclick="openWizard()">+ افزودن سرور 3X-UI</button>
         <a class="btn sm" href="/app">وب‌اپ</a>
         <button class="btn ic" onclick="toggleTheme()" title="تغییر تم">
@@ -1220,8 +1185,11 @@ tr:last-child td { border-bottom: 0; }
             <div class="card-h">
               <div class="card-t">کاربران تلگرام</div>
               <div style="display:flex;gap:7px;align-items:center;">
-                <input id="usr-search" class="inp" style="width:220px;height:32px;padding:0 10px;font-size:12px;" placeholder="جستجو با آیدی یا نام..." onkeydown="if(event.key==='Enter')loadUsers()">
-                <button type="button" class="btn pri sm" onclick="loadUsers()">جستجو</button><button type="button" class="btn sm ok" onclick="exportCSV('users')">CSV</button>
+                <div class="in-ico-wrap" style="width:230px;">
+                  <svg class="in-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                  <input id="usr-search" class="inp" style="height:32px;padding-top:0;padding-bottom:0;padding-inline-end:10px;font-size:12px;" placeholder="جستجو با آیدی یا نام..." onkeydown="if(event.key==='Enter')loadUsers()">
+                </div>
+                <button type="button" class="btn pri sm" style="display:inline-flex;align-items:center;gap:5px;" onclick="loadUsers()"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><span>جستجو</span></button><button type="button" class="btn sm ok" onclick="exportCSV('users')">CSV</button>
               </div>
             </div>
             <div class="tbl-wrap"><table><thead><tr><th>آیدی</th><th>نام / یوزرنیم</th><th>موجودی (تومان)</th><th>سفارش</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody id="tb-users"></tbody></table></div>
@@ -1231,6 +1199,7 @@ tr:last-child td { border-bottom: 0; }
 
       <!-- 5. SETTINGS PANES (Every single setting option has its own dedicated, clean page!) -->
       <section id="tab-settings" class="hidden">
+        <div id="st-subbar" class="st-tabs hidden"></div>
 
         <!-- 5.1 Bot Connection & General -->
         <div id="st-pane-bot" class="st-pane active">
@@ -1263,7 +1232,7 @@ tr:last-child td { border-bottom: 0; }
         </div>
 
 
-        <!-- 5.1B Dedicated Admin Bot Section & Per-Admin Profile/Billing/Analytics (v0.6.3) -->
+        <!-- 5.1B Dedicated Admin Bot Section & Per-Admin Profile/Billing/Analytics (v0.6.5.0) -->
         <div id="st-pane-admin_bot" class="st-pane">
           <div class="page-wrap">
 
@@ -2414,6 +2383,13 @@ tr:last-child td { border-bottom: 0; }
                     <div class="field"><label>تراکم کارت‌ها و جدول‌ها</label><select id="ui-density" class="sel" onchange="setUIPref('density', this.value)"><option value="normal">استاندارد (راحت)</option><option value="compact">فشرده</option></select></div>
                     <div class="field"><label>میزان گردی گوشه‌ها</label><select id="ui-radius" class="sel" onchange="setUIPref('radius', this.value)"><option value="10">تیز و مدرن (10px)</option><option value="14">استاندارد (14px)</option><option value="18">نرم و گرد (18px)</option></select></div>
                   </div>
+                  <div class="field">
+                    <label>ترازبندی منوی کناری (سایدبار)</label>
+                    <select id="ui-nav-align" class="sel" onchange="setUIPref('nav_align', this.value)">
+                      <option value="center">وسط‌چین (پیش‌فرض)</option>
+                      <option value="start">راست‌چین</option>
+                    </select>
+                  </div>
                   <label class="chk"><span>حالت آکاردئونی منوی کناری (باز شدن یک دسته، بقیه را ببندد)</span><input type="checkbox" id="ui-accordion" onchange="setUIPref('accordion', this.checked)"></label>
                   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
                     <button type="button" class="btn sm" onclick="setAllRailGroups(true)">باز کردن همه دسته‌ها</button>
@@ -2972,7 +2948,10 @@ tr:last-child td { border-bottom: 0; }
       <button type="button" class="btn ic sm" onclick="closeCmdK()">×</button>
     </div>
     <div class="modal-b">
-      <input id="cmdk-in" class="inp" placeholder="نام صفحه یا عملیات را تایپ کنید (مثلاً: سرور، کارت هدیه، SSL، لاگ...)" oninput="renderCmdK(this.value)">
+      <div class="in-ico-wrap">
+        <svg class="in-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input id="cmdk-in" class="inp" placeholder="نام صفحه یا عملیات را تایپ کنید (مثلاً: سرور، کارت هدیه، SSL، لاگ...)" oninput="renderCmdK(this.value)">
+      </div>
       <div id="cmdk-list" class="cmdk-list"></div>
     </div>
   </div>
@@ -3014,7 +2993,7 @@ tr:last-child td { border-bottom: 0; }
 </div>
 
 
-<!-- Edit Sub-Bot / Master Bot Modal (v0.6.3) -->
+<!-- Edit Sub-Bot / Master Bot Modal (v0.6.5.0) -->
 <div class="veil" id="edit-bot-veil" onclick="if(event.target===this)closeEditBot()">
   <div class="modal" style="width:min(480px,100%);">
     <div class="modal-h">
@@ -3223,10 +3202,10 @@ async function boot() {
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const meta = await res.json();
     BOOT_RETRIES = 0;
-    if ($('auth-ver')) $('auth-ver').textContent = 'v' + (meta.version || '0.6.3') + ' · Go Edition';
-    if ($('nav-ver')) $('nav-ver').textContent = 'v' + (meta.version || '0.6.3');
-    if ($('nav-ver-lbl')) $('nav-ver-lbl').textContent = 'v' + (meta.version || '0.6.3');
-    if ($('upd-cur-ver')) $('upd-cur-ver').textContent = 'v' + (meta.version || '0.6.3');
+    if ($('auth-ver')) $('auth-ver').textContent = 'v' + (meta.version || '0.6.5.0') + ' · Go Edition';
+    if ($('nav-ver')) $('nav-ver').textContent = 'v' + (meta.version || '0.6.5.0');
+    if ($('nav-ver-lbl')) $('nav-ver-lbl').textContent = 'v' + (meta.version || '0.6.5.0');
+    if ($('upd-cur-ver')) $('upd-cur-ver').textContent = 'v' + (meta.version || '0.6.5.0');
     if (meta.brand_name) {
       if ($('auth-brand')) $('auth-brand').textContent = meta.brand_name;
       if ($('nav-brand')) $('nav-brand').textContent = meta.brand_name;
@@ -3380,6 +3359,82 @@ function goTab(name) {
   if (name === 'updater') loadSettings();
 }
 
+
+const SETTINGS_SUBGROUPS = [
+  {
+    navKey: 'bot',
+    tabs: [
+      { k: 'bot',       l: 'اتصال و توکن' },
+      { k: 'bots',      l: 'مدیریت چند ربات', superOnly: true },
+      { k: 'admin_bot', l: 'ربات ادمین' }
+    ]
+  },
+  {
+    navKey: 'bot_profile',
+    tabs: [
+      { k: 'bot_profile', l: 'پروفایل کامل ربات' },
+      { k: 'welcome',     l: 'خوش‌آمدگویی و بنر' },
+      { k: 'tutorial',    l: 'آموزش اتصال' },
+      { k: 'rules',       l: 'قوانین ربات' }
+    ]
+  },
+  {
+    navKey: 'keyboard',
+    tabs: [
+      { k: 'keyboard',  l: 'کیبورد، دکمه‌ها و رنگ' },
+      { k: 'msg_style', l: 'شکل و انیمیشن پیام‌ها' },
+      { k: 'qr_studio', l: 'بکگراند QR Code' }
+    ]
+  },
+  {
+    navKey: 'provisioning',
+    tabs: [
+      { k: 'provisioning', l: 'ساخت یوزر و کلاینت‌ها' },
+      { k: 'quickapp',     l: 'افزودن سریع به برنامه' },
+      { k: 'presets',      l: 'پریست‌های آماده' },
+      { k: 'groups',       l: 'گروه‌بندی کاربران' }
+    ]
+  },
+  {
+    navKey: 'trial',
+    tabs: [
+      { k: 'trial',     l: 'اکانت تست رایگان' },
+      { k: 'forcejoin', l: 'عضویت اجباری کانال' },
+      { k: 'invite',    l: 'دعوت از دیگران' },
+      { k: 'referral',  l: 'زیرمجموعه‌گیری (رفرال)' },
+      { k: 'wheel',     l: 'گردونه شانس' }
+    ]
+  },
+  {
+    navKey: 'tg_admins',
+    tabs: [
+      { k: 'tg_admins',  l: 'ادمین‌های تلگرام' },
+      { k: 'web_admins', l: 'ادمین‌های پنل وب', superOnly: true }
+    ]
+  }
+];
+
+function renderSettingsSubbar(sub) {
+  const bar = $('st-subbar');
+  if (!bar) return null;
+  const grp = SETTINGS_SUBGROUPS.find(g => g.tabs.some(t => t.k === sub));
+  if (!grp) {
+    bar.classList.add('hidden');
+    bar.innerHTML = '';
+    return sub;
+  }
+  const canSuper = (typeof CAN_SWITCH_BOTS !== 'undefined') ? CAN_SWITCH_BOTS : true;
+  const visTabs = grp.tabs.filter(t => !t.superOnly || canSuper);
+  if (visTabs.length <= 1) {
+    bar.classList.add('hidden');
+    bar.innerHTML = '';
+  } else {
+    bar.innerHTML = visTabs.map(t => `<button type="button" class="st-tab${t.k === sub ? ' active' : ''}" onclick="goSettingsTab('${t.k}')">${esc(t.l)}</button>`).join('');
+    bar.classList.remove('hidden');
+  }
+  return grp.navKey;
+}
+
 function goSettingsTab(sub) {
   toggleRail(false);
   if (sub === 'appearance') sub = 'keyboard';
@@ -3387,7 +3442,8 @@ function goSettingsTab(sub) {
   if (sub === 'growth') sub = 'trial';
   document.querySelectorAll('main > section').forEach(s => s.classList.add('hidden'));
   $('tab-settings').classList.remove('hidden');
-  document.querySelectorAll('.nav-btn[data-t]').forEach(b => b.classList.toggle('active', b.dataset.t === ('set:' + sub)));
+  const navKey = renderSettingsSubbar(sub) || sub;
+  document.querySelectorAll('.nav-btn[data-t]').forEach(b => b.classList.toggle('active', b.dataset.t === ('set:' + navKey)));
   syncActiveRailGroup();
   document.querySelectorAll('.st-pane').forEach(p => p.classList.toggle('active', p.id === 'st-pane-' + sub));
   const subTitles = {
@@ -4236,12 +4292,12 @@ async function checkUpdatesModal(notify = false) {
     // Update topbar MControl-style floating bubble
     const vb = $('nav-ver-bubble'), vLbl = $('nav-ver-lbl');
     if (vb && vLbl) {
-      vLbl.textContent = 'v' + (rel.current_version || '0.6.3');
+      vLbl.textContent = 'v' + (rel.current_version || '0.6.5.0');
       vb.classList.toggle('has-upd', !!rel.available);
       vb.title = rel.available ? ('نسخه جدید ' + rel.latest_tag + ' آماده نصب است') : ('MBot v' + rel.current_version);
     }
-    if ($('nav-ver')) $('nav-ver').textContent = 'v' + (rel.current_version || '0.6.3');
-    if ($('upd-cur-ver')) $('upd-cur-ver').textContent = 'v' + (rel.current_version || '0.6.3');
+    if ($('nav-ver')) $('nav-ver').textContent = 'v' + (rel.current_version || '0.6.5.0');
+    if ($('upd-cur-ver')) $('upd-cur-ver').textContent = 'v' + (rel.current_version || '0.6.5.0');
 
     // Populate modal KV rows
     if ($('updm-cur')) {
@@ -4527,7 +4583,7 @@ async function syncBotProfile() {
 }
 
 
-/* ── v0.6.3 Interactive Dynamic Menu Button Builder ── */
+/* ── v0.6.5.0 Interactive Dynamic Menu Button Builder ── */
 const BOT_OPERATORS = [
   { k: 'shop',        t: 'فروشگاه و خرید سرویس',         d: 'لیست دسته‌بندی‌ها و محصولات فعال (VPN، انبار دیجیتال و سرور) را برای خرید به کاربر نمایش می‌دهد.' },
   { k: 'orders',      t: 'سرویس‌های من',                 d: 'لیست سرویس‌های فعال و سفارش‌های کاربر شامل مصرف زنده، QR Code، پرچم کشورها، تمدید و حذف را باز می‌کند.' },
@@ -4889,6 +4945,7 @@ function getUIPrefs() {
     accent: 'sky',
     density: 'normal',
     radius: '14',
+    nav_align: 'center',
     accordion: false
   }, p);
 }
@@ -4906,6 +4963,9 @@ function applyUIPrefs() {
   const th = resolveEffectiveTheme(prefTheme);
   document.documentElement.setAttribute('data-theme', th);
   document.documentElement.setAttribute('data-density', p.density === 'compact' ? 'compact' : 'normal');
+  const navAl = p.nav_align === 'start' ? 'start' : 'center';
+  document.documentElement.setAttribute('data-nav-align', navAl);
+  if ($('ui-nav-align')) $('ui-nav-align').value = navAl;
   const tc = th === 'light' ? '#f4f7fb' : (th === 'midnight' ? '#050810' : '#0b1020');
   if ($('meta-tc')) $('meta-tc').content = tc;
 
@@ -5017,7 +5077,7 @@ function handleAuthFormSubmit() {
 /* ── Multi-Bot Context, Presets, User Groups & Branded QR Studio ── */
 let ACTIVE_BOT_ID = parseInt(localStorage.getItem('mb_active_bot') || '1', 10) || 1;
 let CURRENT_ROLE = 'superadmin';
-let ALL_BOTS = [], ALL_GROUPS = [], HAS_QR_BG = false;
+let ALL_BOTS = [], ALL_GROUPS = [], HAS_QR_BG = false, CAN_SWITCH_BOTS = true;
 
 async function loadBotsContext() {
   const r = await api('/api/bots');
@@ -5033,6 +5093,7 @@ async function loadBotsContext() {
     sw.classList.remove('hidden');
   }
   const canSwitch = !!r.can_switch;
+  CAN_SWITCH_BOTS = canSwitch;
   document.querySelectorAll('.super-only').forEach(el => el.classList.toggle('hidden', !canSwitch));
 }
 
@@ -5381,7 +5442,7 @@ async function saveAccountRecovery() {
 }
 
 
-/* ── v0.6.3 Pro Features: Analytics Chart, Gift Cards, Audit Log, CSV Export & Ctrl+K ── */
+/* ── v0.6.5.0 Pro Features: Analytics Chart, Gift Cards, Audit Log, CSV Export & Ctrl+K ── */
 let LAST_GIFTCARDS = [];
 
 async function loadAnalyticsChart() {
@@ -5580,7 +5641,7 @@ async function deleteOrderSrv(oid, reloadModal = false) {
 }
 
 
-/* ── v0.6.3 Button Duplicator, 8-Model QR Picker & Message Shape Live Simulator ── */
+/* ── v0.6.5.0 Button Duplicator, 8-Model QR Picker & Message Shape Live Simulator ── */
 function duplicateSelectedBtn() {
   if (!MENU_BTNS[SEL_BTN_IDX]) return;
   if (MENU_BTNS.length >= 30) return toast('حداکثر ۳۰ دکمه مجاز است', 'bad');
@@ -5661,7 +5722,7 @@ function renderMsgStylePreview(animate = false) {
 }
 
 
-/* ── v0.6.3 Dedicated Admin Bot Operators, Billing & Per-Admin Analytics UI ── */
+/* ── v0.6.5.0 Dedicated Admin Bot Operators, Billing & Per-Admin Analytics UI ── */
 let ACTIVE_ADM_ID = 0, ACTIVE_ADM_DAYS = 7, AB_LIVE_MAP = {}, AB_SCOPE = 'all', AB_ALL_BOTS = [], AB_ALL_SRVS = [];
 
 function setAdminScope(sc) {
@@ -6021,7 +6082,7 @@ async function addAdminBotOp() {
 }
 
 
-/* ── v0.6.3 Unified Bot Profile Studio (Name, Description, Bio, Live Avatar & Slash Commands) ── */
+/* ── v0.6.5.0 Unified Bot Profile Studio (Name, Description, Bio, Live Avatar & Slash Commands) ── */
 let BOT_CMDS = [];
 
 function defaultBotCommandsList() {
