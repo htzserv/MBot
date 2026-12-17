@@ -411,19 +411,33 @@ func (c *Client) RotateClientCredentials(inboundIDs []int, oldUUID, email string
 			upd["reset"] = resetDays
 		}
 		payload, _ := json.Marshal(upd)
-		if req, rerr := http.NewRequest("POST", c.BaseURL+"/panel/api/clients/update/"+url.PathEscape(email), bytes.NewReader(payload)); rerr == nil {
-			c.applyHeaders(req, true)
-			if resp, derr := c.HTTP.Do(req); derr == nil {
-				body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-				resp.Body.Close()
-				var out struct {
-					Success bool `json:"success"`
-				}
-				if resp.StatusCode == 200 && json.Unmarshal(body, &out) == nil && out.Success {
-					return newUUID, newSubID, nil
+		body, status, postErr := c.doPanelJSONPost("/panel/api/clients/update/"+url.PathEscape(email), payload, true)
+		if postErr != nil {
+			if isTimeoutErr(postErr) {
+				if rec := c.verifyClientOnMaster(email); rec != nil && (rec.UUID == newUUID || rec.SubID == newSubID) {
+					return rec.UUID, rec.SubID, nil
 				}
 			}
+			return "", "", fmt.Errorf("Bearer rotate request failed (HTTP %d): %w", status, postErr)
 		}
+		var out struct {
+			Success bool   `json:"success"`
+			Msg     string `json:"msg"`
+		}
+		if status == 200 && json.Unmarshal(body, &out) == nil && out.Success {
+			return newUUID, newSubID, nil
+		}
+		if c.AuthMode == "token" || (status != 404 && status != 405) {
+			msg := out.Msg
+			if msg == "" {
+				msg = bodySnippet(body)
+			}
+			return "", "", fmt.Errorf("Bearer rotate rejected (HTTP %d): %s", status, msg)
+		}
+		if lerr := c.Login(false); lerr != nil {
+			return "", "", fmt.Errorf("Bearer rotate returned HTTP %d and session login failed: %w", status, lerr)
+		}
+		useBearer = false
 	}
 
 	if oldUUID == "" {
@@ -508,19 +522,33 @@ func (c *Client) SetClientEnabled(inboundIDs []int, uuid, email, subID string, t
 			upd["subId"] = subID
 		}
 		payload, _ := json.Marshal(upd)
-		if req, rerr := http.NewRequest("POST", c.BaseURL+"/panel/api/clients/update/"+url.PathEscape(email), bytes.NewReader(payload)); rerr == nil {
-			c.applyHeaders(req, true)
-			if resp, derr := c.HTTP.Do(req); derr == nil {
-				body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-				resp.Body.Close()
-				var out struct {
-					Success bool `json:"success"`
-				}
-				if resp.StatusCode == 200 && json.Unmarshal(body, &out) == nil && out.Success {
+		body, status, postErr := c.doPanelJSONPost("/panel/api/clients/update/"+url.PathEscape(email), payload, true)
+		if postErr != nil {
+			if isTimeoutErr(postErr) {
+				if rec := c.verifyClientOnMaster(email); rec != nil && rec.Enable == enable {
 					return nil
 				}
 			}
+			return fmt.Errorf("Bearer toggle request failed (HTTP %d): %w", status, postErr)
 		}
+		var out struct {
+			Success bool   `json:"success"`
+			Msg     string `json:"msg"`
+		}
+		if status == 200 && json.Unmarshal(body, &out) == nil && out.Success {
+			return nil
+		}
+		if c.AuthMode == "token" || (status != 404 && status != 405) {
+			msg := out.Msg
+			if msg == "" {
+				msg = bodySnippet(body)
+			}
+			return fmt.Errorf("Bearer toggle rejected (HTTP %d): %s", status, msg)
+		}
+		if lerr := c.Login(false); lerr != nil {
+			return fmt.Errorf("Bearer toggle returned HTTP %d and session login failed: %w", status, lerr)
+		}
+		useBearer = false
 	}
 	updated := 0
 	var lastErr error

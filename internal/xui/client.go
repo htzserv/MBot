@@ -2,6 +2,7 @@ package xui
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -9,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
@@ -84,7 +86,7 @@ func NewClientWithMode(panelURL, authMode, username, password, apiToken, socksPr
 	jar := cs.jar
 	sessMu.Unlock()
 
-	hc := netutil.MakeHTTPClient(30*time.Second, socksProxy, true)
+	hc := netutil.MakeHTTPClient(90*time.Second, socksProxy, true)
 	hc.Jar = jar
 	return &Client{
 		BaseURL:  base,
@@ -148,6 +150,75 @@ func (c *Client) doPanelJSONPost(apiPath string, jsonBody []byte, useBearer bool
 		}
 	}
 	return lastBody, lastCode, lastErr
+}
+
+func isTimeoutErr(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+	var ne net.Error
+	if errors.As(err, &ne) && ne.Timeout() {
+		return true
+	}
+	s := strings.ToLower(err.Error())
+	return strings.Contains(s, "deadline exceeded") || strings.Contains(s, "timeout")
+}
+
+// fetchCSRFToken warms the session cookie jar via GET / and extracts any CSRF token from cookies or HTML.
+func (c *Client) fetchCSRFToken() string {
+	req, err := http.NewRequest("GET", c.BaseURL+"/", nil)
+	if err != nil {
+		return ""
+	}
+	req.Header.Set("User-Agent", xuiUserAgent)
+	req.Header.Set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+	resp, err := c.HTTP.Do(req)
+	if err != nil {
+		return ""
+	}
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 256<<10))
+	resp.Body.Close()
+	if tok := strings.TrimSpace(resp.Header.Get("X-CSRF-Token")); tok != "" {
+		return tok
+	}
+	if pu, perr := url.Parse(c.BaseURL + "/"); perr == nil && c.HTTP.Jar != nil {
+		for _, ck := range c.HTTP.Jar.Cookies(pu) {
+			ln := strings.ToLower(ck.Name)
+			if (strings.Contains(ln, "csrf") || strings.Contains(ln, "xsrf")) && strings.TrimSpace(ck.Value) != "" {
+				return strings.TrimSpace(ck.Value)
+			}
+		}
+	}
+	html := string(body)
+	for _, marker := range []string{`name="csrf-token" content="`, `name="csrf_token" content="`, `name="_csrf" value="`, `name="csrf_token" value="`} {
+		if idx := strings.Index(html, marker); idx >= 0 {
+			rest := html[idx+len(marker):]
+			if end := strings.IndexByte(rest, '"'); end > 0 && end < 256 {
+				return strings.TrimSpace(rest[:end])
+			}
+		}
+	}
+	return ""
+}
+
+// verifyClientOnMaster queries the master panel directly (fast read, never waits for nodes)
+// to confirm if a client exists after a slow node-sync write timeout.
+func (c *Client) verifyClientOnMaster(email string) *LiveClientRecord {
+	email = strings.TrimSpace(email)
+	if email == "" {
+		return nil
+	}
+	if rec, err := c.FindClientLive(email); err == nil && rec != nil {
+		return rec
+	}
+	time.Sleep(1500 * time.Millisecond)
+	if rec, err := c.FindClientLive(email); err == nil && rec != nil {
+		return rec
+	}
+	return nil
 }
 
 func (c *Client) applyHeaders(req *http.Request, useBearer bool) {
@@ -242,15 +313,22 @@ func (c *Client) Login(force bool) error {
 	if force {
 		c.resetSession()
 	}
+	csrfTok := c.fetchCSRFToken()
 	form := url.Values{}
 	form.Set("username", c.Username)
 	form.Set("password", c.Password)
+	if csrfTok != "" {
+		form.Set("_csrf", csrfTok)
+	}
 	req, err := http.NewRequest("POST", c.BaseURL+"/login", strings.NewReader(form.Encode()))
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("X-Requested-With", "XMLHttpRequest")
+	if csrfTok != "" {
+		req.Header.Set("X-CSRF-Token", csrfTok)
+	}
 	c.applyHeaders(req, false) // NEVER send Bearer token to /login!
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
@@ -475,20 +553,29 @@ type ClientTraffic struct {
 }
 
 func (c *Client) ensureAuth() (bool, error) {
-	// Read access does not prove write access. In auto mode, prefer the
-	// traditional 3x-ui session whenever credentials are available; only use
-	// Bearer for mutations when it is the sole configured authentication.
 	if c.AuthMode == "token" {
 		if strings.TrimSpace(c.APIToken) == "" {
 			return false, errors.New("API token is empty")
 		}
 		return true, nil
 	}
-	if c.AuthMode == "auto" && (c.Username == "" || c.Password == "") {
-		if strings.TrimSpace(c.APIToken) == "" {
-			return false, errors.New("configure either API token or 3x-ui username/password")
+	if c.AuthMode == "password" {
+		if err := c.Login(false); err != nil {
+			return false, fmt.Errorf("3x-ui session authentication failed: %w", err)
 		}
+		return false, nil
+	}
+	// Auto mode: if Bearer is already verified or no username is configured, use Bearer.
+	if c.isBearerMode() {
 		return true, nil
+	}
+	if c.APIToken != "" && (c.Username == "" || c.Password == "") {
+		return true, nil
+	}
+	if c.APIToken != "" {
+		if _, err := c.ListInbounds(); err == nil && c.isBearerMode() {
+			return true, nil
+		}
 	}
 	if err := c.Login(false); err != nil {
 		return false, fmt.Errorf("3x-ui session authentication failed: %w", err)
@@ -574,12 +661,7 @@ func (c *Client) RenewClient(inboundIDs []int, uuid, email, subID string, traffi
 
 	// 1. Bearer Token API (/panel/api/clients/resetTraffic + /panel/api/clients/update)
 	if useBearer && email != "" {
-		if rreq, err := http.NewRequest("POST", c.BaseURL+"/panel/api/clients/resetTraffic/"+url.PathEscape(email), bytes.NewReader([]byte("{}"))); err == nil {
-			c.applyHeaders(rreq, true)
-			if rresp, rerr := c.HTTP.Do(rreq); rerr == nil {
-				rresp.Body.Close()
-			}
-		}
+		_, _, _ = c.doPanelJSONPost("/panel/api/clients/resetTraffic/"+url.PathEscape(email), []byte("{}"), true)
 		updPayload, _ := json.Marshal(map[string]any{
 			"email":      email,
 			"totalGB":    totalBytes,
@@ -588,19 +670,33 @@ func (c *Client) RenewClient(inboundIDs []int, uuid, email, subID string, traffi
 			"limitIp":    ipLimit,
 			"comment":    note,
 		})
-		if ureq, err := http.NewRequest("POST", c.BaseURL+"/panel/api/clients/update/"+url.PathEscape(email), bytes.NewReader(updPayload)); err == nil {
-			c.applyHeaders(ureq, true)
-			if uresp, uerr := c.HTTP.Do(ureq); uerr == nil {
-				body, _ := io.ReadAll(io.LimitReader(uresp.Body, 1<<20))
-				uresp.Body.Close()
-				var out struct {
-					Success bool `json:"success"`
-				}
-				if uresp.StatusCode == 200 && json.Unmarshal(body, &out) == nil && out.Success {
+		body, status, postErr := c.doPanelJSONPost("/panel/api/clients/update/"+url.PathEscape(email), updPayload, true)
+		if postErr != nil {
+			if isTimeoutErr(postErr) {
+				if rec := c.verifyClientOnMaster(email); rec != nil && rec.Total == totalBytes && (expMs == 0 || rec.ExpiryTime == expMs) {
 					return expUnix, nil
 				}
 			}
+			return 0, fmt.Errorf("Bearer renew request failed (HTTP %d): %w", status, postErr)
 		}
+		var out struct {
+			Success bool   `json:"success"`
+			Msg     string `json:"msg"`
+		}
+		if status == 200 && json.Unmarshal(body, &out) == nil && out.Success {
+			return expUnix, nil
+		}
+		if c.AuthMode == "token" || (status != 404 && status != 405) {
+			msg := out.Msg
+			if msg == "" {
+				msg = bodySnippet(body)
+			}
+			return 0, fmt.Errorf("Bearer renew rejected (HTTP %d): %s", status, msg)
+		}
+		if err := c.Login(false); err != nil {
+			return 0, fmt.Errorf("Bearer renew returned HTTP %d and session login failed: %w", status, err)
+		}
+		useBearer = false
 	}
 
 	// 2. Classic 3x-ui per-inbound reset + updateClient
@@ -722,9 +818,9 @@ func (c *Client) AddClientToInboundsFull(inboundIDs []int, email string, totalBy
 		expMs = expUnix * 1000
 	}
 
-	// The unified endpoint belongs to the Bearer API. A successful read on
-	// this API is not treated as proof that it can write; auto mode uses the
-	// classic session endpoint whenever username/password are configured.
+	// Master-first Bearer API (/panel/api/clients/add).
+	// If the master panel takes longer than our HTTP timeout while syncing busy remote nodes,
+	// verify directly on the master panel: if the client is already saved on master, succeed immediately!
 	if useBearer {
 		cl := map[string]any{"email": email, "totalGB": totalBytes, "expiryTime": expMs,
 			"tgId": 0, "comment": note, "enable": true, "subId": subID}
@@ -737,30 +833,71 @@ func (c *Client) AddClientToInboundsFull(inboundIDs []int, email string, totalBy
 		payload, _ := json.Marshal(map[string]any{"inboundIds": inboundIDs, "client": cl})
 		body, status, postErr := c.doPanelJSONPost("/panel/api/clients/add", payload, true)
 		if postErr != nil {
+			if isTimeoutErr(postErr) {
+				if rec := c.verifyClientOnMaster(email); rec != nil {
+					realUUID := rec.UUID
+					if realUUID == "" {
+						realUUID = uuid
+					}
+					realSub := rec.SubID
+					if realSub == "" {
+						realSub = subID
+					}
+					return &CreatedClient{Email: rec.Email, UUID: realUUID, SubID: realSub, ExpiresAt: expUnix}, nil
+				}
+			}
 			return nil, fmt.Errorf("Bearer create request failed (HTTP %d): %w", status, postErr)
 		}
 		var out struct {
-			Success bool   `json:"success"`
-			Msg     string `json:"msg"`
+			Success bool           `json:"success"`
+			Msg     string         `json:"msg"`
+			Obj     map[string]any `json:"obj"`
 		}
-		if err := json.Unmarshal(body, &out); err != nil {
-			return nil, fmt.Errorf("Bearer create returned invalid JSON (HTTP %d): %s", status, bodySnippet(body))
+		if status == 200 && json.Unmarshal(body, &out) == nil && out.Success {
+			realUUID, realSub := uuid, subID
+			if out.Obj != nil {
+				if s := jsonStr(out.Obj["id"]); s != "" {
+					realUUID = s
+				} else if s := jsonStr(out.Obj["uuid"]); s != "" {
+					realUUID = s
+				}
+				if s := jsonStr(out.Obj["subId"]); s != "" {
+					realSub = s
+				}
+			}
+			return &CreatedClient{Email: email, UUID: realUUID, SubID: realSub, ExpiresAt: expUnix}, nil
 		}
-		if !out.Success {
-			return nil, fmt.Errorf("Bearer create rejected (HTTP %d): %s", status, out.Msg)
+		if c.AuthMode == "token" || (status != 404 && status != 405) {
+			msg := out.Msg
+			if msg == "" {
+				msg = bodySnippet(body)
+			}
+			return nil, fmt.Errorf("Bearer create rejected (HTTP %d): %s", status, msg)
 		}
-		return &CreatedClient{Email: email, UUID: uuid, SubID: subID, ExpiresAt: expUnix}, nil
+		if lerr := c.Login(false); lerr != nil {
+			return nil, fmt.Errorf("Bearer create returned HTTP %d and session login failed: %w", status, lerr)
+		}
 	}
 
 	added := make([]int, 0, len(inboundIDs))
-	for _, inbID := range inboundIDs {
-		clientObj := map[string]any{"id": uuid, "password": uuid, "email": email,
+	for idx, inbID := range inboundIDs {
+		clEmail := email
+		if idx > 0 {
+			clEmail = fmt.Sprintf("%s_%d", email, inbID)
+		}
+		clientObj := map[string]any{"id": uuid, "password": uuid, "email": clEmail,
 			"limitIp": ipLimit, "totalGB": totalBytes, "expiryTime": expMs,
 			"enable": true, "tgId": "", "subId": subID, "comment": note, "reset": resetDays}
 		settingsBytes, _ := json.Marshal(map[string]any{"clients": []any{clientObj}})
 		payload, _ := json.Marshal(map[string]any{"id": inbID, "settings": string(settingsBytes)})
 		body, status, postErr := c.doPanelJSONPost("/panel/api/inbounds/addClient", payload, false)
 		if postErr != nil {
+			if isTimeoutErr(postErr) {
+				if rec := c.verifyClientOnMaster(clEmail); rec != nil {
+					added = append(added, inbID)
+					continue
+				}
+			}
 			c.rollbackCreatedClient(added, uuid)
 			return nil, fmt.Errorf("inbound #%d create request failed (HTTP %d): %w", inbID, status, postErr)
 		}
@@ -800,10 +937,15 @@ func (c *Client) ModifyClientParams(inboundIDs []int, uuid, email, newSubID stri
 	}
 	if useBearer && email != "" {
 		if resetTraffic {
-			if rreq, err := http.NewRequest("POST", c.BaseURL+"/panel/api/clients/resetTraffic/"+url.PathEscape(email), bytes.NewReader([]byte("{}"))); err == nil {
-				c.applyHeaders(rreq, true)
-				if rresp, rerr := c.HTTP.Do(rreq); rerr == nil {
-					rresp.Body.Close()
+			_, _, rerr := c.doPanelJSONPost("/panel/api/clients/resetTraffic/"+url.PathEscape(email), []byte("{}"), true)
+			if totalBytes < 0 && expMs < 0 && newSubID == "" {
+				if rerr == nil {
+					return nil
+				}
+				if isTimeoutErr(rerr) {
+					if rec := c.verifyClientOnMaster(email); rec != nil && (rec.Up+rec.Down) == 0 {
+						return nil
+					}
 				}
 			}
 		}
@@ -828,19 +970,38 @@ func (c *Client) ModifyClientParams(inboundIDs []int, uuid, email, newSubID stri
 			upd["reset"] = resetDays
 		}
 		updPayload, _ := json.Marshal(upd)
-		if ureq, err := http.NewRequest("POST", c.BaseURL+"/panel/api/clients/update/"+url.PathEscape(email), bytes.NewReader(updPayload)); err == nil {
-			c.applyHeaders(ureq, true)
-			if uresp, uerr := c.HTTP.Do(ureq); uerr == nil {
-				body, _ := io.ReadAll(io.LimitReader(uresp.Body, 1<<20))
-				uresp.Body.Close()
-				var out struct {
-					Success bool `json:"success"`
-				}
-				if uresp.StatusCode == 200 && json.Unmarshal(body, &out) == nil && out.Success {
-					return nil
+		body, status, postErr := c.doPanelJSONPost("/panel/api/clients/update/"+url.PathEscape(email), updPayload, true)
+		if postErr != nil {
+			if isTimeoutErr(postErr) {
+				if rec := c.verifyClientOnMaster(email); rec != nil {
+					okVol := totalBytes < 0 || rec.Total == totalBytes
+					okExp := expMs < 0 || rec.ExpiryTime == expMs
+					okSub := newSubID == "" || rec.SubID == newSubID
+					if okVol && okExp && okSub {
+						return nil
+					}
 				}
 			}
+			return fmt.Errorf("Bearer update request failed (HTTP %d): %w", status, postErr)
 		}
+		var out struct {
+			Success bool   `json:"success"`
+			Msg     string `json:"msg"`
+		}
+		if status == 200 && json.Unmarshal(body, &out) == nil && out.Success {
+			return nil
+		}
+		if c.AuthMode == "token" || (status != 404 && status != 405) {
+			msg := out.Msg
+			if msg == "" {
+				msg = bodySnippet(body)
+			}
+			return fmt.Errorf("Bearer update rejected (HTTP %d): %s", status, msg)
+		}
+		if lerr := c.Login(false); lerr != nil {
+			return fmt.Errorf("Bearer update returned HTTP %d and session login failed: %w", status, lerr)
+		}
+		useBearer = false
 	}
 
 	updated := 0
@@ -949,20 +1110,33 @@ func (c *Client) DeleteClient(inboundIDs []int, uuid, email string) error {
 		return err
 	}
 	if useBearer && strings.TrimSpace(email) != "" {
-		req, err := http.NewRequest("POST", c.BaseURL+"/panel/api/clients/del/"+url.PathEscape(email), bytes.NewReader([]byte("{}")))
-		if err == nil {
-			c.applyHeaders(req, true)
-			if resp, derr := c.HTTP.Do(req); derr == nil {
-				body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-				resp.Body.Close()
-				var out struct {
-					Success bool `json:"success"`
-				}
-				if resp.StatusCode == 200 && json.Unmarshal(body, &out) == nil && out.Success {
+		body, status, postErr := c.doPanelJSONPost("/panel/api/clients/del/"+url.PathEscape(email), []byte("{}"), true)
+		if postErr != nil {
+			if isTimeoutErr(postErr) {
+				if rec := c.verifyClientOnMaster(email); rec == nil {
 					return nil
 				}
 			}
+			return fmt.Errorf("Bearer delete request failed (HTTP %d): %w", status, postErr)
 		}
+		var out struct {
+			Success bool   `json:"success"`
+			Msg     string `json:"msg"`
+		}
+		if status == 200 && json.Unmarshal(body, &out) == nil && out.Success {
+			return nil
+		}
+		if c.AuthMode == "token" || (status != 404 && status != 405) {
+			msg := out.Msg
+			if msg == "" {
+				msg = bodySnippet(body)
+			}
+			return fmt.Errorf("Bearer delete rejected (HTTP %d): %s", status, msg)
+		}
+		if lerr := c.Login(false); lerr != nil {
+			return fmt.Errorf("Bearer delete returned HTTP %d and session login failed: %w", status, lerr)
+		}
+		useBearer = false
 	}
 	if uuid == "" || len(inboundIDs) == 0 {
 		return nil
