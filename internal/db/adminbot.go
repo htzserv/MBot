@@ -25,7 +25,7 @@ func normBillingMode(m string) string {
 }
 
 const adminOpSelectCols = `id, bot_id, name, COALESCE(panel_name,''), COALESCE(panel_url,''), COALESCE(assigned_server_id,0),
-	telegram_id, email, activation_code, auto_open, COALESCE(billing_mode,'standard'), COALESCE(balance_irr,0),
+	telegram_id, email, COALESCE(web_admin_id,0), activation_code, auto_open, COALESCE(billing_mode,'standard'), COALESCE(balance_irr,0),
 	COALESCE(price_per_gb_irr,5000), COALESCE(price_per_day_irr,2000), COALESCE(base_create_fee_irr,0),
 	super_admin, can_create_users, can_manage_clients,
 	COALESCE(can_add_volume,1), COALESCE(can_add_days,1), COALESCE(can_reset_traffic,1), COALESCE(can_rotate_creds,1), COALESCE(can_delete_clients,1),
@@ -40,7 +40,7 @@ func scanAdminOp(rs rowScanner) (AdminBotOperator, error) {
 	var ao, sa, cc, cm, cav, cad, crt, crc, cdc, cp, co, cu, cb, en int
 	err := rs.Scan(
 		&op.ID, &op.BotID, &op.Name, &op.PanelName, &op.PanelURL, &op.AssignedServerID,
-		&op.TelegramID, &op.Email, &op.ActivationCode, &ao, &op.BillingMode, &op.BalanceIRR,
+		&op.TelegramID, &op.Email, &op.WebAdminID, &op.ActivationCode, &ao, &op.BillingMode, &op.BalanceIRR,
 		&op.PricePerGBIRR, &op.PricePerDayIRR, &op.BaseCreateFeeIRR,
 		&sa, &cc, &cm, &cav, &cad, &crt, &crc, &cdc,
 		&cp, &co, &cu, &cb, &en, &op.CreatedAt,
@@ -70,6 +70,9 @@ func (s *Store) enrichAdminOpMeta(op *AdminBotOperator) {
 	_ = s.db.QueryRow("SELECT COALESCE(name,''), COALESCE(bot_username,'') FROM bots WHERE id=?", op.BotID).Scan(&op.BotName, &op.BotUsername)
 	if op.AssignedServerID > 0 {
 		_ = s.db.QueryRow("SELECT COALESCE(name,'') FROM servers_3xui WHERE id=?", op.AssignedServerID).Scan(&op.AssignedServerName)
+	}
+	if op.WebAdminID > 0 {
+		_ = s.db.QueryRow("SELECT COALESCE(username,'') FROM admins WHERE id=?", op.WebAdminID).Scan(&op.WebUsername)
 	}
 	cutoff7d := time.Now().AddDate(0, 0, -7).Unix()
 	_ = s.db.QueryRow("SELECT COUNT(*) FROM admin_activities WHERE bot_id=? AND admin_id=? AND action='create_user' AND created_at>=?", op.BotID, op.ID, cutoff7d).Scan(&op.UsersCreated7d)
@@ -166,13 +169,13 @@ func (s *Store) CreateAdminBotOperator(op *AdminBotOperator) (int64, string, err
 		op.CanPayments, op.CanOrders, op.CanUsers, op.CanBroadcast = true, true, true, true
 	}
 	res, err := s.db.Exec(`INSERT INTO admin_bot_users(
-		bot_id, name, panel_name, panel_url, assigned_server_id, telegram_id, email, activation_code, auto_open,
+		bot_id, name, panel_name, panel_url, assigned_server_id, telegram_id, email, web_admin_id, activation_code, auto_open,
 		billing_mode, balance_irr, price_per_gb_irr, price_per_day_irr, base_create_fee_irr,
 		super_admin, can_create_users, can_manage_clients,
 		can_add_volume, can_add_days, can_reset_traffic, can_rotate_creds, can_delete_clients,
 		can_payments, can_orders, can_users, can_broadcast, enabled, created_at)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-		op.BotID, op.Name, op.PanelName, op.PanelURL, op.AssignedServerID, op.TelegramID, op.Email, code, b2i(op.AutoOpen),
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		op.BotID, op.Name, op.PanelName, op.PanelURL, op.AssignedServerID, op.TelegramID, op.Email, op.WebAdminID, code, b2i(op.AutoOpen),
 		op.BillingMode, op.BalanceIRR, op.PricePerGBIRR, op.PricePerDayIRR, op.BaseCreateFeeIRR,
 		b2i(op.SuperAdmin), b2i(op.CanCreateUsers), b2i(op.CanManageClients),
 		b2i(op.CanAddVolume), b2i(op.CanAddDays), b2i(op.CanResetTraffic), b2i(op.CanRotateCreds), b2i(op.CanDeleteClients),
@@ -203,13 +206,13 @@ func (s *Store) UpdateAdminBotOperator(op *AdminBotOperator) error {
 		op.CanPayments, op.CanOrders, op.CanUsers, op.CanBroadcast = true, true, true, true
 	}
 	_, err := s.db.Exec(`UPDATE admin_bot_users SET
-		bot_id=?, name=?, panel_name=?, panel_url=?, assigned_server_id=?, telegram_id=?, email=?, auto_open=?,
+		bot_id=?, name=?, panel_name=?, panel_url=?, assigned_server_id=?, telegram_id=?, email=?, web_admin_id=?, auto_open=?,
 		billing_mode=?, price_per_gb_irr=?, price_per_day_irr=?, base_create_fee_irr=?,
 		super_admin=?, can_create_users=?, can_manage_clients=?,
 		can_add_volume=?, can_add_days=?, can_reset_traffic=?, can_rotate_creds=?, can_delete_clients=?,
 		can_payments=?, can_orders=?, can_users=?, can_broadcast=?, enabled=?
 		WHERE id=?`,
-		op.BotID, op.Name, op.PanelName, op.PanelURL, op.AssignedServerID, op.TelegramID, op.Email, b2i(op.AutoOpen),
+		op.BotID, op.Name, op.PanelName, op.PanelURL, op.AssignedServerID, op.TelegramID, op.Email, op.WebAdminID, b2i(op.AutoOpen),
 		op.BillingMode, op.PricePerGBIRR, op.PricePerDayIRR, op.BaseCreateFeeIRR,
 		b2i(op.SuperAdmin), b2i(op.CanCreateUsers), b2i(op.CanManageClients),
 		b2i(op.CanAddVolume), b2i(op.CanAddDays), b2i(op.CanResetTraffic), b2i(op.CanRotateCreds), b2i(op.CanDeleteClients),

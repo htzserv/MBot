@@ -206,6 +206,8 @@ func (s *Server) handleCreateAdminBotOp(w http.ResponseWriter, r *http.Request) 
 		TargetBotID int64  `json:"target_bot_id"`
 		NewBotName  string `json:"new_bot_name"`
 		NewBotToken string `json:"new_bot_token"`
+		WebUsername string `json:"web_username"`
+		WebPassword string `json:"web_password"`
 	}
 	if !readJSON(w, r, &req) {
 		return
@@ -243,6 +245,19 @@ func (s *Server) handleCreateAdminBotOp(w http.ResponseWriter, r *http.Request) 
 	op := req.AdminBotOperator
 	op.BotID = targetBot
 	op.Enabled = true
+
+	if wu := strings.TrimSpace(req.WebUsername); wu != "" {
+		if len(req.WebPassword) < 6 {
+			fail(w, 400, "رمز عبور پنل وب ادمین باید حداقل ۶ کاراکتر باشد")
+			return
+		}
+		webID, werr := s.store.CreateAdminWithRoleID(wu, req.WebPassword, "bot_admin", targetBot)
+		if werr != nil {
+			fail(w, 400, "خطا در ساخت یوزر پنل وب (ممکن است نام کاربری تکراری باشد): "+werr.Error())
+			return
+		}
+		op.WebAdminID = webID
+	}
 	if op.AssignedServerID > 0 && (op.PanelName == "" || op.PanelURL == "") {
 		if sv, serr := s.store.GetServer(op.AssignedServerID, false); serr == nil {
 			if op.PanelName == "" {
@@ -292,7 +307,9 @@ func (s *Server) handleUpdateAdminBotOp(w http.ResponseWriter, r *http.Request) 
 	}
 	var req struct {
 		db.AdminBotOperator
-		TargetBotID int64 `json:"target_bot_id"`
+		TargetBotID int64  `json:"target_bot_id"`
+		WebUsername string `json:"web_username"`
+		WebPassword string `json:"web_password"`
 	}
 	if !readJSON(w, r, &req) {
 		return
@@ -300,8 +317,26 @@ func (s *Server) handleUpdateAdminBotOp(w http.ResponseWriter, r *http.Request) 
 	op := req.AdminBotOperator
 	op.ID = id
 	op.BotID = curBotID
+	op.WebAdminID = existing.WebAdminID
 	if r.Header.Get("X-MB-Role") == "superadmin" && req.TargetBotID > 0 {
 		op.BotID = req.TargetBotID
+	}
+	if op.WebAdminID > 0 {
+		if err := s.store.UpdateWebAdmin(op.WebAdminID, "bot_admin", op.BotID, strings.TrimSpace(req.WebPassword)); err != nil {
+			fail(w, 400, "خطا در بروزرسانی اکانت وب ادمین: "+err.Error())
+			return
+		}
+	} else if wu := strings.TrimSpace(req.WebUsername); wu != "" {
+		if len(req.WebPassword) < 6 {
+			fail(w, 400, "برای ساخت اکانت پنل وب، رمز عبور حداقل ۶ کاراکتر الزامی است")
+			return
+		}
+		webID, werr := s.store.CreateAdminWithRoleID(wu, req.WebPassword, "bot_admin", op.BotID)
+		if werr != nil {
+			fail(w, 400, "خطا در ساخت یوزر پنل وب: "+werr.Error())
+			return
+		}
+		op.WebAdminID = webID
 	}
 	if err := s.store.UpdateAdminBotOperator(&op); err != nil {
 		fail(w, 400, err.Error())

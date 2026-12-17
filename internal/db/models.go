@@ -1,19 +1,22 @@
 package db
 
 type BotInstance struct {
-	ID           int64  `json:"id"`
-	Name         string `json:"name"`
-	IsMaster     bool   `json:"is_master"`
-	OwnerAdminID int64  `json:"owner_admin_id"`
-	OwnerUser    string `json:"owner_username,omitempty"`
-	BotToken     string `json:"bot_token,omitempty"`
-	HasToken     bool   `json:"has_token"`
-	BotUsername  string `json:"bot_username"`
-	Enabled      bool   `json:"enabled"`
-	BrandName    string `json:"brand_name"`
-	ServersCount int    `json:"servers_count,omitempty"`
-	UsersCount   int    `json:"users_count,omitempty"`
-	CreatedAt    int64  `json:"created_at"`
+	ID            int64    `json:"id"`
+	Name          string   `json:"name"`
+	IsMaster      bool     `json:"is_master"`
+	OwnerAdminID  int64    `json:"owner_admin_id"`
+	OwnerUser     string   `json:"owner_username,omitempty"`
+	WebAdminIDs   []int64  `json:"web_admin_ids,omitempty"`
+	WebAdminNames []string `json:"web_admin_names,omitempty"`
+	AdminTGIDs    string   `json:"admin_tg_ids,omitempty"`
+	BotToken      string   `json:"bot_token,omitempty"`
+	HasToken      bool     `json:"has_token"`
+	BotUsername   string   `json:"bot_username"`
+	Enabled       bool     `json:"enabled"`
+	BrandName     string   `json:"brand_name"`
+	ServersCount  int      `json:"servers_count,omitempty"`
+	UsersCount    int      `json:"users_count,omitempty"`
+	CreatedAt     int64    `json:"created_at"`
 }
 
 type Server3XUI struct {
@@ -430,11 +433,13 @@ type MenuButton struct {
 }
 
 type WebAdmin struct {
-	ID            int64  `json:"id"`
-	Username      string `json:"username"`
-	Role          string `json:"role"`   // superadmin | bot_admin | operator | support
-	BotID         int64  `json:"bot_id"` // 0 = Master/All (superadmin), >0 = strictly scoped to sub-bot
-	BotName       string `json:"bot_name,omitempty"`
+	ID            int64    `json:"id"`
+	Username      string   `json:"username"`
+	Role          string   `json:"role"`   // superadmin | bot_admin | operator | support
+	BotID         int64    `json:"bot_id"` // 0 = All (superadmin), >0 = primary scoped bot
+	BotName       string   `json:"bot_name,omitempty"`
+	BotIDs        []int64  `json:"bot_ids,omitempty"`
+	BotNames      []string `json:"bot_names,omitempty"`
 	RecoveryEmail string `json:"recovery_email,omitempty"`
 	RecoveryTGID  int64  `json:"recovery_tg_id,omitempty"`
 	SecQ1         string `json:"sec_q1,omitempty"`
@@ -468,6 +473,8 @@ type AdminBotOperator struct {
 	AssignedServerName string `json:"assigned_server_name,omitempty"`
 	TelegramID        int64  `json:"telegram_id"`
 	Email             string `json:"email"`
+	WebAdminID        int64  `json:"web_admin_id"`
+	WebUsername       string `json:"web_username,omitempty"`
 	ActivationCode    string `json:"activation_code"`
 	AutoOpen          bool   `json:"auto_open"`
 	BillingMode       string `json:"billing_mode"` // "standard" | "prepaid"

@@ -430,6 +430,11 @@ func (s *Store) migrate() error {
 			enabled INTEGER NOT NULL DEFAULT 1,
 			created_at INTEGER NOT NULL
 		);`,
+		`CREATE TABLE IF NOT EXISTS bot_web_admins (
+			bot_id INTEGER NOT NULL,
+			admin_id INTEGER NOT NULL,
+			PRIMARY KEY (bot_id, admin_id)
+		);`,
 		`CREATE TABLE IF NOT EXISTS admin_activities (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
 			bot_id INTEGER NOT NULL DEFAULT 1,
@@ -492,6 +497,7 @@ func (s *Store) migrate() error {
 		"ALTER TABLE admin_bot_users ADD COLUMN can_reset_traffic INTEGER NOT NULL DEFAULT 1",
 		"ALTER TABLE admin_bot_users ADD COLUMN can_rotate_creds INTEGER NOT NULL DEFAULT 1",
 		"ALTER TABLE admin_bot_users ADD COLUMN can_delete_clients INTEGER NOT NULL DEFAULT 1",
+		"ALTER TABLE admin_bot_users ADD COLUMN web_admin_id INTEGER NOT NULL DEFAULT 0",
 	}
 	for _, q := range alters {
 		_, _ = s.db.Exec(q)
@@ -540,7 +546,10 @@ func (s *Store) migrate() error {
 	_, _ = s.db.Exec("CREATE INDEX IF NOT EXISTS idx_users_bot_id ON users(bot_id, id)")
 	_, _ = s.db.Exec("CREATE INDEX IF NOT EXISTS idx_adm_act_bot_adm ON admin_activities(bot_id, admin_id, created_at)")
 
-	// Ensure Master Bot (id = 1) always exists and mirrors legacy global settings
+	// Backfill bot_web_admins from existing admins.bot_id and bots.owner_admin_id
+	_, _ = s.db.Exec("INSERT OR IGNORE INTO bot_web_admins(bot_id, admin_id) SELECT bot_id, id FROM admins WHERE bot_id > 0 AND role <> 'superadmin'")
+	_, _ = s.db.Exec("INSERT OR IGNORE INTO bot_web_admins(bot_id, admin_id) SELECT id, owner_admin_id FROM bots WHERE owner_admin_id > 0")
+	// Ensure at least one bot exists
 	s.ensureMasterBot()
 	return nil
 }
@@ -588,23 +597,95 @@ func (s *Store) CreateAdmin(username, password string) error {
 }
 
 func (s *Store) CreateAdminWithRole(username, password, role string, botID int64) error {
+	_, err := s.CreateAdminWithRoleID(username, password, role, botID)
+	return err
+}
+
+func (s *Store) CreateAdminWithRoleID(username, password, role string, botID int64) (int64, error) {
 	username = strings.TrimSpace(username)
 	if username == "" || len(password) < 6 {
-		return errors.New("username required and password must be at least 6 characters")
+		return 0, errors.New("نام کاربری الزامی و رمز عبور باید حداقل ۶ کاراکتر باشد")
 	}
 	r := normalizeAdminRole(role)
 	if r == "superadmin" {
 		botID = 0
 	} else if botID <= 0 {
-		botID = 1
+		botID = s.GetDefaultBotID()
 	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), 11)
 	if err != nil {
-		return err
+		return 0, err
 	}
-	_, err = s.db.Exec("INSERT INTO admins(username, password_hash, role, bot_id, token_ver, created_at) VALUES(?,?,?,?,1,?)",
+	res, err := s.db.Exec("INSERT INTO admins(username, password_hash, role, bot_id, token_ver, created_at) VALUES(?,?,?,?,1,?)",
 		username, string(hash), r, botID, time.Now().Unix())
-	return err
+	if err != nil {
+		return 0, err
+	}
+	id, _ := res.LastInsertId()
+	if r != "superadmin" && botID > 0 {
+		_, _ = s.db.Exec("INSERT OR IGNORE INTO bot_web_admins(bot_id, admin_id) VALUES(?,?)", botID, id)
+	}
+	return id, nil
+}
+
+func (s *Store) GetDefaultBotID() int64 {
+	var id int64
+	if err := s.db.QueryRow("SELECT id FROM bots ORDER BY id ASC LIMIT 1").Scan(&id); err == nil && id > 0 {
+		return id
+	}
+	return 1
+}
+
+func (s *Store) GetAdminAllowedBotIDs(username string) []int64 {
+	var admID, primaryBot int64
+	var role string
+	if err := s.db.QueryRow("SELECT id, role, bot_id FROM admins WHERE username=?", strings.TrimSpace(username)).Scan(&admID, &role, &primaryBot); err != nil {
+		return nil
+	}
+	if role == "superadmin" {
+		rows, err := s.db.Query("SELECT id FROM bots ORDER BY id ASC")
+		if err != nil {
+			return []int64{s.GetDefaultBotID()}
+		}
+		defer rows.Close()
+		var all []int64
+		for rows.Next() {
+			var bid int64
+			if rows.Scan(&bid) == nil {
+				all = append(all, bid)
+			}
+		}
+		return all
+	}
+	seen := map[int64]bool{}
+	var out []int64
+	if rows, err := s.db.Query("SELECT bwa.bot_id FROM bot_web_admins bwa INNER JOIN bots b ON b.id = bwa.bot_id WHERE bwa.admin_id=? ORDER BY bwa.bot_id ASC", admID); err == nil {
+		defer rows.Close()
+		for rows.Next() {
+			var bid int64
+			if rows.Scan(&bid) == nil && !seen[bid] {
+				seen[bid] = true
+				out = append(out, bid)
+			}
+		}
+	}
+	if len(out) == 0 && primaryBot > 0 {
+		var exists int
+		_ = s.db.QueryRow("SELECT COUNT(*) FROM bots WHERE id=?", primaryBot).Scan(&exists)
+		if exists > 0 {
+			out = append(out, primaryBot)
+		}
+	}
+	return out
+}
+
+func (s *Store) CanAdminAccessBot(username string, botID int64) bool {
+	for _, id := range s.GetAdminAllowedBotIDs(username) {
+		if id == botID {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Store) VerifyAdmin(username, password string) (int, string, int64, bool) {
@@ -733,6 +814,19 @@ func (s *Store) ListWebAdmins() ([]WebAdmin, error) {
 	for rows.Next() {
 		var a WebAdmin
 		if rows.Scan(&a.ID, &a.Username, &a.Role, &a.BotID, &a.BotName, &a.CreatedAt) == nil {
+			if a.Role != "superadmin" {
+				if br, berr := s.db.Query("SELECT b.id, b.name FROM bot_web_admins bwa INNER JOIN bots b ON b.id=bwa.bot_id WHERE bwa.admin_id=? ORDER BY b.id ASC", a.ID); berr == nil {
+					for br.Next() {
+						var bid int64
+						var bnm string
+						if br.Scan(&bid, &bnm) == nil {
+							a.BotIDs = append(a.BotIDs, bid)
+							a.BotNames = append(a.BotNames, bnm)
+						}
+					}
+					br.Close()
+				}
+			}
 			out = append(out, a)
 		}
 	}
@@ -767,6 +861,13 @@ func (s *Store) UpdateWebAdmin(id int64, role string, botID int64, newPassword s
 		return err
 	}
 	_, err := s.db.Exec("UPDATE admins SET role=?, bot_id=? WHERE id=?", r, botID, id)
+	if err == nil {
+		if r == "superadmin" {
+			_, _ = s.db.Exec("DELETE FROM bot_web_admins WHERE admin_id=?", id)
+		} else if botID > 0 {
+			_, _ = s.db.Exec("INSERT OR IGNORE INTO bot_web_admins(bot_id, admin_id) VALUES(?,?)", botID, id)
+		}
+	}
 	return err
 }
 
@@ -782,6 +883,9 @@ func (s *Store) DeleteWebAdmin(id int64) error {
 			return errors.New("cannot delete the last superadmin")
 		}
 	}
+	_, _ = s.db.Exec("DELETE FROM bot_web_admins WHERE admin_id=?", id)
+	_, _ = s.db.Exec("UPDATE admin_bot_users SET web_admin_id=0 WHERE web_admin_id=?", id)
+	_, _ = s.db.Exec("UPDATE bots SET owner_admin_id=0 WHERE owner_admin_id=?", id)
 	_, err := s.db.Exec("DELETE FROM admins WHERE id=?", id)
 	return err
 }

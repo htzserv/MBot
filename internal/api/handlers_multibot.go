@@ -11,21 +11,33 @@ import (
 
 func (s *Server) handleListBots(w http.ResponseWriter, r *http.Request) {
 	role := r.Header.Get("X-MB-Role")
+	user := r.Header.Get("X-MB-User")
 	activeBotID := s.resolveBotID(r)
 	statuses := s.bots.ListStatuses()
 
 	if role != "superadmin" {
-		bi, err := s.store.GetBot(activeBotID, false)
-		if err != nil {
-			fail(w, 404, "bot not found")
-			return
+		allowed := s.store.GetAdminAllowedBotIDs(user)
+		var bots []db.BotInstance
+		filteredSt := map[int64]any{}
+		for _, bid := range allowed {
+			if bi, err := s.store.GetBot(bid, false); err == nil {
+				bots = append(bots, *bi)
+				filteredSt[bi.ID] = statuses[bi.ID]
+			}
+		}
+		if len(bots) == 0 {
+			if bi, err := s.store.GetBot(activeBotID, false); err == nil {
+				bots = append(bots, *bi)
+				filteredSt[bi.ID] = statuses[bi.ID]
+			}
 		}
 		writeJSON(w, 200, map[string]any{
 			"ok":            true,
 			"active_bot_id": activeBotID,
-			"can_switch":    false,
-			"bots":          []db.BotInstance{*bi},
-			"statuses":      map[int64]any{bi.ID: statuses[bi.ID]},
+			"is_super":      false,
+			"can_switch":    len(bots) > 1,
+			"bots":          bots,
+			"statuses":      filteredSt,
 		})
 		return
 	}
@@ -38,24 +50,43 @@ func (s *Server) handleListBots(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{
 		"ok":            true,
 		"active_bot_id": activeBotID,
+		"is_super":      true,
 		"can_switch":    true,
 		"bots":          list,
 		"statuses":      statuses,
 	})
 }
 
+func (s *Server) handleGetBot(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	bi, err := s.store.GetBot(id, false)
+	if err != nil {
+		fail(w, 404, "ربات یافت نشد")
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "bot": bi, "status": s.bots.Status(id)})
+}
+
 func (s *Server) handleCreateBot(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Name         string `json:"name"`
-		BrandName    string `json:"brand_name"`
-		BotToken     string `json:"bot_token"`
-		AdminTGIDs   string `json:"admin_tg_ids"`
-		OwnerAdminID int64  `json:"owner_admin_id"`
+		Name         string  `json:"name"`
+		BrandName    string  `json:"brand_name"`
+		BotToken     string  `json:"bot_token"`
+		AdminTGIDs   string  `json:"admin_tg_ids"`
+		OwnerAdminID int64   `json:"owner_admin_id"`
+		WebAdminIDs  []int64 `json:"web_admin_ids"`
 	}
 	if !readJSON(w, r, &req) {
 		return
 	}
-	id, err := s.store.CreateSubBot(req.Name, req.BotToken, req.BrandName, req.AdminTGIDs, req.OwnerAdminID)
+	adminIDs := req.WebAdminIDs
+	if len(adminIDs) == 0 && req.OwnerAdminID > 0 {
+		adminIDs = []int64{req.OwnerAdminID}
+	}
+	id, err := s.store.CreateBotWithAdmins(req.Name, req.BotToken, req.BrandName, req.AdminTGIDs, adminIDs)
 	if err != nil {
 		fail(w, 400, err.Error())
 		return
@@ -63,7 +94,7 @@ func (s *Server) handleCreateBot(w http.ResponseWriter, r *http.Request) {
 	if strings.TrimSpace(req.BotToken) != "" {
 		s.bots.ReloadBot(id)
 	}
-	writeJSON(w, 200, map[string]any{"ok": true, "id": id, "message": "ربات زیرمجموعه ساخته شد و کاملاً ایزوله آماده است!"})
+	writeJSON(w, 200, map[string]any{"ok": true, "id": id, "message": "ربات جدید ساخته شد و با دیتای کاملاً مستقل آماده است!"})
 }
 
 func (s *Server) handleUpdateBot(w http.ResponseWriter, r *http.Request) {
@@ -72,20 +103,34 @@ func (s *Server) handleUpdateBot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Name         string `json:"name"`
-		BotToken     string `json:"bot_token"`
-		OwnerAdminID int64  `json:"owner_admin_id"`
-		Enabled      bool   `json:"enabled"`
+		Name         string  `json:"name"`
+		BrandName    string  `json:"brand_name"`
+		BotToken     string  `json:"bot_token"`
+		AdminTGIDs   *string `json:"admin_tg_ids"`
+		OwnerAdminID int64   `json:"owner_admin_id"`
+		WebAdminIDs  []int64 `json:"web_admin_ids"`
+		SyncWebAdms  bool    `json:"sync_web_admins"`
+		Enabled      bool    `json:"enabled"`
 	}
 	if !readJSON(w, r, &req) {
 		return
 	}
-	if err := s.store.UpdateBotMeta(id, req.Name, req.BotToken, req.OwnerAdminID, req.Enabled); err != nil {
+	tgIDs := "__KEEP__"
+	if req.AdminTGIDs != nil {
+		tgIDs = *req.AdminTGIDs
+	}
+	webIDs := req.WebAdminIDs
+	hasWeb := req.SyncWebAdms || req.WebAdminIDs != nil
+	if !hasWeb && req.OwnerAdminID > 0 {
+		webIDs = []int64{req.OwnerAdminID}
+		hasWeb = true
+	}
+	if err := s.store.UpdateBotMeta(id, req.Name, req.BrandName, req.BotToken, tgIDs, webIDs, hasWeb, req.Enabled); err != nil {
 		fail(w, 400, err.Error())
 		return
 	}
 	s.bots.ReloadBot(id)
-	writeJSON(w, 200, map[string]any{"ok": true, "message": "تنظیمات ربات بروزرسانی شد."})
+	writeJSON(w, 200, map[string]any{"ok": true, "message": "تنظیمات و ادمین‌های ربات بروزرسانی شد."})
 }
 
 func (s *Server) handleDeleteBot(w http.ResponseWriter, r *http.Request) {
@@ -93,16 +138,12 @@ func (s *Server) handleDeleteBot(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if id <= 1 {
-		fail(w, 400, "ربات مستر (#1) قابل حذف نیست")
-		return
-	}
 	s.bots.StopBot(id)
 	if err := s.store.DeleteSubBot(id); err != nil {
 		fail(w, 400, err.Error())
 		return
 	}
-	writeJSON(w, 200, map[string]any{"ok": true, "message": "ربات زیرمجموعه و تمام داده‌های ایزوله آن حذف شدند."})
+	writeJSON(w, 200, map[string]any{"ok": true, "message": "ربات و تمام داده‌های ایزوله آن حذف شدند."})
 }
 
 // ── Provisioning Presets (Scoped by active bot) ──

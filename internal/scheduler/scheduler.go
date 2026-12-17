@@ -111,16 +111,22 @@ func (r *Runner) tick() {
 		}
 	}
 
-	// 3. Scheduled Auto-Backup to Telegram (for Master Bot #1)
-	masterSt := r.store.GetBotSettings(1)
-	if masterSt.AutoBackupHours > 0 && masterSt.BotEnabled && masterSt.BotToken != "" {
-		lastStr := r.store.GetSettingRaw("last_auto_backup_at")
-		lastTs, _ := strconv.ParseInt(lastStr, 10, 64)
-		if time.Since(time.Unix(lastTs, 0)) >= time.Duration(masterSt.AutoBackupHours)*time.Hour {
-			if err := r.bots.SendDatabaseBackup(1, fmt.Sprintf("Auto %dh", masterSt.AutoBackupHours)); err != nil {
-				log.Printf("[scheduler] auto-backup failed: %v", err)
-			} else {
-				_ = r.store.SetSettingRaw("last_auto_backup_at", strconv.FormatInt(time.Now().Unix(), 10))
+	// 3. Scheduled Auto-Backup to Telegram (independent per bot)
+	if botsList, berr := r.store.ListBots(false); berr == nil {
+		for _, bi := range botsList {
+			st := r.store.GetBotSettings(bi.ID)
+			if st.AutoBackupHours <= 0 || !st.BotEnabled || st.BotToken == "" {
+				continue
+			}
+			key := fmt.Sprintf("last_auto_backup_bot_%d", bi.ID)
+			lastStr := r.store.GetSettingRaw(key)
+			lastTs, _ := strconv.ParseInt(lastStr, 10, 64)
+			if time.Since(time.Unix(lastTs, 0)) >= time.Duration(st.AutoBackupHours)*time.Hour {
+				if err := r.bots.SendBotJSONBackup(bi.ID, fmt.Sprintf("Auto %dh", st.AutoBackupHours)); err != nil {
+					log.Printf("[scheduler] bot #%d auto-backup failed: %v", bi.ID, err)
+				} else {
+					_ = r.store.SetSettingRaw(key, strconv.FormatInt(time.Now().Unix(), 10))
+				}
 			}
 		}
 	}

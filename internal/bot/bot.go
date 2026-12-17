@@ -350,6 +350,52 @@ func (b *Bot) SendDatabaseBackup(reason string) error {
 	return nil
 }
 
+// SendBotJSONBackup sends an isolated JSON backup (zipped) of ONLY this bot to its Telegram admin/backup chat.
+func (b *Bot) SendBotJSONBackup(reason string) error {
+	st := b.settings()
+	if strings.TrimSpace(st.BotToken) == "" {
+		return fmt.Errorf("توکن این ربات تنظیم نشده است")
+	}
+	jsonBytes, err := b.store.ExportBotBackupJSON(b.botID)
+	if err != nil {
+		return err
+	}
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	if fw, err := zw.Create(fmt.Sprintf("mbot-bot%d-backup.json", b.botID)); err == nil {
+		_, _ = fw.Write(jsonBytes)
+	}
+	_ = zw.Close()
+
+	var targets []int64
+	if st.BackupChatID != 0 {
+		targets = []int64{st.BackupChatID}
+	} else {
+		targets = b.superAdminIDs(st)
+	}
+	if len(targets) == 0 {
+		return fmt.Errorf("چت‌آیدی بکاپ یا ادمین تلگرام برای این ربات تنظیم نشده است")
+	}
+	fname := fmt.Sprintf("mbot-bot%d-backup-%s.zip", b.botID, time.Now().Format("20060102-1504"))
+	ds := b.store.GetDashboardStats(b.botID)
+	capText := fmt.Sprintf("<b>MBot v%s — Bot #%d Isolated Backup (%s)</b>\n▪ Users: <b>%d</b> | Orders: <b>%d</b> | Servers: <b>%d</b>",
+		version.Current, b.botID, esc(reason), ds.UsersTotal, ds.OrdersActive, ds.ServersTotal)
+
+	var lastErr error
+	sent := 0
+	for _, cid := range targets {
+		if err := b.sendDocument(st.BotToken, cid, fname, buf.Bytes(), capText); err != nil {
+			lastErr = err
+		} else {
+			sent++
+		}
+	}
+	if sent == 0 && lastErr != nil {
+		return lastErr
+	}
+	return nil
+}
+
 func (b *Bot) sendPhotoKB(token string, chatID int64, filename string, pngBytes []byte, caption string, kb [][]map[string]string) (int64, error) {
 	var rm map[string]any
 	if len(kb) > 0 {

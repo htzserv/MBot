@@ -128,11 +128,22 @@ func (m *Manager) FetchAvatarBytes(botID int64) ([]byte, string, error) {
 
 func (m *Manager) SendDatabaseBackup(botID int64, reason string) error {
 	if botID <= 0 {
-		botID = 1
+		botID = m.store.GetDefaultBotID()
 	}
 	b := m.getOrCreate(botID)
 	if b == nil {
 		return fmt.Errorf("bot #%d unavailable", botID)
 	}
 	return b.SendDatabaseBackup(reason)
+}
+
+func (m *Manager) SendBotJSONBackup(botID int64, reason string) error {
+	if botID <= 0 {
+		botID = m.store.GetDefaultBotID()
+	}
+	b := m.getOrCreate(botID)
+	if b == nil {
+		return fmt.Errorf("bot #%d unavailable", botID)
+	}
+	return b.SendBotJSONBackup(reason)
 }

@@ -72,6 +72,7 @@ func (s *Server) Routes() http.Handler {
 
 	// Multi-Bot Management (Master + Sub-Bots — Superadmin only for create/edit/delete)
 	mux.HandleFunc("GET /api/bots", s.auth(s.handleListBots))
+	mux.HandleFunc("GET /api/bots/{id}", s.authSuper(s.handleGetBot))
 	mux.HandleFunc("POST /api/bots", s.authSuper(s.handleCreateBot))
 	mux.HandleFunc("PUT /api/bots/{id}", s.authSuper(s.handleUpdateBot))
 	mux.HandleFunc("DELETE /api/bots/{id}", s.authSuper(s.handleDeleteBot))
@@ -169,7 +170,12 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/updater/config", s.authSuper(s.handleUpdaterSaveConfig))
 	mux.HandleFunc("POST /api/updater/github", s.authSuper(s.handleUpdaterGitHub))
 	mux.HandleFunc("POST /api/updater/upload", s.authSuper(s.handleUpdaterUpload))
+	mux.HandleFunc("GET /api/backup/bot", s.authBotAdmin(s.handleDownloadBotBackup))
+	mux.HandleFunc("POST /api/backup/bot/restore", s.authBotAdmin(s.handleRestoreBotBackup))
+	mux.HandleFunc("POST /api/backup/bot/telegram", s.authBotAdmin(s.handleSendBotBackupTelegram))
 	mux.HandleFunc("GET /api/backup/db", s.authSuper(s.handleDownloadBackup))
+	mux.HandleFunc("GET /api/backup/full.zip", s.authSuper(s.handleDownloadFullBackupZip))
+	mux.HandleFunc("POST /api/backup/full/restore", s.authSuper(s.handleRestoreFullBackup))
 	mux.HandleFunc("POST /api/backup/telegram", s.authSuper(s.handleSendBackupTelegram))
 
 	// Coupons & Support Tickets (scoped to active bot)
@@ -323,21 +329,37 @@ func (s *Server) authBotAdmin(next http.HandlerFunc) http.HandlerFunc {
 // - Superadmins can switch context via X-Bot-ID header or ?bot_id= query param (defaults to Master Bot #1).
 func (s *Server) resolveBotID(r *http.Request) int64 {
 	role := r.Header.Get("X-MB-Role")
-	assigned, _ := strconv.ParseInt(r.Header.Get("X-MB-Assigned-Bot"), 10, 64)
-	if role != "superadmin" {
-		if assigned > 0 {
-			return assigned
-		}
-		return 1
-	}
+	user := r.Header.Get("X-MB-User")
 	reqStr := strings.TrimSpace(r.Header.Get("X-Bot-ID"))
 	if reqStr == "" {
 		reqStr = strings.TrimSpace(r.URL.Query().Get("bot_id"))
 	}
-	if reqID, err := strconv.ParseInt(reqStr, 10, 64); err == nil && reqID > 0 {
-		return reqID
+	reqID, _ := strconv.ParseInt(reqStr, 10, 64)
+
+	if role != "superadmin" {
+		allowed := s.store.GetAdminAllowedBotIDs(user)
+		if reqID > 0 {
+			for _, id := range allowed {
+				if id == reqID {
+					return reqID
+				}
+			}
+		}
+		if len(allowed) > 0 {
+			return allowed[0]
+		}
+		assigned, _ := strconv.ParseInt(r.Header.Get("X-MB-Assigned-Bot"), 10, 64)
+		if assigned > 0 {
+			return assigned
+		}
+		return s.store.GetDefaultBotID()
 	}
-	return 1
+	if reqID > 0 {
+		if _, err := s.store.GetBot(reqID, false); err == nil {
+			return reqID
+		}
+	}
+	return s.store.GetDefaultBotID()
 }
 
 func (s *Server) checkRateLimit(ip string) bool {
@@ -486,8 +508,11 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	tok := s.signToken(strings.TrimSpace(req.Username), role, botID, ver)
 	activeBot := botID
+	if allowed := s.store.GetAdminAllowedBotIDs(strings.TrimSpace(req.Username)); len(allowed) > 0 && role != "superadmin" {
+		activeBot = allowed[0]
+	}
 	if activeBot <= 0 {
-		activeBot = 1
+		activeBot = s.store.GetDefaultBotID()
 	}
 	s.store.AddAuditLog(activeBot, strings.TrimSpace(req.Username), "auth.login", "Web dashboard login ("+role+")", r.RemoteAddr)
 	writeJSON(w, 200, map[string]any{"ok": true, "token": tok, "username": strings.TrimSpace(req.Username), "role": role, "bot_id": activeBot})

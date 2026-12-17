@@ -1,0 +1,308 @@
+package db
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+)
+
+type BotBackupPackage struct {
+	FormatVersion int                `json:"format_version"`
+	ExportedAt    int64              `json:"exported_at"`
+	SourceBotID   int64              `json:"source_bot_id"`
+	BotName       string             `json:"bot_name"`
+	Settings      Settings           `json:"settings"`
+	Servers       []Server3XUI       `json:"servers"`
+	Categories    []Category         `json:"categories"`
+	UserGroups    []UserGroup        `json:"user_groups"`
+	Presets       []Preset           `json:"presets"`
+	Products      []Product          `json:"products"`
+	StockItems    []StockItem        `json:"stock_items"`
+	Users         []User             `json:"users"`
+	Orders        []Order            `json:"orders"`
+	Payments      []Payment          `json:"payments"`
+	Coupons       []Coupon           `json:"coupons"`
+	Tickets       []Ticket           `json:"tickets"`
+	TGAdmins      []TGAdmin          `json:"tg_admins"`
+	AdminOps      []AdminBotOperator `json:"admin_ops"`
+	GiftCards     []GiftCard         `json:"gift_cards"`
+}
+
+func (s *Store) ExportBotBackupJSON(botID int64) ([]byte, error) {
+	botID = normBotID(botID)
+	bi, err := s.GetBot(botID, false)
+	if err != nil {
+		return nil, fmt.Errorf("ربات #%d یافت نشد", botID)
+	}
+	pkg := BotBackupPackage{
+		FormatVersion: 1,
+		ExportedAt:    time.Now().Unix(),
+		SourceBotID:   botID,
+		BotName:       bi.Name,
+		Settings:      s.GetBotSettings(botID),
+	}
+	pkg.Servers, _ = s.ListServers(botID, true)
+	pkg.Categories, _ = s.ListCategories(botID, false)
+	pkg.UserGroups, _ = s.ListUserGroups(botID)
+	pkg.Presets, _ = s.ListPresets(botID)
+	pkg.Products, _ = s.ListProducts(botID, 0, false)
+	for _, p := range pkg.Products {
+		if items, ierr := s.ListStockItems(p.ID); ierr == nil {
+			pkg.StockItems = append(pkg.StockItems, items...)
+		}
+	}
+	pkg.Users, _, _ = s.ListUsers(botID, "", 10000, 0)
+	pkg.Orders, _ = s.ListOrders(botID, 0, 10000)
+	pkg.Payments, _ = s.ListPayments(botID, "", 10000)
+	pkg.Coupons, _ = s.ListCoupons(botID)
+	pkg.Tickets, _ = s.ListTickets(botID, "", 200)
+	pkg.TGAdmins, _ = s.ListTGAdmins(botID)
+	pkg.AdminOps, _ = s.ListAdminBotOperators(botID)
+	pkg.GiftCards, _ = s.ListGiftCards(botID)
+
+	return json.MarshalIndent(pkg, "", "  ")
+}
+
+func (s *Store) RestoreBotBackupJSON(botID int64, raw []byte) (map[string]int, error) {
+	botID = normBotID(botID)
+	var pkg BotBackupPackage
+	if err := json.Unmarshal(raw, &pkg); err != nil {
+		return nil, errors.New("فرمت فایل بکاپ ربات (JSON) نامعتبر است")
+	}
+	if pkg.FormatVersion <= 0 || (pkg.BotName == "" && pkg.Settings.BrandName == "") {
+		return nil, errors.New("فایل انتخاب‌شده یک بکاپ معتبر ربات MBot نیست")
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	tx, err := s.db.Begin()
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		if tx != nil {
+			_ = tx.Rollback()
+		}
+	}()
+
+	wipeStmts := []string{
+		"DELETE FROM stock_items WHERE product_id IN (SELECT id FROM products WHERE bot_id=?)",
+		"DELETE FROM servers_3xui WHERE bot_id=?",
+		"DELETE FROM categories WHERE bot_id=?",
+		"DELETE FROM user_groups WHERE bot_id=?",
+		"DELETE FROM presets WHERE bot_id=?",
+		"DELETE FROM products WHERE bot_id=?",
+		"DELETE FROM users WHERE bot_id=?",
+		"DELETE FROM orders WHERE bot_id=?",
+		"DELETE FROM payments WHERE bot_id=?",
+		"DELETE FROM coupons WHERE bot_id=?",
+		"DELETE FROM tickets WHERE bot_id=?",
+		"DELETE FROM bot_tg_admins WHERE bot_id=?",
+		"DELETE FROM admin_bot_users WHERE bot_id=?",
+		"DELETE FROM gift_cards WHERE bot_id=?",
+	}
+	for _, q := range wipeStmts {
+		if _, err := tx.Exec(q, botID); err != nil {
+			return nil, fmt.Errorf("restore wipe failed: %w", err)
+		}
+	}
+
+	counts := map[string]int{}
+	srvMap := map[int64]int64{}
+	catMap := map[int64]int64{}
+	grpMap := map[int64]int64{}
+	prodMap := map[int64]int64{}
+	ordMap := map[int64]int64{}
+	now := time.Now().Unix()
+
+	st := pkg.Settings
+	normalizeSettings(&st)
+	stBytes, _ := json.Marshal(st)
+	stEnc := s.Encrypt(string(stBytes))
+	bName := strings.TrimSpace(pkg.BotName)
+	if bName == "" {
+		bName = st.BrandName
+	}
+	if _, err := tx.Exec("UPDATE bots SET name=?, bot_token_enc=?, enabled=?, settings_enc=? WHERE id=?",
+		bName, s.Encrypt(strings.TrimSpace(st.BotToken)), b2i(st.BotEnabled), stEnc, botID); err != nil {
+		return nil, err
+	}
+
+	for _, sv := range pkg.Servers {
+		res, err := tx.Exec(`INSERT INTO servers_3xui(bot_id, name, panel_url, sub_base_url, auth_mode, username, password_enc, api_token_enc, inbounds_json, show_qr, show_details, show_link, show_flags, enabled, status, last_error, last_checked_at, created_at)
+			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			botID, sv.Name, strings.TrimRight(sv.PanelURL, "/"), strings.TrimRight(sv.SubBaseURL, "/"),
+			normAuthMode(sv.AuthMode), sv.Username, s.Encrypt(sv.Password), s.Encrypt(sv.APIToken),
+			sv.InboundsJSON, b2i(sv.ShowQR), b2i(sv.ShowDetails), b2i(sv.ShowLink), b2i(sv.ShowFlags),
+			b2i(sv.Enabled), sv.Status, sv.LastError, sv.LastCheckedAt, sv.CreatedAt)
+		if err == nil {
+			if nid, _ := res.LastInsertId(); nid > 0 {
+				srvMap[sv.ID] = nid
+				counts["servers"]++
+			}
+		}
+	}
+
+	for _, c := range pkg.Categories {
+		res, err := tx.Exec("INSERT INTO categories(bot_id, name, description, sort_order, enabled, created_at) VALUES(?,?,?,?,?,?)",
+			botID, c.Name, c.Description, c.SortOrder, b2i(c.Enabled), c.CreatedAt)
+		if err == nil {
+			if nid, _ := res.LastInsertId(); nid > 0 {
+				catMap[c.ID] = nid
+				counts["categories"]++
+			}
+		}
+	}
+
+	for _, g := range pkg.UserGroups {
+		res, err := tx.Exec("INSERT INTO user_groups(bot_id, name, color, discount_percent, default_preset_id, description, created_at) VALUES(?,?,?,?,?,?,?)",
+			botID, g.Name, g.Color, g.DiscountPercent, g.DefaultPresetID, g.Description, g.CreatedAt)
+		if err == nil {
+			if nid, _ := res.LastInsertId(); nid > 0 {
+				grpMap[g.ID] = nid
+				counts["groups"]++
+			}
+		}
+	}
+
+	for _, pr := range pkg.Presets {
+		_, err := tx.Exec(`INSERT INTO presets(bot_id, name, description, server_id, username_pattern, username_prefix,
+			allow_custom_volume, allow_custom_duration, price_per_gb_irr, price_per_day_irr, traffic_reset_policy, config_delivery_mode, ip_limit,
+			client_can_renew, client_can_add_volume, client_can_add_time, client_can_revoke_sub, client_can_reset_traffic, client_can_view_configs, created_at)
+			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			botID, pr.Name, pr.Description, srvMap[pr.ServerID], pr.UsernamePattern, pr.UsernamePrefix,
+			b2i(pr.AllowCustomVolume), b2i(pr.AllowCustomDuration), pr.PricePerGBIRR, pr.PricePerDayIRR, pr.TrafficResetPolicy, pr.ConfigDeliveryMode, pr.IPLimit,
+			b2i(pr.ClientCanRenew), b2i(pr.ClientCanAddVolume), b2i(pr.ClientCanAddTime), b2i(pr.ClientCanRevokeSub), b2i(pr.ClientCanResetTraffic), b2i(pr.ClientCanViewConfigs), pr.CreatedAt)
+		if err == nil {
+			counts["presets"]++
+		}
+	}
+
+	for _, p := range pkg.Products {
+		res, err := tx.Exec(`INSERT INTO products(bot_id, category_id, group_id, name, description, kind, server_id, inbound_ids, traffic_gb, duration_days, ip_limit, price_irr, price_usd, enabled, sort_order, created_at)
+			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			botID, catMap[p.CategoryID], grpMap[p.GroupID], p.Name, p.Description, p.Kind, srvMap[p.ServerID], p.InboundIDs,
+			p.TrafficGB, p.DurationDays, p.IPLimit, p.PriceIRR, p.PriceUSD, b2i(p.Enabled), p.SortOrder, p.CreatedAt)
+		if err == nil {
+			if nid, _ := res.LastInsertId(); nid > 0 {
+				prodMap[p.ID] = nid
+				counts["products"]++
+			}
+		}
+	}
+
+	for _, si := range pkg.StockItems {
+		newPID := prodMap[si.ProductID]
+		if newPID == 0 {
+			continue
+		}
+		_, err := tx.Exec("INSERT INTO stock_items(product_id, payload_enc, note, sold, order_id, sold_to_user, created_at, sold_at) VALUES(?,?,?,?,?,?,?,?)",
+			newPID, s.Encrypt(si.Payload), si.Note, b2i(si.Sold), 0, si.SoldToUser, si.CreatedAt, si.SoldAt)
+		if err == nil {
+			counts["stock"]++
+		}
+	}
+
+	for _, u := range pkg.Users {
+		_, err := tx.Exec(`INSERT OR REPLACE INTO users(bot_id, id, username, full_name, balance_irr, blocked, lang, group_id, rules_accepted, trial_used, referred_by, referral_earnings_irr, created_at, last_seen_at)
+			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			botID, u.ID, u.Username, u.FullName, u.BalanceIRR, b2i(u.Blocked), u.Lang, grpMap[u.GroupID],
+			b2i(u.RulesAccepted), u.TrialUsed, u.ReferredBy, u.ReferralEarningsIRR, u.CreatedAt, u.LastSeenAt)
+		if err == nil {
+			counts["users"]++
+		}
+	}
+
+	for _, o := range pkg.Orders {
+		code := o.OrderCode
+		if code == "" {
+			code = fmt.Sprintf("RST-%d-%d", botID, now)
+		}
+		res, err := tx.Exec(`INSERT OR IGNORE INTO orders(bot_id, order_code, user_id, product_id, product_name, product_kind, server_id, amount_irr, amount_usd, status, client_email, client_uuid, sub_id, sub_url, delivered_data, expires_at, created_by_admin_id, created_at)
+			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			botID, code, o.UserID, prodMap[o.ProductID], o.ProductName, o.ProductKind, srvMap[o.ServerID],
+			o.AmountIRR, o.AmountUSD, o.Status, o.ClientEmail, o.ClientUUID, o.SubID, o.SubURL, o.DeliveredData, o.ExpiresAt, o.CreatedByAdminID, o.CreatedAt)
+		if err == nil {
+			if nid, _ := res.LastInsertId(); nid > 0 {
+				ordMap[o.ID] = nid
+				counts["orders"]++
+			}
+		}
+	}
+
+	for _, p := range pkg.Payments {
+		_, err := tx.Exec(`INSERT OR IGNORE INTO payments(bot_id, ref_code, user_id, order_id, method, amount_irr, amount_usd, status, external_id, pay_url, receipt_note, admin_note, created_at, updated_at)
+			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			botID, p.RefCode, p.UserID, ordMap[p.OrderID], p.Method, p.AmountIRR, p.AmountUSD, p.Status,
+			p.ExternalID, p.PayURL, p.ReceiptNote, p.AdminNote, p.CreatedAt, p.UpdatedAt)
+		if err == nil {
+			counts["payments"]++
+		}
+	}
+
+	for _, c := range pkg.Coupons {
+		_, err := tx.Exec("INSERT OR IGNORE INTO coupons(bot_id, code, kind, value, max_uses, used_count, expires_at, enabled, created_at) VALUES(?,?,?,?,?,?,?,?,?)",
+			botID, c.Code, c.Kind, c.Value, c.MaxUses, c.UsedCount, c.ExpiresAt, b2i(c.Enabled), c.CreatedAt)
+		if err == nil {
+			counts["coupons"]++
+		}
+	}
+
+	for _, tk := range pkg.Tickets {
+		_, err := tx.Exec("INSERT INTO tickets(bot_id, user_id, subject, message, admin_reply, status, created_at, updated_at) VALUES(?,?,?,?,?,?,?,?)",
+			botID, tk.UserID, tk.Subject, tk.Message, tk.AdminReply, tk.Status, tk.CreatedAt, tk.UpdatedAt)
+		if err == nil {
+			counts["tickets"]++
+		}
+	}
+
+	for _, a := range pkg.TGAdmins {
+		_, err := tx.Exec("INSERT OR REPLACE INTO bot_tg_admins(bot_id, telegram_id, name, super_admin, can_payments, can_orders, can_users, can_broadcast, enabled, created_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
+			botID, a.TelegramID, a.Name, b2i(a.SuperAdmin), b2i(a.CanPayments), b2i(a.CanOrders), b2i(a.CanUsers), b2i(a.CanBroadcast), b2i(a.Enabled), a.CreatedAt)
+		if err == nil {
+			counts["tg_admins"]++
+		}
+	}
+
+	for _, op := range pkg.AdminOps {
+		code := strings.TrimSpace(op.ActivationCode)
+		if code == "" {
+			code = genAdminActCode()
+		}
+		_, err := tx.Exec(`INSERT OR IGNORE INTO admin_bot_users(
+			bot_id, name, panel_name, panel_url, assigned_server_id, telegram_id, email, web_admin_id, activation_code, auto_open,
+			billing_mode, balance_irr, price_per_gb_irr, price_per_day_irr, base_create_fee_irr,
+			super_admin, can_create_users, can_manage_clients,
+			can_add_volume, can_add_days, can_reset_traffic, can_rotate_creds, can_delete_clients,
+			can_payments, can_orders, can_users, can_broadcast, enabled, created_at)
+			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			botID, op.Name, op.PanelName, op.PanelURL, srvMap[op.AssignedServerID], op.TelegramID, op.Email, op.WebAdminID, code, b2i(op.AutoOpen),
+			normBillingMode(op.BillingMode), op.BalanceIRR, op.PricePerGBIRR, op.PricePerDayIRR, op.BaseCreateFeeIRR,
+			b2i(op.SuperAdmin), b2i(op.CanCreateUsers), b2i(op.CanManageClients),
+			b2i(op.CanAddVolume), b2i(op.CanAddDays), b2i(op.CanResetTraffic), b2i(op.CanRotateCreds), b2i(op.CanDeleteClients),
+			b2i(op.CanPayments), b2i(op.CanOrders), b2i(op.CanUsers), b2i(op.CanBroadcast), b2i(op.Enabled), op.CreatedAt)
+		if err == nil {
+			counts["admin_ops"]++
+		}
+	}
+
+	for _, g := range pkg.GiftCards {
+		_, err := tx.Exec("INSERT OR IGNORE INTO gift_cards(bot_id, code, amount_irr, note, used, used_by, used_at, created_at) VALUES(?,?,?,?,?,?,?,?)",
+			botID, g.Code, g.AmountIRR, g.Note, b2i(g.Used), g.UsedBy, g.UsedAt, g.CreatedAt)
+		if err == nil {
+			counts["gift_cards"]++
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	tx = nil
+	if botID == 1 {
+		_ = s.SetSettingRaw("app_settings_json", stEnc)
+	}
+	return counts, nil
+}

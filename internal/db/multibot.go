@@ -9,11 +9,69 @@ import (
 
 // ── Bots (Master + Multi-Tenant Sub-Bots) ──
 
+func (s *Store) enrichBotInstance(bi *BotInstance, tokEnc, setEnc string, withToken bool) {
+	tok := s.Decrypt(tokEnc)
+	bi.HasToken = strings.TrimSpace(tok) != ""
+	if withToken {
+		bi.BotToken = tok
+	}
+	if setEnc != "" {
+		var st Settings
+		if json.Unmarshal([]byte(s.Decrypt(setEnc)), &st) == nil {
+			if st.BrandName != "" {
+				bi.BrandName = st.BrandName
+			}
+			bi.AdminTGIDs = st.AdminIDs
+		}
+	}
+	if bi.BrandName == "" {
+		bi.BrandName = bi.Name
+	}
+	bi.WebAdminIDs = []int64{}
+	bi.WebAdminNames = []string{}
+	if rows, err := s.db.Query(`SELECT a.id, a.username FROM bot_web_admins bwa INNER JOIN admins a ON a.id = bwa.admin_id WHERE bwa.bot_id=? AND a.role <> 'superadmin' ORDER BY a.id ASC`, bi.ID); err == nil {
+		defer rows.Close()
+		for rows.Next() {
+			var aid int64
+			var uname string
+			if rows.Scan(&aid, &uname) == nil {
+				bi.WebAdminIDs = append(bi.WebAdminIDs, aid)
+				bi.WebAdminNames = append(bi.WebAdminNames, uname)
+			}
+		}
+	}
+	if len(bi.WebAdminNames) > 0 {
+		bi.OwnerAdminID = bi.WebAdminIDs[0]
+		bi.OwnerUser = strings.Join(bi.WebAdminNames, ", ")
+	}
+}
+
+func (s *Store) SetBotWebAdmins(botID int64, adminIDs []int64) {
+	botID = normBotID(botID)
+	_, _ = s.db.Exec("DELETE FROM bot_web_admins WHERE bot_id=?", botID)
+	var first int64
+	for _, aid := range adminIDs {
+		if aid <= 0 {
+			continue
+		}
+		var role string
+		if err := s.db.QueryRow("SELECT role FROM admins WHERE id=?", aid).Scan(&role); err != nil || role == "superadmin" {
+			continue
+		}
+		_, _ = s.db.Exec("INSERT OR IGNORE INTO bot_web_admins(bot_id, admin_id) VALUES(?,?)", botID, aid)
+		_, _ = s.db.Exec("UPDATE admins SET bot_id=? WHERE id=? AND bot_id<=0", botID, aid)
+		if first == 0 {
+			first = aid
+		}
+	}
+	_, _ = s.db.Exec("UPDATE bots SET owner_admin_id=? WHERE id=?", first, botID)
+}
+
 func (s *Store) ListBots(withTokens bool) ([]BotInstance, error) {
 	rows, err := s.db.Query(`SELECT b.id, b.name, b.is_master, b.owner_admin_id, COALESCE(a.username,''), b.bot_token_enc, b.bot_username, b.enabled, b.settings_enc, b.created_at,
 		(SELECT COUNT(*) FROM servers_3xui sv WHERE sv.bot_id = b.id),
 		(SELECT COUNT(*) FROM users u WHERE u.bot_id = b.id)
-		FROM bots b LEFT JOIN admins a ON a.id = b.owner_admin_id ORDER BY b.is_master DESC, b.id ASC`)
+		FROM bots b LEFT JOIN admins a ON a.id = b.owner_admin_id ORDER BY b.id ASC`)
 	if err != nil {
 		return nil, err
 	}
@@ -26,20 +84,7 @@ func (s *Store) ListBots(withTokens bool) ([]BotInstance, error) {
 		if rows.Scan(&bi.ID, &bi.Name, &isM, &bi.OwnerAdminID, &bi.OwnerUser, &tokEnc, &bi.BotUsername, &en, &setEnc, &bi.CreatedAt, &bi.ServersCount, &bi.UsersCount) == nil {
 			bi.IsMaster = isM == 1
 			bi.Enabled = en == 1
-			tok := s.Decrypt(tokEnc)
-			bi.HasToken = strings.TrimSpace(tok) != ""
-			if withTokens {
-				bi.BotToken = tok
-			}
-			if setEnc != "" {
-				var st Settings
-				if json.Unmarshal([]byte(s.Decrypt(setEnc)), &st) == nil && st.BrandName != "" {
-					bi.BrandName = st.BrandName
-				}
-			}
-			if bi.BrandName == "" {
-				bi.BrandName = bi.Name
-			}
+			s.enrichBotInstance(&bi, tokEnc, setEnc, withTokens)
 			out = append(out, bi)
 		}
 	}
@@ -60,35 +105,29 @@ func (s *Store) GetBot(id int64, withToken bool) (*BotInstance, error) {
 	}
 	bi.IsMaster = isM == 1
 	bi.Enabled = en == 1
-	tok := s.Decrypt(tokEnc)
-	bi.HasToken = strings.TrimSpace(tok) != ""
-	if withToken {
-		bi.BotToken = tok
-	}
-	if setEnc != "" {
-		var st Settings
-		if json.Unmarshal([]byte(s.Decrypt(setEnc)), &st) == nil && st.BrandName != "" {
-			bi.BrandName = st.BrandName
-		}
-	}
-	if bi.BrandName == "" {
-		bi.BrandName = bi.Name
-	}
+	s.enrichBotInstance(&bi, tokEnc, setEnc, withToken)
 	return &bi, nil
 }
 
 func (s *Store) CreateSubBot(name, botToken, brandName, adminTGIDs string, ownerAdminID int64) (int64, error) {
+	var ids []int64
+	if ownerAdminID > 0 {
+		ids = []int64{ownerAdminID}
+	}
+	return s.CreateBotWithAdmins(name, botToken, brandName, adminTGIDs, ids)
+}
+
+func (s *Store) CreateBotWithAdmins(name, botToken, brandName, adminTGIDs string, webAdminIDs []int64) (int64, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
-		return 0, errors.New("bot name is required")
+		return 0, errors.New("نام ربات الزامی است")
 	}
 	st := defaultSettings()
-	// Inherit master proxy settings for smooth connectivity inside Iran
-	masterSt := s.GetBotSettings(1)
-	st.SocksProxy = masterSt.SocksProxy
-	st.UseProxyTelegram = masterSt.UseProxyTelegram
-	st.UseProxyGitHub = masterSt.UseProxyGitHub
-	st.PublicURL = masterSt.PublicURL
+	baseSt := s.GetBotSettings(s.GetDefaultBotID())
+	st.SocksProxy = baseSt.SocksProxy
+	st.UseProxyTelegram = baseSt.UseProxyTelegram
+	st.UseProxyGitHub = baseSt.UseProxyGitHub
+	st.PublicURL = baseSt.PublicURL
 	if strings.TrimSpace(brandName) != "" {
 		st.BrandName = strings.TrimSpace(brandName)
 	} else {
@@ -99,36 +138,51 @@ func (s *Store) CreateSubBot(name, botToken, brandName, adminTGIDs string, owner
 	st.AdminIDs = strings.TrimSpace(adminTGIDs)
 	b, _ := json.Marshal(st)
 
+	var primaryOwner int64
+	if len(webAdminIDs) > 0 {
+		primaryOwner = webAdminIDs[0]
+	}
 	res, err := s.db.Exec(`INSERT INTO bots(name, is_master, owner_admin_id, bot_token_enc, bot_username, enabled, settings_enc, created_at)
 		VALUES(?, 0, ?, ?, '', ?, ?, ?)`,
-		name, ownerAdminID, s.Encrypt(st.BotToken), b2i(st.BotEnabled), s.Encrypt(string(b)), time.Now().Unix())
+		name, primaryOwner, s.Encrypt(st.BotToken), b2i(st.BotEnabled), s.Encrypt(string(b)), time.Now().Unix())
 	if err != nil {
 		return 0, err
 	}
 	newID, _ := res.LastInsertId()
-	if ownerAdminID > 0 {
-		_, _ = s.db.Exec("UPDATE admins SET bot_id=? WHERE id=? AND role <> 'superadmin'", newID, ownerAdminID)
-	}
+	s.SetBotWebAdmins(newID, webAdminIDs)
 	return newID, nil
 }
 
-func (s *Store) UpdateBotMeta(id int64, name, botToken string, ownerAdminID int64, enabled bool) error {
+func (s *Store) UpdateBotMeta(id int64, name, brandName, botToken, adminTGIDs string, webAdminIDs []int64, hasWebAdminsField bool, enabled bool) error {
 	id = normBotID(id)
 	st := s.GetBotSettings(id)
 	if strings.TrimSpace(botToken) != "" {
 		st.BotToken = strings.TrimSpace(botToken)
 	}
+	if strings.TrimSpace(brandName) != "" {
+		st.BrandName = strings.TrimSpace(brandName)
+	}
+	if adminTGIDs != "__KEEP__" {
+		st.AdminIDs = strings.TrimSpace(adminTGIDs)
+	}
 	st.BotEnabled = enabled
 	b, _ := json.Marshal(st)
+	enc := s.Encrypt(string(b))
 	if strings.TrimSpace(name) == "" {
 		name = st.BrandName
 	}
-	_, err := s.db.Exec("UPDATE bots SET name=?, owner_admin_id=?, bot_token_enc=?, enabled=?, settings_enc=? WHERE id=?",
-		strings.TrimSpace(name), ownerAdminID, s.Encrypt(st.BotToken), b2i(enabled), s.Encrypt(string(b)), id)
-	if err == nil && ownerAdminID > 0 && id > 1 {
-		_, _ = s.db.Exec("UPDATE admins SET bot_id=? WHERE id=? AND role <> 'superadmin'", id, ownerAdminID)
+	_, err := s.db.Exec("UPDATE bots SET name=?, bot_token_enc=?, enabled=?, settings_enc=? WHERE id=?",
+		strings.TrimSpace(name), s.Encrypt(st.BotToken), b2i(enabled), enc, id)
+	if err != nil {
+		return err
 	}
-	return err
+	if id == 1 {
+		_ = s.SetSettingRaw("app_settings_json", enc)
+	}
+	if hasWebAdminsField {
+		s.SetBotWebAdmins(id, webAdminIDs)
+	}
+	return nil
 }
 
 func (s *Store) UpdateBotUsername(id int64, username string) {
@@ -136,9 +190,12 @@ func (s *Store) UpdateBotUsername(id int64, username string) {
 }
 
 func (s *Store) DeleteSubBot(id int64) error {
-	if id <= 1 {
-		return errors.New("cannot delete Master Bot (#1)")
+	var total int
+	_ = s.db.QueryRow("SELECT COUNT(*) FROM bots").Scan(&total)
+	if total <= 1 {
+		return errors.New("حداقل یک ربات باید در سیستم وجود داشته باشد")
 	}
+	_, _ = s.db.Exec("DELETE FROM stock_items WHERE product_id IN (SELECT id FROM products WHERE bot_id=?)", id)
 	_, _ = s.db.Exec("DELETE FROM servers_3xui WHERE bot_id=?", id)
 	_, _ = s.db.Exec("DELETE FROM categories WHERE bot_id=?", id)
 	_, _ = s.db.Exec("DELETE FROM products WHERE bot_id=?", id)
@@ -150,8 +207,16 @@ func (s *Store) DeleteSubBot(id int64) error {
 	_, _ = s.db.Exec("DELETE FROM presets WHERE bot_id=?", id)
 	_, _ = s.db.Exec("DELETE FROM user_groups WHERE bot_id=?", id)
 	_, _ = s.db.Exec("DELETE FROM bot_tg_admins WHERE bot_id=?", id)
-	_, _ = s.db.Exec("UPDATE admins SET bot_id=1 WHERE bot_id=?", id)
-	_, err := s.db.Exec("DELETE FROM bots WHERE id=? AND is_master=0", id)
+	_, _ = s.db.Exec("DELETE FROM admin_bot_users WHERE bot_id=?", id)
+	_, _ = s.db.Exec("DELETE FROM admin_activities WHERE bot_id=?", id)
+	_, _ = s.db.Exec("DELETE FROM gift_cards WHERE bot_id=?", id)
+	_, _ = s.db.Exec("DELETE FROM audit_logs WHERE bot_id=?", id)
+	_, _ = s.db.Exec("DELETE FROM bot_web_admins WHERE bot_id=?", id)
+	_, err := s.db.Exec("DELETE FROM bots WHERE id=?", id)
+	if err == nil {
+		defID := s.GetDefaultBotID()
+		_, _ = s.db.Exec("UPDATE admins SET bot_id=? WHERE bot_id=? AND role <> 'superadmin'", defID, id)
+	}
 	return err
 }
 
