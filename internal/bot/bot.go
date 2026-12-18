@@ -1427,11 +1427,13 @@ func (b *Bot) mainMenu(u *db.User, st db.Settings, isAdmin bool) (string, [][]ma
 		}
 		items = append(items, it)
 	}
-	langLbl := "🌐 تغییر زبان / Language"
-	if b.isEn(u) {
-		langLbl = "🌐 Language / زبان"
+	if db.BoolVal(st.ShowLangBtn, true) {
+		langLbl := "🌐 تغییر زبان / Language"
+		if b.isEn(u) {
+			langLbl = "🌐 Language / زبان"
+		}
+		items = append(items, item{label: langLbl, cb: "mb:lang:pick", fullWidth: true})
 	}
-	items = append(items, item{label: langLbl, cb: "mb:lang:pick", fullWidth: true})
 	if isAdmin && !hasAdminBtn {
 		items = append(items, item{label: b.tr(u, "⚙️ پنل مدیریت ادمین", "⚙️ Admin Panel"), cb: "mb:admin", style: st.BtnAdminStyle, fullWidth: true})
 	}
