@@ -24,6 +24,18 @@ func boolBadge(v bool) string {
 	return "○ خاموش"
 }
 
+func isASCIIDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
 func (b *Bot) saveBotSettingsAndRefresh(st db.Settings) error {
 	if err := b.store.SaveBotSettings(b.botID, st); err != nil {
 		return err
@@ -203,6 +215,10 @@ func (b *Bot) handleAdminSettingsCallback(token string, u *db.User, msgID int64,
 		_ = b.saveBotSettingsAndRefresh(st)
 		b.showAdminPriceMenu(token, uid, msgID, st)
 
+	// ── Premium Custom Emoji ID Extractor ──
+	case data == "ab:set:emoid":
+		b.promptAdminSettingInput(token, uid, msgID, "emo_extract", "", 0)
+
 	// ── Text Edit Prompts ──
 	case strings.HasPrefix(data, "ab:set:edit:"):
 		key := strings.TrimPrefix(data, "ab:set:edit:")
@@ -238,6 +254,9 @@ func (b *Bot) showAdminSettingsHub(token string, uid, msgID int64, st db.Setting
 		},
 		[]map[string]string{
 			btn("💰 قیمت‌گذاری سرویس دلخواه", "ab:set:price"),
+			btn("💎 استخراج ID ایموجی پریمیوم", "ab:set:emoid"),
+		},
+		[]map[string]string{
 			btn("‹ منوی ربات ادمین", "ab:home"),
 		},
 	)
@@ -293,6 +312,7 @@ func (b *Bot) showAdminBtnsList(token string, uid, msgID int64, scope string, st
 			btnS("➕ افزودن دکمه جدید", "ab:set:btnadd:"+scope, "success", colOn),
 			btn("↺ پیش‌فرض", "ab:set:btnrst:"+scope),
 		},
+		[]map[string]string{btn("💎 استخراج ID ایموجی پریمیوم", "ab:set:emoid")},
 		[]map[string]string{btn("‹ تنظیمات ربات‌ها", "ab:set"), btn("‹ منوی اصلی ادمین", "ab:home")},
 	)
 	b.render(token, uid, msgID, b.formatCard(st, title, []string{
@@ -313,17 +333,23 @@ func (b *Bot) showAdminBtnDetail(token string, uid, msgID int64, scope string, i
 	if colName == "" {
 		colName = "عادی"
 	}
+	cemoDisp := strings.TrimSpace(mb.CustomEmojiID)
+	if cemoDisp == "" {
+		cemoDisp = "تنظیم نشده"
+	}
 	lines := []string{
 		fmt.Sprintf("▪ عنوان: <b>%s</b>", esc(mb.Label)),
 		fmt.Sprintf("▪ آیکون: <code>%s</code> | عملگر: <code>%s</code>", esc(mb.Icon), esc(mb.Action)),
+		fmt.Sprintf("▪ ایموجی پریمیوم (ID): <code>%s</code>", esc(cemoDisp)),
 		fmt.Sprintf("▪ رنگ: <code>%s</code> | تمام‌عرض: <b>%s</b>", esc(colName), boolBadge(mb.FullWidth)),
 		fmt.Sprintf("▪ وضعیت: <b>%s</b>", boolBadge(mb.Enabled)),
 	}
 	p := fmt.Sprintf("ab:set:btnact:%s:%d:", scope, idx)
 	kb := [][]map[string]string{
 		{btn("✏️ تغییر عنوان", p+"label"), btn("✨ تغییر آیکون", p+"icon")},
-		{btn("🎨 تغییر رنگ ("+colName+")", p+"color"), btn("⚡ تغییر عملگر", p+"action")},
-		{btn(boolBadge(mb.Enabled), p+"toggle"), btn("↔ تمام‌عرض: "+boolBadge(mb.FullWidth), p+"fw")},
+		{btnS("💎 ایموجی پریمیوم", p+"cemo", "primary", colOn), btn("🎨 رنگ ("+colName+")", p+"color")},
+		{btn("⚡ تغییر عملگر", p+"action"), btn(boolBadge(mb.Enabled), p+"toggle")},
+		{btn("↔ تمام‌عرض: "+boolBadge(mb.FullWidth), p+"fw")},
 		{btn("⬆ جابه‌جایی بالا", p+"up"), btn("⬇ جابه‌جایی پایین", p+"down")},
 		{btnS("🗑 حذف دکمه", p+"del", "danger", colOn), btn("‹ لیست دکمه‌ها", "ab:set:btns:"+scope)},
 	}
@@ -401,6 +427,8 @@ func (b *Bot) execAdminBtnAction(token string, uid, msgID int64, scope string, i
 		b.promptAdminSettingInput(token, uid, msgID, "btn_label", scope, idx)
 	case "icon":
 		b.promptAdminSettingInput(token, uid, msgID, "btn_icon", scope, idx)
+	case "cemo":
+		b.promptAdminSettingInput(token, uid, msgID, "btn_cemo", scope, idx)
 	}
 }
 
@@ -505,7 +533,9 @@ func (b *Bot) showAdminPriceMenu(token string, uid, msgID int64, st db.Settings)
 func (b *Bot) promptAdminSettingInput(token string, uid, msgID int64, key, scope string, idx int) {
 	prompts := map[string]string{
 		"btn_label":   "عنوان جدید دکمه را ارسال کنید:",
-		"btn_icon":    "آیکون (ایموجی) جدید دکمه را ارسال کنید (یا <code>-</code> برای حذف آیکون):",
+		"btn_icon":    "آیکون (ایموجی ساده یا پریمیوم) جدید دکمه را ارسال کنید (یا <code>-</code> برای حذف آیکون).\n<i>اگر ایموجی پریمیوم بفرستید، شناسه‌اش به‌صورت خودکار استخراج و ذخیره می‌شود.</i>",
+		"btn_cemo":    "یک <b>ایموجی پریمیوم تلگرام</b> مستقیماً در چت بفرستید تا <code>custom_emoji_id</code> آن خودکار استخراج و روی دکمه ذخیره شود.\nهمچنین می‌توانید شناسه عددی را ارسال کنید یا <code>-</code> بفرستید تا حذف شود.\n<i>نکته تلگرام: برای نمایش ایموجی پریمیوم روی دکمه‌های ربات، اکانت سازنده ربات باید Telegram Premium داشته باشد (یا ربات یوزرنیم کلکسیونی Fragment داشته باشد).</i>",
+		"emo_extract": "یک یا چند <b>ایموجی پریمیوم تلگرام</b> را در چت ارسال کنید تا شناسه عددی (<code>custom_emoji_id</code>) هر کدام برای استفاده در پنل وب یا مینی‌اپ نمایش داده شود.\n<i>برای خروج، روی دکمه بازگشت زیر بزنید.</i>",
 		"brand":       "نام برند جدید را ارسال کنید:",
 		"support":     "آیدی پشتیبانی (مثلاً <code>@support</code>) را ارسال کنید:",
 		"placeholder": "متن کادر تایپ پایین تلگرام (Placeholder) را ارسال کنید:",
@@ -532,7 +562,7 @@ func (b *Bot) promptAdminSettingInput(token string, uid, msgID int64, key, scope
 	b.render(token, uid, msgID, "<b>✏️ ویرایش تنظیم</b>\n────────────────────\n"+msg, [][]map[string]string{{btn("× انصراف", "ab:set")}})
 }
 
-func (b *Bot) handleAdminSettingsWizardInput(token string, u *db.User, w *adminWizard, text string, op *db.AdminBotOperator, st db.Settings) {
+func (b *Bot) handleAdminSettingsWizardInput(token string, u *db.User, w *adminWizard, text string, customEmoIDs []string, op *db.AdminBotOperator, st db.Settings) {
 	uid := u.ID
 	val := strings.TrimSpace(text)
 	b.setAdminWiz(uid, nil)
@@ -550,13 +580,63 @@ func (b *Bot) handleAdminSettingsWizardInput(token string, u *db.User, w *adminW
 		btns := b.getBtnsByScope(w.SetScope, st)
 		if w.SetIdx >= 0 && w.SetIdx < len(btns) {
 			if val == "-" {
-				val = ""
+				btns[w.SetIdx].Icon = ""
+				btns[w.SetIdx].ShowIcon = false
+			} else {
+				btns[w.SetIdx].Icon = val
+				btns[w.SetIdx].ShowIcon = val != ""
+				if len(customEmoIDs) > 0 {
+					btns[w.SetIdx].CustomEmojiID = customEmoIDs[0]
+				}
 			}
-			btns[w.SetIdx].Icon = val
-			btns[w.SetIdx].ShowIcon = val != ""
 			st = b.saveBtnsByScope(w.SetScope, btns, st)
 		}
 		b.showAdminBtnDetail(token, uid, w.MenuMsgID, w.SetScope, w.SetIdx, st)
+	case "btn_cemo":
+		btns := b.getBtnsByScope(w.SetScope, st)
+		if w.SetIdx >= 0 && w.SetIdx < len(btns) {
+			cleanNum := normalizeDigits(val)
+			switch {
+			case val == "-":
+				btns[w.SetIdx].CustomEmojiID = ""
+				st = b.saveBtnsByScope(w.SetScope, btns, st)
+				b.showAdminBtnDetail(token, uid, w.MenuMsgID, w.SetScope, w.SetIdx, st)
+				return
+			case len(customEmoIDs) > 0:
+				btns[w.SetIdx].CustomEmojiID = customEmoIDs[0]
+				st = b.saveBtnsByScope(w.SetScope, btns, st)
+				b.showAdminBtnDetail(token, uid, w.MenuMsgID, w.SetScope, w.SetIdx, st)
+				return
+			case isASCIIDigits(cleanNum) && len(cleanNum) >= 8:
+				btns[w.SetIdx].CustomEmojiID = cleanNum
+				st = b.saveBtnsByScope(w.SetScope, btns, st)
+				b.showAdminBtnDetail(token, uid, w.MenuMsgID, w.SetScope, w.SetIdx, st)
+				return
+			default:
+				b.setAdminWiz(uid, w)
+				b.render(token, uid, w.MenuMsgID,
+					"✕ ایموجی پریمیوم یا شناسه عددی معتبر دریافت نشد.\nلطفاً یک <b>ایموجی پریمیوم تلگرام</b> مستقیماً بفرستید، شناسه عددی (حداقل ۸ رقم) ارسال کنید یا <code>-</code> بزنید:",
+					[][]map[string]string{{btn("× انصراف", fmt.Sprintf("ab:set:btnsel:%s:%d", w.SetScope, w.SetIdx))}})
+				return
+			}
+		}
+		b.showAdminBtnsList(token, uid, w.MenuMsgID, w.SetScope, st)
+	case "emo_extract":
+		// Keep wizard open so admin can extract multiple Premium emoji IDs in a row
+		b.setAdminWiz(uid, w)
+		if len(customEmoIDs) == 0 {
+			b.render(token, uid, 0,
+				"✕ ایموجی پریمیوم (<code>custom_emoji</code>) در پیام شما پیدا نشد.\n<i>ایموجی‌های استاندارد شناسه عددی ندارند؛ فقط ایموجی‌های Telegram Premium دارای ID هستند.</i>",
+				[][]map[string]string{{btn("‹ بازگشت به تنظیمات", "ab:set")}})
+			return
+		}
+		lines := []string{fmt.Sprintf("✓ تعداد <b>%d</b> شناسه ایموجی پریمیوم استخراج شد (برای کپی لمس کنید):", len(customEmoIDs))}
+		for i, id := range customEmoIDs {
+			lines = append(lines, fmt.Sprintf("%d. <code>%s</code>", i+1, id))
+		}
+		lines = append(lines, "<i>می‌توانید ایموجی بعدی را بفرستید یا بازگردید.</i>")
+		b.render(token, uid, 0, b.formatCard(st, "شناسه ایموجی پریمیوم", lines),
+			[][]map[string]string{{btn("‹ بازگشت به تنظیمات", "ab:set")}})
 	case "brand":
 		if val != "" {
 			st.BrandName = val

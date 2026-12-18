@@ -703,7 +703,7 @@ func (b *Bot) handleAdminBotCallback(token string, u *db.User, msgID int64, data
 	return true
 }
 
-func (b *Bot) handleAdminWizardInput(token string, u *db.User, userMsgID int64, w *adminWizard, text string, op *db.AdminBotOperator, st db.Settings) {
+func (b *Bot) handleAdminWizardInput(token string, u *db.User, userMsgID int64, w *adminWizard, text string, customEmoIDs []string, op *db.AdminBotOperator, st db.Settings) {
 	uid := u.ID
 	colOn := db.BoolVal(st.ColoredButtons, true)
 
@@ -766,7 +766,7 @@ func (b *Bot) handleAdminWizardInput(token string, u *db.User, userMsgID int64, 
 		b.adminActionAddDays(token, uid, w.MenuMsgID, days, op, st)
 
 	case "adm_set_val":
-		b.handleAdminSettingsWizardInput(token, u, w, text, op, st)
+		b.handleAdminSettingsWizardInput(token, u, w, text, customEmoIDs, op, st)
 
 	default:
 		b.setAdminWiz(uid, nil)

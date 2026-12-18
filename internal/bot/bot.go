@@ -147,6 +147,9 @@ func (b *Bot) splitInlineToReply(chatID int64, kb [][]map[string]string) (replyK
 			if st := cell["style"]; st != "" {
 				rBtn["style"] = st
 			}
+			if ce := cell["icon_custom_emoji_id"]; ce != "" {
+				rBtn["icon_custom_emoji_id"] = ce
+			}
 			rRow = append(rRow, rBtn)
 			actMap[txt] = cb
 		}
@@ -420,8 +423,15 @@ func (b *Bot) sendPhotoKB(token string, chatID int64, filename string, pngBytes 
 	}
 	mid, err := b.sendPhotoMarkup(token, chatID, filename, pngBytes, caption, rm)
 	if err != nil && len(kb) > 0 {
-		if plain, had := stripKBStyles(kb); had {
-			return b.sendPhotoMarkup(token, chatID, filename, pngBytes, caption, map[string]any{"inline_keyboard": marshalKeyboard(plain)})
+		if noEmo, hadEmo := stripCustomEmojisOnly(kb); hadEmo {
+			log.Printf("[bot#%d] sendPhoto custom_emoji rejected (chat=%d): %v — retrying without icon_custom_emoji_id", b.botID, chatID, err)
+			mid, err = b.sendPhotoMarkup(token, chatID, filename, pngBytes, caption, map[string]any{"inline_keyboard": marshalKeyboard(noEmo)})
+		}
+		if err != nil {
+			if plain, had := stripKBStyles(kb); had {
+				log.Printf("[bot#%d] sendPhoto style/emoji rejected (chat=%d): %v — retrying plain keyboard", b.botID, chatID, err)
+				return b.sendPhotoMarkup(token, chatID, filename, pngBytes, caption, map[string]any{"inline_keyboard": marshalKeyboard(plain)})
+			}
 		}
 	}
 	return mid, err
@@ -442,9 +452,17 @@ func (b *Bot) editCaptionKB(token string, chatID, msgID int64, caption string, k
 	}
 	_, _, err := b.tgAPI(token, "editMessageCaption", p, 15*time.Second)
 	if err != nil && len(kb) > 0 {
-		if plain, had := stripKBStyles(kb); had {
-			p["reply_markup"] = map[string]any{"inline_keyboard": marshalKeyboard(plain)}
+		if noEmo, hadEmo := stripCustomEmojisOnly(kb); hadEmo {
+			log.Printf("[bot#%d] editMessageCaption custom_emoji rejected (chat=%d): %v — retrying without icon_custom_emoji_id", b.botID, chatID, err)
+			p["reply_markup"] = map[string]any{"inline_keyboard": marshalKeyboard(noEmo)}
 			_, _, err = b.tgAPI(token, "editMessageCaption", p, 15*time.Second)
+		}
+		if err != nil {
+			if plain, had := stripKBStyles(kb); had {
+				log.Printf("[bot#%d] editMessageCaption style/emoji rejected (chat=%d): %v — retrying plain keyboard", b.botID, chatID, err)
+				p["reply_markup"] = map[string]any{"inline_keyboard": marshalKeyboard(plain)}
+				_, _, err = b.tgAPI(token, "editMessageCaption", p, 15*time.Second)
+			}
 		}
 	}
 	return err == nil || strings.Contains(strings.ToLower(err.Error()), "message is not modified")
@@ -558,6 +576,27 @@ func (b *Bot) formatCard(st db.Settings, title string, lines []string) string {
 	}
 }
 
+func stripCustomEmojisOnly(kb [][]map[string]string) ([][]map[string]string, bool) {
+	hadEmo := false
+	out := make([][]map[string]string, len(kb))
+	for i, row := range kb {
+		nr := make([]map[string]string, len(row))
+		for j, m := range row {
+			cm := make(map[string]string, len(m))
+			for k, v := range m {
+				if k == "icon_custom_emoji_id" {
+					hadEmo = true
+					continue
+				}
+				cm[k] = v
+			}
+			nr[j] = cm
+		}
+		out[i] = nr
+	}
+	return out, hadEmo
+}
+
 func stripKBStyles(kb [][]map[string]string) ([][]map[string]string, bool) {
 	hadStyle := false
 	out := make([][]map[string]string, len(kb))
@@ -579,6 +618,45 @@ func stripKBStyles(kb [][]map[string]string) ([][]map[string]string, bool) {
 	return out, hadStyle
 }
 
+// extractCustomEmojiIDs collects unique custom_emoji_id strings from Telegram message entities/caption_entities.
+func extractCustomEmojiIDs(msg map[string]any) []string {
+	if msg == nil {
+		return nil
+	}
+	var out []string
+	seen := map[string]bool{}
+	scan := func(key string) {
+		arr, ok := msg[key].([]any)
+		if !ok {
+			return
+		}
+		for _, raw := range arr {
+			em, ok := raw.(map[string]any)
+			if !ok {
+				continue
+			}
+			tp, _ := em["type"].(string)
+			if tp != "custom_emoji" {
+				continue
+			}
+			id := ""
+			switch v := em["custom_emoji_id"].(type) {
+			case string:
+				id = strings.TrimSpace(v)
+			case float64:
+				id = fmt.Sprintf("%.0f", v)
+			}
+			if id != "" && !seen[id] {
+				seen[id] = true
+				out = append(out, id)
+			}
+		}
+	}
+	scan("entities")
+	scan("caption_entities")
+	return out
+}
+
 func (b *Bot) sendKB(token string, chatID int64, html string, kb [][]map[string]string) int64 {
 	return b.sendKBEff(token, chatID, html, kb, "")
 }
@@ -598,19 +676,24 @@ func (b *Bot) sendKBEff(token string, chatID int64, html string, kb [][]map[stri
 	}
 	res, _, err := b.tgAPI(token, "sendMessage", p, 15*time.Second)
 	if err != nil {
-		retry := false
 		if _, hasEff := p["message_effect_id"]; hasEff {
+			log.Printf("[bot#%d] sendMessage effect rejected (chat=%d): %v — retrying without message_effect_id", b.botID, chatID, err)
 			delete(p, "message_effect_id")
-			retry = true
+			res, _, err = b.tgAPI(token, "sendMessage", p, 15*time.Second)
 		}
-		if len(kb) > 0 {
-			if plain, had := stripKBStyles(kb); had {
-				p["reply_markup"] = map[string]any{"inline_keyboard": marshalKeyboard(plain)}
-				retry = true
+		if err != nil && len(kb) > 0 {
+			if noEmo, hadEmo := stripCustomEmojisOnly(kb); hadEmo {
+				log.Printf("[bot#%d] sendMessage inline custom_emoji rejected (chat=%d): %v — retrying without icon_custom_emoji_id", b.botID, chatID, err)
+				p["reply_markup"] = map[string]any{"inline_keyboard": marshalKeyboard(noEmo)}
+				res, _, err = b.tgAPI(token, "sendMessage", p, 15*time.Second)
 			}
 		}
-		if retry {
-			res, _, err = b.tgAPI(token, "sendMessage", p, 15*time.Second)
+		if err != nil && len(kb) > 0 {
+			if plain, had := stripKBStyles(kb); had {
+				log.Printf("[bot#%d] sendMessage inline style/emoji rejected (chat=%d): %v — retrying plain keyboard", b.botID, chatID, err)
+				p["reply_markup"] = map[string]any{"inline_keyboard": marshalKeyboard(plain)}
+				res, _, err = b.tgAPI(token, "sendMessage", p, 15*time.Second)
+			}
 		}
 	}
 	if err != nil {
@@ -654,19 +737,24 @@ func (b *Bot) sendReplyKBEff(token string, chatID int64, html string, kb [][]map
 	}
 	res, _, err := b.tgAPI(token, "sendMessage", p, 15*time.Second)
 	if err != nil {
-		retry := false
 		if _, hasEff := p["message_effect_id"]; hasEff {
+			log.Printf("[bot#%d] sendReplyKB effect rejected (chat=%d): %v — retrying without message_effect_id", b.botID, chatID, err)
 			delete(p, "message_effect_id")
-			retry = true
+			res, _, err = b.tgAPI(token, "sendMessage", p, 15*time.Second)
 		}
-		if len(kb) > 0 {
-			if plain, had := stripKBStyles(kb); had {
-				p["reply_markup"] = b.buildReplyMarkup(plain, placeholder)
-				retry = true
+		if err != nil && len(kb) > 0 {
+			if noEmo, hadEmo := stripCustomEmojisOnly(kb); hadEmo {
+				log.Printf("[bot#%d] sendReplyKB custom_emoji rejected (chat=%d): %v — retrying without icon_custom_emoji_id", b.botID, chatID, err)
+				p["reply_markup"] = b.buildReplyMarkup(noEmo, placeholder)
+				res, _, err = b.tgAPI(token, "sendMessage", p, 15*time.Second)
 			}
 		}
-		if retry {
-			res, _, err = b.tgAPI(token, "sendMessage", p, 15*time.Second)
+		if err != nil && len(kb) > 0 {
+			if plain, had := stripKBStyles(kb); had {
+				log.Printf("[bot#%d] sendReplyKB style/emoji rejected (chat=%d): %v — retrying plain keyboard", b.botID, chatID, err)
+				p["reply_markup"] = b.buildReplyMarkup(plain, placeholder)
+				res, _, err = b.tgAPI(token, "sendMessage", p, 15*time.Second)
+			}
 		}
 	}
 	if err != nil {
@@ -761,9 +849,17 @@ func (b *Bot) render(token string, chatID, msgID int64, html string, kb [][]map[
 		}
 		_, _, err := b.tgAPI(token, "editMessageText", p, 15*time.Second)
 		if err != nil && len(kb) > 0 {
-			if plain, had := stripKBStyles(kb); had {
-				p["reply_markup"] = map[string]any{"inline_keyboard": marshalKeyboard(plain)}
+			if noEmo, hadEmo := stripCustomEmojisOnly(kb); hadEmo {
+				log.Printf("[bot#%d] editMessageText custom_emoji rejected (chat=%d): %v — retrying without icon_custom_emoji_id", b.botID, chatID, err)
+				p["reply_markup"] = map[string]any{"inline_keyboard": marshalKeyboard(noEmo)}
 				_, _, err = b.tgAPI(token, "editMessageText", p, 15*time.Second)
+			}
+			if err != nil {
+				if plain, had := stripKBStyles(kb); had {
+					log.Printf("[bot#%d] editMessageText style/emoji rejected (chat=%d): %v — retrying plain keyboard", b.botID, chatID, err)
+					p["reply_markup"] = map[string]any{"inline_keyboard": marshalKeyboard(plain)}
+					_, _, err = b.tgAPI(token, "editMessageText", p, 15*time.Second)
+				}
 			}
 		}
 		if err == nil || strings.Contains(strings.ToLower(err.Error()), "message is not modified") {
@@ -1505,11 +1601,19 @@ func (b *Bot) sendMainMenu(token string, u *db.User, msgID int64, st db.Settings
 		b.setReplyMap(u.ID, nil)
 		if len(banner) > 0 && len([]rune(hdr)) <= 1000 {
 			rm := b.buildReplyMarkup(replyKB, st.InputPlaceholder)
-			if _, err := b.sendPhotoMarkup(token, u.ID, "welcome.jpg", banner, hdr, rm); err == nil {
+			_, err := b.sendPhotoMarkup(token, u.ID, "welcome.jpg", banner, hdr, rm)
+			if err == nil {
 				return
 			}
+			if noEmo, hadEmo := stripCustomEmojisOnly(replyKB); hadEmo {
+				log.Printf("[bot#%d] welcome reply photo custom_emoji rejected (chat=%d): %v — retrying without icon_custom_emoji_id", b.botID, u.ID, err)
+				if _, err = b.sendPhotoMarkup(token, u.ID, "welcome.jpg", banner, hdr, b.buildReplyMarkup(noEmo, st.InputPlaceholder)); err == nil {
+					return
+				}
+			}
 			if plain, had := stripKBStyles(replyKB); had {
-				if _, err := b.sendPhotoMarkup(token, u.ID, "welcome.jpg", banner, hdr, b.buildReplyMarkup(plain, st.InputPlaceholder)); err == nil {
+				log.Printf("[bot#%d] welcome reply photo style/emoji rejected (chat=%d): %v — retrying plain keyboard", b.botID, u.ID, err)
+				if _, err = b.sendPhotoMarkup(token, u.ID, "welcome.jpg", banner, hdr, b.buildReplyMarkup(plain, st.InputPlaceholder)); err == nil {
 					return
 				}
 			}
@@ -1525,11 +1629,19 @@ func (b *Bot) sendMainMenu(token string, u *db.User, msgID int64, st db.Settings
 	if st.MenuMode == "hybrid" && msgID == 0 {
 		b.sendReplyKB(token, u.ID, fmt.Sprintf("<b>%s</b> · منوی سریع فعال شد ▾", esc(st.BrandName)), replyKB, st.InputPlaceholder)
 		if len(banner) > 0 && len([]rune(hdr)) <= 1000 {
-			if _, err := b.sendPhotoMarkup(token, u.ID, "welcome.jpg", banner, hdr, map[string]any{"inline_keyboard": marshalKeyboard(inlineKB)}); err == nil {
+			_, err := b.sendPhotoMarkup(token, u.ID, "welcome.jpg", banner, hdr, map[string]any{"inline_keyboard": marshalKeyboard(inlineKB)})
+			if err == nil {
 				return
 			}
+			if noEmo, hadEmo := stripCustomEmojisOnly(inlineKB); hadEmo {
+				log.Printf("[bot#%d] welcome hybrid photo custom_emoji rejected (chat=%d): %v — retrying without icon_custom_emoji_id", b.botID, u.ID, err)
+				if _, err = b.sendPhotoMarkup(token, u.ID, "welcome.jpg", banner, hdr, map[string]any{"inline_keyboard": marshalKeyboard(noEmo)}); err == nil {
+					return
+				}
+			}
 			if plain, had := stripKBStyles(inlineKB); had {
-				if _, err := b.sendPhotoMarkup(token, u.ID, "welcome.jpg", banner, hdr, map[string]any{"inline_keyboard": marshalKeyboard(plain)}); err == nil {
+				log.Printf("[bot#%d] welcome hybrid photo style/emoji rejected (chat=%d): %v — retrying plain keyboard", b.botID, u.ID, err)
+				if _, err = b.sendPhotoMarkup(token, u.ID, "welcome.jpg", banner, hdr, map[string]any{"inline_keyboard": marshalKeyboard(plain)}); err == nil {
 					return
 				}
 			}
@@ -1539,11 +1651,19 @@ func (b *Bot) sendMainMenu(token string, u *db.User, msgID int64, st db.Settings
 	}
 
 	if len(banner) > 0 && len([]rune(hdr)) <= 1000 {
-		if _, err := b.sendPhotoMarkup(token, u.ID, "welcome.jpg", banner, hdr, map[string]any{"inline_keyboard": marshalKeyboard(inlineKB)}); err == nil {
+		_, err := b.sendPhotoMarkup(token, u.ID, "welcome.jpg", banner, hdr, map[string]any{"inline_keyboard": marshalKeyboard(inlineKB)})
+		if err == nil {
 			return
 		}
+		if noEmo, hadEmo := stripCustomEmojisOnly(inlineKB); hadEmo {
+			log.Printf("[bot#%d] welcome inline photo custom_emoji rejected (chat=%d): %v — retrying without icon_custom_emoji_id", b.botID, u.ID, err)
+			if _, err = b.sendPhotoMarkup(token, u.ID, "welcome.jpg", banner, hdr, map[string]any{"inline_keyboard": marshalKeyboard(noEmo)}); err == nil {
+				return
+			}
+		}
 		if plain, had := stripKBStyles(inlineKB); had {
-			if _, err := b.sendPhotoMarkup(token, u.ID, "welcome.jpg", banner, hdr, map[string]any{"inline_keyboard": marshalKeyboard(plain)}); err == nil {
+			log.Printf("[bot#%d] welcome inline photo style/emoji rejected (chat=%d): %v — retrying plain keyboard", b.botID, u.ID, err)
+			if _, err = b.sendPhotoMarkup(token, u.ID, "welcome.jpg", banner, hdr, map[string]any{"inline_keyboard": marshalKeyboard(plain)}); err == nil {
 				return
 			}
 		}
@@ -1722,6 +1842,7 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 	caption, _ := msg["caption"].(string)
 	_, hasPhoto := msg["photo"]
 	text = strings.TrimSpace(text)
+	customEmoIDs := extractCustomEmojiIDs(msg)
 
 	if strings.HasPrefix(strings.ToLower(text), "/start ") {
 		arg := strings.TrimSpace(text[7:])
@@ -1865,7 +1986,7 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 			return
 		}
 		if aw := b.getAdminWiz(uid); aw != nil {
-			b.handleAdminWizardInput(token, u, userMsgID, aw, text, admOp, st)
+			b.handleAdminWizardInput(token, u, userMsgID, aw, text, customEmoIDs, admOp, st)
 			return
 		}
 		if active := b.getState(uid); active != nil {
@@ -1988,7 +2109,7 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 
 	if aw := b.getAdminWiz(uid); aw != nil {
 		if admOp, ok := b.resolveAdminOperator(uid, st); ok {
-			b.handleAdminWizardInput(token, u, userMsgID, aw, text, admOp, st)
+			b.handleAdminWizardInput(token, u, userMsgID, aw, text, customEmoIDs, admOp, st)
 			return
 		}
 	}
@@ -3541,11 +3662,19 @@ func (b *Bot) showOrderDetail(token string, uid, msgID, oid int64, refresh bool)
 				replyKB, _ := b.splitInlineToReply(uid, kb)
 				if len([]rune(txt)) <= 1000 {
 					rm := b.buildReplyMarkup(replyKB, st.InputPlaceholder)
-					if _, serr := b.sendPhotoMarkup(token, uid, "qrcode.png", pngBytes, txt, rm); serr == nil {
+					_, serr := b.sendPhotoMarkup(token, uid, "qrcode.png", pngBytes, txt, rm)
+					if serr == nil {
 						return
 					}
+					if noEmo, hadEmo := stripCustomEmojisOnly(replyKB); hadEmo {
+						log.Printf("[bot#%d] qr reply photo custom_emoji rejected (chat=%d): %v — retrying without icon_custom_emoji_id", b.botID, uid, serr)
+						if _, serr = b.sendPhotoMarkup(token, uid, "qrcode.png", pngBytes, txt, b.buildReplyMarkup(noEmo, st.InputPlaceholder)); serr == nil {
+							return
+						}
+					}
 					if plain, had := stripKBStyles(replyKB); had {
-						if _, serr := b.sendPhotoMarkup(token, uid, "qrcode.png", pngBytes, txt, b.buildReplyMarkup(plain, st.InputPlaceholder)); serr == nil {
+						log.Printf("[bot#%d] qr reply photo style/emoji rejected (chat=%d): %v — retrying plain keyboard", b.botID, uid, serr)
+						if _, serr = b.sendPhotoMarkup(token, uid, "qrcode.png", pngBytes, txt, b.buildReplyMarkup(plain, st.InputPlaceholder)); serr == nil {
 							return
 						}
 					}
