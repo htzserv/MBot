@@ -219,7 +219,7 @@ button, input, select { font-family: inherit; color: inherit; }
       <div class="logo-sq">M</div>
       <div>
         <div style="font-weight:800;font-size:16px;" id="au-brand">MBot Web App</div>
-        <div class="mono" style="font-size:11px;color:var(--mut);" id="au-ver">v0.7.2.2</div>
+        <div class="mono" style="font-size:11px;color:var(--mut);" id="au-ver">v0.7.2.3</div>
       </div>
     </div>
     <form id="au-form" onsubmit="event.preventDefault(); doLogin();">
@@ -252,7 +252,7 @@ button, input, select { font-family: inherit; color: inherit; }
       <div class="logo-sq">M</div>
       <div style="min-width:0;">
         <div class="top-title" id="top-brand">MBot</div>
-        <div class="top-sub mono" id="top-sub">v0.7.2.2</div>
+        <div class="top-sub mono" id="top-sub">v0.7.2.3</div>
       </div>
     </div>
     <div class="top-act">
@@ -816,7 +816,7 @@ async function loadHome() {
   const r = await api('/api/overview');
   if (!r.ok) return;
   const s = r.stats || {};
-  $('top-sub').textContent = 'v' + (r.version || '0.7.2.2');
+  $('top-sub').textContent = 'v' + (r.version || '0.7.2.3');
   $('k-srvs').textContent = `${s.servers_online || 0} / ${s.servers_total || 0}`;
   $('k-ords').textContent = fmt(s.orders_active);
   $('k-usrs').textContent = fmt(s.users_total);
