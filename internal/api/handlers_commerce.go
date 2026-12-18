@@ -190,6 +190,10 @@ func (s *Server) handleRejectPayment(w http.ResponseWriter, r *http.Request) {
 		fail(w, 404, "payment not found")
 		return
 	}
+	if pay.Status == "paid" {
+		fail(w, http.StatusBadRequest, "این تراکنش قبلاً تایید و پرداخت شده است")
+		return
+	}
 	_ = s.store.RejectPayment(id, strings.TrimSpace(req.Note))
 	s.bots.SendMessage(pay.BotID, pay.UserID, fmt.Sprintf("× پرداخت شما با کد <code>%s</code> توسط مدیریت رد شد.", pay.RefCode))
 	writeJSON(w, 200, map[string]any{"ok": true})

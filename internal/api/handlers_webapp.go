@@ -9,8 +9,18 @@ import (
 
 	"github.com/htzserv/MBot/internal/db"
 	"github.com/htzserv/MBot/internal/fulfill"
+	"github.com/htzserv/MBot/internal/netutil"
 	"github.com/htzserv/MBot/internal/xui"
 )
+
+func (s *Server) activeSocksProxy(botID int64) string {
+	st := s.store.GetBotSettings(botID)
+	px := strings.TrimSpace(st.SocksProxy)
+	if px != "" && netutil.IsProxyReachable(px) {
+		return px
+	}
+	return ""
+}
 
 func (s *Server) handleWebAppCreateClient(w http.ResponseWriter, r *http.Request) {
 	botID := s.resolveBotID(r)
@@ -65,6 +75,14 @@ func (s *Server) handleWebAppCreateClient(w http.ResponseWriter, r *http.Request
 	cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
 	created, cerr := cli.AddClientToInboundsFull(inbIDs, email, totalBytes, dur, 0, resetDays, "WebApp by "+actor)
 	if cerr != nil {
+		if px := s.activeSocksProxy(botID); px != "" {
+			cliPx := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, px)
+			if c2, err2 := cliPx.AddClientToInboundsFull(inbIDs, email, totalBytes, dur, 0, resetDays, "WebApp by "+actor); err2 == nil {
+				created, cerr = c2, nil
+			}
+		}
+	}
+	if cerr != nil {
 		fail(w, http.StatusBadGateway, cerr.Error())
 		return
 	}
@@ -104,12 +122,13 @@ func (s *Server) handleWebAppCreateClient(w http.ResponseWriter, r *http.Request
 	})
 }
 
-func extractWebAppSearchTerms(raw string) []string {
+func extractWebAppSearchTerms(raw string) ([]string, string) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
-		return nil
+		return nil, ""
 	}
 	var terms []string
+	var pastedSub string
 	seen := map[string]bool{}
 	add := func(s string) {
 		s = strings.TrimSpace(s)
@@ -124,6 +143,9 @@ func extractWebAppSearchTerms(raw string) []string {
 	}
 	subURLs, cfgs := xui.ParseSampleBlock(raw)
 	for _, su := range subURLs {
+		if pastedSub == "" {
+			pastedSub = su
+		}
 		if pu, err := url.Parse(strings.TrimSpace(su)); err == nil {
 			parts := strings.Split(strings.Trim(pu.Path, "/"), "/")
 			if len(parts) > 0 && len(parts[len(parts)-1]) >= 3 {
@@ -151,7 +173,7 @@ func extractWebAppSearchTerms(raw string) []string {
 	if len(terms) == 0 {
 		add(raw)
 	}
-	return terms
+	return terms, pastedSub
 }
 
 func (s *Server) handleWebAppFindClient(w http.ResponseWriter, r *http.Request) {
@@ -161,9 +183,8 @@ func (s *Server) handleWebAppFindClient(w http.ResponseWriter, r *http.Request) 
 		fail(w, http.StatusBadRequest, "نام کاربری، UUID یا لینک اشتراک را وارد کنید")
 		return
 	}
-	terms := extractWebAppSearchTerms(rawQ)
+	terms, pastedSub := extractWebAppSearchTerms(rawQ)
 
-	// Enrich terms from local DB orders (catches expired/disabled orders even by sub URL!)
 	for _, term := range terms {
 		if ords, err := s.store.SearchOrdersAdmin(botID, term, 3); err == nil && len(ords) > 0 {
 			for _, o := range ords {
@@ -179,46 +200,78 @@ func (s *Server) handleWebAppFindClient(w http.ResponseWriter, r *http.Request) 
 	}
 
 	srvs, _ := s.store.ListServers(botID, true)
-	for _, srv := range srvs {
-		if !srv.Enabled {
-			continue
-		}
-		cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
-		for _, term := range terms {
-			if rec, err := cli.FindClientLive(term); err == nil && rec != nil {
-				subBase := strings.TrimRight(srv.SubBaseURL, "/")
-				if subBase == "" {
-					subBase = strings.TrimRight(srv.PanelURL, "/") + "/sub"
+	px := s.activeSocksProxy(botID)
+
+	tryFind := func(cands []string) (*db.Server3XUI, *xui.LiveClientRecord) {
+		for i := range srvs {
+			srv := srvs[i]
+			if !srv.Enabled {
+				continue
+			}
+			cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
+			for _, term := range cands {
+				if rec, err := cli.FindClientLive(term); err == nil && rec != nil {
+					return &srv, rec
 				}
-				subURL := ""
-				if rec.SubID != "" {
-					subURL = subBase + "/" + rec.SubID
+			}
+			if px != "" {
+				cliPx := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, px)
+				for _, term := range cands {
+					if rec, err := cliPx.FindClientLive(term); err == nil && rec != nil {
+						return &srv, rec
+					}
 				}
-				inbIDs := rec.InboundIDs
-				if len(inbIDs) == 0 {
-					inbIDs = fulfill.ParseInboundIDs("", srv.InboundsJSON)
-				}
-				writeJSON(w, 200, map[string]any{
-					"ok": true,
-					"client": map[string]any{
-						"server_id":   srv.ID,
-						"server_name": srv.Name,
-						"email":       rec.Email,
-						"uuid":        rec.UUID,
-						"sub_id":      rec.SubID,
-						"sub_url":     subURL,
-						"enable":      rec.Enable,
-						"up":          rec.Up,
-						"down":        rec.Down,
-						"total":       rec.Total,
-						"expiry_ms":   rec.ExpiryTime,
-						"reset_days":  rec.ResetDays,
-						"inbound_ids": inbIDs,
-					},
-				})
-				return
 			}
 		}
+		return nil, nil
+	}
+
+	srv, rec := tryFind(terms)
+	if rec == nil && pastedSub != "" {
+		body := xui.FetchSubscriptionBody(pastedSub, px)
+		if body == "" && px != "" {
+			body = xui.FetchSubscriptionBody(pastedSub, "")
+		}
+		if body != "" {
+			extraTerms, _ := extractWebAppSearchTerms(body)
+			if len(extraTerms) > 0 {
+				srv, rec = tryFind(extraTerms)
+			}
+		}
+	}
+
+	if rec != nil && srv != nil {
+		subBase := strings.TrimRight(srv.SubBaseURL, "/")
+		if subBase == "" {
+			subBase = strings.TrimRight(srv.PanelURL, "/") + "/sub"
+		}
+		subURL := ""
+		if rec.SubID != "" {
+			subURL = subBase + "/" + rec.SubID
+		}
+		inbIDs := rec.InboundIDs
+		if len(inbIDs) == 0 {
+			inbIDs = fulfill.ParseInboundIDs("", srv.InboundsJSON)
+		}
+		writeJSON(w, 200, map[string]any{
+			"ok": true,
+			"client": map[string]any{
+				"server_id":   srv.ID,
+				"server_name": srv.Name,
+				"email":       rec.Email,
+				"uuid":        rec.UUID,
+				"sub_id":      rec.SubID,
+				"sub_url":     subURL,
+				"enable":      rec.Enable,
+				"up":          rec.Up,
+				"down":        rec.Down,
+				"total":       rec.Total,
+				"expiry_ms":   rec.ExpiryTime,
+				"reset_days":  rec.ResetDays,
+				"inbound_ids": inbIDs,
+			},
+		})
+		return
 	}
 	fail(w, http.StatusNotFound, "کاربری با این مشخصات روی سرورهای 3X-UI یافت نشد")
 }
@@ -250,7 +303,18 @@ func (s *Server) handleWebAppClientAction(w http.ResponseWriter, r *http.Request
 	if len(inbIDs) == 0 {
 		inbIDs = fulfill.ParseInboundIDs("", srv.InboundsJSON)
 	}
-	cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
+	px := s.activeSocksProxy(botID)
+	runWithFallback := func(fn func(cli *xui.Client) error) error {
+		cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
+		e1 := fn(cli)
+		if e1 != nil && px != "" {
+			cliPx := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, px)
+			if e2 := fn(cliPx); e2 == nil {
+				return nil
+			}
+		}
+		return e1
+	}
 	actor := r.Header.Get("X-MB-User")
 
 	switch req.Action {
@@ -263,7 +327,9 @@ func (s *Server) handleWebAppClientAction(w http.ResponseWriter, r *http.Request
 		if newTotal < 0 {
 			newTotal = 0
 		}
-		if err := cli.ModifyClientParams(inbIDs, req.UUID, req.Email, req.SubID, newTotal, req.ExpiryMs, 0, req.ResetDays, false, "WebApp Volume"); err != nil {
+		if err := runWithFallback(func(cli *xui.Client) error {
+			return cli.ModifyClientParams(inbIDs, req.UUID, req.Email, req.SubID, newTotal, req.ExpiryMs, 0, req.ResetDays, false, "WebApp Volume")
+		}); err != nil {
 			fail(w, http.StatusBadGateway, err.Error())
 			return
 		}
@@ -279,14 +345,18 @@ func (s *Server) handleWebAppClientAction(w http.ResponseWriter, r *http.Request
 			base = time.Unix(req.ExpiryMs/1000, 0)
 		}
 		newExpMs := base.Add(time.Duration(req.Value) * 24 * time.Hour).Unix() * 1000
-		if err := cli.ModifyClientParams(inbIDs, req.UUID, req.Email, req.SubID, req.Total, newExpMs, 0, req.ResetDays, false, "WebApp Days"); err != nil {
+		if err := runWithFallback(func(cli *xui.Client) error {
+			return cli.ModifyClientParams(inbIDs, req.UUID, req.Email, req.SubID, req.Total, newExpMs, 0, req.ResetDays, false, "WebApp Days")
+		}); err != nil {
 			fail(w, http.StatusBadGateway, err.Error())
 			return
 		}
 		s.store.AddAuditLog(botID, actor, "webapp.add_days", fmt.Sprintf("%s %+dd", req.Email, req.Value), r.RemoteAddr)
 		writeJSON(w, 200, map[string]any{"ok": true, "message": fmt.Sprintf("%+d روز تمدید شد", req.Value)})
 	case "reset":
-		if err := cli.ModifyClientParams(inbIDs, req.UUID, req.Email, "", -1, -1, 0, -1, true, "WebApp Reset"); err != nil {
+		if err := runWithFallback(func(cli *xui.Client) error {
+			return cli.ModifyClientParams(inbIDs, req.UUID, req.Email, "", -1, -1, 0, -1, true, "WebApp Reset")
+		}); err != nil {
 			fail(w, http.StatusBadGateway, err.Error())
 			return
 		}
@@ -294,7 +364,9 @@ func (s *Server) handleWebAppClientAction(w http.ResponseWriter, r *http.Request
 		writeJSON(w, 200, map[string]any{"ok": true, "message": "مصرف ترافیک صفر شد"})
 	case "toggle":
 		next := !req.Enable
-		if err := cli.SetClientEnabled(inbIDs, req.UUID, req.Email, req.SubID, req.Total, req.ExpiryMs, 0, req.ResetDays, next); err != nil {
+		if err := runWithFallback(func(cli *xui.Client) error {
+			return cli.SetClientEnabled(inbIDs, req.UUID, req.Email, req.SubID, req.Total, req.ExpiryMs, 0, req.ResetDays, next)
+		}); err != nil {
 			fail(w, http.StatusBadGateway, err.Error())
 			return
 		}
@@ -305,7 +377,9 @@ func (s *Server) handleWebAppClientAction(w http.ResponseWriter, r *http.Request
 		}
 		writeJSON(w, 200, map[string]any{"ok": true, "enable": next, "message": msg})
 	case "delete":
-		if err := cli.DeleteClient(inbIDs, req.UUID, req.Email); err != nil {
+		if err := runWithFallback(func(cli *xui.Client) error {
+			return cli.DeleteClient(inbIDs, req.UUID, req.Email)
+		}); err != nil {
 			fail(w, http.StatusBadGateway, err.Error())
 			return
 		}

@@ -1622,8 +1622,9 @@ func (s *Store) UpdateProduct(p *Product) error {
 }
 
 func (s *Store) DeleteProduct(botID, id int64) error {
-	_, _ = s.db.Exec("DELETE FROM stock_items WHERE product_id=? AND sold=0", id)
-	_, err := s.db.Exec("DELETE FROM products WHERE id=? AND bot_id=?", id, normBotID(botID))
+	botID = normBotID(botID)
+	_, _ = s.db.Exec("DELETE FROM stock_items WHERE product_id=? AND sold=0 AND EXISTS (SELECT 1 FROM products WHERE id=? AND bot_id=?)", id, id, botID)
+	_, err := s.db.Exec("DELETE FROM products WHERE id=? AND bot_id=?", id, botID)
 	return err
 }
 

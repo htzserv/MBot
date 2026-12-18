@@ -25,13 +25,20 @@ func boolBadge(v bool) string {
 }
 
 func (b *Bot) saveBotSettingsAndRefresh(st db.Settings) error {
-	return b.store.SaveBotSettings(b.botID, st)
+	if err := b.store.SaveBotSettings(b.botID, st); err != nil {
+		return err
+	}
+	b.Reload()
+	return nil
 }
 
 func (b *Bot) handleAdminSettingsCallback(token string, u *db.User, msgID int64, data string, op *db.AdminBotOperator, st db.Settings) {
 	uid := u.ID
 	b.setAdminWiz(uid, nil)
-	_ = op
+	if op == nil || !op.SuperAdmin {
+		b.render(token, uid, msgID, "✕ تنظیمات سراسری ربات فقط برای مدیر کل (SuperAdmin) در دسترس است.", [][]map[string]string{{btn("‹ منوی ربات ادمین", "ab:home")}})
+		return
+	}
 
 	switch {
 	case data == "ab:set":
@@ -638,13 +645,13 @@ func (b *Bot) handleAdminSettingsWizardInput(token string, u *db.User, w *adminW
 		}
 		b.showAdminCfgMenu(token, uid, w.MenuMsgID, "client", st)
 	case "p_gb":
-		if n, err := strconv.ParseInt(val, 10, 64); err == nil && n >= 0 {
+		if n, err := strconv.ParseInt(normalizeDigits(val), 10, 64); err == nil && n >= 0 {
 			st.PricePerGBIRR = n
 			_ = b.saveBotSettingsAndRefresh(st)
 		}
 		b.showAdminPriceMenu(token, uid, w.MenuMsgID, st)
 	case "p_day":
-		if n, err := strconv.ParseInt(val, 10, 64); err == nil && n >= 0 {
+		if n, err := strconv.ParseInt(normalizeDigits(val), 10, 64); err == nil && n >= 0 {
 			st.PricePerDayIRR = n
 			_ = b.saveBotSettingsAndRefresh(st)
 		}

@@ -99,6 +99,12 @@ func (s *Server) handleSaveSettings(w http.ResponseWriter, r *http.Request) {
 			st.UpdaterToken = prev.UpdaterToken
 		}
 	}
+	if st.UsernameRandLen < 3 || st.UsernameRandLen > 12 {
+		st.UsernameRandLen = 4
+	}
+	if st.AdminUsernameRandLen < 3 || st.AdminUsernameRandLen > 12 {
+		st.AdminUsernameRandLen = 4
+	}
 	if err := s.store.SaveBotSettings(botID, st); err != nil {
 		fail(w, 500, err.Error())
 		return

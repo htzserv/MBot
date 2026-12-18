@@ -416,12 +416,12 @@ func (b *Bot) SendBotJSONBackup(reason string) error {
 func (b *Bot) sendPhotoKB(token string, chatID int64, filename string, pngBytes []byte, caption string, kb [][]map[string]string) (int64, error) {
 	var rm map[string]any
 	if len(kb) > 0 {
-		rm = map[string]any{"inline_keyboard": kb}
+		rm = map[string]any{"inline_keyboard": marshalKeyboard(kb)}
 	}
 	mid, err := b.sendPhotoMarkup(token, chatID, filename, pngBytes, caption, rm)
 	if err != nil && len(kb) > 0 {
 		if plain, had := stripKBStyles(kb); had {
-			return b.sendPhotoMarkup(token, chatID, filename, pngBytes, caption, map[string]any{"inline_keyboard": plain})
+			return b.sendPhotoMarkup(token, chatID, filename, pngBytes, caption, map[string]any{"inline_keyboard": marshalKeyboard(plain)})
 		}
 	}
 	return mid, err
@@ -438,12 +438,12 @@ func (b *Bot) editCaptionKB(token string, chatID, msgID int64, caption string, k
 		"parse_mode": "HTML",
 	}
 	if len(kb) > 0 {
-		p["reply_markup"] = map[string]any{"inline_keyboard": kb}
+		p["reply_markup"] = map[string]any{"inline_keyboard": marshalKeyboard(kb)}
 	}
 	_, _, err := b.tgAPI(token, "editMessageCaption", p, 15*time.Second)
 	if err != nil && len(kb) > 0 {
 		if plain, had := stripKBStyles(kb); had {
-			p["reply_markup"] = map[string]any{"inline_keyboard": plain}
+			p["reply_markup"] = map[string]any{"inline_keyboard": marshalKeyboard(plain)}
 			_, _, err = b.tgAPI(token, "editMessageCaption", p, 15*time.Second)
 		}
 	}
@@ -862,6 +862,26 @@ func rbtnS(text, style string, colored bool) map[string]string {
 
 func esc(s string) string {
 	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(s)
+}
+
+// normalizeDigits converts Persian (۰-۹) and Arabic-Indic (٠-٩) numerals to ASCII 0-9 and strips separators.
+func normalizeDigits(s string) string {
+	s = strings.TrimSpace(s)
+	var sb strings.Builder
+	sb.Grow(len(s))
+	for _, r := range s {
+		switch {
+		case r >= '۰' && r <= '۹':
+			sb.WriteByte(byte('0' + (r - '۰')))
+		case r >= '٠' && r <= '٩':
+			sb.WriteByte(byte('0' + (r - '٠')))
+		case r == ',' || r == '٬' || r == '،' || r == ' ':
+			continue
+		default:
+			sb.WriteRune(r)
+		}
+	}
+	return sb.String()
 }
 func randCode(pfx string) string {
 	rb := make([]byte, 4)
@@ -1505,11 +1525,11 @@ func (b *Bot) sendMainMenu(token string, u *db.User, msgID int64, st db.Settings
 	if st.MenuMode == "hybrid" && msgID == 0 {
 		b.sendReplyKB(token, u.ID, fmt.Sprintf("<b>%s</b> · منوی سریع فعال شد ▾", esc(st.BrandName)), replyKB, st.InputPlaceholder)
 		if len(banner) > 0 && len([]rune(hdr)) <= 1000 {
-			if _, err := b.sendPhotoMarkup(token, u.ID, "welcome.jpg", banner, hdr, map[string]any{"inline_keyboard": inlineKB}); err == nil {
+			if _, err := b.sendPhotoMarkup(token, u.ID, "welcome.jpg", banner, hdr, map[string]any{"inline_keyboard": marshalKeyboard(inlineKB)}); err == nil {
 				return
 			}
 			if plain, had := stripKBStyles(inlineKB); had {
-				if _, err := b.sendPhotoMarkup(token, u.ID, "welcome.jpg", banner, hdr, map[string]any{"inline_keyboard": plain}); err == nil {
+				if _, err := b.sendPhotoMarkup(token, u.ID, "welcome.jpg", banner, hdr, map[string]any{"inline_keyboard": marshalKeyboard(plain)}); err == nil {
 					return
 				}
 			}
@@ -1519,11 +1539,11 @@ func (b *Bot) sendMainMenu(token string, u *db.User, msgID int64, st db.Settings
 	}
 
 	if len(banner) > 0 && len([]rune(hdr)) <= 1000 {
-		if _, err := b.sendPhotoMarkup(token, u.ID, "welcome.jpg", banner, hdr, map[string]any{"inline_keyboard": inlineKB}); err == nil {
+		if _, err := b.sendPhotoMarkup(token, u.ID, "welcome.jpg", banner, hdr, map[string]any{"inline_keyboard": marshalKeyboard(inlineKB)}); err == nil {
 			return
 		}
 		if plain, had := stripKBStyles(inlineKB); had {
-			if _, err := b.sendPhotoMarkup(token, u.ID, "welcome.jpg", banner, hdr, map[string]any{"inline_keyboard": plain}); err == nil {
+			if _, err := b.sendPhotoMarkup(token, u.ID, "welcome.jpg", banner, hdr, map[string]any{"inline_keyboard": marshalKeyboard(plain)}); err == nil {
 				return
 			}
 		}
@@ -2013,6 +2033,28 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 		if idx >= 0 && idx < len(st.MenuButtons) {
 			b.setState(uid, nil)
 			b.execMenuButton(token, u, msgID, st.MenuButtons[idx], adm, st)
+			return
+		}
+		b.sendMainMenu(token, u, msgID, st, isAdmin)
+
+	case data == "mb:lang:pick":
+		b.sendLanguagePicker(token, uid, msgID)
+
+	case data == "mb:lang:fa" || data == "mb:lang:en":
+		lang := "fa"
+		if data == "mb:lang:en" {
+			lang = "en"
+		}
+		if err := b.store.SetUserLang(b.botID, uid, lang); err != nil {
+			b.sendKB(token, uid, "ذخیره زبان انجام نشد؛ لطفاً دوباره انتخاب کنید.", nil)
+			b.sendLanguagePicker(token, uid, 0)
+			return
+		}
+		if savedUser, err := b.store.GetUser(b.botID, uid); err == nil && savedUser != nil {
+			u = savedUser
+		}
+		if admOp, ok := b.resolveAdminOperator(uid, st); ok && db.BoolVal(st.AdminBotEnabled, true) {
+			b.showAdminBotHome(token, u, msgID, admOp, st)
 			return
 		}
 		b.sendMainMenu(token, u, msgID, st, isAdmin)
@@ -3127,7 +3169,7 @@ func (b *Bot) handleWizardInput(token string, u *db.User, userMsgID int64, activ
 
 	case "custom_gb":
 		b.deleteMsg(token, u.ID, userMsgID)
-		gb, err := strconv.Atoi(strings.TrimSpace(text))
+		gb, err := strconv.Atoi(normalizeDigits(text))
 		if err != nil || gb < st.MinCustomGB || gb > st.MaxCustomGB {
 			b.render(token, u.ID, active.MenuMsgID, fmt.Sprintf("✕ عددی بین <b>%d</b> تا <b>%d</b> گیگابایت ارسال کنید:", st.MinCustomGB, st.MaxCustomGB), [][]map[string]string{{btn("× انصراف", "mb:shop")}})
 			return
@@ -3145,7 +3187,7 @@ func (b *Bot) handleWizardInput(token string, u *db.User, userMsgID int64, activ
 
 	case "custom_days":
 		b.deleteMsg(token, u.ID, userMsgID)
-		days, err := strconv.Atoi(strings.TrimSpace(text))
+		days, err := strconv.Atoi(normalizeDigits(text))
 		if err != nil || days < st.MinCustomDays || days > st.MaxCustomDays {
 			b.render(token, u.ID, active.MenuMsgID, fmt.Sprintf("✕ عددی بین <b>%d</b> تا <b>%d</b> روز ارسال کنید:", st.MinCustomDays, st.MaxCustomDays), [][]map[string]string{{btn("× انصراف", "mb:shop")}})
 			return
@@ -3174,7 +3216,7 @@ func (b *Bot) handleWizardInput(token string, u *db.User, userMsgID int64, activ
 
 	case "add_vol":
 		b.deleteMsg(token, u.ID, userMsgID)
-		gb, err := strconv.Atoi(strings.TrimSpace(text))
+		gb, err := strconv.Atoi(normalizeDigits(text))
 		if err != nil || gb < 1 || gb > 500 {
 			b.sendKB(token, u.ID, "✕ عدد معتبر بین ۱ تا ۵۰۰ گیگابایت ارسال کنید.", nil)
 			return
@@ -3195,7 +3237,7 @@ func (b *Bot) handleWizardInput(token string, u *db.User, userMsgID int64, activ
 
 	case "add_days":
 		b.deleteMsg(token, u.ID, userMsgID)
-		days, err := strconv.Atoi(strings.TrimSpace(text))
+		days, err := strconv.Atoi(normalizeDigits(text))
 		if err != nil || days < 1 || days > 365 {
 			b.sendKB(token, u.ID, "✕ عدد معتبر بین ۱ تا ۳۶۵ روز ارسال کنید.", nil)
 			return

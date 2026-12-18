@@ -223,7 +223,8 @@ func (s *Server) Routes() http.Handler {
 		_, _ = w.Write(b)
 	})
 	mux.HandleFunc("GET /miniapp", func(w http.ResponseWriter, r *http.Request) {
-		b, err := fs.ReadFile(subFS, "miniapp.html")
+		// Unified single-source-of-truth: /app and /miniapp ALWAYS serve the exact same mobile app!
+		b, err := fs.ReadFile(subFS, "app.html")
 		if err != nil {
 			http.NotFound(w, r)
 			return

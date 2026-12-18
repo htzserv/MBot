@@ -3,41 +3,44 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>MBot — مینی‌اپ مدیریت ادمین</title>
+<meta name="theme-color" id="wa-tc" content="#0b1020">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="/manifest.json">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&display=swap">
+<title>MBot — مدیریت ادمین</title>
 <style>
 :root {
-  --bg: var(--tg-theme-secondary-bg-color, #0b1020);
-  --sf: var(--tg-theme-bg-color, #131b2e);
+  --bg: #0b1020;
+  --sf: #131b2e;
   --sf2: #1a243d;
   --bd: rgba(148,163,184,.16);
   --bd-hi: rgba(56,189,248,.48);
-  --tx: var(--tg-theme-text-color, #f1f5f9);
-  --mut: var(--tg-theme-hint-color, #8b9db9);
-  --ac: var(--tg-theme-button-color, #38bdf8);
-  --ac-tx: var(--tg-theme-button-text-color, #ffffff);
+  --tx: #f1f5f9;
+  --mut: #8b9db9;
+  --ac: #38bdf8;
   --ac2: #6366f1;
   --ok: #10b981;
   --warn: #f59e0b;
   --bad: #f43f5e;
-  --glass: rgba(15,22,40,.88);
-  --sh: 0 8px 24px -14px rgba(0,0,0,.6);
+  --glass: rgba(13,20,38,.88);
+  --sh: 0 8px 24px -14px rgba(0,0,0,.62);
   --ff: "Vazirmatn", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 html[data-theme="light"] {
-  --bg: var(--tg-theme-secondary-bg-color, #f2f5fa);
-  --sf: var(--tg-theme-bg-color, #ffffff);
+  --bg: #f2f5fa;
+  --sf: #ffffff;
   --sf2: #f1f5f9;
   --bd: rgba(15,23,42,.10);
   --bd-hi: rgba(2,132,199,.42);
-  --tx: var(--tg-theme-text-color, #0f172a);
-  --mut: var(--tg-theme-hint-color, #64748b);
-  --ac: var(--tg-theme-button-color, #0284c7);
-  --ac-tx: var(--tg-theme-button-text-color, #ffffff);
+  --tx: #0f172a;
+  --mut: #64748b;
+  --ac: #0284c7;
   --ac2: #4f46e5;
   --ok: #059669;
   --warn: #d97706;
@@ -55,13 +58,14 @@ html, body {
 .mono { font-family: var(--mono); direction: ltr; unicode-bidi: isolate; }
 button, input, select, textarea { font-family: inherit; color: inherit; }
 
-/* Lock / Loading / Fallback Screen */
+/* Auth / Lock / Loading Gate */
 .gate {
   min-height: 100dvh; display: flex; align-items: center; justify-content: center;
   padding: 20px 16px; text-align: center;
+  background: radial-gradient(circle at 80% 10%, color-mix(in srgb, var(--ac) 16%, transparent), transparent 46%), var(--bg);
 }
 .gate-card {
-  width: min(370px, 100%); background: var(--sf); border: 1px solid var(--bd);
+  width: min(380px, 100%); background: var(--sf); border: 1px solid var(--bd);
   border-radius: 20px; padding: 24px 18px; box-shadow: var(--sh);
 }
 .spin {
@@ -74,7 +78,8 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
 /* Header */
 .hdr {
   position: sticky; top: 0; z-index: 60;
-  padding: 10px 14px; background: var(--glass); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+  padding: calc(10px + env(safe-area-inset-top)) 14px 10px;
+  background: var(--glass); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
   border-bottom: 1px solid var(--bd);
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
 }
@@ -86,12 +91,20 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
 }
 .hdr-t { font-weight: 800; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hdr-s { font-size: 11px; color: var(--mut); display: flex; align-items: center; gap: 5px; }
+.hdr-r { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.ibtn {
+  width: 34px; height: 34px; border-radius: 10px; border: 1px solid var(--bd);
+  background: var(--sf2); color: var(--tx); display: grid; place-items: center; cursor: pointer;
+}
+.ibtn:active { transform: scale(.95); }
 .badge {
   display: inline-flex; align-items: center; gap: 4px;
   padding: 2px 8px; border-radius: 99px; font-size: 10.5px; font-weight: 700;
   background: color-mix(in srgb, var(--ac) 15%, transparent); color: var(--ac);
 }
 .badge.ok { background: color-mix(in srgb, var(--ok) 15%, transparent); color: var(--ok); }
+.badge.warn { background: color-mix(in srgb, var(--warn) 15%, transparent); color: var(--warn); }
+.badge.bad { background: color-mix(in srgb, var(--bad) 15%, transparent); color: var(--bad); }
 
 /* Main Container */
 .wrap {
@@ -102,23 +115,26 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
 .pane.active { display: block; animation: fadeUp .16s ease; }
 @keyframes fadeUp { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
 
-/* Segmented Switcher (Admin Bot vs Client Bot) */
-.seg2 {
-  display: grid; grid-template-columns: 1fr 1fr; gap: 5px;
-  background: var(--sf); border: 1px solid var(--bd); border-radius: 14px;
+/* Segmented Controls */
+.seg2, .seg3, .seg4 {
+  display: grid; gap: 4px;
+  background: var(--sf); border: 1px solid var(--bd); border-radius: 13px;
   padding: 4px; margin-bottom: 12px;
 }
-.seg2 button {
-  height: 36px; border: 0; border-radius: 10px; background: transparent;
-  color: var(--mut); font-size: 12.5px; font-weight: 800; cursor: pointer;
-  transition: all .15s ease;
+.seg2 { grid-template-columns: 1fr 1fr; }
+.seg3 { grid-template-columns: repeat(3, 1fr); }
+.seg4 { grid-template-columns: repeat(4, 1fr); }
+.seg2 button, .seg3 button, .seg4 button {
+  height: 35px; border: 0; border-radius: 9px; background: transparent;
+  color: var(--mut); font-size: 11.8px; font-weight: 800; cursor: pointer;
+  transition: all .15s ease; white-space: nowrap;
 }
-.seg2 button.active {
+.seg2 button.active, .seg3 button.active, .seg4 button.active {
   background: linear-gradient(135deg, var(--ac), var(--ac2)); color: #fff;
   box-shadow: 0 4px 12px -4px color-mix(in srgb, var(--ac) 55%, transparent);
 }
 
-/* Cards & Rows */
+/* Cards, KPIs & Rows */
 .card {
   background: var(--sf); border: 1px solid var(--bd); border-radius: 16px;
   padding: 14px; margin-bottom: 12px; box-shadow: var(--sh);
@@ -128,6 +144,13 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
   margin-bottom: 11px;
 }
 .card-t { font-weight: 800; font-size: 13px; }
+.kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-bottom: 12px; }
+.kpi {
+  background: var(--sf); border: 1px solid var(--bd); border-radius: 15px;
+  padding: 12px 13px; box-shadow: var(--sh);
+}
+.kpi-l { font-size: 11px; color: var(--mut); font-weight: 700; }
+.kpi-v { font-size: 20px; font-weight: 800; margin-top: 3px; }
 .row {
   background: var(--sf2); border: 1px solid var(--bd); border-radius: 12px;
   padding: 11px; margin-bottom: 8px;
@@ -147,6 +170,13 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
 }
 .ta { height: auto; min-height: 76px; padding: 9px 11px; resize: vertical; }
 .inp:focus, .sel:focus, .ta:focus { border-color: var(--ac); }
+.pw-wrap { position: relative; }
+.pw-wrap .inp { padding-inline-end: 40px; }
+.pw-eye {
+  position: absolute; inset-inline-end: 4px; top: 50%; transform: translateY(-50%);
+  width: 32px; height: 32px; border: 0; background: transparent; color: var(--mut); cursor: pointer;
+  display: grid; place-items: center;
+}
 
 .chk {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
@@ -158,7 +188,8 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 5px;
   height: 38px; padding: 0 12px; border-radius: 11px; border: 1px solid var(--bd);
-  background: var(--sf2); color: var(--tx); font-size: 12px; font-weight: 700; cursor: pointer;
+  background: var(--sf2); color: var(--tx); font-size: 12px; font-weight: 700;
+  cursor: pointer; text-decoration: none; white-space: nowrap;
 }
 .btn:active { transform: scale(.97); }
 .btn.pri { background: linear-gradient(135deg, var(--ac), var(--ac2)); border: 0; color: #fff; }
@@ -166,8 +197,9 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
 .btn.bad { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 40%, transparent); background: color-mix(in srgb, var(--bad) 12%, transparent); }
 .btn.sm { height: 31px; padding: 0 9px; font-size: 11px; border-radius: 9px; }
 .btn.full { width: 100%; }
+.btn:disabled { opacity: .55; pointer-events: none; }
 
-/* Live Telegram Keyboard Simulator inside Mini App */
+/* Live Telegram Keyboard Simulator */
 .tg-box {
   background: #0e1621; border: 1px solid rgba(148,163,184,.2); border-radius: 14px;
   padding: 10px; color: #f8fafc;
@@ -219,7 +251,15 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
   font-family: var(--mono); font-size: 11px; font-weight: 700; cursor: pointer;
 }
 
-/* Sticky Save Bar above Bottom Nav */
+.sub-box {
+  background: var(--bg); border: 1px dashed var(--bd-hi); border-radius: 10px;
+  padding: 9px 10px; font-size: 11.5px; word-break: break-all; margin: 8px 0;
+}
+.bar-bg { height: 7px; border-radius: 99px; background: var(--bg); overflow: hidden; margin: 7px 0; }
+.bar-fill { height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--ac), var(--ac2)); }
+.empty { text-align: center; color: var(--mut); font-size: 12.5px; padding: 16px 8px; }
+
+/* Sticky Save Bar (shown on settings tabs) */
 .save-bar {
   position: fixed; left: 0; right: 0; z-index: 80;
   bottom: calc(64px + env(safe-area-inset-bottom));
@@ -227,31 +267,31 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
   display: flex; justify-content: center; pointer-events: none;
 }
 .save-bar button {
-  pointer-events: auto; width: min(532px, 100%); height: 44px;
-  border-radius: 13px; border: 0; font-size: 13.5px; font-weight: 800; color: #fff;
+  pointer-events: auto; width: min(532px, 100%); height: 43px;
+  border-radius: 13px; border: 0; font-size: 13px; font-weight: 800; color: #fff;
   background: linear-gradient(135deg, var(--ac), var(--ac2));
   box-shadow: 0 8px 22px -6px color-mix(in srgb, var(--ac) 60%, transparent);
   cursor: pointer;
 }
 
-/* Bottom 3-Tab Nav */
+/* Unified 5-Tab Bottom Navigation */
 .bnav-bar {
   position: fixed; bottom: 0; left: 0; right: 0; z-index: 90;
   height: calc(62px + env(safe-area-inset-bottom));
-  padding: 6px 12px calc(6px + env(safe-area-inset-bottom));
+  padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
   background: var(--glass); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
   border-top: 1px solid var(--bd);
-  display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px;
+  display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px;
 }
 .bnav {
-  border: 0; background: transparent; color: var(--mut); border-radius: 12px;
+  border: 0; background: transparent; color: var(--mut); border-radius: 11px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-  font-size: 11px; font-weight: 800; cursor: pointer;
+  font-size: 10.2px; font-weight: 800; cursor: pointer;
 }
-.bnav svg { width: 19px; height: 19px; }
+.bnav svg { width: 18px; height: 18px; }
 .bnav.active { color: var(--ac); background: color-mix(in srgb, var(--ac) 14%, transparent); }
 
-/* Bottom Sheet Modal for Product / Operator Edit */
+/* Bottom Sheet Modal */
 .veil {
   position: fixed; inset: 0; z-index: 150; background: rgba(0,0,0,.62);
   backdrop-filter: blur(5px); display: none; align-items: flex-end; justify-content: center;
@@ -264,7 +304,7 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
 }
 
 #toast {
-  position: fixed; top: 64px; left: 50%; transform: translateX(-50%); z-index: 220;
+  position: fixed; top: calc(62px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 220;
   max-width: 90vw; padding: 9px 15px; border-radius: 12px;
   background: var(--sf); border: 1px solid var(--bd-hi); box-shadow: var(--sh);
   font-size: 12.5px; font-weight: 700; display: none; text-align: center;
@@ -275,46 +315,168 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
 <body>
 <div id="toast"></div>
 
-<!-- Loading / Admin-Only Gate -->
+<!-- Unified Auth / Lock / Loading Gate -->
 <div id="gate-view" class="gate">
   <div class="gate-card">
     <div id="gate-spin" class="spin"></div>
-    <div id="gate-ico" class="hidden" style="font-size:38px;margin-bottom:8px;">🛡</div>
-    <div id="gate-title" style="font-weight:800;font-size:15px;margin-bottom:6px;">در حال احراز هویت ادمین...</div>
-    <div id="gate-msg" style="font-size:12.5px;color:var(--mut);line-height:1.7;">لطفاً چند لحظه صبر کنید.</div>
-    <div id="gate-login" class="hidden" style="margin-top:16px;text-align:start;">
-      <div class="fld"><label>نام کاربری ادمین وب</label><input id="gl-u" class="inp mono" placeholder="admin"></div>
-      <div class="fld"><label>رمز عبور</label><input id="gl-p" type="password" class="inp mono" placeholder="••••••" onkeydown="if(event.key==='Enter')webFallbackLogin()"></div>
-      <button type="button" class="btn pri full" onclick="webFallbackLogin()">ورود ادمین</button>
-    </div>
+    <div id="gate-ico" class="hidden" style="font-size:36px;margin-bottom:8px;">🛡</div>
+    <div id="gate-title" style="font-weight:800;font-size:15px;margin-bottom:6px;">در حال ورود...</div>
+    <div id="gate-msg" style="font-size:12.5px;color:var(--mut);line-height:1.7;">لطفاً صبر کنید.</div>
+    <form id="gate-login" class="hidden" style="margin-top:16px;text-align:start;" onsubmit="event.preventDefault(); webFallbackLogin();">
+      <div class="fld"><label>نام کاربری</label><input id="gl-u" class="inp mono" autocomplete="username" placeholder="admin" required></div>
+      <div class="fld">
+        <label>رمز عبور</label>
+        <div class="pw-wrap">
+          <input id="gl-p" type="password" class="inp mono" autocomplete="current-password" placeholder="••••••" required>
+          <button type="button" class="pw-eye" onclick="const i=$('gl-p');i.type=i.type==='password'?'text':'password'" aria-label="نمایش رمز">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
+        </div>
+      </div>
+      <div id="gl-err" class="hidden" style="color:var(--bad);font-size:12px;font-weight:700;margin-bottom:10px;"></div>
+      <button type="submit" class="btn pri full" id="gl-btn">ورود به پنل ادمین</button>
+      <div class="between" style="margin-top:12px;">
+        <button type="button" class="btn sm" onclick="cycleTheme()" id="gl-th-btn">تم: خودکار</button>
+        <a class="btn sm" href="/?desktop=1">نمای دسکتاپ</a>
+      </div>
+    </form>
   </div>
 </div>
 
-<!-- Main Admin Mini App -->
+<!-- Unified Mobile App Shell (100% Identical for /app AND /miniapp) -->
 <div id="ma-app" class="hidden">
   <header class="hdr">
     <div class="hdr-l">
       <div class="logo">M</div>
       <div style="min-width:0;">
-        <div class="hdr-t" id="hdr-brand">مینی‌اپ مدیریت</div>
+        <div class="hdr-t" id="hdr-brand">MBot</div>
         <div class="hdr-s">
           <span id="hdr-adm">ادمین</span>
           <span class="badge ok" id="hdr-role">ادمین</span>
         </div>
       </div>
     </div>
-    <button type="button" class="btn sm" onclick="loadBootstrap(true)">↻</button>
+    <div class="hdr-r">
+      <select id="ma-bot-sw" class="sel hidden" style="width:auto;max-width:110px;height:33px;font-size:11px;padding:0 7px;" onchange="switchBot(this.value)"></select>
+      <button type="button" class="ibtn" id="hdr-th-btn" onclick="cycleTheme()" title="تغییر تم (خودکار / تاریک / روشن)">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/></svg>
+      </button>
+      <button type="button" class="ibtn" onclick="loadBootstrap(true)" title="بروزرسانی">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+      </button>
+    </div>
   </header>
 
   <main class="wrap">
-    <!-- ==================== TAB 1: BUTTONS APPEARANCE ==================== -->
-    <section id="p-btns" class="pane active">
+    <!-- ==================== TAB 1: OPERATIONS (DASH / CLIENTS / FINANCE / SERVERS) ==================== -->
+    <section id="p-ops" class="pane active">
+      <div class="seg4">
+        <button type="button" class="active" data-os="dash" onclick="setOpsSub('dash')">نمای کلی</button>
+        <button type="button" data-os="users" onclick="setOpsSub('users')">کاربران</button>
+        <button type="button" data-os="fin" onclick="setOpsSub('fin')">مالی</button>
+        <button type="button" data-os="srvs" onclick="setOpsSub('srvs')">سرورها</button>
+      </div>
+
+      <!-- Ops Sub 1: Dashboard -->
+      <div id="os-dash">
+        <div class="kpis">
+          <div class="kpi"><div class="kpi-l">سرورهای آنلاین</div><div class="kpi-v mono" id="k-srvs">0 / 0</div></div>
+          <div class="kpi"><div class="kpi-l">سرویس‌های فعال</div><div class="kpi-v mono" id="k-ords">0</div></div>
+          <div class="kpi"><div class="kpi-l">کاربران تلگرام</div><div class="kpi-v mono" id="k-usrs">0</div></div>
+          <div class="kpi"><div class="kpi-l">فیش در انتظار</div><div class="kpi-v mono" id="k-wait">0</div></div>
+        </div>
+        <div class="card">
+          <div class="between">
+            <div>
+              <div class="card-t">وضعیت ربات تلگرام</div>
+              <div style="font-size:11.5px;color:var(--mut);margin-top:2px;" id="d-bot-info">در حال بررسی...</div>
+            </div>
+            <span class="badge" id="d-bot-pill">OFF</span>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-h"><div class="card-t">دسترسی سریع</div></div>
+          <div class="g2">
+            <button type="button" class="btn pri" onclick="setOpsSub('users')">+ ساخت یوزر سریع</button>
+            <button type="button" class="btn" onclick="goTab('btns')">🎨 ویرایش دکمه‌ها</button>
+            <button type="button" class="btn" onclick="goTab('cfg')">🔧 ساخت کانفیگ</button>
+            <button type="button" class="btn" onclick="goTab('price')">💰 قیمت‌گذاری</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-h">
+            <div class="card-t">فروش کل تاییدشده</div>
+            <b class="mono" style="color:var(--ok);" id="k-rev">0 ت</b>
+          </div>
+          <div id="d-rec-ords"></div>
+        </div>
+      </div>
+
+      <!-- Ops Sub 2: 3X-UI Clients (Quick Create + Case-Insensitive Live Search) -->
+      <div id="os-users" class="hidden">
+        <div class="card">
+          <div class="card-h"><div class="card-t">ساخت سریع کاربر 3X-UI</div></div>
+          <div class="fld"><label>سرور مقصد</label><select id="cr-srv" class="sel"></select></div>
+          <div class="fld"><label>نام کاربر (خالی = تولید خودکار طبق الگوی ادمین)</label><input id="cr-email" class="inp mono" placeholder="تولید خودکار ⚡"></div>
+          <div class="g2">
+            <div class="fld"><label>حجم (GB · ۰=نامحدود)</label><input id="cr-gb" type="number" min="0" class="inp mono" value="50"></div>
+            <div class="fld"><label>مدت (روز · ۰=نامحدود)</label><input id="cr-days" type="number" min="0" class="inp mono" value="30"></div>
+          </div>
+          <button type="button" class="btn pri full" id="cr-btn" onclick="createClientQuick()">ساخت آنی کاربر</button>
+          <div id="cr-res" class="hidden" style="margin-top:11px;">
+            <div class="between">
+              <b style="color:var(--ok);font-size:12.5px;">✓ کاربر ساخته شد</b>
+              <code class="mono" id="cr-res-email"></code>
+            </div>
+            <div class="sub-box mono" id="cr-res-sub"></div>
+            <button type="button" class="btn ok sm full" onclick="copyText($('cr-res-sub').textContent)">کپی لینک اشتراک</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-h"><div class="card-t">جستجو و مدیریت زنده کلاینت (بدون حساسیت به حروف)</div></div>
+          <div style="display:flex;gap:7px;">
+            <input id="cl-q" class="inp mono" placeholder="اسم، UUID یا لینک ساب / کانفیگ..." onkeydown="if(event.key==='Enter')findClientLive()">
+            <button type="button" class="btn pri" id="cl-find-btn" onclick="findClientLive()">جستجو</button>
+          </div>
+          <div id="cl-card" class="hidden" style="margin-top:11px;"></div>
+        </div>
+      </div>
+
+      <!-- Ops Sub 3: Finance (Pending Receipts & Orders) -->
+      <div id="os-fin" class="hidden">
+        <div class="card">
+          <div class="card-h">
+            <div class="card-t">فیش‌های در انتظار تایید</div>
+            <button type="button" class="btn sm" onclick="loadBootstrap(true)">↻</button>
+          </div>
+          <div id="fin-pays"></div>
+        </div>
+        <div class="card">
+          <div class="card-h"><div class="card-t">آخرین سفارش‌ها</div></div>
+          <div id="fin-ords"></div>
+        </div>
+      </div>
+
+      <!-- Ops Sub 4: Servers Live Test -->
+      <div id="os-srvs" class="hidden">
+        <div class="card">
+          <div class="card-h">
+            <div class="card-t">سرورهای 3X-UI</div>
+            <button type="button" class="btn sm" onclick="loadBootstrap(true)">↻</button>
+          </div>
+          <div id="srv-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: BUTTONS APPEARANCE ==================== -->
+    <section id="p-btns" class="pane">
       <div class="seg2">
         <button type="button" id="bsw-admin" class="active" onclick="setBtnScope('admin')">🛡 دکمه‌های ربات ادمین</button>
         <button type="button" id="bsw-client" onclick="setBtnScope('client')">👤 دکمه‌های ربات کلاینت</button>
       </div>
 
-      <!-- Client-only Keyboard Layout Controls -->
       <div id="cl-kb-opts" class="card hidden">
         <div class="card-h"><div class="card-t">نحوه نمایش کیبورد کلاینت</div></div>
         <div class="g2">
@@ -340,21 +502,17 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
         <label class="chk" style="margin-bottom:0;"><span>فعال‌سازی رنگ‌بندی دکمه‌ها در تلگرام</span><input type="checkbox" id="cl-col-en" checked onchange="markDirty();renderBtnPreview()"></label>
       </div>
 
-      <!-- Live Keyboard Preview -->
       <div class="card">
         <div class="card-h">
-          <div class="card-t" id="pv-title">پیش‌نمایش زنده (روی هر دکمه بزنید)</div>
+          <div class="card-t" id="pv-title">پیش‌نمایش کیبورد ربات ادمین</div>
           <div style="display:flex;gap:5px;">
             <button type="button" class="btn ok sm" onclick="addBtn()">+ جدید</button>
             <button type="button" class="btn sm" onclick="resetBtns()">پیش‌فرض</button>
           </div>
         </div>
-        <div class="tg-box">
-          <div class="tg-kb" id="pv-kb"></div>
-        </div>
+        <div class="tg-box"><div class="tg-kb" id="pv-kb"></div></div>
       </div>
 
-      <!-- Button Inspector -->
       <div class="card">
         <div class="card-h">
           <div class="card-t" id="bi-head">ویرایش دکمه #1</div>
@@ -368,19 +526,10 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
           <div class="fld"><label>عنوان دکمه</label><input id="bi-lbl" class="inp" oninput="updBtn('label', this.value)"></div>
           <div class="fld"><label>آیکون</label><input id="bi-ico" class="inp" style="text-align:center;" oninput="updBtn('icon', this.value)"></div>
         </div>
-        <div class="fld">
-          <label>آیکون سریع</label>
-          <div class="ico-grid" id="bi-ico-grid"></div>
-        </div>
+        <div class="fld"><label>آیکون سریع</label><div class="ico-grid" id="bi-ico-grid"></div></div>
         <div class="fld"><label>Custom Emoji ID تلگرام (اختیاری)</label><input id="bi-cemo" class="inp mono" placeholder="5368324170671202286" oninput="updBtn('custom_emoji_id', this.value)"></div>
-        <div class="fld">
-          <label>رنگ دکمه</label>
-          <div class="col-row" id="bi-cols"></div>
-        </div>
-        <div class="fld">
-          <label>عملگر دکمه</label>
-          <select id="bi-act" class="sel" onchange="updBtn('action', this.value)"></select>
-        </div>
+        <div class="fld"><label>رنگ دکمه</label><div class="col-row" id="bi-cols"></div></div>
+        <div class="fld"><label>عملگر دکمه</label><select id="bi-act" class="sel" onchange="updBtn('action', this.value)"></select></div>
         <div id="bi-pay-wrap" class="fld hidden">
           <label id="bi-pay-lbl">محتوای دکمه</label>
           <textarea id="bi-pay" class="ta" oninput="updBtn('payload', this.value)"></textarea>
@@ -393,15 +542,18 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
       </div>
     </section>
 
-
-    <!-- ==================== TAB 2: APPEARANCE, BEHAVIORS & TEXTS ==================== -->
+    <!-- ==================== TAB 3: APPEARANCE, BEHAVIORS & CONNECTION ==================== -->
     <section id="p-behav" class="pane">
       <div class="card">
-        <div class="card-h"><div class="card-t">هویت، اتصال و مینی‌اپ ربات</div></div>
+        <div class="card-h">
+          <div class="card-t">هویت، توکن و مینی‌اپ ربات</div>
+          <button type="button" class="btn ok sm" onclick="testBotConn()">تست ربات</button>
+        </div>
         <div class="g2">
           <div class="fld"><label>نام برند / فروشگاه</label><input id="bh-brand" class="inp" oninput="markDirty()"></div>
           <div class="fld"><label>آیدی پشتیبانی</label><input id="bh-sup" class="inp mono" placeholder="@support" oninput="markDirty()"></div>
         </div>
+        <div class="fld"><label>توکن ربات تلگرام (BotFather)</label><input id="bh-tok" class="inp mono" placeholder="123456:ABC..." oninput="markDirty()"></div>
         <div class="fld"><label>آدرس HTTPS مینی‌اپ (اختیاری)</label><input id="bh-miniurl" class="inp mono" placeholder="https://panel.domain.com:2083/miniapp" oninput="markDirty()"></div>
         <div class="g2">
           <label class="chk" style="margin:0;"><span>ربات فعال باشد</span><input type="checkbox" id="bh-bot-en" onchange="markDirty()"></label>
@@ -415,34 +567,24 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
           <div class="fld">
             <label>قاب پیام</label>
             <select id="bh-frame" class="sel" onchange="markDirty()">
-              <option value="minimal">ساده (Minimal)</option>
+              <option value="minimal">ساده</option>
               <option value="double">خط دوتایی</option>
               <option value="boxed">جعبه‌ای</option>
-              <option value="blockquote">نقل‌قول تلگرام</option>
+              <option value="blockquote">نقل‌قول</option>
               <option value="expandable">بازشونده</option>
               <option value="dotted">نقطه‌چین</option>
             </select>
           </div>
           <div class="fld">
-            <label>بولت سطرها</label>
+            <label>بولت</label>
             <select id="bh-bullet" class="sel" onchange="markDirty()">
-              <option value="▪">▪</option>
-              <option value="◈">◈</option>
-              <option value="✦">✦</option>
-              <option value="▸">▸</option>
-              <option value="•">•</option>
-              <option value="🔹">🔹</option>
-              <option value="⚡️">⚡️</option>
+              <option value="▪">▪</option><option value="◈">◈</option><option value="✦">✦</option><option value="▸">▸</option><option value="•">•</option><option value="🔹">🔹</option><option value="⚡️">⚡️</option>
             </select>
           </div>
           <div class="fld">
             <label>آیکون هدر</label>
             <select id="bh-hicon" class="sel" onchange="markDirty()">
-              <option value="◆">◆</option>
-              <option value="🚀">🚀</option>
-              <option value="💎">💎</option>
-              <option value="✨">✨</option>
-              <option value="🛡️">🛡️</option>
+              <option value="◆">◆</option><option value="🚀">🚀</option><option value="💎">💎</option><option value="✨">✨</option><option value="🛡️">🛡️</option>
             </select>
           </div>
         </div>
@@ -460,7 +602,6 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
           <label class="chk"><span>گردونه شانس</span><input type="checkbox" id="bh-wh-en" onchange="markDirty()"></label>
         </div>
         <label class="chk"><span>افزودن سریع به برنامه (Quick App)</span><input type="checkbox" id="bh-qa-en" onchange="markDirty()"></label>
-
         <div class="g2" style="margin-top:8px;">
           <div class="fld"><label>کانال عضویت اجباری</label><input id="bh-fj-ch" class="inp mono" placeholder="@channel" oninput="markDirty()"></div>
           <div class="fld"><label>لینک عضویت کانال</label><input id="bh-fj-url" class="inp mono" placeholder="https://t.me/..." oninput="markDirty()"></div>
@@ -468,7 +609,7 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
         <div class="g3">
           <div class="fld"><label>تست (MB)</label><input id="bh-tr-mb" type="number" class="inp mono" oninput="markDirty()"></div>
           <div class="fld"><label>تست (ساعت)</label><input id="bh-tr-hr" type="number" class="inp mono" oninput="markDirty()"></div>
-          <div class="fld"><label>پورسانت رفرال (%)</label><input id="bh-ref-pct" type="number" class="inp mono" oninput="markDirty()"></div>
+          <div class="fld"><label>پورسانت (%)</label><input id="bh-ref-pct" type="number" class="inp mono" oninput="markDirty()"></div>
         </div>
       </div>
 
@@ -481,16 +622,28 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
         <div class="fld"><label>متن قوانین</label><textarea id="bh-rules-txt" class="ta" oninput="markDirty()"></textarea></div>
         <div class="fld"><label>متن حالت تعمیرات</label><textarea id="bh-maint-txt" class="ta" oninput="markDirty()"></textarea></div>
       </div>
+
+      <div class="card">
+        <div class="card-h"><div class="card-t">تم ظاهری و حساب کاربری</div></div>
+        <div class="seg3" id="th-seg">
+          <button type="button" data-th="auto" onclick="setTheme('auto')">خودکار</button>
+          <button type="button" data-th="dark" onclick="setTheme('dark')">تاریک</button>
+          <button type="button" data-th="light" onclick="setTheme('light')">روشن</button>
+        </div>
+        <div id="browser-only-acts" class="g2">
+          <a class="btn" href="/?desktop=1">نمای کامل دسکتاپ</a>
+          <button type="button" class="btn bad" onclick="logout()">خروج از حساب</button>
+        </div>
+      </div>
     </section>
 
-    <!-- ==================== TAB 3: CONFIG CREATION ==================== -->
+    <!-- ==================== TAB 4: CONFIG CREATION ==================== -->
     <section id="p-cfg" class="pane">
       <div class="seg2">
         <button type="button" id="csw-admin" class="active" onclick="setCfgScope('admin')">🛡 ساخت توسط ادمین</button>
         <button type="button" id="csw-client" onclick="setCfgScope('client')">👤 ساخت برای کلاینت</button>
       </div>
 
-      <!-- Admin User Creation -->
       <div id="cfg-admin-box">
         <div class="card">
           <div class="card-h">
@@ -522,9 +675,7 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
             <div class="fld">
               <label>جداکننده</label>
               <select id="ma-ab-sep" class="sel mono" onchange="markDirty();prevAdminName()">
-                <option value="_">_</option>
-                <option value="-">-</option>
-                <option value="">بدون</option>
+                <option value="_">_</option><option value="-">-</option><option value="">بدون</option>
               </select>
             </div>
           </div>
@@ -555,7 +706,6 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
         </div>
       </div>
 
-      <!-- Client User Creation & Delivery -->
       <div id="cfg-client-box" class="hidden">
         <div class="card">
           <div class="card-h">
@@ -588,9 +738,7 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
             <div class="fld">
               <label>جداکننده</label>
               <select id="ma-cl-sep" class="sel mono" onchange="markDirty();prevClientName()">
-                <option value="_">_</option>
-                <option value="-">-</option>
-                <option value="">بدون</option>
+                <option value="_">_</option><option value="-">-</option><option value="">بدون</option>
               </select>
             </div>
           </div>
@@ -653,9 +801,8 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
       </div>
     </section>
 
-    <!-- ==================== TAB 3: PRICING ==================== -->
+    <!-- ==================== TAB 5: PRICING ==================== -->
     <section id="p-price" class="pane">
-      <!-- 1. Custom Plan Pricing (Per GB / Per Day) -->
       <div class="card">
         <div class="card-h"><div class="card-t">تعرفه سرویس دلخواه کلاینت (حجم و زمان)</div></div>
         <div class="g2">
@@ -673,7 +820,6 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
         <div class="fld"><label>سرور مقصد سرویس دلخواه</label><select id="pr-cst-srv" class="sel" onchange="markDirty()"></select></div>
       </div>
 
-      <!-- 2. Store Products / Plans -->
       <div class="card">
         <div class="card-h">
           <div class="card-t">پلن‌ها و قیمت‌گذاری فروشگاه کلاینت</div>
@@ -682,7 +828,6 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
         <div id="pr-prods-list"></div>
       </div>
 
-      <!-- 3. Seller / Admin Billing Rates -->
       <div id="pr-ops-card" class="card">
         <div class="card-h"><div class="card-t">تعرفه فروشنده‌ها (ادمین‌های ربات)</div></div>
         <div id="pr-ops-list"></div>
@@ -690,28 +835,32 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
     </section>
   </main>
 
-  <!-- Sticky Save Settings Bar -->
-  <div class="save-bar" id="save-bar">
+  <!-- Sticky Save Settings Bar (hidden on ops tab) -->
+  <div class="save-bar hidden" id="save-bar">
     <button type="button" id="save-btn" onclick="saveAllSettings()">ذخیره تغییرات در ربات</button>
   </div>
 
-  <!-- Focused 4-Tab Bottom Nav -->
+  <!-- Unified 5-Tab Bottom Nav -->
   <nav class="bnav-bar">
-    <button type="button" class="bnav active" data-p="btns" onclick="goTab('btns')">
+    <button type="button" class="bnav active" data-p="ops" onclick="goTab('ops')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+      <span>عملیات</span>
+    </button>
+    <button type="button" class="bnav" data-p="btns" onclick="goTab('btns')">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><line x1="6" y1="9" x2="6.01" y2="9"/><line x1="10" y1="9" x2="10.01" y2="9"/><line x1="14" y1="9" x2="14.01" y2="9"/><line x1="7" y1="15" x2="17" y2="15"/></svg>
       <span>دکمه‌ها</span>
     </button>
     <button type="button" class="bnav" data-p="behav" onclick="goTab('behav')">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-      <span>ظاهر و رفتار</span>
+      <span>رفتار و ظاهر</span>
     </button>
     <button type="button" class="bnav" data-p="cfg" onclick="goTab('cfg')">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-      <span>ساخت کانفیگ</span>
+      <span>کانفیگ</span>
     </button>
     <button type="button" class="bnav" data-p="price" onclick="goTab('price')">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
-      <span>قیمت‌گذاری</span>
+      <span>قیمت‌ها</span>
     </button>
   </nav>
 </div>
@@ -730,7 +879,7 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
       <div class="fld"><label>سرور 3X-UI</label><select id="ps-srv" class="sel"></select></div>
     </div>
     <div class="g2">
-      <div class="fld"><label>حجم (GB · صفر=نامحدود)</label><input id="ps-gb" type="number" class="inp mono" value="50"></div>
+      <div class="fld"><label>حجم (GB · ۰=نامحدود)</label><input id="ps-gb" type="number" class="inp mono" value="50"></div>
       <div class="fld"><label>مدت (روز)</label><input id="ps-days" type="number" class="inp mono" value="30"></div>
     </div>
     <div class="g2">
@@ -773,9 +922,10 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
 <script>
 const $ = id => document.getElementById(id);
 const TG = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+const IN_TG = !!(TG && TG.initData);
 
 let TOKEN = '';
-let BOT_ID = 1;
+let BOT_ID = parseInt(localStorage.getItem('mb_active_bot') || '1', 10) || 1;
 let IS_SUPER = false;
 let SETTINGS = {};
 let ADMIN_BTNS = [];
@@ -784,9 +934,18 @@ let PRODUCTS = [];
 let CATEGORIES = [];
 let SERVERS = [];
 let OPERATORS = [];
+let BOTS = [];
+let STATS = {};
+let ORDERS = [];
+let WAIT_PAYS = [];
+let BOT_ONLINE = false;
+let BOT_UNAME = '';
+let BOT_ERR = '';
+let LIVE_CL = null;
 
-let BTN_SCOPE = 'admin'; // 'admin' | 'client'
-let CFG_SCOPE = 'admin'; // 'admin' | 'client'
+let CUR_TAB = 'ops';
+let BTN_SCOPE = 'admin';
+let CFG_SCOPE = 'admin';
 let SEL_IDX = 0;
 let DIRTY = false;
 
@@ -799,7 +958,7 @@ const ADMIN_ACTIONS = [
   ['ab_payments', 'تراکنش‌ها و تایید فیش'],
   ['ab_mystats',  'عملکرد ۷ روزه فروشنده'],
   ['ab_stats',    'وضعیت زنده سرورها و نودها'],
-  ['ab_settings', 'تنظیمات ربات‌ها (دکمه‌ها، ظاهر و عملکرد)'],
+  ['ab_settings', 'تنظیمات ربات‌ها'],
   ['ab_backup',   'بکاپ فوری (.zip)'],
   ['ab_lang',     'انتخاب زبان (FA/EN)'],
   ['custom_text', 'متن دلخواه (HTML)'],
@@ -826,13 +985,14 @@ const CLIENT_ACTIONS = [
   ['custom_url',  'لینک خارجی (URL)']
 ];
 
-const ADMIN_ICONS = ['📱','🔍','➕','🔗','📋','💳','📈','📊','💾','🌐','⚙️','🛡','⚡','✨'];
+const ADMIN_ICONS = ['📱','🔍','➕','🔗','📋','💳','📈','📊','⚙️','💾','🌐','🛡','⚡','✨'];
 const CLIENT_ICONS = ['🛒','📦','💳','📲','📘','📨','👥','🎡','⚡','👋','📜','💬','🎁','⭐'];
 const ADMIN_COLORS = [['','عادی'],['primary','آبی'],['success','سبز'],['danger','قرمز']];
 const CLIENT_COLORS = [['','عادی'],['primary','آبی'],['success','سبز'],['danger','قرمز'],['purple','بنفش'],['amber','نارنجی'],['cyan','فیروزه‌ای']];
 
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function fmt(n) { return Number(n || 0).toLocaleString(); }
+function fmtGB(bytes) { return ((Number(bytes || 0)) / 1073741824).toFixed(2) + ' GB'; }
 function haptic(kind) {
   try {
     if (!TG || !TG.HapticFeedback) return;
@@ -849,22 +1009,67 @@ function toast(msg, kind) {
   clearTimeout(t._t);
   t._t = setTimeout(() => t.className = '', 2800);
 }
-
-function syncTheme() {
-  let th = 'dark';
-  if (TG && TG.colorScheme) th = TG.colorScheme === 'light' ? 'light' : 'dark';
-  else if (window.matchMedia && !window.matchMedia('(prefers-color-scheme: dark)').matches) th = 'light';
-  document.documentElement.setAttribute('data-theme', th);
+function copyText(txt) {
+  if (!txt) return;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(txt).then(() => toast('لینک کپی شد ✓', 'ok')).catch(() => fallbackCopy(txt));
+  } else { fallbackCopy(txt); }
+}
+function fallbackCopy(txt) {
+  const ta = document.createElement('textarea');
+  ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); toast('لینک کپی شد ✓', 'ok'); } catch(e) { toast('کپی انجام نشد', 'err'); }
+  document.body.removeChild(ta);
 }
 
+/* Auto Dark / Light Theme (Syncs with Telegram inside TG, OS theme in browser + manual override) */
+function getThemePref() {
+  let p = {};
+  try { p = JSON.parse(localStorage.getItem('mb_ui_prefs') || '{}') || {}; } catch(e) {}
+  const pref = p.theme || localStorage.getItem('mb_theme') || 'auto';
+  return ['auto', 'dark', 'light'].includes(pref) ? pref : 'auto';
+}
+function applyTheme() {
+  const pref = getThemePref();
+  let eff = pref;
+  if (pref === 'auto') {
+    if (IN_TG && TG && TG.colorScheme) eff = TG.colorScheme === 'light' ? 'light' : 'dark';
+    else eff = (window.matchMedia && !window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'light' : 'dark';
+  }
+  document.documentElement.setAttribute('data-theme', eff);
+  if ($('wa-tc')) $('wa-tc').content = eff === 'light' ? '#f2f5fa' : '#0b1020';
+  const labels = { auto: 'تم: خودکار', dark: 'تم: تاریک', light: 'تم: روشن' };
+  if ($('gl-th-btn')) $('gl-th-btn').textContent = labels[pref];
+  document.querySelectorAll('#th-seg button').forEach(b => b.classList.toggle('active', b.dataset.th === pref));
+}
+function setTheme(pref) {
+  let p = {};
+  try { p = JSON.parse(localStorage.getItem('mb_ui_prefs') || '{}') || {}; } catch(e) {}
+  p.theme = pref;
+  localStorage.setItem('mb_theme', pref);
+  localStorage.setItem('mb_ui_prefs', JSON.stringify(p));
+  applyTheme();
+  toast(pref === 'auto' ? 'تم: خودکار (سیستم)' : (pref === 'dark' ? 'تم: تاریک' : 'تم: روشن'));
+}
+function cycleTheme() {
+  const cur = getThemePref();
+  setTheme(cur === 'auto' ? 'dark' : (cur === 'dark' ? 'light' : 'auto'));
+}
 if (TG) {
   try {
     TG.ready();
     TG.expand();
-    TG.onEvent('themeChanged', syncTheme);
+    TG.onEvent('themeChanged', applyTheme);
   } catch(e) {}
 }
-syncTheme();
+if (window.matchMedia) {
+  const mq = window.matchMedia('(prefers-color-scheme: dark)');
+  if (typeof mq.addEventListener === 'function') mq.addEventListener('change', applyTheme);
+  else if (typeof mq.addListener === 'function') mq.addListener(applyTheme);
+}
+applyTheme();
+if ('serviceWorker' in navigator && !IN_TG) navigator.serviceWorker.register('/sw.js').catch(() => {});
 
 async function api(url, method = 'GET', body = null) {
   const headers = { 'X-Bot-ID': String(BOT_ID) };
@@ -876,6 +1081,12 @@ async function api(url, method = 'GET', body = null) {
   }
   try {
     const r = await fetch(url, opts);
+    if (r.status === 401 && !IN_TG && url !== '/api/login') {
+      TOKEN = '';
+      localStorage.removeItem('mb_token');
+      showGate('🔐', 'نشست منقضی شد', 'لطفاً دوباره با حساب ادمین وارد شوید:', true);
+      return { ok: false, _status: 401, error: 'نشست منقضی شد' };
+    }
     const txt = await r.text();
     try { return Object.assign({ _status: r.status }, JSON.parse(txt)); }
     catch(e) { return { ok: r.ok, _status: r.status, error: txt.slice(0, 140) }; }
@@ -892,11 +1103,204 @@ function markDirty(v = true) {
 
 function goTab(p) {
   haptic();
+  CUR_TAB = p;
   document.querySelectorAll('.pane').forEach(el => el.classList.toggle('active', el.id === 'p-' + p));
   document.querySelectorAll('.bnav').forEach(el => el.classList.toggle('active', el.dataset.p === p));
+  $('save-bar').classList.toggle('hidden', p === 'ops');
 }
 
-/* ==================== TAB 1: BUTTONS BUILDER ==================== */
+function setOpsSub(k) {
+  haptic();
+  document.querySelectorAll('[data-os]').forEach(b => b.classList.toggle('active', b.dataset.os === k));
+  ['dash', 'users', 'fin', 'srvs'].forEach(id => $('os-' + id).classList.toggle('hidden', id !== k));
+}
+
+function switchBot(id) {
+  BOT_ID = parseInt(id, 10) || 1;
+  localStorage.setItem('mb_active_bot', String(BOT_ID));
+  loadBootstrap(false);
+}
+
+/* ==================== TAB 1: OPS (DASH, CLIENTS, FINANCE, SERVERS) ==================== */
+function renderOps() {
+  const s = STATS || {};
+  $('k-srvs').textContent = `${s.servers_online || 0} / ${s.servers_total || 0}`;
+  $('k-ords').textContent = fmt(s.orders_active);
+  $('k-usrs').textContent = fmt(s.users_total);
+  $('k-wait').textContent = fmt(s.payments_wait);
+  $('k-rev').textContent = fmt(s.revenue_irr) + ' ت';
+
+  $('d-bot-pill').textContent = BOT_ONLINE ? 'آنلاین' : 'آفلاین';
+  $('d-bot-pill').className = 'badge ' + (BOT_ONLINE ? 'ok' : 'bad');
+  $('d-bot-info').textContent = BOT_ONLINE ? ('@' + (BOT_UNAME || 'bot')) : (BOT_ERR || 'ربات متصل نیست');
+
+  const recHTML = (ORDERS || []).slice(0, 6).map(o => `
+    <div class="row">
+      <div class="between">
+        <b class="mono" style="font-size:12px;">${esc(o.client_email || o.order_code)}</b>
+        <span class="badge ${o.status === 'active' ? 'ok' : ''}">${esc(o.status)}</span>
+      </div>
+      <div style="font-size:11.5px;color:var(--mut);margin-top:4px;">${esc(o.product_name || '')}${o.amount_irr ? (' · ' + fmt(o.amount_irr) + ' ت') : ''}</div>
+    </div>`).join('') || '<div class="empty">هنوز سفارشی ثبت نشده است</div>';
+  $('d-rec-ords').innerHTML = recHTML;
+  $('fin-ords').innerHTML = recHTML;
+
+  $('fin-pays').innerHTML = (WAIT_PAYS || []).length ? WAIT_PAYS.map(p => `
+    <div class="row">
+      <div class="between">
+        <b class="mono">${esc(p.ref_code)}</b>
+        <span class="badge warn">${fmt(p.amount_irr)} ت</span>
+      </div>
+      <div style="font-size:11.5px;color:var(--mut);margin-top:4px;">کاربر: <span class="mono">${p.user_id}</span></div>
+      <div class="g2" style="margin-top:8px;">
+        <button type="button" class="btn sm ok" onclick="approvePay(${p.id})">✓ تایید</button>
+        <button type="button" class="btn sm bad" onclick="rejectPay(${p.id})">× رد</button>
+      </div>
+    </div>`).join('') : '<div class="empty">فیش در انتظاری وجود ندارد ✓</div>';
+
+  const activeSrvs = (SERVERS || []).filter(sv => sv.enabled);
+  const sel = $('cr-srv');
+  const prevSrv = sel.value;
+  sel.innerHTML = activeSrvs.length
+    ? activeSrvs.map(sv => `<option value="${sv.id}">${sv.status === 'online' ? '● ' : '○ '}${esc(sv.name)}</option>`).join('')
+    : '<option value="0">هیچ سرور فعالی ثبت نشده</option>';
+  if (prevSrv && activeSrvs.some(sv => String(sv.id) === prevSrv)) sel.value = prevSrv;
+
+  $('srv-list').innerHTML = (SERVERS || []).length ? SERVERS.map(sv => `
+    <div class="row">
+      <div class="between">
+        <b>${esc(sv.name)}</b>
+        <span class="badge ${sv.status === 'online' ? 'ok' : 'bad'}">${sv.status === 'online' ? 'آنلاین' : 'آفلاین'}</span>
+      </div>
+      <div class="mono" style="font-size:11px;color:var(--mut);margin-top:4px;overflow:hidden;text-overflow:ellipsis;">${esc(sv.panel_url)}</div>
+      <div style="margin-top:8px;">
+        <button type="button" class="btn sm" onclick="testSrv(${sv.id})">تست اتصال زنده</button>
+      </div>
+    </div>`).join('') : '<div class="empty">سروری ثبت نشده است</div>';
+}
+
+async function createClientQuick() {
+  const srvID = parseInt($('cr-srv').value || '0', 10);
+  const email = $('cr-email').value.trim();
+  const gb = parseInt($('cr-gb').value || '0', 10) || 0;
+  const days = parseInt($('cr-days').value || '0', 10) || 0;
+  $('cr-btn').disabled = true;
+  $('cr-btn').textContent = 'در حال ساخت...';
+  const r = await api('/api/webapp/clients/create', 'POST', { server_id: srvID, email, gb, days });
+  $('cr-btn').disabled = false;
+  $('cr-btn').textContent = 'ساخت آنی کاربر';
+  if (!r.ok) return toast(r.error || 'خطا در ساخت کاربر', 'err');
+  $('cr-email').value = '';
+  $('cr-res-email').textContent = r.email || '';
+  $('cr-res-sub').textContent = r.sub_url || '';
+  $('cr-res').classList.remove('hidden');
+  toast('کاربر با موفقیت ساخته شد ✓', 'ok');
+}
+
+async function findClientLive(explicitQuery) {
+  const q = (explicitQuery !== undefined ? explicitQuery : $('cl-q').value).trim();
+  if (!q) return toast('نام کاربری یا لینک را وارد کنید', 'err');
+  $('cl-find-btn').disabled = true;
+  const r = await api('/api/webapp/clients/find?q=' + encodeURIComponent(q));
+  $('cl-find-btn').disabled = false;
+  if (!r.ok || !r.client) {
+    LIVE_CL = null;
+    $('cl-card').classList.add('hidden');
+    return toast(r.error || 'کاربر پیدا نشد', 'err');
+  }
+  LIVE_CL = r.client;
+  renderLiveClient();
+}
+
+function renderLiveClient() {
+  const c = LIVE_CL;
+  if (!c) return;
+  const used = (c.up || 0) + (c.down || 0);
+  const pct = c.total > 0 ? Math.min(100, Math.round((used / c.total) * 100)) : 0;
+  let expTxt = 'نامحدود';
+  let isExpired = false;
+  if (c.expiry_ms > 0) {
+    const remMs = c.expiry_ms - Date.now();
+    if (remMs <= 0) { expTxt = 'منقضی شده'; isExpired = true; }
+    else {
+      const d = Math.floor(remMs / 86400000);
+      const h = Math.floor((remMs % 86400000) / 3600000);
+      expTxt = `${d} روز و ${h} ساعت`;
+    }
+  }
+  const isDepleted = c.total > 0 && used >= c.total;
+  const stLbl = !c.enable ? 'غیرفعال' : (isDepleted ? 'حجم تمام شده' : (isExpired ? 'منقضی شده' : 'فعال'));
+  const stCls = (!c.enable || isDepleted || isExpired) ? 'bad' : 'ok';
+  $('cl-card').innerHTML = `
+    <div class="row">
+      <div class="between">
+        <b class="mono">${esc(c.email)}</b>
+        <span class="badge ${stCls}">${stLbl}</span>
+      </div>
+      <div style="font-size:12px;color:var(--mut);margin-top:5px;">سرور: <b>${esc(c.server_name)}</b> · اعتبار: <b>${expTxt}</b></div>
+      <div class="bar-bg"><div class="bar-fill" style="width:${pct}%"></div></div>
+      <div class="between" style="font-size:11.5px;color:var(--mut);">
+        <span class="mono">${fmtGB(used)} / ${c.total > 0 ? fmtGB(c.total) : '∞'}</span>
+        <span class="mono">${c.total > 0 ? (pct + '%') : 'نامحدود'}</span>
+      </div>
+      ${c.sub_url ? `<div class="sub-box mono">${esc(c.sub_url)}</div>` : ''}
+      <div class="g3" style="margin-top:8px;">
+        <button type="button" class="btn sm ok" onclick="clAct('add_gb', 10)">+10 GB</button>
+        <button type="button" class="btn sm ok" onclick="clActPrompt('add_gb', 'حجم اضافه (GB) را وارد کنید:')">+GB دلخواه</button>
+        <button type="button" class="btn sm pri" onclick="clAct('add_days', 30)">+30 روز</button>
+      </div>
+      <div class="g3" style="margin-top:6px;">
+        <button type="button" class="btn sm" onclick="clAct('reset', 0)">ریست مصرف</button>
+        <button type="button" class="btn sm" onclick="clAct('toggle', 0)">${c.enable ? 'غیرفعال' : 'فعال'}</button>
+        ${c.sub_url ? `<button type="button" class="btn sm" onclick="copyText(LIVE_CL.sub_url)">کپی لینک</button>` : `<button type="button" class="btn sm" onclick="findClientLive(LIVE_CL.email)">بروزرسانی</button>`}
+      </div>
+      <button type="button" class="btn sm bad full" style="margin-top:6px;" onclick="if(confirm('کاربر برای همیشه حذف شود؟'))clAct('delete', 0)">حذف دائمی کاربر</button>
+    </div>`;
+  $('cl-card').classList.remove('hidden');
+}
+
+function clActPrompt(action, label) {
+  const v = prompt(label);
+  if (v === null) return;
+  const n = parseInt(v.trim(), 10);
+  if (!n) return toast('عدد معتبر وارد کنید', 'err');
+  clAct(action, n);
+}
+async function clAct(action, value) {
+  if (!LIVE_CL) return;
+  const r = await api('/api/webapp/clients/action', 'POST', Object.assign({}, LIVE_CL, { action, value }));
+  if (!r.ok) return toast(r.error || 'خطا در عملیات', 'err');
+  toast(r.message || 'انجام شد ✓', 'ok');
+  if (action === 'delete') {
+    LIVE_CL = null;
+    $('cl-card').classList.add('hidden');
+    return;
+  }
+  findClientLive(LIVE_CL.email);
+}
+async function approvePay(id) {
+  const r = await api(`/api/payments/${id}/approve`, 'POST');
+  toast(r.ok ? 'تایید و تحویل شد ✓' : (r.error || 'خطا'), r.ok ? 'ok' : 'err');
+  loadBootstrap(false);
+}
+async function rejectPay(id) {
+  const r = await api(`/api/payments/${id}/reject`, 'POST', {});
+  toast(r.ok ? 'فیش رد شد' : (r.error || 'خطا'), r.ok ? 'ok' : 'err');
+  loadBootstrap(false);
+}
+async function testSrv(id) {
+  toast('در حال تست اتصال...');
+  const r = await api(`/api/servers/${id}/test`, 'POST');
+  toast(r.ok ? `آنلاین ✓ (${r.inbounds_count || 0} اینباند)` : (r.error || 'آفلاین'), r.ok ? 'ok' : 'err');
+  loadBootstrap(false);
+}
+async function testBotConn() {
+  toast('در حال تست اتصال ربات...');
+  const r = await api('/api/bot/test', 'POST', { bot_token: $('bh-tok').value.trim() });
+  toast(r.ok ? ('متصل ✓ @' + (r.bot_username || 'bot')) : (r.error || 'خطای اتصال'), r.ok ? 'ok' : 'err');
+}
+
+/* ==================== TAB 2: BUTTONS BUILDER ==================== */
 function defaultAdminBtns() {
   return [
     { id: 'ab_miniapp',  label: 'مینی‌اپ مدیریت ادمین',          icon: '📱', custom_emoji_id: '', action: 'ab_miniapp',  color: 'primary', full_width: true,  enabled: true, admin_only: false, payload: '' },
@@ -923,7 +1327,6 @@ function defaultClientBtns() {
     { id: 'b7',  label: 'پشتیبانی و تیکت',      icon: '💬', show_icon: true, custom_emoji_id: '', color: '',        action: 'support',   payload: '', full_width: true,  enabled: true }
   ];
 }
-
 function curBtnArr() { return BTN_SCOPE === 'admin' ? ADMIN_BTNS : CLIENT_BTNS; }
 
 function setBtnScope(sc) {
@@ -938,7 +1341,6 @@ function setBtnScope(sc) {
   buildBtnControls();
   selectBtn(0);
 }
-
 function buildBtnControls() {
   const acts = BTN_SCOPE === 'admin' ? ADMIN_ACTIONS : CLIENT_ACTIONS;
   $('bi-act').innerHTML = acts.map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('');
@@ -947,7 +1349,6 @@ function buildBtnControls() {
   const cols = BTN_SCOPE === 'admin' ? ADMIN_COLORS : CLIENT_COLORS;
   $('bi-cols').innerHTML = cols.map(([k, l]) => `<button type="button" class="col-dot ${k ? ('c-' + k) : ''}" data-c="${k}" onclick="updBtn('color','${k}')">${l}</button>`).join('');
 }
-
 function renderBtnPreview() {
   const list = curBtnArr();
   const kb = $('pv-kb');
@@ -962,7 +1363,6 @@ function renderBtnPreview() {
     return `<div class="${cls}" onclick="selectBtn(${i})">${esc(disp)}</div>`;
   }).join('');
 }
-
 function selectBtn(idx) {
   const list = curBtnArr();
   if (!list.length) return;
@@ -983,7 +1383,6 @@ function selectBtn(idx) {
   $('bi-sa').checked = !!b.admin_only;
   renderBtnPreview();
 }
-
 function updBtn(k, v) {
   const list = curBtnArr();
   if (!list[SEL_IDX]) return;
@@ -998,7 +1397,6 @@ function updBtn(k, v) {
   markDirty();
   renderBtnPreview();
 }
-
 function addBtn() {
   const list = curBtnArr();
   if (list.length >= 24) return toast('حداکثر ۲۴ دکمه مجاز است', 'err');
@@ -1029,7 +1427,7 @@ function resetBtns() {
   toast('به حالت پیش‌فرض برگشت (ذخیره بزنید)', 'ok');
 }
 
-/* ==================== TAB 2: CONFIG CREATION ==================== */
+/* ==================== TAB 4: CONFIG CREATION ==================== */
 function setCfgScope(sc) {
   haptic();
   CFG_SCOPE = sc;
@@ -1038,7 +1436,6 @@ function setCfgScope(sc) {
   $('cfg-admin-box').classList.toggle('hidden', sc !== 'admin');
   $('cfg-client-box').classList.toggle('hidden', sc !== 'client');
 }
-
 function sampleRand(len, kind) {
   const n = Math.max(3, Math.min(12, parseInt(len || 4, 10) || 4));
   const pool = kind === 'digits' ? '482917365042' : (kind === 'letters' ? 'kxmprtvnbqhz' : (kind === 'alnum' ? 'a7k4m9p2x5n8' : 'a9f2c4e1b7d3'));
@@ -1093,20 +1490,17 @@ function prevClientName() {
   $('ma-cl-prev').textContent = res;
 }
 
-/* ==================== TAB 3: PRICING (PLANS + SELLERS) ==================== */
+/* ==================== TAB 5: PRICING (PLANS + SELLERS) ==================== */
 function renderProducts() {
   const box = $('pr-prods-list');
   if (!PRODUCTS.length) {
-    box.innerHTML = '<div style="text-align:center;color:var(--mut);padding:14px;">پلنی ثبت نشده — روی «+ پلن جدید» بزنید</div>';
+    box.innerHTML = '<div class="empty">پلنی ثبت نشده — روی «+ پلن جدید» بزنید</div>';
     return;
   }
   box.innerHTML = PRODUCTS.map(p => `
     <div class="row">
       <div class="between">
-        <div>
-          <b>${esc(p.name)}</b>
-          ${!p.enabled ? '<span class="badge" style="color:var(--bad);background:rgba(244,63,94,.14);">غیرفعال</span>' : ''}
-        </div>
+        <div><b>${esc(p.name)}</b> ${!p.enabled ? '<span class="badge bad">غیرفعال</span>' : ''}</div>
         <b class="mono" style="color:var(--ok);">${fmt(p.price_irr)} ت</b>
       </div>
       <div class="between" style="margin-top:6px;font-size:11.5px;color:var(--mut);">
@@ -1115,13 +1509,9 @@ function renderProducts() {
       </div>
     </div>`).join('');
 }
-
 function renderOperators() {
   const card = $('pr-ops-card');
-  if (!OPERATORS.length) {
-    card.classList.add('hidden');
-    return;
-  }
+  if (!OPERATORS.length) { card.classList.add('hidden'); return; }
   card.classList.remove('hidden');
   $('pr-ops-list').innerHTML = OPERATORS.map(o => `
     <div class="row">
@@ -1135,12 +1525,10 @@ function renderOperators() {
       </div>
     </div>`).join('');
 }
-
 function closeSheets() {
   $('prod-veil').classList.remove('open');
   $('op-veil').classList.remove('open');
 }
-
 function openProdSheet(id) {
   haptic();
   $('ps-cat').innerHTML = '<option value="0">بدون دسته‌بندی</option>' + CATEGORIES.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
@@ -1160,7 +1548,6 @@ function openProdSheet(id) {
   $('ps-del-btn').classList.toggle('hidden', !p);
   $('prod-veil').classList.add('open');
 }
-
 async function saveProdSheet() {
   const id = parseInt($('ps-id').value || '0', 10);
   const old = id ? PRODUCTS.find(x => x.id === id) : null;
@@ -1187,7 +1574,6 @@ async function saveProdSheet() {
   toast(id ? 'پلن بروزرسانی شد ✓' : 'پلن جدید ساخته شد ✓', 'ok');
   await loadBootstrap(false);
 }
-
 async function deleteProdSheet() {
   const id = parseInt($('ps-id').value || '0', 10);
   if (!id || !confirm('این پلن حذف شود؟')) return;
@@ -1197,7 +1583,6 @@ async function deleteProdSheet() {
   toast('پلن حذف شد', 'ok');
   await loadBootstrap(false);
 }
-
 function openOpSheet(id) {
   haptic();
   const o = OPERATORS.find(x => x.id === id);
@@ -1210,7 +1595,6 @@ function openOpSheet(id) {
   $('os-day').value = o.price_per_day_irr || 0;
   $('op-veil').classList.add('open');
 }
-
 async function saveOpRates() {
   const id = parseInt($('os-id').value || '0', 10);
   const o = OPERATORS.find(x => x.id === id);
@@ -1228,10 +1612,21 @@ async function saveOpRates() {
   await loadBootstrap(false);
 }
 
-/* ==================== LOAD & SAVE SETTINGS ==================== */
+/* ==================== HYDRATE & SAVE ALL SETTINGS ==================== */
 function hydrateUI() {
   const s = SETTINGS || {};
   $('hdr-brand').textContent = s.brand_name || 'MBot';
+  $('browser-only-acts').classList.toggle('hidden', IN_TG);
+
+  const sw = $('ma-bot-sw');
+  if (IS_SUPER && BOTS.length > 1) {
+    sw.innerHTML = BOTS.map(b => `<option value="${b.id}">#${b.id} ${esc(b.name)}</option>`).join('');
+    sw.value = String(BOT_ID);
+    sw.classList.remove('hidden');
+  } else {
+    sw.classList.add('hidden');
+  }
+
   ADMIN_BTNS = (Array.isArray(s.admin_bot_buttons) && s.admin_bot_buttons.length) ? s.admin_bot_buttons.map(x => Object.assign({}, x)) : defaultAdminBtns();
   CLIENT_BTNS = (Array.isArray(s.menu_buttons) && s.menu_buttons.length) ? s.menu_buttons.map(x => Object.assign({}, x)) : defaultClientBtns();
 
@@ -1240,9 +1635,9 @@ function hydrateUI() {
   $('cl-in-ph').value = s.input_placeholder || '';
   $('cl-col-en').checked = s.colored_buttons !== false;
 
-  // Appearance, Behavior & Texts
   $('bh-brand').value = s.brand_name || '';
   $('bh-sup').value = s.support_user || '';
+  $('bh-tok').value = s.bot_token || '';
   $('bh-miniurl').value = s.miniapp_url || '';
   $('bh-bot-en').checked = !!s.bot_enabled;
   $('bh-ab-auto').checked = s.admin_bot_auto_open !== false;
@@ -1269,7 +1664,6 @@ function hydrateUI() {
   $('bh-rules-txt').value = s.rules_text || '';
   $('bh-maint-txt').value = s.maintenance_text || '';
 
-  // Admin Create Config
   $('ma-ab-mode').value = s.admin_create_mode || 'ask_or_auto';
   $('ma-ab-pat').value = s.admin_username_pattern || 'prefix_rand';
   $('ma-ab-pfx').value = s.admin_username_prefix || 'adm';
@@ -1280,7 +1674,6 @@ function hydrateUI() {
   $('ma-ab-tpl').value = s.admin_username_template || '{prefix}_{admin}_{rand}';
   prevAdminName();
 
-  // Client Create Config
   $('ma-cl-mode').value = s.client_create_mode || ((s.username_pattern === 'custom_user' || s.username_pattern === 'custom_user_rand') ? 'ask' : 'auto');
   $('ma-cl-pat').value = s.username_pattern || 'prefix_uid_rand';
   $('ma-cl-pfx').value = s.username_prefix || 'mb';
@@ -1300,7 +1693,6 @@ function hydrateUI() {
   $('ma-can-vcfg').checked = s.client_can_view_configs !== false;
   $('ma-can-del').checked = s.client_can_delete_service !== false;
 
-  // Pricing
   $('pr-allow-gb').checked = !!s.allow_custom_volume;
   $('pr-allow-d').checked = !!s.allow_custom_duration;
   $('pr-p-gb').value = s.price_per_gb_irr || 5000;
@@ -1312,10 +1704,12 @@ function hydrateUI() {
   $('pr-cst-srv').innerHTML = '<option value="0">خودکار (کم‌بارترین سرور)</option>' + SERVERS.map(sv => `<option value="${sv.id}">${esc(sv.name)}</option>`).join('');
   $('pr-cst-srv').value = String(s.custom_plan_server_id || 0);
 
+  renderOps();
   buildBtnControls();
   selectBtn(SEL_IDX);
   renderProducts();
   renderOperators();
+  applyTheme();
   markDirty(false);
 }
 
@@ -1323,7 +1717,6 @@ async function saveAllSettings() {
   const b = $('save-btn');
   b.disabled = true;
   b.textContent = 'در حال ذخیره...';
-  // Partial update on top of existing settings (safe — handleSaveSettings preserves all other fields!)
   const patchBody = {
     admin_bot_buttons: ADMIN_BTNS.filter(x => (x.label || '').trim()),
     menu_buttons: CLIENT_BTNS.filter(x => (x.label || '').trim()),
@@ -1331,8 +1724,10 @@ async function saveAllSettings() {
     menu_layout: $('cl-menu-lay').value,
     input_placeholder: $('cl-in-ph').value.trim(),
     colored_buttons: $('cl-col-en').checked,
+
     brand_name: $('bh-brand').value.trim() || 'MBot',
     support_user: $('bh-sup').value.trim(),
+    bot_token: $('bh-tok').value.trim(),
     miniapp_url: $('bh-miniurl').value.trim(),
     bot_enabled: $('bh-bot-en').checked,
     admin_bot_auto_open: $('bh-ab-auto').checked,
@@ -1409,7 +1804,8 @@ async function saveAllSettings() {
 async function loadBootstrap(showMsg) {
   const r = await api('/api/miniapp/bootstrap');
   if (!r.ok) {
-    showGate('⛔', 'خطای دسترسی', r.error || 'نشست منقضی شده است', false);
+    if (IN_TG) showGate('⛔', 'خطای دسترسی', r.error || 'شما مجوز دسترسی به این مینی‌اپ را ندارید.', false);
+    else showGate('🔐', 'ورود به وب‌اپ ادمین', 'لطفاً با حساب مدیر وارد شوید:', true);
     return;
   }
   BOT_ID = r.bot_id || BOT_ID;
@@ -1419,7 +1815,16 @@ async function loadBootstrap(showMsg) {
   CATEGORIES = r.categories || [];
   SERVERS = r.servers || [];
   OPERATORS = r.operators || [];
+  BOTS = r.bots || [];
+  STATS = r.stats || {};
+  ORDERS = r.recent_orders || [];
+  WAIT_PAYS = r.waiting_payments || [];
+  BOT_ONLINE = !!r.bot_online;
+  BOT_UNAME = r.bot_username || '';
+  BOT_ERR = r.bot_error || '';
+
   $('hdr-role').textContent = IS_SUPER ? 'مستر' : 'ادمین';
+  if (!IN_TG && r.current_user) $('hdr-adm').textContent = r.current_user;
   $('gate-view').classList.add('hidden');
   $('ma-app').classList.remove('hidden');
   hydrateUI();
@@ -1441,18 +1846,30 @@ async function webFallbackLogin() {
   const u = $('gl-u').value.trim();
   const p = $('gl-p').value;
   if (!u || !p) return;
+  $('gl-btn').disabled = true;
+  $('gl-err').classList.add('hidden');
   const r = await api('/api/login', 'POST', { username: u, password: p });
-  if (!r.ok || !r.token) return toast(r.error || 'ورود ناموفق', 'err');
+  $('gl-btn').disabled = false;
+  if (!r.ok || !r.token) {
+    $('gl-err').textContent = r.error || 'نام کاربری یا رمز عبور اشتباه است';
+    $('gl-err').classList.remove('hidden');
+    return;
+  }
   TOKEN = r.token;
   localStorage.setItem('mb_token', TOKEN);
   $('hdr-adm').textContent = u;
   await loadBootstrap(false);
 }
 
+function logout() {
+  TOKEN = '';
+  localStorage.removeItem('mb_token');
+  showGate('🔐', 'خارج شدید', 'برای ادامه دوباره وارد حساب ادمین شوید:', true);
+}
+
 async function boot() {
-  const initData = TG && TG.initData ? TG.initData : '';
-  if (initData) {
-    const r = await api('/api/miniapp/auth', 'POST', { init_data: initData });
+  if (IN_TG) {
+    const r = await api('/api/miniapp/auth', 'POST', { init_data: TG.initData });
     if (!r.ok || !r.token) {
       const ico = r._status === 403 ? '⛔' : '⚠️';
       const title = r._status === 403 ? 'دسترسی فقط مخصوص ادمین است' : 'خطا در احراز هویت تلگرام';
@@ -1466,20 +1883,21 @@ async function boot() {
     return;
   }
 
-  // Opened outside Telegram (e.g. desktop browser preview): check existing Web Admin token or prompt Web Admin login
+  // Mobile / Desktop Browser Mode (/app or /miniapp outside Telegram)
   const savedTok = localStorage.getItem('mb_token') || '';
   if (savedTok) {
     TOKEN = savedTok;
-    BOT_ID = parseInt(localStorage.getItem('mb_active_bot') || '1', 10) || 1;
     const probe = await api('/api/miniapp/bootstrap');
     if (probe && probe.ok) {
-      $('hdr-adm').textContent = 'ادمین وب';
       await loadBootstrap(false);
       return;
     }
     TOKEN = '';
+    localStorage.removeItem('mb_token');
   }
-  showGate('📱', 'مینی‌اپ اختصاصی ادمین تلگرام', 'برای ورود خودکار، این صفحه را از داخل ربات تلگرام باز کنید (یا با حساب ادمین وب وارد شوید):', true);
+  const m = await api('/api/meta');
+  const title = (m && m.brand_name) ? (m.brand_name + ' · وب‌اپ ادمین') : 'ورود به وب‌اپ مدیریت MBot';
+  showGate('📱', title, 'اطلاعات حساب مدیر را وارد کنید (نسخه یکسان وب‌اپ و مینی‌اپ):', true);
 }
 boot();
 </script>

@@ -184,8 +184,8 @@ func (s *Server) handleMiniAppAuth(w http.ResponseWriter, r *http.Request) {
 	}
 
 	admName, isSuper, allowed := s.resolveTelegramMiniAppAdmin(matchedBot.ID, tgUser.ID)
-	if !allowed {
-		fail(w, http.StatusForbidden, "دسترسی غیرمجاز — این مینی‌اپ فقط مخصوص ادمین‌های ربات است.")
+	if !allowed || !isSuper {
+		fail(w, http.StatusForbidden, "دسترسی غیرمجاز — این مینی‌اپ فقط مخصوص ادمین اصلی ربات است.")
 		return
 	}
 
@@ -226,21 +226,34 @@ func (s *Server) handleMiniAppBootstrap(w http.ResponseWriter, r *http.Request) 
 	cats, _ := s.store.ListCategories(botID, false)
 	srvs, _ := s.store.ListServers(botID, false)
 	ops, _ := s.store.ListAdminBotOperators(botID)
+	stats := s.store.GetDashboardStats(botID)
+	ords, _ := s.store.ListOrders(botID, 0, 12)
+	pays, _ := s.store.ListPayments(botID, "waiting", 15)
 	bStat := s.bots.Status(botID)
 
 	isSuper := role == "superadmin"
+	var botsList []db.BotInstance
+	if isSuper {
+		botsList, _ = s.store.ListBots(false)
+	}
 	writeJSON(w, 200, map[string]any{
-		"ok":           true,
-		"version":      version.Current,
-		"bot_id":       botID,
-		"role":         role,
-		"is_super":     isSuper,
-		"bot_username": bStat.BotUsername,
-		"bot_online":   bStat.Connected,
-		"settings":     st,
-		"products":     prods,
-		"categories":   cats,
-		"servers":      srvs,
-		"operators":    ops,
+		"ok":               true,
+		"version":          version.Current,
+		"bot_id":           botID,
+		"role":             role,
+		"is_super":         isSuper,
+		"current_user":     r.Header.Get("X-MB-User"),
+		"bot_username":     bStat.BotUsername,
+		"bot_online":       bStat.Connected,
+		"bot_error":        bStat.LastError,
+		"stats":            stats,
+		"recent_orders":    ords,
+		"waiting_payments": pays,
+		"bots":             botsList,
+		"settings":         st,
+		"products":         prods,
+		"categories":       cats,
+		"servers":          srvs,
+		"operators":        ops,
 	})
 }

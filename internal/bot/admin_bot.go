@@ -413,6 +413,9 @@ func (b *Bot) showAdminBotHome(token string, u *db.User, msgID int64, op *db.Adm
 		case "ab_stats":
 			cb = "ab:stats"
 		case "ab_settings":
+			if !op.SuperAdmin {
+				continue
+			}
 			cb = "ab:set"
 		case "ab_backup":
 			if !op.SuperAdmin {
@@ -723,7 +726,7 @@ func (b *Bot) handleAdminWizardInput(token string, u *db.User, userMsgID int64, 
 			[][]map[string]string{{btn("× انصراف", "ab:home")}})
 
 	case "adm_new_gb":
-		gb, err := strconv.Atoi(strings.TrimSpace(text))
+		gb, err := strconv.Atoi(normalizeDigits(text))
 		if err != nil || gb < 0 || gb > 100000 {
 			b.render(token, uid, w.MenuMsgID, "✕ عدد صحیح ۰ یا بیشتر (به GB) ارسال کنید:", [][]map[string]string{{btn("× انصراف", "ab:home")}})
 			return
@@ -736,7 +739,7 @@ func (b *Bot) handleAdminWizardInput(token string, u *db.User, userMsgID int64, 
 			[][]map[string]string{{btn("× انصراف", "ab:home")}})
 
 	case "adm_new_days":
-		days, err := strconv.Atoi(strings.TrimSpace(text))
+		days, err := strconv.Atoi(normalizeDigits(text))
 		if err != nil || days < 0 || days > 3650 {
 			b.render(token, uid, w.MenuMsgID, "✕ تعداد روز معتبر (۰ تا ۳۶۵۰) ارسال کنید:", [][]map[string]string{{btn("× انصراف", "ab:home")}})
 			return
@@ -746,7 +749,7 @@ func (b *Bot) handleAdminWizardInput(token string, u *db.User, userMsgID int64, 
 
 	case "adm_add_vol":
 		b.setAdminWiz(uid, nil)
-		gb, err := strconv.Atoi(strings.TrimSpace(text))
+		gb, err := strconv.Atoi(normalizeDigits(text))
 		if err != nil || gb == 0 || gb < -5000 || gb > 50000 {
 			b.render(token, uid, w.MenuMsgID, "✕ مقدار معتبر بر حسب GB وارد کنید.", [][]map[string]string{{btn("‹ بازگشت", "ab:cl:refresh")}})
 			return
@@ -755,7 +758,7 @@ func (b *Bot) handleAdminWizardInput(token string, u *db.User, userMsgID int64, 
 
 	case "adm_add_days":
 		b.setAdminWiz(uid, nil)
-		days, err := strconv.Atoi(strings.TrimSpace(text))
+		days, err := strconv.Atoi(normalizeDigits(text))
 		if err != nil || days == 0 || days < -365 || days > 3650 {
 			b.render(token, uid, w.MenuMsgID, "✕ تعداد روز معتبر وارد کنید.", [][]map[string]string{{btn("‹ بازگشت", "ab:cl:refresh")}})
 			return
