@@ -229,6 +229,7 @@ type Settings struct {
 	AdminBotAutoOpen      *bool        `json:"admin_bot_auto_open"`
 	AdminBotWelcome       string       `json:"admin_bot_welcome"`
 	AdminBotButtons       []MenuButton `json:"admin_bot_buttons"`
+	MiniAppURL            string       `json:"miniapp_url"`
 	AdminCreateMode       string       `json:"admin_create_mode"`        // ask_or_auto | auto | ask
 	AdminUsernamePattern  string       `json:"admin_username_pattern"`   // prefix_rand | prefix_seq | admin_seq | admin_rand | prefix_uid_rand | custom_tpl
 	AdminUsernamePrefix   string       `json:"admin_username_prefix"`

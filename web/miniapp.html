@@ -1,0 +1,1335 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>MBot — مینی‌اپ مدیریت ادمین</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&display=swap">
+<style>
+:root {
+  --bg: var(--tg-theme-secondary-bg-color, #0b1020);
+  --sf: var(--tg-theme-bg-color, #131b2e);
+  --sf2: #1a243d;
+  --bd: rgba(148,163,184,.16);
+  --bd-hi: rgba(56,189,248,.48);
+  --tx: var(--tg-theme-text-color, #f1f5f9);
+  --mut: var(--tg-theme-hint-color, #8b9db9);
+  --ac: var(--tg-theme-button-color, #38bdf8);
+  --ac-tx: var(--tg-theme-button-text-color, #ffffff);
+  --ac2: #6366f1;
+  --ok: #10b981;
+  --warn: #f59e0b;
+  --bad: #f43f5e;
+  --glass: rgba(15,22,40,.88);
+  --sh: 0 8px 24px -14px rgba(0,0,0,.6);
+  --ff: "Vazirmatn", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+html[data-theme="light"] {
+  --bg: var(--tg-theme-secondary-bg-color, #f2f5fa);
+  --sf: var(--tg-theme-bg-color, #ffffff);
+  --sf2: #f1f5f9;
+  --bd: rgba(15,23,42,.10);
+  --bd-hi: rgba(2,132,199,.42);
+  --tx: var(--tg-theme-text-color, #0f172a);
+  --mut: var(--tg-theme-hint-color, #64748b);
+  --ac: var(--tg-theme-button-color, #0284c7);
+  --ac-tx: var(--tg-theme-button-text-color, #ffffff);
+  --ac2: #4f46e5;
+  --ok: #059669;
+  --warn: #d97706;
+  --bad: #e11d48;
+  --glass: rgba(255,255,255,.92);
+  --sh: 0 6px 20px -12px rgba(15,23,42,.12);
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body {
+  margin: 0; padding: 0; min-height: 100dvh; max-width: 100vw; overflow-x: clip;
+  background: var(--bg); color: var(--tx); font-family: var(--ff); font-size: 13.5px;
+  -webkit-font-smoothing: antialiased;
+}
+.hidden { display: none !important; }
+.mono { font-family: var(--mono); direction: ltr; unicode-bidi: isolate; }
+button, input, select, textarea { font-family: inherit; color: inherit; }
+
+/* Lock / Loading / Fallback Screen */
+.gate {
+  min-height: 100dvh; display: flex; align-items: center; justify-content: center;
+  padding: 20px 16px; text-align: center;
+}
+.gate-card {
+  width: min(370px, 100%); background: var(--sf); border: 1px solid var(--bd);
+  border-radius: 20px; padding: 24px 18px; box-shadow: var(--sh);
+}
+.spin {
+  width: 34px; height: 34px; border-radius: 50%; margin: 0 auto 12px;
+  border: 3px solid var(--bd); border-top-color: var(--ac);
+  animation: sp .8s linear infinite;
+}
+@keyframes sp { to { transform: rotate(360deg); } }
+
+/* Header */
+.hdr {
+  position: sticky; top: 0; z-index: 60;
+  padding: 10px 14px; background: var(--glass); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+  border-bottom: 1px solid var(--bd);
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+.hdr-l { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.logo {
+  width: 34px; height: 34px; border-radius: 11px; flex-shrink: 0;
+  background: linear-gradient(135deg, var(--ac), var(--ac2));
+  color: #fff; font-weight: 800; font-size: 15px; display: grid; place-items: center;
+}
+.hdr-t { font-weight: 800; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hdr-s { font-size: 11px; color: var(--mut); display: flex; align-items: center; gap: 5px; }
+.badge {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 2px 8px; border-radius: 99px; font-size: 10.5px; font-weight: 700;
+  background: color-mix(in srgb, var(--ac) 15%, transparent); color: var(--ac);
+}
+.badge.ok { background: color-mix(in srgb, var(--ok) 15%, transparent); color: var(--ok); }
+
+/* Main Container */
+.wrap {
+  max-width: 560px; margin: 0 auto;
+  padding: 12px 12px calc(134px + env(safe-area-inset-bottom));
+}
+.pane { display: none; }
+.pane.active { display: block; animation: fadeUp .16s ease; }
+@keyframes fadeUp { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+/* Segmented Switcher (Admin Bot vs Client Bot) */
+.seg2 {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 5px;
+  background: var(--sf); border: 1px solid var(--bd); border-radius: 14px;
+  padding: 4px; margin-bottom: 12px;
+}
+.seg2 button {
+  height: 36px; border: 0; border-radius: 10px; background: transparent;
+  color: var(--mut); font-size: 12.5px; font-weight: 800; cursor: pointer;
+  transition: all .15s ease;
+}
+.seg2 button.active {
+  background: linear-gradient(135deg, var(--ac), var(--ac2)); color: #fff;
+  box-shadow: 0 4px 12px -4px color-mix(in srgb, var(--ac) 55%, transparent);
+}
+
+/* Cards & Rows */
+.card {
+  background: var(--sf); border: 1px solid var(--bd); border-radius: 16px;
+  padding: 14px; margin-bottom: 12px; box-shadow: var(--sh);
+}
+.card-h {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin-bottom: 11px;
+}
+.card-t { font-weight: 800; font-size: 13px; }
+.row {
+  background: var(--sf2); border: 1px solid var(--bd); border-radius: 12px;
+  padding: 11px; margin-bottom: 8px;
+}
+.row:last-child { margin-bottom: 0; }
+.between { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.g2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.g3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 7px; }
+
+/* Form Elements */
+.fld { margin-bottom: 10px; }
+.fld:last-child { margin-bottom: 0; }
+.fld label { display: block; font-size: 11.5px; font-weight: 700; color: var(--mut); margin-bottom: 4px; }
+.inp, .sel, .ta {
+  width: 100%; background: var(--sf2); border: 1px solid var(--bd); border-radius: 11px;
+  padding: 0 11px; height: 40px; font-size: 13px; color: var(--tx); outline: none;
+}
+.ta { height: auto; min-height: 76px; padding: 9px 11px; resize: vertical; }
+.inp:focus, .sel:focus, .ta:focus { border-color: var(--ac); }
+
+.chk {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 9px 11px; border-radius: 11px; background: var(--sf2); border: 1px solid var(--bd);
+  font-size: 12px; font-weight: 700; cursor: pointer; margin-bottom: 7px;
+}
+.chk input { width: 17px; height: 17px; accent-color: var(--ac); flex-shrink: 0; }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  height: 38px; padding: 0 12px; border-radius: 11px; border: 1px solid var(--bd);
+  background: var(--sf2); color: var(--tx); font-size: 12px; font-weight: 700; cursor: pointer;
+}
+.btn:active { transform: scale(.97); }
+.btn.pri { background: linear-gradient(135deg, var(--ac), var(--ac2)); border: 0; color: #fff; }
+.btn.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); background: color-mix(in srgb, var(--ok) 12%, transparent); }
+.btn.bad { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 40%, transparent); background: color-mix(in srgb, var(--bad) 12%, transparent); }
+.btn.sm { height: 31px; padding: 0 9px; font-size: 11px; border-radius: 9px; }
+.btn.full { width: 100%; }
+
+/* Live Telegram Keyboard Simulator inside Mini App */
+.tg-box {
+  background: #0e1621; border: 1px solid rgba(148,163,184,.2); border-radius: 14px;
+  padding: 10px; color: #f8fafc;
+}
+.tg-kb { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.tg-kb.cols-3 { grid-template-columns: repeat(3, 1fr); }
+.tg-kb.hero .tg-b:first-child { grid-column: 1 / -1; }
+.tg-b {
+  min-height: 38px; padding: 7px 8px; border-radius: 9px;
+  background: #1f2c3e; border: 1px solid rgba(255,255,255,.08);
+  color: #f8fafc; font-size: 12px; font-weight: 700;
+  display: flex; align-items: center; justify-content: center; text-align: center;
+  cursor: pointer; transition: transform .12s ease, outline .12s ease;
+}
+.tg-b:active { transform: scale(.97); }
+.tg-b.full-row { grid-column: 1 / -1 !important; }
+.tg-b.selected { outline: 2.5px solid #facc15; outline-offset: 1px; }
+.tg-b.off { opacity: .42; border-style: dashed; }
+.tg-b.c-primary { background: #2563eb; border-color: #3b82f6; }
+.tg-b.c-success { background: #059669; border-color: #10b981; }
+.tg-b.c-danger  { background: #dc2626; border-color: #ef4444; }
+.tg-b.c-purple  { background: #7c3aed; border-color: #a855f7; }
+.tg-b.c-amber   { background: #d97706; border-color: #f59e0b; }
+.tg-b.c-cyan    { background: #0891b2; border-color: #06b6d4; }
+.tg-b.c-pink    { background: #db2777; border-color: #ec4899; }
+
+.col-row { display: flex; gap: 6px; flex-wrap: wrap; }
+.col-dot {
+  height: 31px; padding: 0 11px; border-radius: 9px; border: 1px solid var(--bd);
+  background: var(--sf2); color: var(--tx); font-size: 11.5px; font-weight: 700; cursor: pointer;
+}
+.col-dot.active { outline: 2px solid var(--ac); outline-offset: 1px; }
+.col-dot.c-primary { background: #2563eb; border-color: #3b82f6; color: #fff; }
+.col-dot.c-success { background: #059669; border-color: #10b981; color: #fff; }
+.col-dot.c-danger  { background: #dc2626; border-color: #ef4444; color: #fff; }
+.col-dot.c-purple  { background: #7c3aed; border-color: #a855f7; color: #fff; }
+.col-dot.c-amber   { background: #d97706; border-color: #f59e0b; color: #fff; }
+.col-dot.c-cyan    { background: #0891b2; border-color: #06b6d4; color: #fff; }
+
+.ico-grid { display: flex; gap: 5px; flex-wrap: wrap; }
+.ico-btn {
+  width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--bd);
+  background: var(--sf2); font-size: 15px; display: grid; place-items: center; cursor: pointer;
+}
+.chip-row { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 6px; }
+.vchip {
+  padding: 4px 8px; border-radius: 8px; border: 1px solid var(--bd-hi);
+  background: color-mix(in srgb, var(--ac) 12%, transparent); color: var(--ac);
+  font-family: var(--mono); font-size: 11px; font-weight: 700; cursor: pointer;
+}
+
+/* Sticky Save Bar above Bottom Nav */
+.save-bar {
+  position: fixed; left: 0; right: 0; z-index: 80;
+  bottom: calc(64px + env(safe-area-inset-bottom));
+  padding: 8px 14px;
+  display: flex; justify-content: center; pointer-events: none;
+}
+.save-bar button {
+  pointer-events: auto; width: min(532px, 100%); height: 44px;
+  border-radius: 13px; border: 0; font-size: 13.5px; font-weight: 800; color: #fff;
+  background: linear-gradient(135deg, var(--ac), var(--ac2));
+  box-shadow: 0 8px 22px -6px color-mix(in srgb, var(--ac) 60%, transparent);
+  cursor: pointer;
+}
+
+/* Bottom 3-Tab Nav */
+.bnav-bar {
+  position: fixed; bottom: 0; left: 0; right: 0; z-index: 90;
+  height: calc(62px + env(safe-area-inset-bottom));
+  padding: 6px 12px calc(6px + env(safe-area-inset-bottom));
+  background: var(--glass); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+  border-top: 1px solid var(--bd);
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+}
+.bnav {
+  border: 0; background: transparent; color: var(--mut); border-radius: 12px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  font-size: 11px; font-weight: 800; cursor: pointer;
+}
+.bnav svg { width: 19px; height: 19px; }
+.bnav.active { color: var(--ac); background: color-mix(in srgb, var(--ac) 14%, transparent); }
+
+/* Bottom Sheet Modal for Product / Operator Edit */
+.veil {
+  position: fixed; inset: 0; z-index: 150; background: rgba(0,0,0,.62);
+  backdrop-filter: blur(5px); display: none; align-items: flex-end; justify-content: center;
+}
+.veil.open { display: flex; }
+.sheet {
+  width: min(540px, 100%); max-height: 90dvh; overflow-y: auto;
+  background: var(--sf); border: 1px solid var(--bd-hi);
+  border-radius: 20px 20px 0 0; padding: 16px 14px calc(18px + env(safe-area-inset-bottom));
+}
+
+#toast {
+  position: fixed; top: 64px; left: 50%; transform: translateX(-50%); z-index: 220;
+  max-width: 90vw; padding: 9px 15px; border-radius: 12px;
+  background: var(--sf); border: 1px solid var(--bd-hi); box-shadow: var(--sh);
+  font-size: 12.5px; font-weight: 700; display: none; text-align: center;
+}
+#toast.show { display: block; }
+</style>
+</head>
+<body>
+<div id="toast"></div>
+
+<!-- Loading / Admin-Only Gate -->
+<div id="gate-view" class="gate">
+  <div class="gate-card">
+    <div id="gate-spin" class="spin"></div>
+    <div id="gate-ico" class="hidden" style="font-size:38px;margin-bottom:8px;">🛡</div>
+    <div id="gate-title" style="font-weight:800;font-size:15px;margin-bottom:6px;">در حال احراز هویت ادمین...</div>
+    <div id="gate-msg" style="font-size:12.5px;color:var(--mut);line-height:1.7;">لطفاً چند لحظه صبر کنید.</div>
+    <div id="gate-login" class="hidden" style="margin-top:16px;text-align:start;">
+      <div class="fld"><label>نام کاربری ادمین وب</label><input id="gl-u" class="inp mono" placeholder="admin"></div>
+      <div class="fld"><label>رمز عبور</label><input id="gl-p" type="password" class="inp mono" placeholder="••••••" onkeydown="if(event.key==='Enter')webFallbackLogin()"></div>
+      <button type="button" class="btn pri full" onclick="webFallbackLogin()">ورود ادمین</button>
+    </div>
+  </div>
+</div>
+
+<!-- Main Admin Mini App -->
+<div id="ma-app" class="hidden">
+  <header class="hdr">
+    <div class="hdr-l">
+      <div class="logo">M</div>
+      <div style="min-width:0;">
+        <div class="hdr-t" id="hdr-brand">مینی‌اپ مدیریت</div>
+        <div class="hdr-s">
+          <span id="hdr-adm">ادمین</span>
+          <span class="badge ok" id="hdr-role">ادمین</span>
+        </div>
+      </div>
+    </div>
+    <button type="button" class="btn sm" onclick="loadBootstrap(true)">↻</button>
+  </header>
+
+  <main class="wrap">
+    <!-- ==================== TAB 1: BUTTONS APPEARANCE ==================== -->
+    <section id="p-btns" class="pane active">
+      <div class="seg2">
+        <button type="button" id="bsw-admin" class="active" onclick="setBtnScope('admin')">🛡 دکمه‌های ربات ادمین</button>
+        <button type="button" id="bsw-client" onclick="setBtnScope('client')">👤 دکمه‌های ربات کلاینت</button>
+      </div>
+
+      <!-- Client-only Keyboard Layout Controls -->
+      <div id="cl-kb-opts" class="card hidden">
+        <div class="card-h"><div class="card-t">نحوه نمایش کیبورد کلاینت</div></div>
+        <div class="g2">
+          <div class="fld">
+            <label>مدل نمایش دکمه‌ها</label>
+            <select id="cl-menu-mode" class="sel" onchange="markDirty();renderBtnPreview()">
+              <option value="reply">کیبورد پایین صفحه</option>
+              <option value="inline">شیشه‌ای زیر پیام</option>
+              <option value="hybrid">ترکیبی (هر دو)</option>
+            </select>
+          </div>
+          <div class="fld">
+            <label>چیدمان ستون‌ها</label>
+            <select id="cl-menu-lay" class="sel" onchange="markDirty();renderBtnPreview()">
+              <option value="hero3">دکمه اول تمام‌عرض + ۳ ستون</option>
+              <option value="hero2">دکمه اول تمام‌عرض + ۲ ستون</option>
+              <option value="grid2">شبکه ۲ ستونه</option>
+              <option value="grid3">شبکه ۳ ستونه</option>
+            </select>
+          </div>
+        </div>
+        <div class="fld"><label>متن داخل کادر تایپ (Placeholder)</label><input id="cl-in-ph" class="inp" placeholder="از منوی زیر انتخاب کنید..." oninput="markDirty()"></div>
+        <label class="chk" style="margin-bottom:0;"><span>فعال‌سازی رنگ‌بندی دکمه‌ها در تلگرام</span><input type="checkbox" id="cl-col-en" checked onchange="markDirty();renderBtnPreview()"></label>
+      </div>
+
+      <!-- Live Keyboard Preview -->
+      <div class="card">
+        <div class="card-h">
+          <div class="card-t" id="pv-title">پیش‌نمایش زنده (روی هر دکمه بزنید)</div>
+          <div style="display:flex;gap:5px;">
+            <button type="button" class="btn ok sm" onclick="addBtn()">+ جدید</button>
+            <button type="button" class="btn sm" onclick="resetBtns()">پیش‌فرض</button>
+          </div>
+        </div>
+        <div class="tg-box">
+          <div class="tg-kb" id="pv-kb"></div>
+        </div>
+      </div>
+
+      <!-- Button Inspector -->
+      <div class="card">
+        <div class="card-h">
+          <div class="card-t" id="bi-head">ویرایش دکمه #1</div>
+          <div style="display:flex;gap:5px;">
+            <button type="button" class="btn sm" onclick="moveBtn(-1)">↑</button>
+            <button type="button" class="btn sm" onclick="moveBtn(1)">↓</button>
+            <button type="button" class="btn bad sm" onclick="delBtn()">حذف</button>
+          </div>
+        </div>
+        <div class="g2">
+          <div class="fld"><label>عنوان دکمه</label><input id="bi-lbl" class="inp" oninput="updBtn('label', this.value)"></div>
+          <div class="fld"><label>آیکون</label><input id="bi-ico" class="inp" style="text-align:center;" oninput="updBtn('icon', this.value)"></div>
+        </div>
+        <div class="fld">
+          <label>آیکون سریع</label>
+          <div class="ico-grid" id="bi-ico-grid"></div>
+        </div>
+        <div class="fld"><label>Custom Emoji ID تلگرام (اختیاری)</label><input id="bi-cemo" class="inp mono" placeholder="5368324170671202286" oninput="updBtn('custom_emoji_id', this.value)"></div>
+        <div class="fld">
+          <label>رنگ دکمه</label>
+          <div class="col-row" id="bi-cols"></div>
+        </div>
+        <div class="fld">
+          <label>عملگر دکمه</label>
+          <select id="bi-act" class="sel" onchange="updBtn('action', this.value)"></select>
+        </div>
+        <div id="bi-pay-wrap" class="fld hidden">
+          <label id="bi-pay-lbl">محتوای دکمه</label>
+          <textarea id="bi-pay" class="ta" oninput="updBtn('payload', this.value)"></textarea>
+        </div>
+        <div class="g2" style="margin-top:8px;">
+          <label class="chk" style="margin:0;"><span>فعال</span><input type="checkbox" id="bi-en" onchange="updBtn('enabled', this.checked)"></label>
+          <label class="chk" style="margin:0;"><span>تمام‌عرض</span><input type="checkbox" id="bi-fw" onchange="updBtn('full_width', this.checked)"></label>
+        </div>
+        <label id="bi-sa-wrap" class="chk" style="margin-top:7px;margin-bottom:0;"><span>فقط برای مستر (مدیر کل)</span><input type="checkbox" id="bi-sa" onchange="updBtn('admin_only', this.checked)"></label>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: CONFIG CREATION ==================== -->
+    <section id="p-cfg" class="pane">
+      <div class="seg2">
+        <button type="button" id="csw-admin" class="active" onclick="setCfgScope('admin')">🛡 ساخت توسط ادمین</button>
+        <button type="button" id="csw-client" onclick="setCfgScope('client')">👤 ساخت برای کلاینت</button>
+      </div>
+
+      <!-- Admin User Creation -->
+      <div id="cfg-admin-box">
+        <div class="card">
+          <div class="card-h">
+            <div class="card-t">روش ساخت کانفیگ توسط ادمین</div>
+            <span class="badge ok mono" id="ma-ab-prev">adm_a9f2</span>
+          </div>
+          <div class="fld">
+            <label>حالت ساخت اکانت</label>
+            <select id="ma-ab-mode" class="sel" onchange="markDirty();prevAdminName()">
+              <option value="ask_or_auto">پرسش نام + دکمه نام خودکار ⚡</option>
+              <option value="auto">خودکار کامل (بدون پرسش نام)</option>
+              <option value="ask">همیشه نام دلخواه بپرسد</option>
+            </select>
+          </div>
+          <div class="fld">
+            <label>الگوی ساخت نام کاربری خودکار</label>
+            <select id="ma-ab-pat" class="sel" onchange="markDirty();prevAdminName()">
+              <option value="prefix_rand">پیشوند + کد تصادفی (adm_a9f2)</option>
+              <option value="prefix_seq">پیشوند + شماره متوالی (adm_001)</option>
+              <option value="admin_seq">نام فروشنده + شماره متوالی (ali_001)</option>
+              <option value="admin_rand">نام فروشنده + کد تصادفی (ali_a9f2)</option>
+              <option value="prefix_uid_rand">پیشوند + آیدی ادمین + تصادفی</option>
+              <option value="custom_tpl">قالب کاملاً سفارشی (Template)</option>
+            </select>
+          </div>
+          <div class="g3">
+            <div class="fld"><label>پیشوند</label><input id="ma-ab-pfx" class="inp mono" placeholder="adm" oninput="markDirty();prevAdminName()"></div>
+            <div class="fld"><label>پسوند</label><input id="ma-ab-sfx" class="inp mono" placeholder="vip" oninput="markDirty();prevAdminName()"></div>
+            <div class="fld">
+              <label>جداکننده</label>
+              <select id="ma-ab-sep" class="sel mono" onchange="markDirty();prevAdminName()">
+                <option value="_">_</option>
+                <option value="-">-</option>
+                <option value="">بدون</option>
+              </select>
+            </div>
+          </div>
+          <div class="g2">
+            <div class="fld">
+              <label>نوع کاراکتر تصادفی</label>
+              <select id="ma-ab-rtype" class="sel" onchange="markDirty();prevAdminName()">
+                <option value="hex">هگز (a-f, 0-9)</option>
+                <option value="digits">فقط عدد (0-9)</option>
+                <option value="letters">فقط حروف (a-z)</option>
+                <option value="alnum">حروف + عدد</option>
+              </select>
+            </div>
+            <div class="fld"><label>طول تصادفی (۳ تا ۱۲)</label><input id="ma-ab-rlen" type="number" min="3" max="12" class="inp mono" value="4" oninput="markDirty();prevAdminName()"></div>
+          </div>
+          <div id="ma-ab-tpl-wrap" class="fld hidden">
+            <label>قالب دلخواه (روی متغیرها بزنید تا اضافه شوند)</label>
+            <input id="ma-ab-tpl" class="inp mono" placeholder="{prefix}_{admin}_{rand}" oninput="markDirty();prevAdminName()">
+            <div class="chip-row">
+              <button type="button" class="vchip" onclick="insVar('ma-ab-tpl','{prefix}')">{prefix}</button>
+              <button type="button" class="vchip" onclick="insVar('ma-ab-tpl','{admin}')">{admin}</button>
+              <button type="button" class="vchip" onclick="insVar('ma-ab-tpl','{num}')">{num}</button>
+              <button type="button" class="vchip" onclick="insVar('ma-ab-tpl','{rand}')">{rand}</button>
+              <button type="button" class="vchip" onclick="insVar('ma-ab-tpl','{date}')">{date}</button>
+              <button type="button" class="vchip" onclick="insVar('ma-ab-tpl','{suffix}')">{suffix}</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Client User Creation & Delivery -->
+      <div id="cfg-client-box" class="hidden">
+        <div class="card">
+          <div class="card-h">
+            <div class="card-t">روش ساخت کانفیگ برای کلاینت</div>
+            <span class="badge ok mono" id="ma-cl-prev">mb_12345_a9f2</span>
+          </div>
+          <div class="fld">
+            <label>حالت ساخت اکانت</label>
+            <select id="ma-cl-mode" class="sel" onchange="markDirty();prevClientName()">
+              <option value="auto">خودکار (بدون پرسش نام)</option>
+              <option value="ask_or_auto">پرسش نام + دکمه نام خودکار ⚡</option>
+              <option value="ask">همیشه نام دلخواه بپرسد</option>
+            </select>
+          </div>
+          <div class="fld">
+            <label>الگوی اسم‌گذاری خودکار</label>
+            <select id="ma-cl-pat" class="sel" onchange="markDirty();prevClientName()">
+              <option value="prefix_uid_rand">پیشوند + آیدی عددی + تصادفی</option>
+              <option value="prefix_rand">پیشوند + کد تصادفی (mb_a9f2)</option>
+              <option value="prefix_seq">پیشوند + شماره متوالی (mb_001)</option>
+              <option value="tg_user_seq">یوزرنیم تلگرام + شمارنده</option>
+              <option value="custom_user">پیشوند + نام دلخواه مشتری</option>
+              <option value="custom_user_rand">پیشوند + نام دلخواه + تصادفی</option>
+              <option value="custom_tpl">قالب کاملاً سفارشی (Template)</option>
+            </select>
+          </div>
+          <div class="g3">
+            <div class="fld"><label>پیشوند</label><input id="ma-cl-pfx" class="inp mono" placeholder="mb" oninput="markDirty();prevClientName()"></div>
+            <div class="fld"><label>پسوند</label><input id="ma-cl-sfx" class="inp mono" placeholder="pro" oninput="markDirty();prevClientName()"></div>
+            <div class="fld">
+              <label>جداکننده</label>
+              <select id="ma-cl-sep" class="sel mono" onchange="markDirty();prevClientName()">
+                <option value="_">_</option>
+                <option value="-">-</option>
+                <option value="">بدون</option>
+              </select>
+            </div>
+          </div>
+          <div class="g2">
+            <div class="fld">
+              <label>نوع کاراکتر تصادفی</label>
+              <select id="ma-cl-rtype" class="sel" onchange="markDirty();prevClientName()">
+                <option value="hex">هگز (a-f, 0-9)</option>
+                <option value="digits">فقط عدد (0-9)</option>
+                <option value="letters">فقط حروف (a-z)</option>
+                <option value="alnum">حروف + عدد</option>
+              </select>
+            </div>
+            <div class="fld"><label>طول تصادفی (۳ تا ۱۲)</label><input id="ma-cl-rlen" type="number" min="3" max="12" class="inp mono" value="4" oninput="markDirty();prevClientName()"></div>
+          </div>
+          <div id="ma-cl-tpl-wrap" class="fld hidden">
+            <label>قالب دلخواه</label>
+            <input id="ma-cl-tpl" class="inp mono" placeholder="{prefix}_{user}_{rand}" oninput="markDirty();prevClientName()">
+            <div class="chip-row">
+              <button type="button" class="vchip" onclick="insVar('ma-cl-tpl','{prefix}')">{prefix}</button>
+              <button type="button" class="vchip" onclick="insVar('ma-cl-tpl','{user}')">{user}</button>
+              <button type="button" class="vchip" onclick="insVar('ma-cl-tpl','{tg_id}')">{tg_id}</button>
+              <button type="button" class="vchip" onclick="insVar('ma-cl-tpl','{num}')">{num}</button>
+              <button type="button" class="vchip" onclick="insVar('ma-cl-tpl','{rand}')">{rand}</button>
+              <button type="button" class="vchip" onclick="insVar('ma-cl-tpl','{date}')">{date}</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-h"><div class="card-t">نوع تحویل و دسترسی‌های کلاینت</div></div>
+          <div class="g2">
+            <div class="fld">
+              <label>نوع تحویل کانفیگ</label>
+              <select id="ma-cfg-mode" class="sel" onchange="markDirty()">
+                <option value="sub_only">فقط لینک ساب (Sub)</option>
+                <option value="configs_only">فقط کانفیگ تکی</option>
+                <option value="both">هر دو (ساب + کانفیگ)</option>
+              </select>
+            </div>
+            <div class="fld">
+              <label>ریست ترافیک دوره‌ای</label>
+              <select id="ma-tr-rst" class="sel" onchange="markDirty()">
+                <option value="never">ندارد</option>
+                <option value="daily">روزانه</option>
+                <option value="weekly">هفتگی</option>
+                <option value="monthly">ماهانه</option>
+              </select>
+            </div>
+          </div>
+          <div class="g2">
+            <label class="chk"><span>امکان تمدید</span><input type="checkbox" id="ma-can-ren" onchange="markDirty()"></label>
+            <label class="chk"><span>خرید حجم اضافه</span><input type="checkbox" id="ma-can-vol" onchange="markDirty()"></label>
+            <label class="chk"><span>خرید زمان اضافه</span><input type="checkbox" id="ma-can-day" onchange="markDirty()"></label>
+            <label class="chk"><span>تعویض لینک ساب</span><input type="checkbox" id="ma-can-rev" onchange="markDirty()"></label>
+            <label class="chk"><span>مشاهده کانفیگ تکی</span><input type="checkbox" id="ma-can-vcfg" onchange="markDirty()"></label>
+            <label class="chk"><span>حذف سرویس</span><input type="checkbox" id="ma-can-del" onchange="markDirty()"></label>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: PRICING ==================== -->
+    <section id="p-price" class="pane">
+      <!-- 1. Custom Plan Pricing (Per GB / Per Day) -->
+      <div class="card">
+        <div class="card-h"><div class="card-t">تعرفه سرویس دلخواه کلاینت (حجم و زمان)</div></div>
+        <div class="g2">
+          <label class="chk"><span>حجم دلخواه فعال</span><input type="checkbox" id="pr-allow-gb" onchange="markDirty()"></label>
+          <label class="chk"><span>مدت دلخواه فعال</span><input type="checkbox" id="pr-allow-d" onchange="markDirty()"></label>
+        </div>
+        <div class="g2">
+          <div class="fld"><label>قیمت هر گیگ (تومان)</label><input id="pr-p-gb" type="number" class="inp mono" oninput="markDirty()"></div>
+          <div class="fld"><label>قیمت هر روز (تومان)</label><input id="pr-p-day" type="number" class="inp mono" oninput="markDirty()"></div>
+        </div>
+        <div class="g2">
+          <div class="fld"><label>حداقل / حداکثر حجم (GB)</label><div class="g2"><input id="pr-min-gb" type="number" class="inp mono" oninput="markDirty()"><input id="pr-max-gb" type="number" class="inp mono" oninput="markDirty()"></div></div>
+          <div class="fld"><label>حداقل / حداکثر روز</label><div class="g2"><input id="pr-min-d" type="number" class="inp mono" oninput="markDirty()"><input id="pr-max-d" type="number" class="inp mono" oninput="markDirty()"></div></div>
+        </div>
+        <div class="fld"><label>سرور مقصد سرویس دلخواه</label><select id="pr-cst-srv" class="sel" onchange="markDirty()"></select></div>
+      </div>
+
+      <!-- 2. Store Products / Plans -->
+      <div class="card">
+        <div class="card-h">
+          <div class="card-t">پلن‌ها و قیمت‌گذاری فروشگاه کلاینت</div>
+          <button type="button" class="btn ok sm" onclick="openProdSheet(0)">+ پلن جدید</button>
+        </div>
+        <div id="pr-prods-list"></div>
+      </div>
+
+      <!-- 3. Seller / Admin Billing Rates -->
+      <div id="pr-ops-card" class="card">
+        <div class="card-h"><div class="card-t">تعرفه فروشنده‌ها (ادمین‌های ربات)</div></div>
+        <div id="pr-ops-list"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Sticky Save Settings Bar -->
+  <div class="save-bar" id="save-bar">
+    <button type="button" id="save-btn" onclick="saveAllSettings()">ذخیره تغییرات در ربات</button>
+  </div>
+
+  <!-- Focused 3-Tab Bottom Nav -->
+  <nav class="bnav-bar">
+    <button type="button" class="bnav active" data-p="btns" onclick="goTab('btns')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><line x1="6" y1="9" x2="6.01" y2="9"/><line x1="10" y1="9" x2="10.01" y2="9"/><line x1="14" y1="9" x2="14.01" y2="9"/><line x1="7" y1="15" x2="17" y2="15"/></svg>
+      <span>دکمه‌ها</span>
+    </button>
+    <button type="button" class="bnav" data-p="cfg" onclick="goTab('cfg')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      <span>ساخت کانفیگ</span>
+    </button>
+    <button type="button" class="bnav" data-p="price" onclick="goTab('price')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+      <span>قیمت‌گذاری</span>
+    </button>
+  </nav>
+</div>
+
+<!-- Product Create / Edit Bottom Sheet -->
+<div id="prod-veil" class="veil" onclick="if(event.target===this)closeSheets()">
+  <div class="sheet">
+    <div class="card-h">
+      <div class="card-t" id="ps-title">ویرایش پلن</div>
+      <button type="button" class="btn sm" onclick="closeSheets()">بستن</button>
+    </div>
+    <input type="hidden" id="ps-id" value="0">
+    <div class="fld"><label>نام پلن</label><input id="ps-name" class="inp" placeholder="مثلاً: یک‌ماهه ۵۰ گیگ"></div>
+    <div class="g2">
+      <div class="fld"><label>دسته‌بندی</label><select id="ps-cat" class="sel"></select></div>
+      <div class="fld"><label>سرور 3X-UI</label><select id="ps-srv" class="sel"></select></div>
+    </div>
+    <div class="g2">
+      <div class="fld"><label>حجم (GB · صفر=نامحدود)</label><input id="ps-gb" type="number" class="inp mono" value="50"></div>
+      <div class="fld"><label>مدت (روز)</label><input id="ps-days" type="number" class="inp mono" value="30"></div>
+    </div>
+    <div class="g2">
+      <div class="fld"><label>قیمت (تومان)</label><input id="ps-irr" type="number" class="inp mono" value="150000"></div>
+      <div class="fld"><label>قیمت دلاری (USDT)</label><input id="ps-usd" class="inp mono" value="0"></div>
+    </div>
+    <div class="fld"><label>توضیحات کوتاه</label><input id="ps-desc" class="inp" placeholder="پر‌سرعت، تمام لوکیشن‌ها"></div>
+    <label class="chk"><span>پلن فعال باشد</span><input type="checkbox" id="ps-en" checked></label>
+    <div class="g2" style="margin-top:10px;">
+      <button type="button" class="btn pri" onclick="saveProdSheet()">ذخیره پلن</button>
+      <button type="button" class="btn bad hidden" id="ps-del-btn" onclick="deleteProdSheet()">حذف پلن</button>
+    </div>
+  </div>
+</div>
+
+<!-- Seller / Admin Rate Edit Bottom Sheet -->
+<div id="op-veil" class="veil" onclick="if(event.target===this)closeSheets()">
+  <div class="sheet">
+    <div class="card-h">
+      <div class="card-t" id="os-title">تعرفه فروشنده</div>
+      <button type="button" class="btn sm" onclick="closeSheets()">بستن</button>
+    </div>
+    <input type="hidden" id="os-id" value="0">
+    <div class="fld">
+      <label>نوع حساب فروشنده</label>
+      <select id="os-mode" class="sel">
+        <option value="standard">استاندارد (آزاد بدون کسر موجودی)</option>
+        <option value="prepaid">شارژی (Prepaid — کسر از کیف پول)</option>
+      </select>
+    </div>
+    <div class="g3">
+      <div class="fld"><label>پایه ساخت (ت)</label><input id="os-base" type="number" class="inp mono" value="0"></div>
+      <div class="fld"><label>هر گیگ (ت)</label><input id="os-gb" type="number" class="inp mono" value="0"></div>
+      <div class="fld"><label>هر روز (ت)</label><input id="os-day" type="number" class="inp mono" value="0"></div>
+    </div>
+    <button type="button" class="btn pri full" onclick="saveOpRates()">ذخیره تعرفه فروشنده</button>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const TG = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+
+let TOKEN = '';
+let BOT_ID = 1;
+let IS_SUPER = false;
+let SETTINGS = {};
+let ADMIN_BTNS = [];
+let CLIENT_BTNS = [];
+let PRODUCTS = [];
+let CATEGORIES = [];
+let SERVERS = [];
+let OPERATORS = [];
+
+let BTN_SCOPE = 'admin'; // 'admin' | 'client'
+let CFG_SCOPE = 'admin'; // 'admin' | 'client'
+let SEL_IDX = 0;
+let DIRTY = false;
+
+const ADMIN_ACTIONS = [
+  ['ab_miniapp',  'مینی‌اپ مدیریت ادمین'],
+  ['ab_search',   'جستجو / استعلام لینک و کاربر'],
+  ['ab_create',   'ساخت یوزر سریع'],
+  ['ab_clone',    'ساخت / کلون از لینک'],
+  ['ab_list',     'لیست همه کاربران 3X-UI'],
+  ['ab_payments', 'تراکنش‌ها و تایید فیش'],
+  ['ab_mystats',  'عملکرد ۷ روزه فروشنده'],
+  ['ab_stats',    'وضعیت زنده سرورها و نودها'],
+  ['ab_backup',   'بکاپ فوری (.zip)'],
+  ['ab_lang',     'انتخاب زبان (FA/EN)'],
+  ['custom_text', 'متن دلخواه (HTML)'],
+  ['custom_url',  'لینک خارجی (URL)']
+];
+
+const CLIENT_ACTIONS = [
+  ['shop',        'فروشگاه و خرید سرویس'],
+  ['orders',      'سرویس‌های من'],
+  ['wallet',      'کیف پول و شارژ'],
+  ['custom_plan', 'ساخت سرویس دلخواه (حجم/زمان)'],
+  ['trial',       'اکانت تست رایگان'],
+  ['quick_app',   'افزودن سریع به برنامه'],
+  ['help',        'آموزش اتصال'],
+  ['invite',      'دعوت از دیگران'],
+  ['referral',    'زیرمجموعه‌گیری'],
+  ['wheel',       'گردونه شانس'],
+  ['gift_redeem', 'اعمال کارت هدیه'],
+  ['coupons',     'کد تخفیف'],
+  ['welcome',     'خوش‌آمدگویی'],
+  ['rules',       'قوانین'],
+  ['support',     'پشتیبانی و تیکت'],
+  ['custom_text', 'متن دلخواه (HTML)'],
+  ['custom_url',  'لینک خارجی (URL)']
+];
+
+const ADMIN_ICONS = ['📱','🔍','➕','🔗','📋','💳','📈','📊','💾','🌐','⚙️','🛡','⚡','✨'];
+const CLIENT_ICONS = ['🛒','📦','💳','📲','📘','📨','👥','🎡','⚡','👋','📜','💬','🎁','⭐'];
+const ADMIN_COLORS = [['','عادی'],['primary','آبی'],['success','سبز'],['danger','قرمز']];
+const CLIENT_COLORS = [['','عادی'],['primary','آبی'],['success','سبز'],['danger','قرمز'],['purple','بنفش'],['amber','نارنجی'],['cyan','فیروزه‌ای']];
+
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function fmt(n) { return Number(n || 0).toLocaleString(); }
+function haptic(kind) {
+  try {
+    if (!TG || !TG.HapticFeedback) return;
+    if (kind === 'ok') TG.HapticFeedback.notificationOccurred('success');
+    else if (kind === 'err') TG.HapticFeedback.notificationOccurred('error');
+    else TG.HapticFeedback.impactOccurred('light');
+  } catch(e) {}
+}
+function toast(msg, kind) {
+  haptic(kind);
+  const t = $('toast');
+  t.textContent = msg;
+  t.className = 'show';
+  clearTimeout(t._t);
+  t._t = setTimeout(() => t.className = '', 2800);
+}
+
+function syncTheme() {
+  let th = 'dark';
+  if (TG && TG.colorScheme) th = TG.colorScheme === 'light' ? 'light' : 'dark';
+  else if (window.matchMedia && !window.matchMedia('(prefers-color-scheme: dark)').matches) th = 'light';
+  document.documentElement.setAttribute('data-theme', th);
+}
+
+if (TG) {
+  try {
+    TG.ready();
+    TG.expand();
+    TG.onEvent('themeChanged', syncTheme);
+  } catch(e) {}
+}
+syncTheme();
+
+async function api(url, method = 'GET', body = null) {
+  const headers = { 'X-Bot-ID': String(BOT_ID) };
+  if (TOKEN) headers['Authorization'] = 'Bearer ' + TOKEN;
+  const opts = { method, headers };
+  if (body !== null) {
+    headers['Content-Type'] = 'application/json';
+    opts.body = JSON.stringify(body);
+  }
+  try {
+    const r = await fetch(url, opts);
+    const txt = await r.text();
+    try { return Object.assign({ _status: r.status }, JSON.parse(txt)); }
+    catch(e) { return { ok: r.ok, _status: r.status, error: txt.slice(0, 140) }; }
+  } catch(e) {
+    return { ok: false, error: 'خطا در ارتباط با سرور' };
+  }
+}
+
+function markDirty(v = true) {
+  DIRTY = v;
+  const b = $('save-btn');
+  if (b) b.textContent = v ? 'ذخیره تغییرات در ربات ●' : 'ذخیره تغییرات در ربات';
+}
+
+function goTab(p) {
+  haptic();
+  document.querySelectorAll('.pane').forEach(el => el.classList.toggle('active', el.id === 'p-' + p));
+  document.querySelectorAll('.bnav').forEach(el => el.classList.toggle('active', el.dataset.p === p));
+}
+
+/* ==================== TAB 1: BUTTONS BUILDER ==================== */
+function defaultAdminBtns() {
+  return [
+    { id: 'ab_miniapp',  label: 'مینی‌اپ مدیریت ادمین',          icon: '📱', custom_emoji_id: '', action: 'ab_miniapp',  color: 'primary', full_width: true,  enabled: true, admin_only: false, payload: '' },
+    { id: 'ab_search',   label: 'جستجو / استعلام لینک و کاربر', icon: '🔍', custom_emoji_id: '', action: 'ab_search',   color: 'primary', full_width: true,  enabled: true, admin_only: false, payload: '' },
+    { id: 'ab_create',   label: 'ساخت یوزر سریع',               icon: '➕', custom_emoji_id: '', action: 'ab_create',   color: 'success', full_width: false, enabled: true, admin_only: false, payload: '' },
+    { id: 'ab_clone',    label: 'ساخت / کلون از لینک',          icon: '🔗', custom_emoji_id: '', action: 'ab_clone',    color: 'primary', full_width: false, enabled: true, admin_only: false, payload: '' },
+    { id: 'ab_list',     label: 'همه کاربران پنل 3X-UI',        icon: '📋', custom_emoji_id: '', action: 'ab_list',     color: '',        full_width: false, enabled: true, admin_only: false, payload: '' },
+    { id: 'ab_payments', label: 'تراکنش‌ها و فیش‌ها',           icon: '💳', custom_emoji_id: '', action: 'ab_payments', color: '',        full_width: false, enabled: true, admin_only: false, payload: '' },
+    { id: 'ab_mystats',  label: 'عملکرد ۷ روزه من',             icon: '📈', custom_emoji_id: '', action: 'ab_mystats',  color: '',        full_width: false, enabled: true, admin_only: false, payload: '' },
+    { id: 'ab_stats',    label: 'وضعیت سرورها',                 icon: '📊', custom_emoji_id: '', action: 'ab_stats',    color: '',        full_width: false, enabled: true, admin_only: false, payload: '' },
+    { id: 'ab_backup',   label: 'بکاپ فوری (.zip)',             icon: '💾', custom_emoji_id: '', action: 'ab_backup',   color: '',        full_width: false, enabled: true, admin_only: true,  payload: '' },
+    { id: 'ab_lang',     label: 'تغییر زبان / Language',        icon: '🌐', custom_emoji_id: '', action: 'ab_lang',     color: '',        full_width: true,  enabled: true, admin_only: false, payload: '' }
+  ];
+}
+function defaultClientBtns() {
+  return [
+    { id: 'b1',  label: 'خرید سرویس / محصول',   icon: '🛒', show_icon: true, custom_emoji_id: '', color: 'primary', action: 'shop',      payload: '', full_width: true,  enabled: true },
+    { id: 'b2',  label: 'سرویس‌های من',         icon: '📦', show_icon: true, custom_emoji_id: '', color: '',        action: 'orders',    payload: '', full_width: false, enabled: true },
+    { id: 'b3',  label: 'کیف پول و شارژ',       icon: '💳', show_icon: true, custom_emoji_id: '', color: 'success', action: 'wallet',    payload: '', full_width: false, enabled: true },
+    { id: 'b4',  label: 'افزودن سریع به برنامه', icon: '📲', show_icon: true, custom_emoji_id: '', color: 'cyan',    action: 'quick_app', payload: '', full_width: false, enabled: true },
+    { id: 'b5',  label: 'آموزش اتصال',          icon: '📘', show_icon: true, custom_emoji_id: '', color: '',        action: 'help',      payload: '', full_width: false, enabled: true },
+    { id: 'b6',  label: 'دعوت از دیگران',       icon: '📨', show_icon: true, custom_emoji_id: '', color: 'purple',  action: 'invite',    payload: '', full_width: false, enabled: true },
+    { id: 'b7',  label: 'پشتیبانی و تیکت',      icon: '💬', show_icon: true, custom_emoji_id: '', color: '',        action: 'support',   payload: '', full_width: true,  enabled: true }
+  ];
+}
+
+function curBtnArr() { return BTN_SCOPE === 'admin' ? ADMIN_BTNS : CLIENT_BTNS; }
+
+function setBtnScope(sc) {
+  haptic();
+  BTN_SCOPE = sc;
+  SEL_IDX = 0;
+  $('bsw-admin').classList.toggle('active', sc === 'admin');
+  $('bsw-client').classList.toggle('active', sc === 'client');
+  $('cl-kb-opts').classList.toggle('hidden', sc !== 'client');
+  $('bi-sa-wrap').classList.toggle('hidden', sc !== 'admin');
+  $('pv-title').textContent = sc === 'admin' ? 'پیش‌نمایش کیبورد ربات ادمین' : 'پیش‌نمایش کیبورد ربات کلاینت';
+  buildBtnControls();
+  selectBtn(0);
+}
+
+function buildBtnControls() {
+  const acts = BTN_SCOPE === 'admin' ? ADMIN_ACTIONS : CLIENT_ACTIONS;
+  $('bi-act').innerHTML = acts.map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('');
+  const icos = BTN_SCOPE === 'admin' ? ADMIN_ICONS : CLIENT_ICONS;
+  $('bi-ico-grid').innerHTML = icos.map(ic => `<button type="button" class="ico-btn" onclick="updBtn('icon','${ic}');$('bi-ico').value='${ic}'">${ic}</button>`).join('');
+  const cols = BTN_SCOPE === 'admin' ? ADMIN_COLORS : CLIENT_COLORS;
+  $('bi-cols').innerHTML = cols.map(([k, l]) => `<button type="button" class="col-dot ${k ? ('c-' + k) : ''}" data-c="${k}" onclick="updBtn('color','${k}')">${l}</button>`).join('');
+}
+
+function renderBtnPreview() {
+  const list = curBtnArr();
+  const kb = $('pv-kb');
+  const colored = BTN_SCOPE === 'admin' ? true : $('cl-col-en').checked;
+  const lay = BTN_SCOPE === 'client' ? ($('cl-menu-lay').value || 'hero3') : 'grid2';
+  kb.className = 'tg-kb' + (lay === 'grid3' || lay === 'hero3' ? ' cols-3' : '') + (lay === 'hero2' || lay === 'hero3' ? ' hero' : '');
+  kb.innerHTML = list.map((b, i) => {
+    const ic = (b.icon || '').trim();
+    const lbl = (b.label || ('دکمه ' + (i + 1))).trim();
+    const disp = (ic && !lbl.startsWith(ic)) ? (ic + ' ' + lbl) : lbl;
+    const cls = ['tg-b', colored && b.color ? ('c-' + b.color) : '', i === SEL_IDX ? 'selected' : '', b.enabled === false ? 'off' : '', b.full_width ? 'full-row' : ''].filter(Boolean).join(' ');
+    return `<div class="${cls}" onclick="selectBtn(${i})">${esc(disp)}</div>`;
+  }).join('');
+}
+
+function selectBtn(idx) {
+  const list = curBtnArr();
+  if (!list.length) return;
+  SEL_IDX = Math.max(0, Math.min(idx, list.length - 1));
+  const b = list[SEL_IDX];
+  $('bi-head').textContent = `ویرایش دکمه #${SEL_IDX + 1}`;
+  $('bi-lbl').value = b.label || '';
+  $('bi-ico').value = b.icon || '';
+  $('bi-cemo').value = b.custom_emoji_id || '';
+  $('bi-act').value = b.action || (BTN_SCOPE === 'admin' ? 'ab_search' : 'shop');
+  document.querySelectorAll('#bi-cols .col-dot').forEach(el => el.classList.toggle('active', el.dataset.c === (b.color || '')));
+  const needPay = b.action === 'custom_text' || b.action === 'custom_url';
+  $('bi-pay-wrap').classList.toggle('hidden', !needPay);
+  $('bi-pay-lbl').textContent = b.action === 'custom_url' ? 'آدرس لینک (https://...)' : 'متن پیام پاسخ دکمه';
+  $('bi-pay').value = b.payload || '';
+  $('bi-en').checked = b.enabled !== false;
+  $('bi-fw').checked = !!b.full_width;
+  $('bi-sa').checked = !!b.admin_only;
+  renderBtnPreview();
+}
+
+function updBtn(k, v) {
+  const list = curBtnArr();
+  if (!list[SEL_IDX]) return;
+  list[SEL_IDX][k] = v;
+  if (BTN_SCOPE === 'client') list[SEL_IDX].show_icon = true;
+  if (k === 'color') document.querySelectorAll('#bi-cols .col-dot').forEach(el => el.classList.toggle('active', el.dataset.c === v));
+  if (k === 'action') {
+    const needPay = v === 'custom_text' || v === 'custom_url';
+    $('bi-pay-wrap').classList.toggle('hidden', !needPay);
+    $('bi-pay-lbl').textContent = v === 'custom_url' ? 'آدرس لینک (https://...)' : 'متن پیام پاسخ دکمه';
+  }
+  markDirty();
+  renderBtnPreview();
+}
+
+function addBtn() {
+  const list = curBtnArr();
+  if (list.length >= 24) return toast('حداکثر ۲۴ دکمه مجاز است', 'err');
+  list.push({ id: (BTN_SCOPE === 'admin' ? 'ab_' : 'cl_') + Date.now(), label: 'دکمه جدید', icon: '✨', show_icon: true, custom_emoji_id: '', action: 'custom_text', color: 'primary', full_width: false, enabled: true, admin_only: false, payload: '' });
+  markDirty();
+  selectBtn(list.length - 1);
+}
+function delBtn() {
+  const list = curBtnArr();
+  if (list.length <= 1) return toast('حداقل یک دکمه لازم است', 'err');
+  list.splice(SEL_IDX, 1);
+  markDirty();
+  selectBtn(Math.max(0, SEL_IDX - 1));
+}
+function moveBtn(dir) {
+  const list = curBtnArr();
+  const ni = SEL_IDX + dir;
+  if (ni < 0 || ni >= list.length) return;
+  const tmp = list[SEL_IDX]; list[SEL_IDX] = list[ni]; list[ni] = tmp;
+  markDirty();
+  selectBtn(ni);
+}
+function resetBtns() {
+  if (BTN_SCOPE === 'admin') ADMIN_BTNS = defaultAdminBtns();
+  else CLIENT_BTNS = defaultClientBtns();
+  markDirty();
+  selectBtn(0);
+  toast('به حالت پیش‌فرض برگشت (ذخیره بزنید)', 'ok');
+}
+
+/* ==================== TAB 2: CONFIG CREATION ==================== */
+function setCfgScope(sc) {
+  haptic();
+  CFG_SCOPE = sc;
+  $('csw-admin').classList.toggle('active', sc === 'admin');
+  $('csw-client').classList.toggle('active', sc === 'client');
+  $('cfg-admin-box').classList.toggle('hidden', sc !== 'admin');
+  $('cfg-client-box').classList.toggle('hidden', sc !== 'client');
+}
+
+function sampleRand(len, kind) {
+  const n = Math.max(3, Math.min(12, parseInt(len || 4, 10) || 4));
+  const pool = kind === 'digits' ? '482917365042' : (kind === 'letters' ? 'kxmprtvnbqhz' : (kind === 'alnum' ? 'a7k4m9p2x5n8' : 'a9f2c4e1b7d3'));
+  return pool.slice(0, n);
+}
+function joinP(sep, arr) { return arr.filter(x => x && String(x).trim()).join(sep); }
+function evalTpl(tpl, map) {
+  let out = String(tpl || '');
+  Object.keys(map).forEach(k => { out = out.split('{' + k + '}').join(map[k] || ''); });
+  return out.replace(/[^a-zA-Z0-9_.-]+/g, '').replace(/^[_.-]+|[_.-]+$/g, '') || 'user_001';
+}
+function insVar(inputId, token) {
+  const el = $(inputId);
+  if (!el) return;
+  const cur = el.value || '';
+  el.value = cur ? (cur + (cur.endsWith('_') || cur.endsWith('-') ? '' : '_') + token) : token;
+  markDirty();
+  if (inputId === 'ma-ab-tpl') prevAdminName();
+  else prevClientName();
+}
+function prevAdminName() {
+  const pat = $('ma-ab-pat').value || 'prefix_rand';
+  $('ma-ab-tpl-wrap').classList.toggle('hidden', pat !== 'custom_tpl');
+  const pfx = ($('ma-ab-pfx').value || 'adm').trim() || 'adm';
+  const sfx = ($('ma-ab-sfx').value || '').trim();
+  const sep = $('ma-ab-sep').value;
+  const rTok = sampleRand($('ma-ab-rlen').value, $('ma-ab-rtype').value);
+  let res = '';
+  if (pat === 'custom_tpl') res = evalTpl($('ma-ab-tpl').value || '{prefix}_{admin}_{rand}', { prefix: pfx, suffix: sfx, admin: 'ali', tg_id: '51902', num: '007', rand: rTok, date: '261218' });
+  else if (pat === 'prefix_seq') res = joinP(sep, [pfx, '007', sfx]);
+  else if (pat === 'admin_seq') res = joinP(sep, ['ali', '007', sfx]);
+  else if (pat === 'admin_rand') res = joinP(sep, ['ali', rTok, sfx]);
+  else if (pat === 'prefix_uid_rand') res = joinP(sep, [pfx, '51902', rTok, sfx]);
+  else res = joinP(sep, [pfx, rTok, sfx]);
+  $('ma-ab-prev').textContent = res;
+}
+function prevClientName() {
+  const pat = $('ma-cl-pat').value || 'prefix_uid_rand';
+  $('ma-cl-tpl-wrap').classList.toggle('hidden', pat !== 'custom_tpl');
+  const pfx = ($('ma-cl-pfx').value || 'mb').trim() || 'mb';
+  const sfx = ($('ma-cl-sfx').value || '').trim();
+  const sep = $('ma-cl-sep').value;
+  const rTok = sampleRand($('ma-cl-rlen').value, $('ma-cl-rtype').value);
+  let res = '';
+  if (pat === 'custom_tpl') res = evalTpl($('ma-cl-tpl').value || '{prefix}_{user}_{rand}', { prefix: pfx, suffix: sfx, user: 'sara', tg_id: '12345', num: '012', rand: rTok, date: '261218' });
+  else if (pat === 'prefix_rand') res = joinP(sep, [pfx, rTok, sfx]);
+  else if (pat === 'prefix_seq') res = joinP(sep, [pfx, '012', sfx]);
+  else if (pat === 'tg_user_seq') res = joinP(sep, ['sara', '12', sfx]);
+  else if (pat === 'custom_user') res = joinP(sep, [pfx, 'myvpn', sfx]);
+  else if (pat === 'custom_user_rand') res = joinP(sep, [pfx, 'myvpn', rTok, sfx]);
+  else res = joinP(sep, [pfx, '12345', rTok, sfx]);
+  $('ma-cl-prev').textContent = res;
+}
+
+/* ==================== TAB 3: PRICING (PLANS + SELLERS) ==================== */
+function renderProducts() {
+  const box = $('pr-prods-list');
+  if (!PRODUCTS.length) {
+    box.innerHTML = '<div style="text-align:center;color:var(--mut);padding:14px;">پلنی ثبت نشده — روی «+ پلن جدید» بزنید</div>';
+    return;
+  }
+  box.innerHTML = PRODUCTS.map(p => `
+    <div class="row">
+      <div class="between">
+        <div>
+          <b>${esc(p.name)}</b>
+          ${!p.enabled ? '<span class="badge" style="color:var(--bad);background:rgba(244,63,94,.14);">غیرفعال</span>' : ''}
+        </div>
+        <b class="mono" style="color:var(--ok);">${fmt(p.price_irr)} ت</b>
+      </div>
+      <div class="between" style="margin-top:6px;font-size:11.5px;color:var(--mut);">
+        <span>${p.traffic_gb > 0 ? (p.traffic_gb + ' GB') : 'نامحدود'} · ${p.duration_days > 0 ? (p.duration_days + ' روز') : 'نامحدود'}${p.price_usd && p.price_usd !== '0' ? (' · $' + esc(p.price_usd)) : ''}</span>
+        <button type="button" class="btn sm" onclick="openProdSheet(${p.id})">ویرایش</button>
+      </div>
+    </div>`).join('');
+}
+
+function renderOperators() {
+  const card = $('pr-ops-card');
+  if (!OPERATORS.length) {
+    card.classList.add('hidden');
+    return;
+  }
+  card.classList.remove('hidden');
+  $('pr-ops-list').innerHTML = OPERATORS.map(o => `
+    <div class="row">
+      <div class="between">
+        <div><b>${esc(o.name)}</b> <span class="badge">${o.billing_mode === 'prepaid' ? 'شارژی' : 'آزاد'}</span></div>
+        ${o.billing_mode === 'prepaid' ? `<b class="mono" style="color:var(--ok);">${fmt(o.balance_irr)} ت</b>` : ''}
+      </div>
+      <div class="between" style="margin-top:6px;font-size:11.5px;color:var(--mut);">
+        <span>پایه: ${fmt(o.base_create_fee_irr)} · هر GB: ${fmt(o.price_per_gb_irr)} · هر روز: ${fmt(o.price_per_day_irr)}</span>
+        <button type="button" class="btn sm" onclick="openOpSheet(${o.id})">تعرفه</button>
+      </div>
+    </div>`).join('');
+}
+
+function closeSheets() {
+  $('prod-veil').classList.remove('open');
+  $('op-veil').classList.remove('open');
+}
+
+function openProdSheet(id) {
+  haptic();
+  $('ps-cat').innerHTML = '<option value="0">بدون دسته‌بندی</option>' + CATEGORIES.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
+  $('ps-srv').innerHTML = '<option value="0">خودکار (کم‌بارترین سرور)</option>' + SERVERS.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('');
+  const p = id ? PRODUCTS.find(x => x.id === id) : null;
+  $('ps-id').value = p ? p.id : 0;
+  $('ps-title').textContent = p ? ('ویرایش پلن: ' + p.name) : 'افزودن پلن جدید';
+  $('ps-name').value = p ? (p.name || '') : '';
+  $('ps-cat').value = p ? String(p.category_id || 0) : '0';
+  $('ps-srv').value = p ? String(p.server_id || 0) : '0';
+  $('ps-gb').value = p ? (p.traffic_gb || 0) : 50;
+  $('ps-days').value = p ? (p.duration_days || 0) : 30;
+  $('ps-irr').value = p ? (p.price_irr || 0) : 150000;
+  $('ps-usd').value = p ? (p.price_usd || '0') : '0';
+  $('ps-desc').value = p ? (p.description || '') : '';
+  $('ps-en').checked = p ? (p.enabled !== false) : true;
+  $('ps-del-btn').classList.toggle('hidden', !p);
+  $('prod-veil').classList.add('open');
+}
+
+async function saveProdSheet() {
+  const id = parseInt($('ps-id').value || '0', 10);
+  const old = id ? PRODUCTS.find(x => x.id === id) : null;
+  const payload = {
+    name: $('ps-name').value.trim(),
+    category_id: parseInt($('ps-cat').value || '0', 10),
+    group_id: old ? (old.group_id || 0) : 0,
+    server_id: parseInt($('ps-srv').value || '0', 10),
+    inbound_ids: old ? (old.inbound_ids || '') : '',
+    kind: old ? (old.kind || 'vpn_3xui') : 'vpn_3xui',
+    traffic_gb: parseInt($('ps-gb').value || '0', 10) || 0,
+    duration_days: parseInt($('ps-days').value || '0', 10) || 0,
+    ip_limit: 0,
+    price_irr: parseInt($('ps-irr').value || '0', 10) || 0,
+    price_usd: $('ps-usd').value.trim() || '0',
+    description: $('ps-desc').value.trim(),
+    enabled: $('ps-en').checked,
+    sort_order: old ? (old.sort_order || 0) : 0
+  };
+  if (!payload.name) return toast('نام پلن را وارد کنید', 'err');
+  const r = id ? await api('/api/products/' + id, 'PUT', payload) : await api('/api/products', 'POST', payload);
+  if (!r.ok) return toast(r.error || 'خطا در ذخیره پلن', 'err');
+  closeSheets();
+  toast(id ? 'پلن بروزرسانی شد ✓' : 'پلن جدید ساخته شد ✓', 'ok');
+  await loadBootstrap(false);
+}
+
+async function deleteProdSheet() {
+  const id = parseInt($('ps-id').value || '0', 10);
+  if (!id || !confirm('این پلن حذف شود؟')) return;
+  const r = await api('/api/products/' + id, 'DELETE');
+  if (!r.ok) return toast(r.error || 'خطا در حذف', 'err');
+  closeSheets();
+  toast('پلن حذف شد', 'ok');
+  await loadBootstrap(false);
+}
+
+function openOpSheet(id) {
+  haptic();
+  const o = OPERATORS.find(x => x.id === id);
+  if (!o) return;
+  $('os-id').value = o.id;
+  $('os-title').textContent = 'تعرفه فروشنده: ' + o.name;
+  $('os-mode').value = o.billing_mode || 'standard';
+  $('os-base').value = o.base_create_fee_irr || 0;
+  $('os-gb').value = o.price_per_gb_irr || 0;
+  $('os-day').value = o.price_per_day_irr || 0;
+  $('op-veil').classList.add('open');
+}
+
+async function saveOpRates() {
+  const id = parseInt($('os-id').value || '0', 10);
+  const o = OPERATORS.find(x => x.id === id);
+  if (!o) return;
+  const payload = Object.assign({}, o, {
+    billing_mode: $('os-mode').value,
+    base_create_fee_irr: parseInt($('os-base').value || '0', 10) || 0,
+    price_per_gb_irr: parseInt($('os-gb').value || '0', 10) || 0,
+    price_per_day_irr: parseInt($('os-day').value || '0', 10) || 0
+  });
+  const r = await api('/api/adminbot/operators/' + id, 'PUT', payload);
+  if (!r.ok) return toast(r.error || 'خطا در ذخیره تعرفه', 'err');
+  closeSheets();
+  toast('تعرفه فروشنده ذخیره شد ✓', 'ok');
+  await loadBootstrap(false);
+}
+
+/* ==================== LOAD & SAVE SETTINGS ==================== */
+function hydrateUI() {
+  const s = SETTINGS || {};
+  $('hdr-brand').textContent = s.brand_name || 'MBot';
+  ADMIN_BTNS = (Array.isArray(s.admin_bot_buttons) && s.admin_bot_buttons.length) ? s.admin_bot_buttons.map(x => Object.assign({}, x)) : defaultAdminBtns();
+  CLIENT_BTNS = (Array.isArray(s.menu_buttons) && s.menu_buttons.length) ? s.menu_buttons.map(x => Object.assign({}, x)) : defaultClientBtns();
+
+  $('cl-menu-mode').value = s.menu_mode || 'reply';
+  $('cl-menu-lay').value = s.menu_layout || 'hero3';
+  $('cl-in-ph').value = s.input_placeholder || '';
+  $('cl-col-en').checked = s.colored_buttons !== false;
+
+  // Admin Create Config
+  $('ma-ab-mode').value = s.admin_create_mode || 'ask_or_auto';
+  $('ma-ab-pat').value = s.admin_username_pattern || 'prefix_rand';
+  $('ma-ab-pfx').value = s.admin_username_prefix || 'adm';
+  $('ma-ab-sfx').value = s.admin_username_suffix || '';
+  $('ma-ab-sep').value = (s.admin_username_sep !== undefined && s.admin_username_sep !== null) ? s.admin_username_sep : '_';
+  $('ma-ab-rtype').value = s.admin_username_rand_type || 'hex';
+  $('ma-ab-rlen').value = s.admin_username_rand_len || 4;
+  $('ma-ab-tpl').value = s.admin_username_template || '{prefix}_{admin}_{rand}';
+  prevAdminName();
+
+  // Client Create Config
+  $('ma-cl-mode').value = s.client_create_mode || ((s.username_pattern === 'custom_user' || s.username_pattern === 'custom_user_rand') ? 'ask' : 'auto');
+  $('ma-cl-pat').value = s.username_pattern || 'prefix_uid_rand';
+  $('ma-cl-pfx').value = s.username_prefix || 'mb';
+  $('ma-cl-sfx').value = s.username_suffix || '';
+  $('ma-cl-sep').value = (s.username_sep !== undefined && s.username_sep !== null) ? s.username_sep : '_';
+  $('ma-cl-rtype').value = s.username_rand_type || 'hex';
+  $('ma-cl-rlen').value = s.username_rand_len || 4;
+  $('ma-cl-tpl').value = s.username_template || '{prefix}_{user}_{rand}';
+  prevClientName();
+
+  $('ma-cfg-mode').value = s.config_delivery_mode || 'sub_only';
+  $('ma-tr-rst').value = s.traffic_reset_policy || 'never';
+  $('ma-can-ren').checked = s.client_can_renew !== false;
+  $('ma-can-vol').checked = s.client_can_add_volume !== false;
+  $('ma-can-day').checked = s.client_can_add_time !== false;
+  $('ma-can-rev').checked = s.client_can_revoke_sub !== false;
+  $('ma-can-vcfg').checked = s.client_can_view_configs !== false;
+  $('ma-can-del').checked = s.client_can_delete_service !== false;
+
+  // Pricing
+  $('pr-allow-gb').checked = !!s.allow_custom_volume;
+  $('pr-allow-d').checked = !!s.allow_custom_duration;
+  $('pr-p-gb').value = s.price_per_gb_irr || 5000;
+  $('pr-p-day').value = s.price_per_day_irr || 2000;
+  $('pr-min-gb').value = s.min_custom_gb || 5;
+  $('pr-max-gb').value = s.max_custom_gb || 500;
+  $('pr-min-d').value = s.min_custom_days || 7;
+  $('pr-max-d').value = s.max_custom_days || 365;
+  $('pr-cst-srv').innerHTML = '<option value="0">خودکار (کم‌بارترین سرور)</option>' + SERVERS.map(sv => `<option value="${sv.id}">${esc(sv.name)}</option>`).join('');
+  $('pr-cst-srv').value = String(s.custom_plan_server_id || 0);
+
+  buildBtnControls();
+  selectBtn(SEL_IDX);
+  renderProducts();
+  renderOperators();
+  markDirty(false);
+}
+
+async function saveAllSettings() {
+  const b = $('save-btn');
+  b.disabled = true;
+  b.textContent = 'در حال ذخیره...';
+  // Partial update on top of existing settings (safe — handleSaveSettings preserves all other fields!)
+  const patchBody = {
+    admin_bot_buttons: ADMIN_BTNS.filter(x => (x.label || '').trim()),
+    menu_buttons: CLIENT_BTNS.filter(x => (x.label || '').trim()),
+    menu_mode: $('cl-menu-mode').value,
+    menu_layout: $('cl-menu-lay').value,
+    input_placeholder: $('cl-in-ph').value.trim(),
+    colored_buttons: $('cl-col-en').checked,
+
+    admin_create_mode: $('ma-ab-mode').value,
+    admin_username_pattern: $('ma-ab-pat').value,
+    admin_username_prefix: $('ma-ab-pfx').value.trim() || 'adm',
+    admin_username_suffix: $('ma-ab-sfx').value.trim(),
+    admin_username_sep: $('ma-ab-sep').value,
+    admin_username_rand_type: $('ma-ab-rtype').value,
+    admin_username_rand_len: parseInt($('ma-ab-rlen').value || '4', 10) || 4,
+    admin_username_template: $('ma-ab-tpl').value.trim() || '{prefix}_{admin}_{rand}',
+
+    client_create_mode: $('ma-cl-mode').value,
+    username_pattern: $('ma-cl-pat').value,
+    username_prefix: $('ma-cl-pfx').value.trim() || 'mb',
+    username_suffix: $('ma-cl-sfx').value.trim(),
+    username_sep: $('ma-cl-sep').value,
+    username_rand_type: $('ma-cl-rtype').value,
+    username_rand_len: parseInt($('ma-cl-rlen').value || '4', 10) || 4,
+    username_template: $('ma-cl-tpl').value.trim() || '{prefix}_{user}_{rand}',
+
+    config_delivery_mode: $('ma-cfg-mode').value,
+    traffic_reset_policy: $('ma-tr-rst').value,
+    client_can_renew: $('ma-can-ren').checked,
+    client_can_add_volume: $('ma-can-vol').checked,
+    client_can_add_time: $('ma-can-day').checked,
+    client_can_revoke_sub: $('ma-can-rev').checked,
+    client_can_view_configs: $('ma-can-vcfg').checked,
+    client_can_delete_service: $('ma-can-del').checked,
+
+    allow_custom_volume: $('pr-allow-gb').checked,
+    allow_custom_duration: $('pr-allow-d').checked,
+    price_per_gb_irr: parseInt($('pr-p-gb').value || '0', 10) || 0,
+    price_per_day_irr: parseInt($('pr-p-day').value || '0', 10) || 0,
+    min_custom_gb: parseInt($('pr-min-gb').value || '5', 10) || 5,
+    max_custom_gb: parseInt($('pr-max-gb').value || '500', 10) || 500,
+    min_custom_days: parseInt($('pr-min-d').value || '7', 10) || 7,
+    max_custom_days: parseInt($('pr-max-d').value || '365', 10) || 365,
+    custom_plan_server_id: parseInt($('pr-cst-srv').value || '0', 10) || 0
+  };
+  const r = await api('/api/settings', 'POST', patchBody);
+  b.disabled = false;
+  if (!r.ok) {
+    markDirty(true);
+    return toast(r.error || 'خطا در ذخیره تنظیمات', 'err');
+  }
+  markDirty(false);
+  toast('همه تغییرات در ربات اعمال شد ✓', 'ok');
+}
+
+async function loadBootstrap(showMsg) {
+  const r = await api('/api/miniapp/bootstrap');
+  if (!r.ok) {
+    showGate('⛔', 'خطای دسترسی', r.error || 'نشست منقضی شده است', false);
+    return;
+  }
+  BOT_ID = r.bot_id || BOT_ID;
+  IS_SUPER = !!r.is_super;
+  SETTINGS = r.settings || {};
+  PRODUCTS = r.products || [];
+  CATEGORIES = r.categories || [];
+  SERVERS = r.servers || [];
+  OPERATORS = r.operators || [];
+  $('hdr-role').textContent = IS_SUPER ? 'مستر' : 'ادمین';
+  $('gate-view').classList.add('hidden');
+  $('ma-app').classList.remove('hidden');
+  hydrateUI();
+  if (showMsg) toast('بروزرسانی شد ✓', 'ok');
+}
+
+function showGate(ico, title, msg, allowWebLogin) {
+  $('ma-app').classList.add('hidden');
+  $('gate-view').classList.remove('hidden');
+  $('gate-spin').classList.add('hidden');
+  $('gate-ico').textContent = ico;
+  $('gate-ico').classList.remove('hidden');
+  $('gate-title').textContent = title;
+  $('gate-msg').textContent = msg;
+  $('gate-login').classList.toggle('hidden', !allowWebLogin);
+}
+
+async function webFallbackLogin() {
+  const u = $('gl-u').value.trim();
+  const p = $('gl-p').value;
+  if (!u || !p) return;
+  const r = await api('/api/login', 'POST', { username: u, password: p });
+  if (!r.ok || !r.token) return toast(r.error || 'ورود ناموفق', 'err');
+  TOKEN = r.token;
+  localStorage.setItem('mb_token', TOKEN);
+  $('hdr-adm').textContent = u;
+  await loadBootstrap(false);
+}
+
+async function boot() {
+  const initData = TG && TG.initData ? TG.initData : '';
+  if (initData) {
+    const r = await api('/api/miniapp/auth', 'POST', { init_data: initData });
+    if (!r.ok || !r.token) {
+      const ico = r._status === 403 ? '⛔' : '⚠️';
+      const title = r._status === 403 ? 'دسترسی فقط مخصوص ادمین است' : 'خطا در احراز هویت تلگرام';
+      showGate(ico, title, r.error || 'شما مجوز دسترسی به این مینی‌اپ را ندارید.', false);
+      return;
+    }
+    TOKEN = r.token;
+    BOT_ID = r.bot_id || 1;
+    $('hdr-adm').textContent = r.admin_name || 'ادمین';
+    await loadBootstrap(false);
+    return;
+  }
+
+  // Opened outside Telegram (e.g. desktop browser preview): check existing Web Admin token or prompt Web Admin login
+  const savedTok = localStorage.getItem('mb_token') || '';
+  if (savedTok) {
+    TOKEN = savedTok;
+    BOT_ID = parseInt(localStorage.getItem('mb_active_bot') || '1', 10) || 1;
+    const probe = await api('/api/miniapp/bootstrap');
+    if (probe && probe.ok) {
+      $('hdr-adm').textContent = 'ادمین وب';
+      await loadBootstrap(false);
+      return;
+    }
+    TOKEN = '';
+  }
+  showGate('📱', 'مینی‌اپ اختصاصی ادمین تلگرام', 'برای ورود خودکار، این صفحه را از داخل ربات تلگرام باز کنید (یا با حساب ادمین وب وارد شوید):', true);
+}
+boot();
+</script>
+</body>
+</html>

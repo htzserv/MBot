@@ -165,6 +165,10 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/webapp/clients/find", s.authBotAdmin(s.handleWebAppFindClient))
 	mux.HandleFunc("POST /api/webapp/clients/action", s.authBotAdmin(s.handleWebAppClientAction))
 
+	// Admin-Only Telegram Mini App Endpoints
+	mux.HandleFunc("POST /api/miniapp/auth", s.handleMiniAppAuth)
+	mux.HandleFunc("GET /api/miniapp/bootstrap", s.authBotAdmin(s.handleMiniAppBootstrap))
+
 	// Settings, MControl Ecosystem, Updater & Backup
 	mux.HandleFunc("GET /api/settings", s.auth(s.handleGetSettings))
 	mux.HandleFunc("POST /api/settings", s.authBotAdmin(s.handleSaveSettings))
@@ -210,6 +214,16 @@ func (s *Server) Routes() http.Handler {
 	}
 	mux.HandleFunc("GET /app", func(w http.ResponseWriter, r *http.Request) {
 		b, err := fs.ReadFile(subFS, "app.html")
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		setNoCache(w)
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = w.Write(b)
+	})
+	mux.HandleFunc("GET /miniapp", func(w http.ResponseWriter, r *http.Request) {
+		b, err := fs.ReadFile(subFS, "miniapp.html")
 		if err != nil {
 			http.NotFound(w, r)
 			return
@@ -275,15 +289,25 @@ func (s *Server) Routes() http.Handler {
 // ── Auth, Role & Multi-Bot Tenant Context Helpers ──
 
 type authClaims struct {
-	U string `json:"u"`
-	R string `json:"r"`
-	B int64  `json:"b"`
-	V int    `json:"v"`
-	E int64  `json:"e"`
+	U  string `json:"u"`
+	R  string `json:"r"`
+	B  int64  `json:"b"`
+	V  int    `json:"v"`
+	E  int64  `json:"e"`
+	TG int64  `json:"tg,omitempty"`
 }
 
 func (s *Server) signToken(user, role string, botID int64, ver int) string {
 	b, _ := json.Marshal(authClaims{U: user, R: role, B: botID, V: ver, E: time.Now().Add(7 * 24 * time.Hour).Unix()})
+	p := base64.RawURLEncoding.EncodeToString(b)
+	mac := hmac.New(sha256.New, s.store.SignKey())
+	mac.Write([]byte(p))
+	return p + "." + base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+}
+
+func (s *Server) signMiniAppToken(tgID int64, role string, botID int64) string {
+	user := "tg:" + strconv.FormatInt(tgID, 10)
+	b, _ := json.Marshal(authClaims{U: user, R: role, B: botID, V: 1, E: time.Now().Add(24 * time.Hour).Unix(), TG: tgID})
 	p := base64.RawURLEncoding.EncodeToString(b)
 	mac := hmac.New(sha256.New, s.store.SignKey())
 	mac.Write([]byte(p))
@@ -308,6 +332,17 @@ func (s *Server) verifyToken(tok string) (string, string, int64, bool) {
 	var c authClaims
 	if json.Unmarshal(raw, &c) != nil || c.E < time.Now().Unix() {
 		return "", "", 0, false
+	}
+	if c.TG > 0 && strings.HasPrefix(c.U, "tg:") {
+		_, isSuper, allowed := s.resolveTelegramMiniAppAdmin(c.B, c.TG)
+		if !allowed {
+			return "", "", 0, false
+		}
+		role := "bot_admin"
+		if isSuper && c.B == 1 {
+			role = "superadmin"
+		}
+		return c.U, role, c.B, true
 	}
 	ver, role, botID, ok := s.store.AdminTokenInfo(c.U)
 	if !ok || ver != c.V {

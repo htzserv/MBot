@@ -160,6 +160,7 @@ func (b *Bot) matchAdminBotButton(text string, u *db.User, op *db.AdminBotOperat
 		btns = db.DefaultAdminBotButtons()
 	}
 	enLabels := map[string]string{
+		"ab_miniapp":  "Admin Mini App",
 		"ab_search":   "Search / Lookup Client & Link",
 		"ab_create":   "Quick Create Client",
 		"ab_clone":    "Clone / Import Link",
@@ -172,6 +173,8 @@ func (b *Bot) matchAdminBotButton(text string, u *db.User, op *db.AdminBotOperat
 	}
 	actionToCB := func(idx int, act string) string {
 		switch act {
+		case "ab_miniapp":
+			return "ab:miniapp"
 		case "ab_search":
 			return "ab:search"
 		case "ab_create":
@@ -240,6 +243,45 @@ func (b *Bot) matchAdminBotButton(text string, u *db.User, op *db.AdminBotOperat
 	return "", false
 }
 
+// resolveMiniAppURL returns the HTTPS URL for the Admin Telegram Mini App (/miniapp),
+// using st.MiniAppURL if explicitly configured or automatically deriving from ssl_domain + listen_port.
+func (b *Bot) resolveMiniAppURL(st db.Settings) string {
+	custom := strings.TrimRight(strings.TrimSpace(st.MiniAppURL), "/")
+	if strings.HasPrefix(strings.ToLower(custom), "https://") {
+		if !strings.Contains(strings.ToLower(custom), "/miniapp") {
+			custom += "/miniapp"
+		}
+		return custom
+	}
+	dom := strings.TrimSpace(b.store.GetSettingRaw("ssl_domain"))
+	if dom == "" {
+		return ""
+	}
+	port := strings.TrimSpace(b.store.GetSettingRaw("listen_port"))
+	if port == "" || port == "443" {
+		return "https://" + dom + "/miniapp"
+	}
+	return "https://" + dom + ":" + port + "/miniapp"
+}
+
+func (b *Bot) setAdminChatMiniAppButton(token string, chatID int64, miniURL string) {
+	if token == "" || chatID <= 0 || !strings.HasPrefix(strings.ToLower(miniURL), "https://") {
+		return
+	}
+	go func() {
+		_, _, _ = b.tgAPI(token, "setChatMenuButton", map[string]any{
+			"chat_id": chatID,
+			"menu_button": map[string]any{
+				"type": "web_app",
+				"text": "مدیریت",
+				"web_app": map[string]string{
+					"url": miniURL,
+				},
+			},
+		}, 10*time.Second)
+	}()
+}
+
 func (b *Bot) showAdminBotHome(token string, u *db.User, msgID int64, op *db.AdminBotOperator, st db.Settings) {
 	b.setCustomerView(u.ID, false)
 	b.setAdminWiz(u.ID, nil)
@@ -287,7 +329,12 @@ func (b *Bot) showAdminBotHome(token string, u *db.User, msgID int64, op *db.Adm
 		btns = db.DefaultAdminBotButtons()
 	}
 
+	miniAppURL := b.resolveMiniAppURL(st)
+	if miniAppURL != "" {
+		b.setAdminChatMiniAppButton(token, u.ID, miniAppURL)
+	}
 	enLabels := map[string]string{
+		"ab_miniapp":  "Admin Mini App",
 		"ab_search":   "Search / Lookup Client & Link",
 		"ab_create":   "Quick Create Client",
 		"ab_clone":    "Clone / Import Link",
@@ -318,7 +365,14 @@ func (b *Bot) showAdminBotHome(token string, u *db.User, msgID int64, op *db.Adm
 		// Permission check per built-in admin action
 		cb := ""
 		btnURL := ""
+		btnWebApp := ""
 		switch mb.Action {
+		case "ab_miniapp":
+			if miniAppURL != "" {
+				btnWebApp = miniAppURL
+			} else {
+				cb = "ab:miniapp"
+			}
 		case "ab_search":
 			if !op.SuperAdmin && !op.CanManageClients && !op.CanOrders {
 				continue
@@ -381,7 +435,9 @@ func (b *Bot) showAdminBotHome(token string, u *db.User, msgID int64, op *db.Adm
 			lbl = icon + " " + lbl
 		}
 		var m map[string]string
-		if btnURL != "" {
+		if btnWebApp != "" {
+			m = wbtnS(lbl, btnWebApp, mb.Color, colOn)
+		} else if btnURL != "" {
 			m = ubtnS(lbl, btnURL, mb.Color, colOn)
 		} else {
 			m = btnS(lbl, cb, mb.Color, colOn)
@@ -418,6 +474,22 @@ func (b *Bot) handleAdminBotCallback(token string, u *db.User, msgID int64, data
 	switch {
 	case data == "ab:home":
 		b.showAdminBotHome(token, u, msgID, op, st)
+
+	case data == "ab:miniapp":
+		mu := b.resolveMiniAppURL(st)
+		if mu != "" {
+			b.setAdminChatMiniAppButton(token, uid, mu)
+			b.sendKB(token, uid,
+				"<b>📱 مینی‌اپ اختصاصی مدیریت ادمین</b>\n────────────────────\nبرای مدیریت ظاهر دکمه‌ها، روش ساخت کانفیگ و قیمت‌گذاری روی دکمه زیر بزنید:",
+				[][]map[string]string{
+					{wbtnS("📱 باز کردن مینی‌اپ مدیریت", mu, "primary", colOn)},
+					{btn("‹ منوی ربات ادمین", "ab:home")},
+				})
+		} else {
+			b.render(token, uid, msgID,
+				"<b>📱 مینی‌اپ تلگرام نیاز به HTTPS دارد</b>\n────────────────────\nبرای باز شدن مینی‌اپ داخل تلگرام یکی از این دو کار را انجام دهید:\n۱. از پنل وب بخش <b>دامنه و گواهی SSL</b>، گواهی HTTPS فعال کنید (آدرس مینی‌اپ خودکار ساخته می‌شود).\n۲. یا در بخش <b>تنظیمات ربات ادمین</b> آدرس HTTPS مینی‌اپ (مثلاً <code>https://panel.domain.com:2083/miniapp</code>) را وارد و ذخیره کنید.",
+				[][]map[string]string{{btn("‹ منوی ربات ادمین", "ab:home")}})
+		}
 
 	case data == "ab:custview":
 		b.showAdminBotHome(token, u, msgID, op, st)

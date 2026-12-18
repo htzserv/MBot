@@ -123,6 +123,21 @@ func (b *Bot) splitInlineToReply(chatID int64, kb [][]map[string]string) (replyK
 				uRow = append(uRow, cell)
 				continue
 			}
+			if wa := cell["web_app_url"]; wa != "" {
+				txt := cell["text"]
+				if txt == "" {
+					continue
+				}
+				rBtn := map[string]string{"text": txt, "web_app_url": wa}
+				if st := cell["style"]; st != "" {
+					rBtn["style"] = st
+				}
+				if ce := cell["icon_custom_emoji_id"]; ce != "" {
+					rBtn["icon_custom_emoji_id"] = ce
+				}
+				rRow = append(rRow, rBtn)
+				continue
+			}
 			txt := cell["text"]
 			cb := cell["callback_data"]
 			if txt == "" || cb == "" {
@@ -576,7 +591,7 @@ func (b *Bot) sendKBEff(token string, chatID int64, html string, kb [][]map[stri
 		"disable_web_page_preview": true,
 	}
 	if len(kb) > 0 {
-		p["reply_markup"] = map[string]any{"inline_keyboard": kb}
+		p["reply_markup"] = map[string]any{"inline_keyboard": marshalKeyboard(kb)}
 	}
 	if strings.TrimSpace(effectID) != "" {
 		p["message_effect_id"] = strings.TrimSpace(effectID)
@@ -590,7 +605,7 @@ func (b *Bot) sendKBEff(token string, chatID int64, html string, kb [][]map[stri
 		}
 		if len(kb) > 0 {
 			if plain, had := stripKBStyles(kb); had {
-				p["reply_markup"] = map[string]any{"inline_keyboard": plain}
+				p["reply_markup"] = map[string]any{"inline_keyboard": marshalKeyboard(plain)}
 				retry = true
 			}
 		}
@@ -612,7 +627,7 @@ func (b *Bot) sendKBEff(token string, chatID int64, html string, kb [][]map[stri
 
 func (b *Bot) buildReplyMarkup(kb [][]map[string]string, placeholder string) map[string]any {
 	rm := map[string]any{
-		"keyboard":        kb,
+		"keyboard":        marshalKeyboard(kb),
 		"resize_keyboard": true,
 		"is_persistent":   true,
 	}
@@ -742,12 +757,12 @@ func (b *Bot) render(token string, chatID, msgID int64, html string, kb [][]map[
 			"disable_web_page_preview": true,
 		}
 		if len(kb) > 0 {
-			p["reply_markup"] = map[string]any{"inline_keyboard": kb}
+			p["reply_markup"] = map[string]any{"inline_keyboard": marshalKeyboard(kb)}
 		}
 		_, _, err := b.tgAPI(token, "editMessageText", p, 15*time.Second)
 		if err != nil && len(kb) > 0 {
 			if plain, had := stripKBStyles(kb); had {
-				p["reply_markup"] = map[string]any{"inline_keyboard": plain}
+				p["reply_markup"] = map[string]any{"inline_keyboard": marshalKeyboard(plain)}
 				_, _, err = b.tgAPI(token, "editMessageText", p, 15*time.Second)
 			}
 		}
@@ -799,6 +814,41 @@ func ubtnS(text, u, style string, colored bool) map[string]string {
 		}
 	}
 	return m
+}
+func wbtnS(text, webAppURL, style string, colored bool) map[string]string {
+	m := map[string]string{"text": text, "web_app_url": webAppURL}
+	if colored {
+		if st := normBtnStyle(style); st != "" {
+			m["style"] = st
+		}
+	}
+	return m
+}
+
+// marshalKeyboard converts our internal [][]map[string]string buttons into Telegram API button objects,
+// properly nesting `"web_app_url"` as `"web_app": {"url": "..."}` for both Reply and Inline keyboards.
+func marshalKeyboard(kb [][]map[string]string) [][]map[string]any {
+	out := make([][]map[string]any, 0, len(kb))
+	for _, row := range kb {
+		nr := make([]map[string]any, 0, len(row))
+		for _, cell := range row {
+			m := make(map[string]any, len(cell))
+			for k, v := range cell {
+				if k == "web_app_url" {
+					if strings.TrimSpace(v) != "" {
+						m["web_app"] = map[string]string{"url": strings.TrimSpace(v)}
+					}
+					continue
+				}
+				m[k] = v
+			}
+			nr = append(nr, m)
+		}
+		if len(nr) > 0 {
+			out = append(out, nr)
+		}
+	}
+	return out
 }
 func rbtnS(text, style string, colored bool) map[string]string {
 	m := map[string]string{"text": text}

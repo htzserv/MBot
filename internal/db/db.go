@@ -1262,6 +1262,7 @@ func normalizeSettings(st *Settings) {
 
 func DefaultAdminBotButtons() []MenuButton {
 	return []MenuButton{
+		{ID: "ab_miniapp", Label: "مینی‌اپ مدیریت ادمین", Icon: "📱", Action: "ab_miniapp", Color: "primary", FullWidth: true, Enabled: true},
 		{ID: "ab_search", Label: "جستجو / استعلام لینک و کاربر", Icon: "🔍", Action: "ab_search", Color: "primary", FullWidth: true, Enabled: true},
 		{ID: "ab_create", Label: "ساخت یوزر سریع", Icon: "➕", Action: "ab_create", Color: "success", Enabled: true},
 		{ID: "ab_clone", Label: "ساخت / کلون از لینک", Icon: "🔗", Action: "ab_clone", Color: "primary", Enabled: true},

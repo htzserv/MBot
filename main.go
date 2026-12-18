@@ -67,6 +67,7 @@ func main() {
 		log.Fatalf("[mbot] failed to open database: %v", err)
 	}
 	defer store.Close()
+	_ = store.SetSettingRaw("listen_port", *port)
 
 	fulfiller := &fulfill.Service{Store: store}
 	botMgr := bot.NewManager(store, fulfiller)
@@ -109,7 +110,7 @@ func main() {
 		if useTLS {
 			scheme = "https"
 		}
-		log.Printf("[mbot] v%s listening on %s://0.0.0.0:%s (Desktop: / | Web App: /app)", version.Current, scheme, *port)
+		log.Printf("[mbot] v%s listening on %s://0.0.0.0:%s (Desktop: / | Web App: /app | Mini App: /miniapp)", version.Current, scheme, *port)
 		var lerr error
 		if useTLS {
 			lerr = httpSrv.ListenAndServeTLS(certPath, keyPath)
