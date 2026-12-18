@@ -36,19 +36,33 @@ func (c *Client) fetchRawInboundsJSON() ([]map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	req, err := http.NewRequest("GET", c.BaseURL+"/panel/api/inbounds/list", nil)
-	if err != nil {
-		return nil, err
+	var body []byte
+	var statusCode int
+	var lastErr error
+	for _, base := range c.candidateBases() {
+		req, err := http.NewRequest("GET", base+"/panel/api/inbounds/list", nil)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		c.applyHeaders(req, useBearer)
+		resp, err := c.HTTP.Do(req)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
+		resp.Body.Close()
+		body, statusCode, lastErr = b, resp.StatusCode, nil
+		if resp.StatusCode != 404 {
+			break
+		}
 	}
-	c.applyHeaders(req, useBearer)
-	resp, err := c.HTTP.Do(req)
-	if err != nil {
-		return nil, err
+	if statusCode == 0 && lastErr != nil {
+		return nil, lastErr
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
-	if resp.StatusCode != 200 {
-		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
+	if statusCode != 200 {
+		return nil, fmt.Errorf("HTTP %d", statusCode)
 	}
 	body = bytes.TrimPrefix(body, []byte{0xef, 0xbb, 0xbf})
 	var out struct {
@@ -95,85 +109,212 @@ func jsonBool(v any, def bool) bool {
 	}
 }
 
-// FindClientLive searches a 3X-UI server live by email, UUID, or SubID across all inbounds.
-func (c *Client) FindClientLive(query string) (*LiveClientRecord, error) {
-	q := strings.ToLower(strings.TrimSpace(query))
-	if q == "" {
-		return nil, errors.New("empty search query")
+// fetchBearerClientsList queries unified Bearer client-list endpoints (if supported by the 3X-UI fork)
+// so expired, depleted, disabled, or detached clients can always be found by subId, UUID, or case-insensitive email.
+func (c *Client) fetchBearerClientsList() []LiveClientRecord {
+	if strings.TrimSpace(c.APIToken) == "" {
+		return nil
+	}
+	fastHC := netutil.MakeHTTPClient(8*time.Second, c.socksProxy, true)
+	parseArr := func(arr []any) []LiveClientRecord {
+		var out []LiveClientRecord
+		for _, item := range arr {
+			m, ok := item.(map[string]any)
+			if !ok {
+				continue
+			}
+			cl := m
+			var inbIDs []int
+			if nested, ok := m["client"].(map[string]any); ok && len(nested) > 0 {
+				cl = nested
+			}
+			if rawIDs, ok := m["inboundIds"].([]any); ok {
+				for _, x := range rawIDs {
+					if id := int(jsonInt64(x)); id > 0 {
+						inbIDs = append(inbIDs, id)
+					}
+				}
+			}
+			em := strings.TrimSpace(jsonStr(cl["email"]))
+			uid := strings.TrimSpace(jsonStr(cl["id"]))
+			if uid == "" {
+				uid = strings.TrimSpace(jsonStr(cl["uuid"]))
+			}
+			if uid == "" {
+				uid = strings.TrimSpace(jsonStr(cl["password"]))
+			}
+			sid := strings.TrimSpace(jsonStr(cl["subId"]))
+			if sid == "" {
+				sid = strings.TrimSpace(jsonStr(cl["sub_id"]))
+			}
+			if em == "" && uid == "" && sid == "" {
+				continue
+			}
+			tot := jsonInt64(cl["totalGB"])
+			if tot == 0 {
+				tot = jsonInt64(cl["total"])
+			}
+			out = append(out, LiveClientRecord{
+				Email:      em,
+				UUID:       uid,
+				SubID:      sid,
+				Enable:     jsonBool(cl["enable"], true),
+				Up:         jsonInt64(cl["up"]),
+				Down:       jsonInt64(cl["down"]),
+				Total:      tot,
+				ExpiryTime: jsonInt64(cl["expiryTime"]),
+				IPLimit:    int(jsonInt64(cl["limitIp"])),
+				ResetDays:  int(jsonInt64(cl["reset"])),
+				Comment:    jsonStr(cl["comment"]),
+				InboundIDs: inbIDs,
+			})
+		}
+		return out
 	}
 
-	// Fast-path for Bearer Token API exact email lookup
-	if c.AuthMode == "token" || c.isBearerMode() {
-		req, err := http.NewRequest("GET", c.BaseURL+"/panel/api/clients/get/"+url.PathEscape(strings.TrimSpace(query)), nil)
-		if err == nil {
+	for _, ep := range []string{"/panel/api/clients/list", "/panel/api/clients", "/panel/api/client/list"} {
+		for _, base := range c.candidateBases() {
+			req, err := http.NewRequest("GET", base+ep, nil)
+			if err != nil {
+				continue
+			}
 			c.applyHeaders(req, true)
-			if resp, derr := c.HTTP.Do(req); derr == nil {
-				body, _ := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
-				resp.Body.Close()
-				var out struct {
-					Success bool `json:"success"`
-					Obj     struct {
-						Client     map[string]any `json:"client"`
-						InboundIDs []int          `json:"inboundIds"`
-					} `json:"obj"`
+			resp, err := fastHC.Do(req)
+			if err != nil {
+				continue
+			}
+			body, _ := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
+			resp.Body.Close()
+			if resp.StatusCode != 200 {
+				continue
+			}
+			body = bytes.TrimPrefix(body, []byte{0xef, 0xbb, 0xbf})
+			var generic map[string]any
+			if json.Unmarshal(body, &generic) == nil && generic != nil {
+				if arr, ok := generic["obj"].([]any); ok {
+					if recs := parseArr(arr); len(recs) > 0 {
+						return recs
+					}
 				}
-				if resp.StatusCode == 200 && json.Unmarshal(body, &out) == nil && out.Success && len(out.Obj.Client) > 0 {
-					cl := out.Obj.Client
-					rec := &LiveClientRecord{
-						Email:      jsonStr(cl["email"]),
-						UUID:       jsonStr(cl["id"]),
-						SubID:      jsonStr(cl["subId"]),
-						Enable:     jsonBool(cl["enable"], true),
-						Total:      jsonInt64(cl["totalGB"]),
-						ExpiryTime: jsonInt64(cl["expiryTime"]),
-						IPLimit:    int(jsonInt64(cl["limitIp"])),
-						ResetDays:  int(jsonInt64(cl["reset"])),
-						Comment:    jsonStr(cl["comment"]),
-						InboundIDs: out.Obj.InboundIDs,
-					}
-					if rec.UUID == "" {
-						rec.UUID = jsonStr(cl["password"])
-					}
-					if tr, terr := c.GetClientTraffic(rec.Email); terr == nil && tr != nil {
-						rec.Up = tr.Up
-						rec.Down = tr.Down
-						if tr.Total > 0 {
-							rec.Total = tr.Total
-						}
-						if tr.ExpiryTime != 0 {
-							rec.ExpiryTime = tr.ExpiryTime
+				if objM, ok := generic["obj"].(map[string]any); ok {
+					for _, k := range []string{"clients", "list", "items"} {
+						if arr, ok := objM[k].([]any); ok {
+							if recs := parseArr(arr); len(recs) > 0 {
+								return recs
+							}
 						}
 					}
-					return rec, nil
 				}
 			}
 		}
 	}
+	return nil
+}
 
-	// Universal live scan across all inbounds (finds by email, UUID, OR subId on ANY 3X-UI server!)
-	inbs, err := c.fetchRawInboundsJSON()
-	if err != nil {
-		return nil, err
+func clientMatchRank(em, uid, sid, comment, q string) int {
+	emL := strings.ToLower(strings.TrimSpace(em))
+	uidL := strings.ToLower(strings.TrimSpace(uid))
+	sidL := strings.ToLower(strings.TrimSpace(sid))
+	cmtL := strings.ToLower(strings.TrimSpace(comment))
+	if q == "" {
+		return 0
+	}
+	if emL == q || uidL == q || sidL == q {
+		return 3 // Exact case-insensitive match
+	}
+	if len(q) >= 3 && (strings.Contains(emL, q) || (sidL != "" && strings.Contains(sidL, q)) || (uidL != "" && strings.Contains(uidL, q))) {
+		return 2 // Partial email / subId / UUID match
+	}
+	if len(q) >= 3 && cmtL != "" && strings.Contains(cmtL, q) {
+		return 1 // Comment match
+	}
+	return 0
+}
+
+// FindClientLive searches a 3X-UI server live (100% case-insensitive!) by email, UUID, SubID, or comment,
+// including expired, depleted, disabled, and detached clients across all inbounds & unified Bearer endpoints.
+func (c *Client) FindClientLive(query string) (*LiveClientRecord, error) {
+	rawQ := strings.TrimSpace(query)
+	q := strings.ToLower(rawQ)
+	if q == "" {
+		return nil, errors.New("empty search query")
 	}
 
-	// Build clientStats map (email -> up, down, total, expiryTime, enable)
+	enrichTraffic := func(rec *LiveClientRecord) {
+		if rec == nil || strings.TrimSpace(rec.Email) == "" {
+			return
+		}
+		if tr, terr := c.GetClientTraffic(rec.Email); terr == nil && tr != nil {
+			rec.Up = tr.Up
+			rec.Down = tr.Down
+			if tr.Total > 0 {
+				rec.Total = tr.Total
+			}
+			if tr.ExpiryTime != 0 {
+				rec.ExpiryTime = tr.ExpiryTime
+			}
+			if !tr.Enable {
+				rec.Enable = false
+			}
+		}
+	}
+
+	// 1. Fast-path for Bearer Token API exact email lookup (uses fast 6s client + candidateBases)
+	if c.AuthMode == "token" || c.isBearerMode() {
+		if cl, inbIDs, exists, ok := c.getClientRawBearer(rawQ); ok && exists && len(cl) > 0 {
+			rec := &LiveClientRecord{
+				Email:      jsonStr(cl["email"]),
+				UUID:       jsonStr(cl["id"]),
+				SubID:      jsonStr(cl["subId"]),
+				Enable:     jsonBool(cl["enable"], true),
+				Total:      jsonInt64(cl["totalGB"]),
+				ExpiryTime: jsonInt64(cl["expiryTime"]),
+				IPLimit:    int(jsonInt64(cl["limitIp"])),
+				ResetDays:  int(jsonInt64(cl["reset"])),
+				Comment:    jsonStr(cl["comment"]),
+				InboundIDs: inbIDs,
+			}
+			if rec.UUID == "" {
+				rec.UUID = jsonStr(cl["uuid"])
+			}
+			if rec.UUID == "" {
+				rec.UUID = jsonStr(cl["password"])
+			}
+			if rec.SubID == "" {
+				rec.SubID = jsonStr(cl["sub_id"])
+			}
+			enrichTraffic(rec)
+			return rec, nil
+		}
+	}
+
+	// 2. Universal live scan across ALL inbounds (handles both string & object settings + ALL disabled/expired clients!)
+	inbs, inbErr := c.fetchRawInboundsJSON()
+
 	type statInfo struct {
+		rawEmail             string
 		up, down, total, exp int64
 		en                   bool
+		inbIDs               []int
 	}
 	statsMap := map[string]statInfo{}
 	for _, inb := range inbs {
+		inbID := int(jsonInt64(inb["id"]))
 		if csArr, ok := inb["clientStats"].([]any); ok {
 			for _, item := range csArr {
 				m, ok := item.(map[string]any)
 				if !ok {
 					continue
 				}
-				em := strings.ToLower(jsonStr(m["email"]))
+				rawEm := strings.TrimSpace(jsonStr(m["email"]))
+				em := strings.ToLower(rawEm)
 				if em == "" {
 					continue
 				}
 				prev := statsMap[em]
+				if prev.rawEmail == "" {
+					prev.rawEmail = rawEm
+				}
 				prev.up += jsonInt64(m["up"])
 				prev.down += jsonInt64(m["down"])
 				if t := jsonInt64(m["total"]); t > prev.total {
@@ -183,78 +324,206 @@ func (c *Client) FindClientLive(query string) (*LiveClientRecord, error) {
 					prev.exp = e
 				}
 				prev.en = jsonBool(m["enable"], true)
+				if inbID > 0 {
+					prev.inbIDs = append(prev.inbIDs, inbID)
+				}
 				statsMap[em] = prev
 			}
 		}
 	}
 
-	var matched *LiveClientRecord
-	seenInb := map[int]bool{}
+	// Scan all clients in every inbound (both string settings and map settings), preferring highest match rank!
+	var best *LiveClientRecord
+	bestRank := 0
+	type rawEntry struct {
+		inbID int
+		cl    map[string]any
+	}
+	var allEntries []rawEntry
+
 	for _, inb := range inbs {
 		inbID := int(jsonInt64(inb["id"]))
-		setStr := jsonStr(inb["settings"])
-		if setStr == "" {
+		var settings map[string]any
+		switch sv := inb["settings"].(type) {
+		case string:
+			if strings.TrimSpace(sv) != "" {
+				_ = json.Unmarshal([]byte(sv), &settings)
+			}
+		case map[string]any:
+			settings = sv
+		}
+		if settings == nil {
 			continue
 		}
-		var setObj struct {
-			Clients []map[string]any `json:"clients"`
-		}
-		if json.Unmarshal([]byte(setStr), &setObj) != nil {
-			continue
-		}
-		for _, cl := range setObj.Clients {
-			em := jsonStr(cl["email"])
-			uid := jsonStr(cl["id"])
-			if uid == "" {
-				uid = jsonStr(cl["password"])
-			}
-			sid := jsonStr(cl["subId"])
-
-			emL, uidL, sidL := strings.ToLower(em), strings.ToLower(uid), strings.ToLower(sid)
-			hit := false
-			if matched != nil {
-				// Collect additional inbound IDs belonging to the same user (same UUID or SubID)
-				if (matched.UUID != "" && strings.EqualFold(uid, matched.UUID)) ||
-					(matched.SubID != "" && strings.EqualFold(sid, matched.SubID)) ||
-					strings.EqualFold(em, matched.Email) {
-					hit = true
-				}
-			} else if emL == q || uidL == q || sidL == q || (len(q) >= 3 && strings.Contains(emL, q)) {
-				hit = true
-			}
-			if !hit {
+		clients, _ := settings["clients"].([]any)
+		for _, rawC := range clients {
+			cl, ok := rawC.(map[string]any)
+			if !ok {
 				continue
 			}
-			if matched == nil {
-				matched = &LiveClientRecord{
+			allEntries = append(allEntries, rawEntry{inbID: inbID, cl: cl})
+			em := strings.TrimSpace(jsonStr(cl["email"]))
+			uid := strings.TrimSpace(jsonStr(cl["id"]))
+			if uid == "" {
+				uid = strings.TrimSpace(jsonStr(cl["uuid"]))
+			}
+			if uid == "" {
+				uid = strings.TrimSpace(jsonStr(cl["password"]))
+			}
+			sid := strings.TrimSpace(jsonStr(cl["subId"]))
+			if sid == "" {
+				sid = strings.TrimSpace(jsonStr(cl["sub_id"]))
+			}
+			cmt := jsonStr(cl["comment"])
+			rk := clientMatchRank(em, uid, sid, cmt, q)
+			if rk > bestRank {
+				bestRank = rk
+				tot := jsonInt64(cl["totalGB"])
+				if tot == 0 {
+					tot = jsonInt64(cl["total"])
+				}
+				best = &LiveClientRecord{
 					Email:      em,
 					UUID:       uid,
 					SubID:      sid,
 					Enable:     jsonBool(cl["enable"], true),
+					Total:      tot,
+					ExpiryTime: jsonInt64(cl["expiryTime"]),
+					IPLimit:    int(jsonInt64(cl["limitIp"])),
+					ResetDays:  int(jsonInt64(cl["reset"])),
+					Comment:    cmt,
+				}
+			}
+		}
+	}
+
+	if best != nil {
+		seenInb := map[int]bool{}
+		seenStat := map[string]bool{}
+		for _, ent := range allEntries {
+			cl := ent.cl
+			em := strings.TrimSpace(jsonStr(cl["email"]))
+			uid := strings.TrimSpace(jsonStr(cl["id"]))
+			if uid == "" {
+				uid = strings.TrimSpace(jsonStr(cl["uuid"]))
+			}
+			if uid == "" {
+				uid = strings.TrimSpace(jsonStr(cl["password"]))
+			}
+			sid := strings.TrimSpace(jsonStr(cl["subId"]))
+			if sid == "" {
+				sid = strings.TrimSpace(jsonStr(cl["sub_id"]))
+			}
+			same := (best.UUID != "" && strings.EqualFold(uid, best.UUID)) ||
+				(best.SubID != "" && strings.EqualFold(sid, best.SubID)) ||
+				(best.Email != "" && strings.EqualFold(em, best.Email))
+			if !same {
+				continue
+			}
+			if ent.inbID > 0 && !seenInb[ent.inbID] {
+				seenInb[ent.inbID] = true
+				best.InboundIDs = append(best.InboundIDs, ent.inbID)
+			}
+			emL := strings.ToLower(em)
+			if emL != "" && !seenStat[emL] {
+				seenStat[emL] = true
+				if st, ok := statsMap[emL]; ok {
+					best.Up += st.up
+					best.Down += st.down
+					if st.total > 0 && best.Total == 0 {
+						best.Total = st.total
+					}
+					if st.exp != 0 && best.ExpiryTime == 0 {
+						best.ExpiryTime = st.exp
+					}
+					if !st.en {
+						best.Enable = false
+					}
+				}
+			}
+		}
+		if c.AuthMode == "token" || c.isBearerMode() {
+			enrichTraffic(best)
+		}
+		return best, nil
+	}
+
+	// 3. Unified Bearer Clients List fallback (catches expired/depleted/disabled clients detached from inbounds!)
+	if c.AuthMode == "token" || c.isBearerMode() {
+		recs := c.fetchBearerClientsList()
+		var bestB *LiveClientRecord
+		bestBRank := 0
+		for i := range recs {
+			rk := clientMatchRank(recs[i].Email, recs[i].UUID, recs[i].SubID, recs[i].Comment, q)
+			if rk > bestBRank {
+				bestBRank = rk
+				cp := recs[i]
+				bestB = &cp
+			}
+		}
+		if bestB != nil {
+			enrichTraffic(bestB)
+			return bestB, nil
+		}
+	}
+
+	// 4. Last fallback: clientStats scan (catches depleted/disabled clients whose entry remains in clientStats)
+	var bestStat *statInfo
+	bestSRank := 0
+	for _, st := range statsMap {
+		rk := clientMatchRank(st.rawEmail, "", "", "", q)
+		if rk > bestSRank {
+			bestSRank = rk
+			cp := st
+			bestStat = &cp
+		}
+	}
+	if bestStat != nil {
+		// If Bearer is available, fetch full client object (with subId & uuid) using exact cased email!
+		if c.AuthMode == "token" || c.isBearerMode() {
+			if cl, inbIDs, exists, ok := c.getClientRawBearer(bestStat.rawEmail); ok && exists && len(cl) > 0 {
+				rec := &LiveClientRecord{
+					Email:      jsonStr(cl["email"]),
+					UUID:       jsonStr(cl["id"]),
+					SubID:      jsonStr(cl["subId"]),
+					Enable:     jsonBool(cl["enable"], bestStat.en),
+					Up:         bestStat.up,
+					Down:       bestStat.down,
 					Total:      jsonInt64(cl["totalGB"]),
 					ExpiryTime: jsonInt64(cl["expiryTime"]),
 					IPLimit:    int(jsonInt64(cl["limitIp"])),
 					ResetDays:  int(jsonInt64(cl["reset"])),
 					Comment:    jsonStr(cl["comment"]),
+					InboundIDs: inbIDs,
 				}
-			}
-			if inbID > 0 && !seenInb[inbID] {
-				seenInb[inbID] = true
-				matched.InboundIDs = append(matched.InboundIDs, inbID)
-			}
-			if st, ok := statsMap[emL]; ok {
-				matched.Up += st.up
-				matched.Down += st.down
-				if st.total > 0 && matched.Total == 0 {
-					matched.Total = st.total
+				if rec.UUID == "" {
+					rec.UUID = jsonStr(cl["password"])
 				}
+				if rec.Total == 0 {
+					rec.Total = bestStat.total
+				}
+				if rec.ExpiryTime == 0 {
+					rec.ExpiryTime = bestStat.exp
+				}
+				enrichTraffic(rec)
+				return rec, nil
 			}
 		}
+		return &LiveClientRecord{
+			Email:      bestStat.rawEmail,
+			Enable:     bestStat.en,
+			Up:         bestStat.up,
+			Down:       bestStat.down,
+			Total:      bestStat.total,
+			ExpiryTime: bestStat.exp,
+			InboundIDs: bestStat.inbIDs,
+		}, nil
 	}
-	if matched == nil {
-		return nil, errors.New("client not found on 3X-UI")
+
+	if inbErr != nil {
+		return nil, inbErr
 	}
-	return matched, nil
+	return nil, errors.New("client not found on 3X-UI")
 }
 
 // ListAllClientsLive returns every unique client across all inbounds on the 3X-UI server,

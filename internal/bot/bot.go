@@ -1932,7 +1932,24 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 }
 
 func (b *Bot) needsCustomName(st db.Settings) bool {
+	m := strings.ToLower(strings.TrimSpace(st.ClientCreateMode))
+	if m == "auto" {
+		return false
+	}
+	if m == "ask" || m == "ask_or_auto" {
+		return true
+	}
 	return st.UsernamePattern == "custom_user" || st.UsernamePattern == "custom_user_rand"
+}
+
+func (b *Bot) customNamePromptKB(st db.Settings, backCB string) [][]map[string]string {
+	colOn := db.BoolVal(st.ColoredButtons, true)
+	var kb [][]map[string]string
+	if strings.ToLower(strings.TrimSpace(st.ClientCreateMode)) == "ask_or_auto" {
+		kb = append(kb, []map[string]string{btnS("⚡ ساخت با نام خودکار", "mb:cname:auto", "primary", colOn)})
+	}
+	kb = append(kb, []map[string]string{btn("‹ انصراف", backCB)})
+	return kb
 }
 
 func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string, adm *db.TGAdmin, st db.Settings) {
@@ -2001,7 +2018,7 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 		}
 		if b.needsCustomName(st) {
 			b.setState(uid, &tgState{Step: "custom_name", BuyMethod: "custom_plan", CustomGB: gb, CustomDays: days, MenuMsgID: msgID})
-			b.render(token, uid, msgID, "<b>▸ نام دلخواه کانفیگ</b>\n────────────────────\nیک نام انگلیسی کوتاه برای کانفیگ خود تایپ و ارسال کنید (مثلاً <code>ali_vip</code>):", [][]map[string]string{{btn("× انصراف", "mb:shop")}})
+			b.render(token, uid, msgID, "<b>▸ نام دلخواه کانفیگ</b>\n────────────────────\nیک نام انگلیسی کوتاه برای کانفیگ خود تایپ و ارسال کنید (مثلاً <code>ali_vip</code>):", b.customNamePromptKB(st, "mb:shop"))
 			return
 		}
 		b.finishCustomPlanBuy(token, u, msgID, gb, days, "", st)
@@ -2013,11 +2030,29 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 			{btn("‹ بازگشت به محصول", fmt.Sprintf("mb:prod:%d", pid))},
 		})
 
+	case data == "mb:cname:auto":
+		active := b.getState(uid)
+		if active == nil || active.Step != "custom_name" {
+			b.sendMainMenu(token, u, msgID, st, isAdmin)
+			return
+		}
+		b.setState(uid, nil)
+		switch active.BuyMethod {
+		case "custom_plan":
+			b.finishCustomPlanBuy(token, u, msgID, active.CustomGB, active.CustomDays, "", st)
+		case "card":
+			b.startCardPayment(token, u, msgID, active.ProductID, 0, "", st)
+		case "crypto":
+			b.startCryptoPayment(token, u, msgID, active.ProductID, 0, "", st)
+		default:
+			b.buyWithWallet(token, u, msgID, active.ProductID, "")
+		}
+
 	case strings.HasPrefix(data, "mb:buy:wallet:"):
 		pid, _ := strconv.ParseInt(strings.TrimPrefix(data, "mb:buy:wallet:"), 10, 64)
 		if p, perr := b.store.GetProduct(pid); perr == nil && p.Kind == "vpn_3xui" && b.needsCustomName(st) {
 			b.setState(uid, &tgState{Step: "custom_name", ProductID: pid, BuyMethod: "wallet", MenuMsgID: msgID})
-			b.render(token, uid, msgID, "<b>▸ نام دلخواه کانفیگ</b>\n────────────────────\nنام انگلیسی دلخواه برای سرویس خود ارسال کنید (مثلاً <code>myvpn</code>):", [][]map[string]string{{btn("‹ بازگشت", fmt.Sprintf("mb:prod:%d", pid))}})
+			b.render(token, uid, msgID, "<b>▸ نام دلخواه کانفیگ</b>\n────────────────────\nنام انگلیسی دلخواه برای سرویس خود ارسال کنید (مثلاً <code>myvpn</code>):", b.customNamePromptKB(st, fmt.Sprintf("mb:prod:%d", pid)))
 			return
 		}
 		b.buyWithWallet(token, u, msgID, pid, "")
@@ -2026,7 +2061,7 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 		pid, _ := strconv.ParseInt(strings.TrimPrefix(data, "mb:buy:card:"), 10, 64)
 		if p, perr := b.store.GetProduct(pid); perr == nil && p.Kind == "vpn_3xui" && b.needsCustomName(st) {
 			b.setState(uid, &tgState{Step: "custom_name", ProductID: pid, BuyMethod: "card", MenuMsgID: msgID})
-			b.render(token, uid, msgID, "<b>▸ نام دلخواه کانفیگ</b>\n────────────────────\nنام انگلیسی دلخواه برای سرویس خود ارسال کنید (مثلاً <code>myvpn</code>):", [][]map[string]string{{btn("‹ بازگشت", fmt.Sprintf("mb:prod:%d", pid))}})
+			b.render(token, uid, msgID, "<b>▸ نام دلخواه کانفیگ</b>\n────────────────────\nنام انگلیسی دلخواه برای سرویس خود ارسال کنید (مثلاً <code>myvpn</code>):", b.customNamePromptKB(st, fmt.Sprintf("mb:prod:%d", pid)))
 			return
 		}
 		b.startCardPayment(token, u, msgID, pid, 0, "", st)
@@ -2035,7 +2070,7 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 		pid, _ := strconv.ParseInt(strings.TrimPrefix(data, "mb:buy:crypto:"), 10, 64)
 		if p, perr := b.store.GetProduct(pid); perr == nil && p.Kind == "vpn_3xui" && b.needsCustomName(st) {
 			b.setState(uid, &tgState{Step: "custom_name", ProductID: pid, BuyMethod: "crypto", MenuMsgID: msgID})
-			b.render(token, uid, msgID, "<b>▸ نام دلخواه کانفیگ</b>\n────────────────────\nنام انگلیسی دلخواه برای سرویس خود ارسال کنید (مثلاً <code>myvpn</code>):", [][]map[string]string{{btn("‹ بازگشت", fmt.Sprintf("mb:prod:%d", pid))}})
+			b.render(token, uid, msgID, "<b>▸ نام دلخواه کانفیگ</b>\n────────────────────\nنام انگلیسی دلخواه برای سرویس خود ارسال کنید (مثلاً <code>myvpn</code>):", b.customNamePromptKB(st, fmt.Sprintf("mb:prod:%d", pid)))
 			return
 		}
 		b.startCryptoPayment(token, u, msgID, pid, 0, "", st)

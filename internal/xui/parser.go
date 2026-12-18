@@ -20,6 +20,7 @@ type InboundInfo struct {
 
 type ParsedConfig struct {
 	Protocol string `json:"protocol"`
+	UUID     string `json:"uuid,omitempty"`
 	Host     string `json:"host"`
 	Port     int    `json:"port"`
 	Network  string `json:"network"`
@@ -108,8 +109,10 @@ func ParseVPNURI(uri string) *ParsedConfig {
 		host, _ := m["add"].(string)
 		netw, _ := m["net"].(string)
 		tlsMode, _ := m["tls"].(string)
+		uid, _ := m["id"].(string)
 		return &ParsedConfig{
 			Protocol: "vmess",
+			UUID:     strings.TrimSpace(uid),
 			Host:     host,
 			Port:     port,
 			Network:  netw,
@@ -133,8 +136,20 @@ func ParseVPNURI(uri string) *ParsedConfig {
 			port, _ := strconv.Atoi(pu.Port())
 			q := pu.Query()
 			remark, _ := url.QueryUnescape(pu.Fragment)
+			uid := ""
+			if pu.User != nil {
+				uid = strings.TrimSpace(pu.User.Username())
+				if proto == "shadowsocks" && uid != "" && !strings.Contains(uid, ":") {
+					if dec, ok := decodeBase64Flexible(uid); ok {
+						if idx := strings.LastIndex(dec, ":"); idx >= 0 && idx+1 < len(dec) {
+							uid = strings.TrimSpace(dec[idx+1:])
+						}
+					}
+				}
+			}
 			return &ParsedConfig{
 				Protocol: proto,
+				UUID:     uid,
 				Host:     pu.Hostname(),
 				Port:     port,
 				Network:  q.Get("type"),
@@ -160,6 +175,14 @@ func ParseSampleBlock(raw string) (subURLs []string, configs []ParsedConfig) {
 			configs = append(configs, *pc)
 		}
 	}
+	seenSub := map[string]bool{}
+	addSub := func(u string) {
+		u = strings.TrimRight(strings.TrimSpace(u), "),.;]}>")
+		if u != "" && !seenSub[strings.ToLower(u)] {
+			seenSub[strings.ToLower(u)] = true
+			subURLs = append(subURLs, u)
+		}
+	}
 	for _, ln := range lines {
 		ln = strings.TrimSpace(ln)
 		if ln == "" {
@@ -167,11 +190,28 @@ func ParseSampleBlock(raw string) (subURLs []string, configs []ParsedConfig) {
 		}
 		low := strings.ToLower(ln)
 		if strings.HasPrefix(low, "http://") || strings.HasPrefix(low, "https://") {
-			subURLs = append(subURLs, ln)
+			addSub(strings.Fields(ln)[0])
 			continue
 		}
 		if pc := ParseVPNURI(ln); pc != nil {
 			addURI(ln)
+			continue
+		}
+		// Also scan inline tokens in forwarded messages (e.g. "لینک: https://.../sub/abc" or "vless://...")
+		foundInline := false
+		for _, tok := range strings.Fields(ln) {
+			tLow := strings.ToLower(tok)
+			if strings.HasPrefix(tLow, "http://") || strings.HasPrefix(tLow, "https://") {
+				addSub(tok)
+				foundInline = true
+				continue
+			}
+			if ParseVPNURI(tok) != nil {
+				addURI(tok)
+				foundInline = true
+			}
+		}
+		if foundInline {
 			continue
 		}
 		if dec, ok := decodeBase64Flexible(ln); ok {

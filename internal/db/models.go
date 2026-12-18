@@ -224,11 +224,19 @@ type Settings struct {
 	AdminIDs    string `json:"admin_ids"`
 	SupportUser string `json:"support_user"`
 
-	// Dedicated Admin Bot Mode (v0.5.0)
-	AdminBotEnabled  *bool        `json:"admin_bot_enabled"`
-	AdminBotAutoOpen *bool        `json:"admin_bot_auto_open"`
-	AdminBotWelcome  string       `json:"admin_bot_welcome"`
-	AdminBotButtons  []MenuButton `json:"admin_bot_buttons"`
+	// Dedicated Admin Bot Mode (v0.5.0) & Independent Admin User Creation (v0.7.2)
+	AdminBotEnabled       *bool        `json:"admin_bot_enabled"`
+	AdminBotAutoOpen      *bool        `json:"admin_bot_auto_open"`
+	AdminBotWelcome       string       `json:"admin_bot_welcome"`
+	AdminBotButtons       []MenuButton `json:"admin_bot_buttons"`
+	AdminCreateMode       string       `json:"admin_create_mode"`        // ask_or_auto | auto | ask
+	AdminUsernamePattern  string       `json:"admin_username_pattern"`   // prefix_rand | prefix_seq | admin_seq | admin_rand | prefix_uid_rand | custom_tpl
+	AdminUsernamePrefix   string       `json:"admin_username_prefix"`
+	AdminUsernameSuffix   string       `json:"admin_username_suffix"`
+	AdminUsernameSep      string       `json:"admin_username_sep"`       // _ | - | ""
+	AdminUsernameRandLen  int          `json:"admin_username_rand_len"`  // 3..12
+	AdminUsernameRandType string       `json:"admin_username_rand_type"` // hex | digits | letters | alnum
+	AdminUsernameTemplate string       `json:"admin_username_template"`  // e.g. "{prefix}_{admin}_{rand}"
 
 	// Bot Appearance, Texts & Menu Customization (Bot Studio Pro)
 	MenuMode            string `json:"menu_mode"`
@@ -289,9 +297,15 @@ type Settings struct {
 	QRSizePct   int    `json:"qr_size_pct"` // 35..80
 	QRPadding   int    `json:"qr_padding"`  // 8..36
 
-	// User Provisioning & Client Self-Service Policy (v0.3.0)
-	UsernamePattern       string `json:"username_pattern"` // prefix_uid_rand | prefix_seq | tg_user_seq | custom_user | custom_user_rand
+	// User Provisioning & Client Self-Service Policy (v0.3.0 / v0.7.2)
+	ClientCreateMode      string `json:"client_create_mode"`  // auto | ask | ask_or_auto
+	UsernamePattern       string `json:"username_pattern"`    // prefix_uid_rand | prefix_rand | prefix_seq | tg_user_seq | custom_user | custom_user_rand | custom_tpl
 	UsernamePrefix        string `json:"username_prefix"`
+	UsernameSuffix        string `json:"username_suffix"`
+	UsernameSep           string `json:"username_sep"`        // _ | - | ""
+	UsernameRandLen       int    `json:"username_rand_len"`   // 3..12
+	UsernameRandType      string `json:"username_rand_type"`  // hex | digits | letters | alnum
+	UsernameTemplate      string `json:"username_template"`   // e.g. "{prefix}_{user}_{rand}"
 	AllowCustomVolume     bool   `json:"allow_custom_volume"`
 	AllowCustomDuration   bool   `json:"allow_custom_duration"`
 	CustomPlanServerID    int64  `json:"custom_plan_server_id"`

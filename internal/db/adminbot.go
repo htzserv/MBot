@@ -524,7 +524,7 @@ func (s *Store) GetAdminOperatorReportRange(botID, adminID int64, rangeDays int,
 // SearchOrdersAdmin searches local orders for a bot by order_code, client_email, sub_id, client_uuid or user_id.
 func (s *Store) SearchOrdersAdmin(botID int64, query string, limit int) ([]Order, error) {
 	botID = normBotID(botID)
-	q := strings.TrimSpace(query)
+	q := strings.ToLower(strings.TrimSpace(query))
 	if q == "" {
 		return nil, nil
 	}
@@ -536,13 +536,16 @@ func (s *Store) SearchOrdersAdmin(botID int64, query string, limit int) ([]Order
 		o.amount_irr, o.amount_usd, o.status, o.client_email, o.client_uuid, o.sub_id, o.sub_url, o.delivered_data, o.expires_at, o.created_at
 		FROM orders o LEFT JOIN users u ON u.bot_id = o.bot_id AND u.id = o.user_id
 		WHERE o.bot_id = ? AND (
-			LOWER(o.order_code) LIKE LOWER(?) OR
-			LOWER(o.client_email) LIKE LOWER(?) OR
-			LOWER(o.client_uuid) LIKE LOWER(?) OR
-			LOWER(o.sub_id) LIKE LOWER(?) OR
-			LOWER(o.sub_url) LIKE LOWER(?) OR
-			CAST(o.user_id AS TEXT) = ?
-		) ORDER BY o.id DESC LIMIT ?`, botID, pat, pat, pat, pat, pat, q, limit)
+			LOWER(o.order_code) LIKE ? OR
+			LOWER(o.client_email) LIKE ? OR
+			LOWER(o.client_uuid) LIKE ? OR
+			LOWER(o.sub_id) LIKE ? OR
+			LOWER(o.sub_url) LIKE ? OR
+			LOWER(o.delivered_data) LIKE ? OR
+			LOWER(COALESCE(u.username,'')) LIKE ? OR
+			LOWER(COALESCE(u.full_name,'')) LIKE ? OR
+			LOWER(CAST(o.user_id AS TEXT)) = ?
+		) ORDER BY o.id DESC LIMIT ?`, botID, pat, pat, pat, pat, pat, pat, pat, pat, q, limit)
 	if err != nil {
 		return nil, err
 	}

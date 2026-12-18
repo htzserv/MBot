@@ -64,11 +64,12 @@ func (s *Server) handleGetSettings(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleSaveSettings(w http.ResponseWriter, r *http.Request) {
 	botID := s.resolveBotID(r)
-	var st db.Settings
+	prev := s.store.GetBotSettings(botID)
+	// Decode ON TOP OF existing settings so partial updates never wipe omitted fields.
+	st := prev
 	if !readJSON(w, r, &st) {
 		return
 	}
-	prev := s.store.GetBotSettings(botID)
 	if strings.TrimSpace(st.SMSWebhookKey) == "" {
 		st.SMSWebhookKey = prev.SMSWebhookKey
 	}

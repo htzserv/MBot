@@ -160,6 +160,11 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/adminbot/operators/{id}/toggle", s.authBotAdmin(s.handleToggleAdminBotOp))
 	mux.HandleFunc("DELETE /api/adminbot/operators/{id}", s.authBotAdmin(s.handleDeleteAdminBotOp))
 
+	// Mobile Web App Quick 3X-UI Client Endpoints
+	mux.HandleFunc("POST /api/webapp/clients/create", s.authBotAdmin(s.handleWebAppCreateClient))
+	mux.HandleFunc("GET /api/webapp/clients/find", s.authBotAdmin(s.handleWebAppFindClient))
+	mux.HandleFunc("POST /api/webapp/clients/action", s.authBotAdmin(s.handleWebAppClientAction))
+
 	// Settings, MControl Ecosystem, Updater & Backup
 	mux.HandleFunc("GET /api/settings", s.auth(s.handleGetSettings))
 	mux.HandleFunc("POST /api/settings", s.authBotAdmin(s.handleSaveSettings))
@@ -223,8 +228,34 @@ func (s *Server) Routes() http.Handler {
 		w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
 		_, _ = w.Write(b)
 	})
+	isMobileUA := func(ua string) bool {
+		u := strings.ToLower(ua)
+		for _, kw := range []string{"iphone", "ipod", "android", "mobile", "windows phone", "opera mini", "iemobile", "blackberry"} {
+			if strings.Contains(u, kw) && !strings.Contains(u, "ipad") {
+				return true
+			}
+		}
+		return false
+	}
 	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/" {
+			q := r.URL.Query()
+			if q.Get("desktop") == "1" {
+				http.SetCookie(w, &http.Cookie{Name: "mbot_view", Value: "desktop", Path: "/", MaxAge: 86400 * 30, SameSite: http.SameSiteLaxMode})
+			} else if q.Get("mobile") == "1" {
+				http.SetCookie(w, &http.Cookie{Name: "mbot_view", Value: "app", Path: "/", MaxAge: 86400 * 30, SameSite: http.SameSiteLaxMode})
+				http.Redirect(w, r, "/app", http.StatusFound)
+				return
+			} else if isMobileUA(r.UserAgent()) {
+				pref := ""
+				if ck, err := r.Cookie("mbot_view"); err == nil {
+					pref = ck.Value
+				}
+				if pref != "desktop" {
+					http.Redirect(w, r, "/app", http.StatusFound)
+					return
+				}
+			}
 			b, err := fs.ReadFile(subFS, "index.html")
 			if err != nil {
 				http.NotFound(w, r)

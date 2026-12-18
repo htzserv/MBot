@@ -31,6 +31,86 @@ func randHex4() string {
 	return hex.EncodeToString(b)
 }
 
+func randToken(length int, kind string) string {
+	if length < 3 {
+		length = 4
+	}
+	if length > 12 {
+		length = 12
+	}
+	var alphabet string
+	switch strings.ToLower(strings.TrimSpace(kind)) {
+	case "digits":
+		alphabet = "0123456789"
+	case "letters":
+		alphabet = "abcdefghjkmnpqrstuvwxyz"
+	case "alnum":
+		alphabet = "abcdefghjkmnpqrstuvwxyz23456789"
+	default: // hex
+		alphabet = "0123456789abcdef"
+	}
+	raw := make([]byte, length)
+	_, _ = io.ReadFull(rand.Reader, raw)
+	out := make([]byte, length)
+	n := byte(len(alphabet))
+	for i, b := range raw {
+		out[i] = alphabet[b%n]
+	}
+	return string(out)
+}
+
+func normSep(sep string) string {
+	switch sep {
+	case "-", "", ".":
+		return sep
+	default:
+		return "_"
+	}
+}
+
+func cleanToken(s string, maxLen int) string {
+	c := strings.Trim(cleanNameRe.ReplaceAllString(strings.TrimSpace(s), ""), "_-.")
+	if maxLen > 0 && len(c) > maxLen {
+		c = c[:maxLen]
+	}
+	return c
+}
+
+func joinParts(sep string, parts ...string) string {
+	var kept []string
+	for _, p := range parts {
+		p = strings.TrimSpace(p)
+		if p != "" {
+			kept = append(kept, p)
+		}
+	}
+	return strings.Join(kept, sep)
+}
+
+func renderUsernameTemplate(tpl, pfx, sfx, actor, custom string, tgID, seq int64, rTok string) string {
+	if strings.TrimSpace(tpl) == "" {
+		return ""
+	}
+	dateStr := time.Now().Format("060102")
+	numStr := fmt.Sprintf("%03d", seq)
+	idStr := fmt.Sprintf("%d", tgID)
+	if tgID <= 0 {
+		idStr = rTok
+	}
+	rep := strings.NewReplacer(
+		"{prefix}", pfx,
+		"{suffix}", sfx,
+		"{user}", actor,
+		"{admin}", actor,
+		"{custom}", custom,
+		"{tg_id}", idStr,
+		"{num}", numStr,
+		"{rand}", rTok,
+		"{date}", dateStr,
+	)
+	return cleanToken(rep.Replace(tpl), 42)
+}
+
 func (s *Service) notifyUser(botID, uid int64, msg string) {
 	if s.Notify != nil && uid != 0 && msg != "" {
 		s.Notify(botID, uid, msg)
@@ -63,41 +143,134 @@ func ParseInboundIDs(csv string, serverInboundsJSON string) []int {
 	return out
 }
 
-// GenerateClientEmail builds a 3X-UI client email according to the bot's configured UsernamePattern & UsernamePrefix.
+// GenerateClientEmail builds a 3X-UI client email using the Client User Creation settings.
 func (s *Service) GenerateClientEmail(botID, userID, orderID int64, customName string) string {
 	st := s.Store.GetBotSettings(botID)
-	pfx := strings.TrimRight(cleanNameRe.ReplaceAllString(strings.TrimSpace(st.UsernamePrefix), ""), "_-")
+	pfx := cleanToken(st.UsernamePrefix, 16)
 	if pfx == "" {
 		pfx = "mb"
 	}
-	customClean := cleanNameRe.ReplaceAllString(strings.TrimSpace(customName), "")
-	if len(customClean) > 24 {
-		customClean = customClean[:24]
+	sfx := cleanToken(st.UsernameSuffix, 12)
+	sep := normSep(st.UsernameSep)
+	rLen := st.UsernameRandLen
+	if rLen < 3 || rLen > 12 {
+		rLen = 4
 	}
-	switch st.UsernamePattern {
-	case "prefix_seq":
-		return fmt.Sprintf("%s_%03d", pfx, s.Store.NextOrderSequence(botID))
-	case "tg_user_seq":
-		u, err := s.Store.GetUser(botID, userID)
-		base := fmt.Sprintf("u%d", userID)
-		if err == nil && u.Username != "" {
-			if c := cleanNameRe.ReplaceAllString(u.Username, ""); c != "" {
-				base = c
-			}
+	rTok := randToken(rLen, st.UsernameRandType)
+	customClean := cleanToken(customName, 24)
+
+	actor := fmt.Sprintf("u%d", userID)
+	if u, err := s.Store.GetUser(botID, userID); err == nil && u.Username != "" {
+		if c := cleanToken(u.Username, 18); c != "" {
+			actor = c
 		}
-		return fmt.Sprintf("%s_%d", base, s.Store.NextOrderSequence(botID))
+	}
+
+	switch st.UsernamePattern {
+	case "custom_tpl":
+		seq := int64(0)
+		if strings.Contains(st.UsernameTemplate, "{num}") {
+			seq = s.Store.NextOrderSequence(botID)
+		}
+		baseActor := actor
+		if customClean != "" {
+			baseActor = customClean
+		}
+		if res := renderUsernameTemplate(st.UsernameTemplate, pfx, sfx, baseActor, customClean, userID, seq, rTok); res != "" {
+			return res
+		}
+		return joinParts(sep, pfx, rTok, sfx)
+	case "prefix_rand":
+		if customClean != "" {
+			return joinParts(sep, pfx, customClean, rTok, sfx)
+		}
+		return joinParts(sep, pfx, rTok, sfx)
+	case "prefix_seq":
+		seq := fmt.Sprintf("%03d", s.Store.NextOrderSequence(botID))
+		if customClean != "" {
+			return joinParts(sep, pfx, customClean, seq, sfx)
+		}
+		return joinParts(sep, pfx, seq, sfx)
+	case "tg_user_seq":
+		seq := fmt.Sprintf("%d", s.Store.NextOrderSequence(botID))
+		return joinParts(sep, actor, seq, sfx)
 	case "custom_user":
 		if customClean != "" {
-			return fmt.Sprintf("%s_%s", pfx, customClean)
+			return joinParts(sep, pfx, customClean, sfx)
 		}
-		return fmt.Sprintf("%s_%d_%s", pfx, userID, randHex4())
+		return joinParts(sep, pfx, fmt.Sprintf("%d", userID), rTok, sfx)
 	case "custom_user_rand":
 		if customClean != "" {
-			return fmt.Sprintf("%s_%s_%s", pfx, customClean, randHex4())
+			return joinParts(sep, pfx, customClean, rTok, sfx)
 		}
-		return fmt.Sprintf("%s_%d_%s", pfx, userID, randHex4())
+		return joinParts(sep, pfx, fmt.Sprintf("%d", userID), rTok, sfx)
 	default: // prefix_uid_rand
-		return fmt.Sprintf("%s_%d_%s", pfx, userID, randHex4())
+		if customClean != "" {
+			return joinParts(sep, pfx, customClean, sfx)
+		}
+		return joinParts(sep, pfx, fmt.Sprintf("%d", userID), rTok, sfx)
+	}
+}
+
+// GenerateAdminClientEmail builds a 3X-UI client email using the independent Admin (Seller) User Creation settings.
+func (s *Service) GenerateAdminClientEmail(botID, adminTGID int64, adminName, customName string) string {
+	st := s.Store.GetBotSettings(botID)
+	customClean := cleanToken(customName, 28)
+	pfx := cleanToken(st.AdminUsernamePrefix, 16)
+	sfx := cleanToken(st.AdminUsernameSuffix, 12)
+	sep := normSep(st.AdminUsernameSep)
+	rLen := st.AdminUsernameRandLen
+	if rLen < 3 || rLen > 12 {
+		rLen = 4
+	}
+	rTok := randToken(rLen, st.AdminUsernameRandType)
+	admClean := cleanToken(adminName, 14)
+	if admClean == "" {
+		admClean = "adm"
+	}
+
+	if customClean != "" {
+		if st.AdminUsernamePattern == "custom_tpl" && strings.Contains(st.AdminUsernameTemplate, "{custom}") {
+			seq := int64(0)
+			if strings.Contains(st.AdminUsernameTemplate, "{num}") {
+				seq = s.Store.NextOrderSequence(botID)
+			}
+			if res := renderUsernameTemplate(st.AdminUsernameTemplate, pfx, sfx, admClean, customClean, adminTGID, seq, rTok); res != "" {
+				return res
+			}
+		}
+		return customClean
+	}
+
+	if pfx == "" {
+		pfx = "adm"
+	}
+	switch strings.TrimSpace(st.AdminUsernamePattern) {
+	case "custom_tpl":
+		seq := int64(0)
+		if strings.Contains(st.AdminUsernameTemplate, "{num}") {
+			seq = s.Store.NextOrderSequence(botID)
+		}
+		if res := renderUsernameTemplate(st.AdminUsernameTemplate, pfx, sfx, admClean, "", adminTGID, seq, rTok); res != "" {
+			return res
+		}
+		return joinParts(sep, pfx, rTok, sfx)
+	case "prefix_seq":
+		seq := fmt.Sprintf("%03d", s.Store.NextOrderSequence(botID))
+		return joinParts(sep, pfx, seq, sfx)
+	case "admin_seq":
+		seq := fmt.Sprintf("%03d", s.Store.NextOrderSequence(botID))
+		return joinParts(sep, admClean, seq, sfx)
+	case "admin_rand":
+		return joinParts(sep, admClean, rTok, sfx)
+	case "prefix_uid_rand":
+		idStr := fmt.Sprintf("%d", adminTGID)
+		if adminTGID <= 0 {
+			idStr = "web"
+		}
+		return joinParts(sep, pfx, idStr, rTok, sfx)
+	default: // prefix_rand
+		return joinParts(sep, pfx, rTok, sfx)
 	}
 }
 
@@ -156,7 +329,7 @@ func (s *Service) ProvisionTrial(botID, userID int64) (*db.Order, error) {
 	email := fmt.Sprintf("trial_%d_%s", userID, randHex4())
 	totalBytes := int64(st.TrialTrafficMB) * 1024 * 1024
 	dur := time.Duration(st.TrialHours) * time.Hour
-	created, err := cli.AddClientToInboundsFull(inbIDs, email, totalBytes, dur, 1, 0, "MBot Free Trial")
+	created, err := cli.AddClientToInboundsFull(inbIDs, email, totalBytes, dur, 0, 0, "MBot Free Trial")
 	if err != nil {
 		s.Store.DecrementTrialUsed(botID, userID)
 		return nil, err
@@ -566,7 +739,12 @@ func (s *Service) DeleteOrderService(botID, orderID int64) error {
 				}
 			}
 			cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
-			_ = cli.DeleteClient(inbIDs, ord.ClientUUID, ord.ClientEmail)
+			if derr := cli.DeleteClient(inbIDs, ord.ClientUUID, ord.ClientEmail); derr != nil {
+				low := strings.ToLower(derr.Error())
+				if !strings.Contains(low, "not found") && !strings.Contains(low, "404") {
+					return fmt.Errorf("حذف از 3X-UI ناموفق بود: %w", derr)
+				}
+			}
 		}
 	}
 	return s.Store.DeleteOrder(botID, orderID)

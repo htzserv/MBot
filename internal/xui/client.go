@@ -529,26 +529,40 @@ func (c *Client) Login(force bool) error {
 // Supports both Bearer Token API (no /login) and standard 3x-ui Cookie Session API.
 func (c *Client) ListInbounds() ([]InboundInfo, error) {
 	tryFetch := func(useBearer bool) ([]InboundInfo, int, error) {
-		req, err := http.NewRequest("GET", c.BaseURL+"/panel/api/inbounds/list", nil)
-		if err != nil {
-			return nil, 0, err
+		var body []byte
+		var statusCode int
+		var rerr error
+		for _, base := range c.candidateBases() {
+			req, err := http.NewRequest("GET", base+"/panel/api/inbounds/list", nil)
+			if err != nil {
+				rerr = err
+				continue
+			}
+			c.applyHeaders(req, useBearer)
+			resp, err := c.HTTP.Do(req)
+			if err != nil {
+				rerr = err
+				continue
+			}
+			b, re := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
+			resp.Body.Close()
+			body, statusCode, rerr = b, resp.StatusCode, re
+			if resp.StatusCode != 404 {
+				break
+			}
 		}
-		c.applyHeaders(req, useBearer)
-		resp, err := c.HTTP.Do(req)
-		if err != nil {
-			return nil, 0, err
+		if statusCode == 0 && rerr != nil {
+			return nil, 0, rerr
 		}
-		defer resp.Body.Close()
-		body, rerr := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
 		if rerr != nil && len(body) == 0 {
-			return nil, resp.StatusCode, fmt.Errorf("read error: %w", rerr)
+			return nil, statusCode, fmt.Errorf("read error: %w", rerr)
 		}
-		if resp.StatusCode != 200 {
+		if statusCode != 200 {
 			snip := bodySnippet(body)
 			if snip != "" {
-				return nil, resp.StatusCode, fmt.Errorf("HTTP %d (%s)", resp.StatusCode, snip)
+				return nil, statusCode, fmt.Errorf("HTTP %d (%s)", statusCode, snip)
 			}
-			return nil, resp.StatusCode, fmt.Errorf("HTTP %d at /panel/api/inbounds/list", resp.StatusCode)
+			return nil, statusCode, fmt.Errorf("HTTP %d at /panel/api/inbounds/list", statusCode)
 		}
 		// Strip optional UTF-8 BOM
 		body = bytes.TrimPrefix(body, []byte{0xef, 0xbb, 0xbf})
@@ -558,13 +572,13 @@ func (c *Client) ListInbounds() ([]InboundInfo, error) {
 			Obj     []map[string]any `json:"obj"`
 		}
 		if err := json.Unmarshal(body, &out); err != nil {
-			return nil, resp.StatusCode, fmt.Errorf("JSON parse error (%v, len=%dB): %s", err, len(body), bodySnippet(body))
+			return nil, statusCode, fmt.Errorf("JSON parse error (%v, len=%dB): %s", err, len(body), bodySnippet(body))
 		}
 		if !out.Success {
 			if out.Msg == "" {
 				out.Msg = "panel returned success=false"
 			}
-			return nil, resp.StatusCode, errors.New(out.Msg)
+			return nil, statusCode, errors.New(out.Msg)
 		}
 		toInt := func(v any) int {
 			switch t := v.(type) {
@@ -775,12 +789,22 @@ func (c *Client) GetClientTraffic(email string) (*ClientTraffic, error) {
 	if err != nil {
 		return nil, err
 	}
-	endpoints := []string{
-		c.BaseURL + "/panel/api/inbounds/getClientTraffics/" + url.PathEscape(email),
-		c.BaseURL + "/panel/api/clients/traffic/" + url.PathEscape(email),
+	paths := []string{
+		"/panel/api/inbounds/getClientTraffics/" + url.PathEscape(email),
+		"/panel/api/clients/traffic/" + url.PathEscape(email),
 	}
 	if useBearer {
-		endpoints[0], endpoints[1] = endpoints[1], endpoints[0]
+		paths[0], paths[1] = paths[1], paths[0]
+	}
+	hc := c.HTTP
+	if useBearer {
+		hc = netutil.MakeHTTPClient(8*time.Second, c.socksProxy, true)
+	}
+	var endpoints []string
+	for _, p := range paths {
+		for _, base := range c.candidateBases() {
+			endpoints = append(endpoints, base+p)
+		}
 	}
 	for _, u := range endpoints {
 		req, err := http.NewRequest("GET", u, nil)
@@ -788,7 +812,7 @@ func (c *Client) GetClientTraffic(email string) (*ClientTraffic, error) {
 			continue
 		}
 		c.applyHeaders(req, useBearer)
-		resp, err := c.HTTP.Do(req)
+		resp, err := hc.Do(req)
 		if err != nil {
 			continue
 		}
@@ -1018,7 +1042,7 @@ func (c *Client) AddClientToInboundsFull(inboundIDs []int, email string, totalBy
 				payload,
 				email,
 				func(mcl map[string]any, exists bool) bool {
-					return exists && mcl != nil
+					return exists && mcl != nil && jsonStr(mcl["subId"]) == subID
 				},
 			)
 			if masterOK {

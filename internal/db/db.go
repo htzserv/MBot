@@ -1012,8 +1012,22 @@ func defaultSettings() Settings {
 		QuickAppHapp:          BoolPtr(true),
 		QRSizePct:             56,
 		QRPadding:             18,
+		ClientCreateMode:      "auto",
 		UsernamePattern:       "prefix_uid_rand",
 		UsernamePrefix:        "mb",
+		UsernameSuffix:        "",
+		UsernameSep:           "_",
+		UsernameRandLen:       4,
+		UsernameRandType:      "hex",
+		UsernameTemplate:      "{prefix}_{user}_{rand}",
+		AdminCreateMode:       "ask_or_auto",
+		AdminUsernamePattern:  "prefix_rand",
+		AdminUsernamePrefix:   "adm",
+		AdminUsernameSuffix:   "",
+		AdminUsernameSep:      "_",
+		AdminUsernameRandLen:  4,
+		AdminUsernameRandType: "hex",
+		AdminUsernameTemplate: "{prefix}_{admin}_{rand}",
 		PricePerGBIRR:         5000,
 		PricePerDayIRR:        2000,
 		MinCustomGB:           5,
@@ -1727,8 +1741,8 @@ func (s *Store) ListUsers(botID int64, query string, limit, offset int) ([]User,
 	}
 	where := " WHERE u.bot_id = ?"
 	args := []any{botID}
-	if q := strings.TrimSpace(query); q != "" {
-		where += " AND (CAST(u.id AS TEXT) LIKE ? OR u.username LIKE ? OR u.full_name LIKE ?)"
+	if q := strings.ToLower(strings.TrimSpace(query)); q != "" {
+		where += " AND (LOWER(CAST(u.id AS TEXT)) LIKE ? OR LOWER(u.username) LIKE ? OR LOWER(u.full_name) LIKE ?)"
 		pat := "%" + q + "%"
 		args = append(args, pat, pat, pat)
 	}
