@@ -580,3 +580,78 @@ func (s *Server) handleDeleteTGAdmin(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, 200, map[string]any{"ok": true, "message": "ادمین تلگرام حذف شد."})
 }
+
+
+// handleMControlStatus queries the configured MControl Master panel (tunnels & servers) for live ecosystem visibility.
+func (s *Server) handleMControlStatus(w http.ResponseWriter, r *http.Request) {
+	botID := s.resolveBotID(r)
+	st := s.store.GetBotSettings(botID)
+	mcURL := strings.TrimRight(strings.TrimSpace(st.MControlURL), "/")
+	mcTok := strings.TrimSpace(st.MControlToken)
+	if mcURL == "" {
+		fail(w, http.StatusBadRequest, "آدرس پنل مستر MControl هنوز تنظیم نشده است")
+		return
+	}
+	hc := netutil.MakeHTTPClient(8*time.Second, "", true)
+	doMC := func(path string) ([]byte, int, error) {
+		req, err := http.NewRequest("GET", mcURL+path, nil)
+		if err != nil {
+			return nil, 0, err
+		}
+		req.Header.Set("Accept", "application/json")
+		if mcTok != "" {
+			req.Header.Set("Authorization", "Bearer "+mcTok)
+		}
+		resp, err := hc.Do(req)
+		if err != nil {
+			return nil, 0, err
+		}
+		defer resp.Body.Close()
+		b, rerr := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+		return b, resp.StatusCode, rerr
+	}
+
+	bPings, stP, errP := doMC("/api/tunnels/live-pings?cached=1")
+	if errP != nil {
+		fail(w, http.StatusBadGateway, "خطا در اتصال به MControl: "+errP.Error())
+		return
+	}
+	if stP == 401 || stP == 403 {
+		fail(w, http.StatusBadGateway, "توکن API پنل MControl نامعتبر است (HTTP "+strconv.Itoa(stP)+")")
+		return
+	}
+	var pingsResp struct {
+		OK    bool `json:"ok"`
+		Pings map[string]struct {
+			Connected  bool   `json:"connected"`
+			PingMs     string `json:"ping_ms"`
+			ConnDetail string `json:"conn_detail"`
+		} `json:"pings"`
+	}
+	_ = json.Unmarshal(bPings, &pingsResp)
+
+	tunsTotal, tunsUp := len(pingsResp.Pings), 0
+	for _, p := range pingsResp.Pings {
+		if p.Connected {
+			tunsUp++
+		}
+	}
+	srvsTotal := 0
+	if bSrvs, stS, errS := doMC("/api/servers"); errS == nil && stS == 200 {
+		var srvsResp struct {
+			Servers []map[string]any `json:"servers"`
+		}
+		if json.Unmarshal(bSrvs, &srvsResp) == nil {
+			srvsTotal = len(srvsResp.Servers)
+		}
+	}
+	writeJSON(w, 200, map[string]any{
+		"ok":             true,
+		"mcontrol_url":   mcURL,
+		"tunnels_total":  tunsTotal,
+		"tunnels_online": tunsUp,
+		"servers_total":  srvsTotal,
+		"socks_proxy":    st.SocksProxy,
+		"proxy_online":   netutil.IsProxyReachable(st.SocksProxy),
+	})
+}

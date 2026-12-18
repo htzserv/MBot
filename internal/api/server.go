@@ -173,6 +173,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/settings", s.auth(s.handleGetSettings))
 	mux.HandleFunc("POST /api/settings", s.authBotAdmin(s.handleSaveSettings))
 	mux.HandleFunc("POST /api/settings/regen-sms-key", s.authBotAdmin(s.handleRegenSMSKey))
+	mux.HandleFunc("GET /api/mcontrol/status", s.authSuper(s.handleMControlStatus))
 	mux.HandleFunc("POST /api/password", s.auth(s.handleChangePassword))
 	mux.HandleFunc("GET /api/account/recovery", s.auth(s.handleGetAccountRecovery))
 	mux.HandleFunc("POST /api/account/recovery", s.auth(s.handleSaveAccountRecovery))

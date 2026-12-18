@@ -235,27 +235,75 @@ func (s *Server) handleBankSMSWebhook(w http.ResponseWriter, r *http.Request) {
 	if key == "" {
 		key = strings.TrimSpace(r.URL.Query().Get("key"))
 	}
+	if key == "" {
+		if authH := strings.TrimSpace(r.Header.Get("Authorization")); strings.HasPrefix(strings.ToLower(authH), "bearer ") {
+			key = strings.TrimSpace(authH[7:])
+		}
+	}
 	botID, st, ok := s.store.FindBotBySMSKey(key)
 	if !ok {
 		fail(w, 403, "invalid SMS webhook key")
 		return
 	}
 	var req struct {
+		Event     string `json:"event"`
 		Text      string `json:"text"`
+		Body      string `json:"body"`
 		AmountIRR int64  `json:"amount_irr"`
 		Sender    string `json:"sender"`
+		TxType    string `json:"tx_type"`
+		Message   *struct {
+			Sender      string `json:"sender"`
+			Body        string `json:"body"`
+			AmountToman int64  `json:"amount_toman"`
+			AmountRial  int64  `json:"amount_rial"`
+			TxType      string `json:"tx_type"`
+		} `json:"message"`
 	}
 	if !readJSON(w, r, &req) {
 		return
 	}
+	// Clean handshake response for MLicense "Test Webhook" button
+	if strings.EqualFold(strings.TrimSpace(req.Event), "sms.test") {
+		writeJSON(w, 200, map[string]any{"ok": true, "test": true, "bot_id": botID, "message": "MBot SMS webhook connected"})
+		return
+	}
+	smsText := strings.TrimSpace(req.Text)
+	if smsText == "" {
+		smsText = strings.TrimSpace(req.Body)
+	}
 	amt := req.AmountIRR
-	if amt <= 0 && req.Text != "" {
-		parsed, parsedOK := payment.ParseBankSMSDepositToman(req.Text)
+	txType := strings.ToLower(strings.TrimSpace(req.TxType))
+	if req.Message != nil {
+		if smsText == "" {
+			smsText = strings.TrimSpace(req.Message.Body)
+		}
+		if amt <= 0 {
+			if req.Message.AmountToman > 0 {
+				amt = req.Message.AmountToman
+			} else if req.Message.AmountRial > 0 {
+				amt = req.Message.AmountRial / 10
+			}
+		}
+		if txType == "" {
+			txType = strings.ToLower(strings.TrimSpace(req.Message.TxType))
+		}
+	}
+	if txType == "withdraw" || txType == "withdrawal" || txType == "debit" {
+		writeJSON(w, 200, map[string]any{"ok": true, "matched": false, "reason": "ignored withdrawal SMS"})
+		return
+	}
+	if amt <= 0 && smsText != "" {
+		parsed, parsedOK := payment.ParseBankSMSDepositToman(smsText)
 		if !parsedOK {
 			writeJSON(w, 200, map[string]any{"ok": true, "matched": false, "reason": "not a deposit SMS"})
 			return
 		}
 		amt = parsed
+	}
+	if amt <= 0 {
+		writeJSON(w, 200, map[string]any{"ok": true, "matched": false, "reason": "no deposit amount found"})
+		return
 	}
 	if !st.SMSAutoApprove {
 		writeJSON(w, 200, map[string]any{"ok": true, "matched": false, "parsed_amount_irr": amt, "reason": "auto-approve disabled"})
