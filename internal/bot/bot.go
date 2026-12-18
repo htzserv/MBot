@@ -2877,7 +2877,15 @@ func (b *Bot) showCategories(token string, u *db.User, msgID int64, st db.Settin
 		kb = append(kb, []map[string]string{btnS("▸ ساخت سرویس دلخواه (حجم / زمان)", "mb:custom:start", "primary", db.BoolVal(st.ColoredButtons, true))})
 	}
 	for _, c := range cats {
-		kb = append(kb, []map[string]string{btn("▪ "+c.Name, fmt.Sprintf("mb:cat:%d", c.ID))})
+		ce := strings.TrimSpace(c.CustomEmojiID)
+		var m map[string]string
+		if ce != "" {
+			m = btn(c.Name, fmt.Sprintf("mb:cat:%d", c.ID))
+			m["icon_custom_emoji_id"] = ce
+		} else {
+			m = btn("▪ "+c.Name, fmt.Sprintf("mb:cat:%d", c.ID))
+		}
+		kb = append(kb, []map[string]string{m})
 	}
 	if len(cats) == 0 {
 		b.showProducts(token, u, msgID, 0, st)
@@ -2901,11 +2909,22 @@ func (b *Bot) showProducts(token string, u *db.User, msgID, catID int64, st db.S
 		}
 		shown++
 		price := b.applyGroupDiscount(u, p.PriceIRR)
+		ce := strings.TrimSpace(p.CustomEmojiID)
 		lbl := fmt.Sprintf("◆ %s · %d تومان", p.Name, price)
 		if p.Kind == "digital_stock" {
 			lbl = fmt.Sprintf("◆ %s (%d عدد) · %d تومان", p.Name, p.StockAvail, price)
 		}
-		kb = append(kb, []map[string]string{btn(lbl, fmt.Sprintf("mb:prod:%d", p.ID))})
+		if ce != "" {
+			lbl = fmt.Sprintf("%s · %d تومان", p.Name, price)
+			if p.Kind == "digital_stock" {
+				lbl = fmt.Sprintf("%s (%d عدد) · %d تومان", p.Name, p.StockAvail, price)
+			}
+		}
+		m := btn(lbl, fmt.Sprintf("mb:prod:%d", p.ID))
+		if ce != "" {
+			m["icon_custom_emoji_id"] = ce
+		}
+		kb = append(kb, []map[string]string{m})
 	}
 	back := "mb:shop"
 	if catID == 0 {

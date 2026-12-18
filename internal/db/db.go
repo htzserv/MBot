@@ -212,6 +212,7 @@ func (s *Store) migrate() error {
 			bot_id INTEGER NOT NULL DEFAULT 1,
 			name TEXT NOT NULL,
 			description TEXT NOT NULL DEFAULT '',
+			custom_emoji_id TEXT NOT NULL DEFAULT '',
 			sort_order INTEGER NOT NULL DEFAULT 0,
 			enabled INTEGER NOT NULL DEFAULT 1,
 			created_at INTEGER NOT NULL
@@ -475,7 +476,9 @@ func (s *Store) migrate() error {
 		"ALTER TABLE servers_3xui ADD COLUMN show_link INTEGER NOT NULL DEFAULT 1",
 		"ALTER TABLE servers_3xui ADD COLUMN show_flags INTEGER NOT NULL DEFAULT 1",
 		"ALTER TABLE categories ADD COLUMN bot_id INTEGER NOT NULL DEFAULT 1",
+		"ALTER TABLE categories ADD COLUMN custom_emoji_id TEXT NOT NULL DEFAULT ''",
 		"ALTER TABLE products ADD COLUMN bot_id INTEGER NOT NULL DEFAULT 1",
+		"ALTER TABLE products ADD COLUMN custom_emoji_id TEXT NOT NULL DEFAULT ''",
 		"ALTER TABLE products ADD COLUMN group_id INTEGER NOT NULL DEFAULT 0",
 		"ALTER TABLE orders ADD COLUMN bot_id INTEGER NOT NULL DEFAULT 1",
 		"ALTER TABLE orders ADD COLUMN expiry_notified INTEGER NOT NULL DEFAULT 0",
@@ -1511,7 +1514,7 @@ func (s *Store) DeleteServer(id int64) error {
 
 func (s *Store) ListCategories(botID int64, onlyEnabled bool) ([]Category, error) {
 	botID = normBotID(botID)
-	q := "SELECT id, bot_id, name, description, sort_order, enabled, created_at FROM categories WHERE bot_id = ?"
+	q := "SELECT id, bot_id, name, description, COALESCE(custom_emoji_id,''), sort_order, enabled, created_at FROM categories WHERE bot_id = ?"
 	if onlyEnabled {
 		q += " AND enabled = 1"
 	}
@@ -1525,7 +1528,7 @@ func (s *Store) ListCategories(botID int64, onlyEnabled bool) ([]Category, error
 	for rows.Next() {
 		var c Category
 		var en int
-		if rows.Scan(&c.ID, &c.BotID, &c.Name, &c.Description, &c.SortOrder, &en, &c.CreatedAt) == nil {
+		if rows.Scan(&c.ID, &c.BotID, &c.Name, &c.Description, &c.CustomEmojiID, &c.SortOrder, &en, &c.CreatedAt) == nil {
 			c.Enabled = en == 1
 			out = append(out, c)
 		}
@@ -1535,12 +1538,18 @@ func (s *Store) ListCategories(botID int64, onlyEnabled bool) ([]Category, error
 
 func (s *Store) AddCategory(c *Category) (int64, error) {
 	c.BotID = normBotID(c.BotID)
-	res, err := s.db.Exec("INSERT INTO categories(bot_id, name, description, sort_order, enabled, created_at) VALUES(?,?,?,?,?,?)",
-		c.BotID, c.Name, c.Description, c.SortOrder, b2i(c.Enabled), time.Now().Unix())
+	res, err := s.db.Exec("INSERT INTO categories(bot_id, name, description, custom_emoji_id, sort_order, enabled, created_at) VALUES(?,?,?,?,?,?,?)",
+		c.BotID, c.Name, c.Description, strings.TrimSpace(c.CustomEmojiID), c.SortOrder, b2i(c.Enabled), time.Now().Unix())
 	if err != nil {
 		return 0, err
 	}
 	return res.LastInsertId()
+}
+
+func (s *Store) UpdateCategory(c *Category) error {
+	_, err := s.db.Exec("UPDATE categories SET name=?, description=?, custom_emoji_id=?, sort_order=?, enabled=? WHERE id=? AND bot_id=?",
+		c.Name, c.Description, strings.TrimSpace(c.CustomEmojiID), c.SortOrder, b2i(c.Enabled), c.ID, normBotID(c.BotID))
+	return err
 }
 
 func (s *Store) DeleteCategory(botID, id int64) error {
@@ -1552,7 +1561,7 @@ func (s *Store) DeleteCategory(botID, id int64) error {
 
 func (s *Store) ListProducts(botID, categoryID int64, onlyEnabled bool) ([]Product, error) {
 	botID = normBotID(botID)
-	q := `SELECT p.id, p.bot_id, p.category_id, COALESCE(c.name,''), p.group_id, COALESCE(g.name,''), p.name, p.description, p.kind, p.server_id, COALESCE(sv.name,''),
+	q := `SELECT p.id, p.bot_id, p.category_id, COALESCE(c.name,''), p.group_id, COALESCE(g.name,''), p.name, p.description, COALESCE(p.custom_emoji_id,''), p.kind, p.server_id, COALESCE(sv.name,''),
 	      p.inbound_ids, p.traffic_gb, p.duration_days, p.ip_limit, p.price_irr, p.price_usd, p.enabled, p.sort_order, p.created_at,
 	      (SELECT COUNT(*) FROM stock_items si WHERE si.product_id = p.id AND si.sold = 0) AS stock_avail
 	      FROM products p
@@ -1577,7 +1586,7 @@ func (s *Store) ListProducts(botID, categoryID int64, onlyEnabled bool) ([]Produ
 	for rows.Next() {
 		var p Product
 		var en int
-		if rows.Scan(&p.ID, &p.BotID, &p.CategoryID, &p.CategoryName, &p.GroupID, &p.GroupName, &p.Name, &p.Description, &p.Kind, &p.ServerID, &p.ServerName,
+		if rows.Scan(&p.ID, &p.BotID, &p.CategoryID, &p.CategoryName, &p.GroupID, &p.GroupName, &p.Name, &p.Description, &p.CustomEmojiID, &p.Kind, &p.ServerID, &p.ServerName,
 			&p.InboundIDs, &p.TrafficGB, &p.DurationDays, &p.IPLimit, &p.PriceIRR, &p.PriceUSD, &en, &p.SortOrder, &p.CreatedAt, &p.StockAvail) == nil {
 			p.Enabled = en == 1
 			out = append(out, p)
@@ -1589,14 +1598,14 @@ func (s *Store) ListProducts(botID, categoryID int64, onlyEnabled bool) ([]Produ
 func (s *Store) GetProduct(id int64) (*Product, error) {
 	var p Product
 	var en int
-	err := s.db.QueryRow(`SELECT p.id, p.bot_id, p.category_id, COALESCE(c.name,''), p.group_id, COALESCE(g.name,''), p.name, p.description, p.kind, p.server_id, COALESCE(sv.name,''),
+	err := s.db.QueryRow(`SELECT p.id, p.bot_id, p.category_id, COALESCE(c.name,''), p.group_id, COALESCE(g.name,''), p.name, p.description, COALESCE(p.custom_emoji_id,''), p.kind, p.server_id, COALESCE(sv.name,''),
 	      p.inbound_ids, p.traffic_gb, p.duration_days, p.ip_limit, p.price_irr, p.price_usd, p.enabled, p.sort_order, p.created_at,
 	      (SELECT COUNT(*) FROM stock_items si WHERE si.product_id = p.id AND si.sold = 0)
 	      FROM products p
 	      LEFT JOIN categories c ON c.id = p.category_id
 	      LEFT JOIN user_groups g ON g.id = p.group_id
 	      LEFT JOIN servers_3xui sv ON sv.id = p.server_id WHERE p.id = ?`, id).
-		Scan(&p.ID, &p.BotID, &p.CategoryID, &p.CategoryName, &p.GroupID, &p.GroupName, &p.Name, &p.Description, &p.Kind, &p.ServerID, &p.ServerName,
+		Scan(&p.ID, &p.BotID, &p.CategoryID, &p.CategoryName, &p.GroupID, &p.GroupName, &p.Name, &p.Description, &p.CustomEmojiID, &p.Kind, &p.ServerID, &p.ServerName,
 			&p.InboundIDs, &p.TrafficGB, &p.DurationDays, &p.IPLimit, &p.PriceIRR, &p.PriceUSD, &en, &p.SortOrder, &p.CreatedAt, &p.StockAvail)
 	if err != nil {
 		return nil, err
@@ -1607,8 +1616,8 @@ func (s *Store) GetProduct(id int64) (*Product, error) {
 
 func (s *Store) AddProduct(p *Product) (int64, error) {
 	p.BotID = normBotID(p.BotID)
-	res, err := s.db.Exec(`INSERT INTO products(bot_id, category_id, group_id, name, description, kind, server_id, inbound_ids, traffic_gb, duration_days, ip_limit, price_irr, price_usd, enabled, sort_order, created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-		p.BotID, p.CategoryID, p.GroupID, p.Name, p.Description, p.Kind, p.ServerID, p.InboundIDs, p.TrafficGB, p.DurationDays, p.IPLimit, p.PriceIRR, p.PriceUSD, b2i(p.Enabled), p.SortOrder, time.Now().Unix())
+	res, err := s.db.Exec(`INSERT INTO products(bot_id, category_id, group_id, name, description, custom_emoji_id, kind, server_id, inbound_ids, traffic_gb, duration_days, ip_limit, price_irr, price_usd, enabled, sort_order, created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		p.BotID, p.CategoryID, p.GroupID, p.Name, p.Description, strings.TrimSpace(p.CustomEmojiID), p.Kind, p.ServerID, p.InboundIDs, p.TrafficGB, p.DurationDays, p.IPLimit, p.PriceIRR, p.PriceUSD, b2i(p.Enabled), p.SortOrder, time.Now().Unix())
 	if err != nil {
 		return 0, err
 	}
@@ -1616,8 +1625,8 @@ func (s *Store) AddProduct(p *Product) (int64, error) {
 }
 
 func (s *Store) UpdateProduct(p *Product) error {
-	_, err := s.db.Exec(`UPDATE products SET category_id=?, group_id=?, name=?, description=?, kind=?, server_id=?, inbound_ids=?, traffic_gb=?, duration_days=?, ip_limit=?, price_irr=?, price_usd=?, enabled=?, sort_order=? WHERE id=? AND bot_id=?`,
-		p.CategoryID, p.GroupID, p.Name, p.Description, p.Kind, p.ServerID, p.InboundIDs, p.TrafficGB, p.DurationDays, p.IPLimit, p.PriceIRR, p.PriceUSD, b2i(p.Enabled), p.SortOrder, p.ID, normBotID(p.BotID))
+	_, err := s.db.Exec(`UPDATE products SET category_id=?, group_id=?, name=?, description=?, custom_emoji_id=?, kind=?, server_id=?, inbound_ids=?, traffic_gb=?, duration_days=?, ip_limit=?, price_irr=?, price_usd=?, enabled=?, sort_order=? WHERE id=? AND bot_id=?`,
+		p.CategoryID, p.GroupID, p.Name, p.Description, strings.TrimSpace(p.CustomEmojiID), p.Kind, p.ServerID, p.InboundIDs, p.TrafficGB, p.DurationDays, p.IPLimit, p.PriceIRR, p.PriceUSD, b2i(p.Enabled), p.SortOrder, p.ID, normBotID(p.BotID))
 	return err
 }
 

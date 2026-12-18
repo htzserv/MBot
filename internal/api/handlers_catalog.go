@@ -36,6 +36,31 @@ func (s *Server) handleCreateCategory(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"ok": true, "id": id})
 }
 
+func (s *Server) handleUpdateCategory(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var c db.Category
+	if !readJSON(w, r, &c) {
+		return
+	}
+	c.ID = id
+	c.BotID = s.resolveBotID(r)
+	c.Name = strings.TrimSpace(c.Name)
+	if c.Name == "" {
+		fail(w, 400, "category name is required")
+		return
+	}
+	c.CustomEmojiID = strings.TrimSpace(c.CustomEmojiID)
+	c.Enabled = true
+	if err := s.store.UpdateCategory(&c); err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true})
+}
+
 func (s *Server) handleDeleteCategory(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {

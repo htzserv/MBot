@@ -42,13 +42,14 @@ type Server3XUI struct {
 }
 
 type Category struct {
-	ID          int64  `json:"id"`
-	BotID       int64  `json:"bot_id"`
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	SortOrder   int    `json:"sort_order"`
-	Enabled     bool   `json:"enabled"`
-	CreatedAt   int64  `json:"created_at"`
+	ID            int64  `json:"id"`
+	BotID         int64  `json:"bot_id"`
+	Name          string `json:"name"`
+	Description   string `json:"description"`
+	CustomEmojiID string `json:"custom_emoji_id"`
+	SortOrder     int    `json:"sort_order"`
+	Enabled       bool   `json:"enabled"`
+	CreatedAt     int64  `json:"created_at"`
 }
 
 type Product struct {
@@ -58,9 +59,10 @@ type Product struct {
 	CategoryName string `json:"category_name,omitempty"`
 	GroupID      int64  `json:"group_id"` // 0 = all users, >0 = restricted to user_group
 	GroupName    string `json:"group_name,omitempty"`
-	Name         string `json:"name"`
-	Description  string `json:"description"`
-	Kind         string `json:"kind"` // vpn_3xui | digital_stock | manual_service
+	Name          string `json:"name"`
+	Description   string `json:"description"`
+	CustomEmojiID string `json:"custom_emoji_id"`
+	Kind          string `json:"kind"` // vpn_3xui | digital_stock | manual_service
 	ServerID     int64  `json:"server_id"`
 	ServerName   string `json:"server_name,omitempty"`
 	InboundIDs   string `json:"inbound_ids"`

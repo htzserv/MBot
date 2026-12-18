@@ -1,3 +1,3 @@
 package version
 
-const Current = "0.7.2.7"
+const Current = "0.7.2.8"

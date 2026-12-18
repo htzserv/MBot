@@ -903,36 +903,64 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
       </div>
     </section>
 
-    <!-- ==================== TAB 5: PRICING ==================== -->
+        <!-- ==================== TAB 5: UNIFIED CATALOG, CATEGORIES, TYPES & PRICING ==================== -->
     <section id="p-price" class="pane">
-      <div class="card">
-        <div class="card-h"><div class="card-t">تعرفه سرویس دلخواه کلاینت (حجم و زمان)</div></div>
-        <div class="g2">
-          <label class="chk"><span>حجم دلخواه فعال</span><input type="checkbox" id="pr-allow-gb" onchange="markDirty()"></label>
-          <label class="chk"><span>مدت دلخواه فعال</span><input type="checkbox" id="pr-allow-d" onchange="markDirty()"></label>
-        </div>
-        <div class="g2">
-          <div class="fld"><label>قیمت هر گیگ (تومان)</label><input id="pr-p-gb" type="number" class="inp mono" oninput="markDirty()"></div>
-          <div class="fld"><label>قیمت هر روز (تومان)</label><input id="pr-p-day" type="number" class="inp mono" oninput="markDirty()"></div>
-        </div>
-        <div class="g2">
-          <div class="fld"><label>حداقل / حداکثر حجم (GB)</label><div class="g2"><input id="pr-min-gb" type="number" class="inp mono" oninput="markDirty()"><input id="pr-max-gb" type="number" class="inp mono" oninput="markDirty()"></div></div>
-          <div class="fld"><label>حداقل / حداکثر روز</label><div class="g2"><input id="pr-min-d" type="number" class="inp mono" oninput="markDirty()"><input id="pr-max-d" type="number" class="inp mono" oninput="markDirty()"></div></div>
-        </div>
-        <div class="fld"><label>سرور مقصد سرویس دلخواه</label><select id="pr-cst-srv" class="sel" onchange="markDirty()"></select></div>
+      <div class="seg3" style="margin-bottom:12px;">
+        <button type="button" class="active" data-prsub="prods" onclick="switchPriceSub('prods')">محصول و نوع کالا</button>
+        <button type="button" data-prsub="cats" onclick="switchPriceSub('cats')">دسته‌بندی‌ها</button>
+        <button type="button" data-prsub="rates" onclick="switchPriceSub('rates')">قیمت‌گذاری</button>
       </div>
 
-      <div class="card">
-        <div class="card-h">
-          <div class="card-t">پلن‌ها و قیمت‌گذاری فروشگاه کلاینت</div>
-          <button type="button" class="btn ok sm" onclick="openProdSheet(0)">+ پلن جدید</button>
+      <!-- SUB 1: Products & Product Types (+ Premium Emoji) -->
+      <div id="prs-prods">
+        <div class="card">
+          <div class="card-h">
+            <div class="card-t">محصولات و نوع کالا</div>
+            <button type="button" class="btn ok sm" onclick="openProdSheet(0)">+ محصول جدید</button>
+          </div>
+          <div class="seg3" style="margin-bottom:10px;">
+            <button type="button" class="active" data-pkf="all" onclick="setAppProdFilter('all')">همه</button>
+            <button type="button" data-pkf="vpn_3xui" onclick="setAppProdFilter('vpn_3xui')">VPN</button>
+            <button type="button" data-pkf="other" onclick="setAppProdFilter('other')">دیجیتال / دستی</button>
+          </div>
+          <div id="pr-prods-list"></div>
         </div>
-        <div id="pr-prods-list"></div>
       </div>
 
-      <div id="pr-ops-card" class="card">
-        <div class="card-h"><div class="card-t">تعرفه فروشنده‌ها (ادمین‌های ربات)</div></div>
-        <div id="pr-ops-list"></div>
+      <!-- SUB 2: Categories (+ Premium Emoji) -->
+      <div id="prs-cats" class="hidden">
+        <div class="card">
+          <div class="card-h">
+            <div class="card-t">دسته‌بندی محصولات</div>
+            <button type="button" class="btn ok sm" onclick="openCatSheet(0)">+ دسته جدید</button>
+          </div>
+          <div id="pr-cats-list"></div>
+        </div>
+      </div>
+
+      <!-- SUB 3: Custom Plan Pricing & Seller Rates -->
+      <div id="prs-rates" class="hidden">
+        <div class="card">
+          <div class="card-h"><div class="card-t">تعرفه سرویس دلخواه کلاینت (حجم و زمان)</div></div>
+          <div class="g2">
+            <label class="chk"><span>حجم دلخواه فعال</span><input type="checkbox" id="pr-allow-gb" onchange="markDirty()"></label>
+            <label class="chk"><span>مدت دلخواه فعال</span><input type="checkbox" id="pr-allow-d" onchange="markDirty()"></label>
+          </div>
+          <div class="g2">
+            <div class="fld"><label>قیمت هر گیگ (تومان)</label><input id="pr-p-gb" type="number" class="inp mono" oninput="markDirty()"></div>
+            <div class="fld"><label>قیمت هر روز (تومان)</label><input id="pr-p-day" type="number" class="inp mono" oninput="markDirty()"></div>
+          </div>
+          <div class="g2">
+            <div class="fld"><label>حداقل / حداکثر حجم (GB)</label><div class="g2"><input id="pr-min-gb" type="number" class="inp mono" oninput="markDirty()"><input id="pr-max-gb" type="number" class="inp mono" oninput="markDirty()"></div></div>
+            <div class="fld"><label>حداقل / حداکثر روز</label><div class="g2"><input id="pr-min-d" type="number" class="inp mono" oninput="markDirty()"><input id="pr-max-d" type="number" class="inp mono" oninput="markDirty()"></div></div>
+          </div>
+          <div class="fld"><label>سرور مقصد سرویس دلخواه</label><select id="pr-cst-srv" class="sel" onchange="markDirty()"></select></div>
+        </div>
+
+        <div id="pr-ops-card" class="card">
+          <div class="card-h"><div class="card-t">تعرفه فروشنده‌ها (ادمین‌های ربات)</div></div>
+          <div id="pr-ops-list"></div>
+        </div>
       </div>
     </section>
   </main>
@@ -962,37 +990,66 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
     </button>
     <button type="button" class="bnav" data-p="price" onclick="goTab('price')">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
-      <span>قیمت‌ها</span>
+      <span>محصول و قیمت</span>
     </button>
   </nav>
 </div>
 
-<!-- Product Create / Edit Bottom Sheet -->
+<!-- Product Create / Edit Bottom Sheet (+ Kind & Premium Emoji) -->
 <div id="prod-veil" class="veil" onclick="if(event.target===this)closeSheets()">
   <div class="sheet">
     <div class="card-h">
-      <div class="card-t" id="ps-title">ویرایش پلن</div>
+      <div class="card-t" id="ps-title">ویرایش محصول</div>
       <button type="button" class="btn sm" onclick="closeSheets()">بستن</button>
     </div>
     <input type="hidden" id="ps-id" value="0">
-    <div class="fld"><label>نام پلن</label><input id="ps-name" class="inp" placeholder="مثلاً: یک‌ماهه ۵۰ گیگ"></div>
+    <div class="fld"><label>نام محصول / پلن</label><input id="ps-name" class="inp" placeholder="مثلاً: یک‌ماهه ۵۰ گیگ"></div>
     <div class="g2">
+      <div class="fld">
+        <label>نوع کالا</label>
+        <select id="ps-kind" class="sel" onchange="toggleAppProdKind()">
+          <option value="vpn_3xui">سرویس VPN خودکار</option>
+          <option value="digital_stock">کالای دیجیتال (انبار)</option>
+          <option value="manual_service">سفارش دستی</option>
+        </select>
+      </div>
       <div class="fld"><label>دسته‌بندی</label><select id="ps-cat" class="sel"></select></div>
-      <div class="fld"><label>سرور 3X-UI</label><select id="ps-srv" class="sel"></select></div>
     </div>
-    <div class="g2">
-      <div class="fld"><label>حجم (GB · ۰=نامحدود)</label><input id="ps-gb" type="number" class="inp mono" value="50"></div>
-      <div class="fld"><label>مدت (روز)</label><input id="ps-days" type="number" class="inp mono" value="30"></div>
+    <div id="ps-vpn-wrap">
+      <div class="fld"><label>سرور 3X-UI</label><select id="ps-srv" class="sel"></select></div>
+      <div class="g2">
+        <div class="fld"><label>حجم (GB · ۰=نامحدود)</label><input id="ps-gb" type="number" class="inp mono" value="50"></div>
+        <div class="fld"><label>مدت (روز)</label><input id="ps-days" type="number" class="inp mono" value="30"></div>
+      </div>
     </div>
     <div class="g2">
       <div class="fld"><label>قیمت (تومان)</label><input id="ps-irr" type="number" class="inp mono" value="150000"></div>
       <div class="fld"><label>قیمت دلاری (USDT)</label><input id="ps-usd" class="inp mono" value="0"></div>
     </div>
+    <div class="fld"><label>ایموجی پریمیوم تلگرام (Custom Emoji ID — اختیاری)</label><input id="ps-cemo" class="inp mono" placeholder="5368324170671202286"></div>
     <div class="fld"><label>توضیحات کوتاه</label><input id="ps-desc" class="inp" placeholder="پر‌سرعت، تمام لوکیشن‌ها"></div>
-    <label class="chk"><span>پلن فعال باشد</span><input type="checkbox" id="ps-en" checked></label>
+    <label class="chk"><span>محصول فعال باشد</span><input type="checkbox" id="ps-en" checked></label>
     <div class="g2" style="margin-top:10px;">
-      <button type="button" class="btn pri" onclick="saveProdSheet()">ذخیره پلن</button>
-      <button type="button" class="btn bad hidden" id="ps-del-btn" onclick="deleteProdSheet()">حذف پلن</button>
+      <button type="button" class="btn pri" onclick="saveProdSheet()">ذخیره محصول</button>
+      <button type="button" class="btn bad hidden" id="ps-del-btn" onclick="deleteProdSheet()">حذف محصول</button>
+    </div>
+  </div>
+</div>
+
+<!-- Category Create / Edit Bottom Sheet (+ Premium Emoji) -->
+<div id="cat-veil" class="veil" onclick="if(event.target===this)closeSheets()">
+  <div class="sheet">
+    <div class="card-h">
+      <div class="card-t" id="cs-title">دسته‌بندی محصول</div>
+      <button type="button" class="btn sm" onclick="closeSheets()">بستن</button>
+    </div>
+    <input type="hidden" id="cs-id" value="0">
+    <div class="fld"><label>نام دسته‌بندی</label><input id="cs-name" class="inp" placeholder="مثلاً: سرویس VPN اختصاصی"></div>
+    <div class="fld"><label>ایموجی پریمیوم تلگرام (Custom Emoji ID — اختیاری)</label><input id="cs-cemo" class="inp mono" placeholder="5368324170671202286"></div>
+    <div style="font-size:11px;color:var(--mut);margin:-4px 0 10px;line-height:1.5;">برای گرفتن ID: در ربات ادمین ← <b>تنظیمات ربات‌ها</b> ← <b>💎 استخراج ID ایموجی پریمیوم</b>.</div>
+    <div class="g2" style="margin-top:10px;">
+      <button type="button" class="btn pri" onclick="saveCatSheet()">ذخیره دسته</button>
+      <button type="button" class="btn bad hidden" id="cs-del-btn" onclick="deleteCatSheet()">حذف دسته</button>
     </div>
   </div>
 </div>
@@ -1592,21 +1649,68 @@ function prevClientName() {
   $('ma-cl-prev').textContent = res;
 }
 
-/* ==================== TAB 5: PRICING (PLANS + SELLERS) ==================== */
-function renderProducts() {
-  const box = $('pr-prods-list');
-  if (!PRODUCTS.length) {
-    box.innerHTML = '<div class="empty">پلنی ثبت نشده — روی «+ پلن جدید» بزنید</div>';
+/* ==================== TAB 5: UNIFIED CATALOG, CATEGORIES, TYPES & PRICING ==================== */
+let APP_PROD_FILTER = 'all';
+function switchPriceSub(sub) {
+  haptic();
+  document.querySelectorAll('[data-prsub]').forEach(b => b.classList.toggle('active', b.dataset.prsub === sub));
+  ['prods', 'cats', 'rates'].forEach(k => {
+    if ($('prs-' + k)) $('prs-' + k).classList.toggle('hidden', k !== sub);
+  });
+}
+function setAppProdFilter(k) {
+  APP_PROD_FILTER = k || 'all';
+  document.querySelectorAll('[data-pkf]').forEach(b => b.classList.toggle('active', b.dataset.pkf === APP_PROD_FILTER));
+  renderProducts();
+}
+function toggleAppProdKind() {
+  const isVPN = ($('ps-kind')?.value || 'vpn_3xui') === 'vpn_3xui';
+  if ($('ps-vpn-wrap')) $('ps-vpn-wrap').classList.toggle('hidden', !isVPN);
+}
+function renderCategories() {
+  const box = $('pr-cats-list');
+  if (!box) return;
+  if (!CATEGORIES.length) {
+    box.innerHTML = '<div class="empty">دسته‌بندی ثبت نشده — روی «+ دسته جدید» بزنید</div>';
     return;
   }
-  box.innerHTML = PRODUCTS.map(p => `
+  box.innerHTML = CATEGORIES.map(c => `
     <div class="row">
       <div class="between">
-        <div><b>${esc(p.name)}</b> ${!p.enabled ? '<span class="badge bad">غیرفعال</span>' : ''}</div>
+        <div>
+          <b>${esc(c.name)}</b>
+          ${c.custom_emoji_id ? `<span class="badge mono" style="margin-right:5px;">💎 ${esc(c.custom_emoji_id)}</span>` : ''}
+        </div>
+        <button type="button" class="btn sm" onclick="openCatSheet(${c.id})">ویرایش</button>
+      </div>
+    </div>`).join('');
+}
+function renderProducts() {
+  renderCategories();
+  const box = $('pr-prods-list');
+  const kindLbl = { vpn_3xui: 'VPN', digital_stock: 'کالای دیجیتال', manual_service: 'سفارش دستی' };
+  const list = PRODUCTS.filter(p => {
+    if (APP_PROD_FILTER === 'all') return true;
+    if (APP_PROD_FILTER === 'vpn_3xui') return p.kind === 'vpn_3xui';
+    return p.kind !== 'vpn_3xui';
+  });
+  if (!list.length) {
+    box.innerHTML = '<div class="empty">محصولی یافت نشد — روی «+ محصول جدید» بزنید</div>';
+    return;
+  }
+  box.innerHTML = list.map(p => `
+    <div class="row">
+      <div class="between">
+        <div>
+          <b>${esc(p.name)}</b>
+          <span class="badge">${esc(kindLbl[p.kind] || p.kind)}</span>
+          ${p.custom_emoji_id ? `<span class="badge mono">💎</span>` : ''}
+          ${!p.enabled ? '<span class="badge bad">غیرفعال</span>' : ''}
+        </div>
         <b class="mono" style="color:var(--ok);">${fmt(p.price_irr)} ت</b>
       </div>
       <div class="between" style="margin-top:6px;font-size:11.5px;color:var(--mut);">
-        <span>${p.traffic_gb > 0 ? (p.traffic_gb + ' GB') : 'نامحدود'} · ${p.duration_days > 0 ? (p.duration_days + ' روز') : 'نامحدود'}${p.price_usd && p.price_usd !== '0' ? (' · $' + esc(p.price_usd)) : ''}</span>
+        <span>${p.category_name ? (esc(p.category_name) + ' · ') : ''}${p.kind === 'vpn_3xui' ? ((p.traffic_gb > 0 ? (p.traffic_gb + ' GB') : 'نامحدود') + ' · ' + (p.duration_days > 0 ? (p.duration_days + ' روز') : 'نامحدود')) : (p.kind === 'digital_stock' ? ((p.stock_avail || 0) + ' عدد در انبار') : 'تحویل دستی')}${p.price_usd && p.price_usd !== '0' ? (' · $' + esc(p.price_usd)) : ''}</span>
         <button type="button" class="btn sm" onclick="openProdSheet(${p.id})">ویرایش</button>
       </div>
     </div>`).join('');
@@ -1629,7 +1733,40 @@ function renderOperators() {
 }
 function closeSheets() {
   $('prod-veil').classList.remove('open');
+  if ($('cat-veil')) $('cat-veil').classList.remove('open');
   $('op-veil').classList.remove('open');
+}
+function openCatSheet(id) {
+  haptic();
+  const c = id ? CATEGORIES.find(x => x.id === id) : null;
+  $('cs-id').value = c ? c.id : 0;
+  $('cs-title').textContent = c ? ('ویرایش دسته: ' + c.name) : 'افزودن دسته‌بندی جدید';
+  $('cs-name').value = c ? (c.name || '') : '';
+  $('cs-cemo').value = c ? (c.custom_emoji_id || '') : '';
+  $('cs-del-btn').classList.toggle('hidden', !c);
+  $('cat-veil').classList.add('open');
+}
+async function saveCatSheet() {
+  const id = parseInt($('cs-id').value || '0', 10);
+  const name = $('cs-name').value.trim();
+  const custom_emoji_id = $('cs-cemo').value.trim();
+  if (!name) return toast('نام دسته‌بندی را وارد کنید', 'err');
+  const r = id
+    ? await api('/api/categories/' + id, 'PUT', { name, custom_emoji_id })
+    : await api('/api/categories', 'POST', { name, custom_emoji_id });
+  if (!r.ok) return toast(r.error || 'خطا در ذخیره دسته', 'err');
+  closeSheets();
+  toast(id ? 'دسته‌بندی بروزرسانی شد ✓' : 'دسته‌بندی ساخته شد ✓', 'ok');
+  await loadBootstrap(false);
+}
+async function deleteCatSheet() {
+  const id = parseInt($('cs-id').value || '0', 10);
+  if (!id || !confirm('این دسته‌بندی حذف شود؟')) return;
+  const r = await api('/api/categories/' + id, 'DELETE');
+  if (!r.ok) return toast(r.error || 'خطا در حذف', 'err');
+  closeSheets();
+  toast('دسته‌بندی حذف شد', 'ok');
+  await loadBootstrap(false);
 }
 function openProdSheet(id) {
   haptic();
@@ -1637,17 +1774,20 @@ function openProdSheet(id) {
   $('ps-srv').innerHTML = '<option value="0">خودکار (کم‌بارترین سرور)</option>' + SERVERS.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('');
   const p = id ? PRODUCTS.find(x => x.id === id) : null;
   $('ps-id').value = p ? p.id : 0;
-  $('ps-title').textContent = p ? ('ویرایش پلن: ' + p.name) : 'افزودن پلن جدید';
+  $('ps-title').textContent = p ? ('ویرایش محصول: ' + p.name) : 'افزودن محصول جدید';
   $('ps-name').value = p ? (p.name || '') : '';
+  $('ps-kind').value = p ? (p.kind || 'vpn_3xui') : 'vpn_3xui';
   $('ps-cat').value = p ? String(p.category_id || 0) : '0';
   $('ps-srv').value = p ? String(p.server_id || 0) : '0';
   $('ps-gb').value = p ? (p.traffic_gb || 0) : 50;
   $('ps-days').value = p ? (p.duration_days || 0) : 30;
   $('ps-irr').value = p ? (p.price_irr || 0) : 150000;
   $('ps-usd').value = p ? (p.price_usd || '0') : '0';
+  $('ps-cemo').value = p ? (p.custom_emoji_id || '') : '';
   $('ps-desc').value = p ? (p.description || '') : '';
   $('ps-en').checked = p ? (p.enabled !== false) : true;
   $('ps-del-btn').classList.toggle('hidden', !p);
+  toggleAppProdKind();
   $('prod-veil').classList.add('open');
 }
 async function saveProdSheet() {
@@ -1659,30 +1799,31 @@ async function saveProdSheet() {
     group_id: old ? (old.group_id || 0) : 0,
     server_id: parseInt($('ps-srv').value || '0', 10),
     inbound_ids: old ? (old.inbound_ids || '') : '',
-    kind: old ? (old.kind || 'vpn_3xui') : 'vpn_3xui',
+    kind: $('ps-kind').value || 'vpn_3xui',
     traffic_gb: parseInt($('ps-gb').value || '0', 10) || 0,
     duration_days: parseInt($('ps-days').value || '0', 10) || 0,
     ip_limit: 0,
     price_irr: parseInt($('ps-irr').value || '0', 10) || 0,
     price_usd: $('ps-usd').value.trim() || '0',
+    custom_emoji_id: $('ps-cemo').value.trim(),
     description: $('ps-desc').value.trim(),
     enabled: $('ps-en').checked,
     sort_order: old ? (old.sort_order || 0) : 0
   };
-  if (!payload.name) return toast('نام پلن را وارد کنید', 'err');
+  if (!payload.name) return toast('نام محصول را وارد کنید', 'err');
   const r = id ? await api('/api/products/' + id, 'PUT', payload) : await api('/api/products', 'POST', payload);
-  if (!r.ok) return toast(r.error || 'خطا در ذخیره پلن', 'err');
+  if (!r.ok) return toast(r.error || 'خطا در ذخیره محصول', 'err');
   closeSheets();
-  toast(id ? 'پلن بروزرسانی شد ✓' : 'پلن جدید ساخته شد ✓', 'ok');
+  toast(id ? 'محصول بروزرسانی شد ✓' : 'محصول جدید ساخته شد ✓', 'ok');
   await loadBootstrap(false);
 }
 async function deleteProdSheet() {
   const id = parseInt($('ps-id').value || '0', 10);
-  if (!id || !confirm('این پلن حذف شود؟')) return;
+  if (!id || !confirm('این محصول حذف شود؟')) return;
   const r = await api('/api/products/' + id, 'DELETE');
   if (!r.ok) return toast(r.error || 'خطا در حذف', 'err');
   closeSheets();
-  toast('پلن حذف شد', 'ok');
+  toast('محصول حذف شد', 'ok');
   await loadBootstrap(false);
 }
 function openOpSheet(id) {

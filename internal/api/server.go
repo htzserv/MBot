@@ -91,6 +91,7 @@ func (s *Server) Routes() http.Handler {
 	// Catalog: Categories, Products & Digital Stock (scoped to active bot)
 	mux.HandleFunc("GET /api/categories", s.auth(s.handleListCategories))
 	mux.HandleFunc("POST /api/categories", s.auth(s.handleCreateCategory))
+	mux.HandleFunc("PUT /api/categories/{id}", s.auth(s.handleUpdateCategory))
 	mux.HandleFunc("DELETE /api/categories/{id}", s.auth(s.handleDeleteCategory))
 
 	mux.HandleFunc("GET /api/products", s.auth(s.handleListProducts))
