@@ -241,7 +241,7 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
   padding: 6px 12px calc(6px + env(safe-area-inset-bottom));
   background: var(--glass); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
   border-top: 1px solid var(--bd);
-  display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px;
 }
 .bnav {
   border: 0; background: transparent; color: var(--mut); border-radius: 12px;
@@ -393,7 +393,97 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
       </div>
     </section>
 
-    <!-- ==================== TAB 2: CONFIG CREATION ==================== -->
+
+    <!-- ==================== TAB 2: APPEARANCE, BEHAVIORS & TEXTS ==================== -->
+    <section id="p-behav" class="pane">
+      <div class="card">
+        <div class="card-h"><div class="card-t">هویت، اتصال و مینی‌اپ ربات</div></div>
+        <div class="g2">
+          <div class="fld"><label>نام برند / فروشگاه</label><input id="bh-brand" class="inp" oninput="markDirty()"></div>
+          <div class="fld"><label>آیدی پشتیبانی</label><input id="bh-sup" class="inp mono" placeholder="@support" oninput="markDirty()"></div>
+        </div>
+        <div class="fld"><label>آدرس HTTPS مینی‌اپ (اختیاری)</label><input id="bh-miniurl" class="inp mono" placeholder="https://panel.domain.com:2083/miniapp" oninput="markDirty()"></div>
+        <div class="g2">
+          <label class="chk" style="margin:0;"><span>ربات فعال باشد</span><input type="checkbox" id="bh-bot-en" onchange="markDirty()"></label>
+          <label class="chk" style="margin:0;"><span>باز شدن خودکار ادمین</span><input type="checkbox" id="bh-ab-auto" onchange="markDirty()"></label>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-h"><div class="card-t">ظاهر پیام‌ها، قاب و انیمیشن</div></div>
+        <div class="g3">
+          <div class="fld">
+            <label>قاب پیام</label>
+            <select id="bh-frame" class="sel" onchange="markDirty()">
+              <option value="minimal">ساده (Minimal)</option>
+              <option value="double">خط دوتایی</option>
+              <option value="boxed">جعبه‌ای</option>
+              <option value="blockquote">نقل‌قول تلگرام</option>
+              <option value="expandable">بازشونده</option>
+              <option value="dotted">نقطه‌چین</option>
+            </select>
+          </div>
+          <div class="fld">
+            <label>بولت سطرها</label>
+            <select id="bh-bullet" class="sel" onchange="markDirty()">
+              <option value="▪">▪</option>
+              <option value="◈">◈</option>
+              <option value="✦">✦</option>
+              <option value="▸">▸</option>
+              <option value="•">•</option>
+              <option value="🔹">🔹</option>
+              <option value="⚡️">⚡️</option>
+            </select>
+          </div>
+          <div class="fld">
+            <label>آیکون هدر</label>
+            <select id="bh-hicon" class="sel" onchange="markDirty()">
+              <option value="◆">◆</option>
+              <option value="🚀">🚀</option>
+              <option value="💎">💎</option>
+              <option value="✨">✨</option>
+              <option value="🛡️">🛡️</option>
+            </select>
+          </div>
+        </div>
+        <label class="chk" style="margin-bottom:0;"><span>انیمیشن «در حال تایپ...» (Typing)</span><input type="checkbox" id="bh-typing" onchange="markDirty()"></label>
+      </div>
+
+      <div class="card">
+        <div class="card-h"><div class="card-t">عملکردها و ماژول‌های ربات</div></div>
+        <div class="g2">
+          <label class="chk"><span>حالت تعمیرات</span><input type="checkbox" id="bh-maint" onchange="markDirty()"></label>
+          <label class="chk"><span>قوانین اجباری</span><input type="checkbox" id="bh-rules-en" onchange="markDirty()"></label>
+          <label class="chk"><span>عضویت اجباری کانال</span><input type="checkbox" id="bh-fj-en" onchange="markDirty()"></label>
+          <label class="chk"><span>اکانت تست رایگان</span><input type="checkbox" id="bh-tr-en" onchange="markDirty()"></label>
+          <label class="chk"><span>زیرمجموعه‌گیری</span><input type="checkbox" id="bh-ref-en" onchange="markDirty()"></label>
+          <label class="chk"><span>گردونه شانس</span><input type="checkbox" id="bh-wh-en" onchange="markDirty()"></label>
+        </div>
+        <label class="chk"><span>افزودن سریع به برنامه (Quick App)</span><input type="checkbox" id="bh-qa-en" onchange="markDirty()"></label>
+
+        <div class="g2" style="margin-top:8px;">
+          <div class="fld"><label>کانال عضویت اجباری</label><input id="bh-fj-ch" class="inp mono" placeholder="@channel" oninput="markDirty()"></div>
+          <div class="fld"><label>لینک عضویت کانال</label><input id="bh-fj-url" class="inp mono" placeholder="https://t.me/..." oninput="markDirty()"></div>
+        </div>
+        <div class="g3">
+          <div class="fld"><label>تست (MB)</label><input id="bh-tr-mb" type="number" class="inp mono" oninput="markDirty()"></div>
+          <div class="fld"><label>تست (ساعت)</label><input id="bh-tr-hr" type="number" class="inp mono" oninput="markDirty()"></div>
+          <div class="fld"><label>پورسانت رفرال (%)</label><input id="bh-ref-pct" type="number" class="inp mono" oninput="markDirty()"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-h"><div class="card-t">متن‌های اصلی ربات</div></div>
+        <div class="fld"><label>خوش‌آمدگویی ربات کلاینت</label><textarea id="bh-wel" class="ta" oninput="markDirty()"></textarea></div>
+        <div class="fld"><label>خوش‌آمدگویی ربات ادمین</label><textarea id="bh-ab-wel" class="ta" oninput="markDirty()"></textarea></div>
+        <div class="fld"><label>فوتر پیام‌ها</label><input id="bh-footer" class="inp" oninput="markDirty()"></div>
+        <div class="fld"><label>متن راهنمای اتصال</label><textarea id="bh-help" class="ta" oninput="markDirty()"></textarea></div>
+        <div class="fld"><label>متن قوانین</label><textarea id="bh-rules-txt" class="ta" oninput="markDirty()"></textarea></div>
+        <div class="fld"><label>متن حالت تعمیرات</label><textarea id="bh-maint-txt" class="ta" oninput="markDirty()"></textarea></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: CONFIG CREATION ==================== -->
     <section id="p-cfg" class="pane">
       <div class="seg2">
         <button type="button" id="csw-admin" class="active" onclick="setCfgScope('admin')">🛡 ساخت توسط ادمین</button>
@@ -605,11 +695,15 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
     <button type="button" id="save-btn" onclick="saveAllSettings()">ذخیره تغییرات در ربات</button>
   </div>
 
-  <!-- Focused 3-Tab Bottom Nav -->
+  <!-- Focused 4-Tab Bottom Nav -->
   <nav class="bnav-bar">
     <button type="button" class="bnav active" data-p="btns" onclick="goTab('btns')">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><line x1="6" y1="9" x2="6.01" y2="9"/><line x1="10" y1="9" x2="10.01" y2="9"/><line x1="14" y1="9" x2="14.01" y2="9"/><line x1="7" y1="15" x2="17" y2="15"/></svg>
       <span>دکمه‌ها</span>
+    </button>
+    <button type="button" class="bnav" data-p="behav" onclick="goTab('behav')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+      <span>ظاهر و رفتار</span>
     </button>
     <button type="button" class="bnav" data-p="cfg" onclick="goTab('cfg')">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
@@ -705,6 +799,7 @@ const ADMIN_ACTIONS = [
   ['ab_payments', 'تراکنش‌ها و تایید فیش'],
   ['ab_mystats',  'عملکرد ۷ روزه فروشنده'],
   ['ab_stats',    'وضعیت زنده سرورها و نودها'],
+  ['ab_settings', 'تنظیمات ربات‌ها (دکمه‌ها، ظاهر و عملکرد)'],
   ['ab_backup',   'بکاپ فوری (.zip)'],
   ['ab_lang',     'انتخاب زبان (FA/EN)'],
   ['custom_text', 'متن دلخواه (HTML)'],
@@ -812,6 +907,7 @@ function defaultAdminBtns() {
     { id: 'ab_payments', label: 'تراکنش‌ها و فیش‌ها',           icon: '💳', custom_emoji_id: '', action: 'ab_payments', color: '',        full_width: false, enabled: true, admin_only: false, payload: '' },
     { id: 'ab_mystats',  label: 'عملکرد ۷ روزه من',             icon: '📈', custom_emoji_id: '', action: 'ab_mystats',  color: '',        full_width: false, enabled: true, admin_only: false, payload: '' },
     { id: 'ab_stats',    label: 'وضعیت سرورها',                 icon: '📊', custom_emoji_id: '', action: 'ab_stats',    color: '',        full_width: false, enabled: true, admin_only: false, payload: '' },
+    { id: 'ab_settings', label: 'تنظیمات ربات‌ها',               icon: '⚙️', custom_emoji_id: '', action: 'ab_settings', color: 'primary', full_width: false, enabled: true, admin_only: false, payload: '' },
     { id: 'ab_backup',   label: 'بکاپ فوری (.zip)',             icon: '💾', custom_emoji_id: '', action: 'ab_backup',   color: '',        full_width: false, enabled: true, admin_only: true,  payload: '' },
     { id: 'ab_lang',     label: 'تغییر زبان / Language',        icon: '🌐', custom_emoji_id: '', action: 'ab_lang',     color: '',        full_width: true,  enabled: true, admin_only: false, payload: '' }
   ];
@@ -1144,6 +1240,35 @@ function hydrateUI() {
   $('cl-in-ph').value = s.input_placeholder || '';
   $('cl-col-en').checked = s.colored_buttons !== false;
 
+  // Appearance, Behavior & Texts
+  $('bh-brand').value = s.brand_name || '';
+  $('bh-sup').value = s.support_user || '';
+  $('bh-miniurl').value = s.miniapp_url || '';
+  $('bh-bot-en').checked = !!s.bot_enabled;
+  $('bh-ab-auto').checked = s.admin_bot_auto_open !== false;
+  $('bh-frame').value = s.msg_frame_style || 'minimal';
+  $('bh-bullet').value = s.msg_bullet || '▪';
+  $('bh-hicon').value = s.msg_header_icon || '◆';
+  $('bh-typing').checked = s.typing_anim !== false;
+  $('bh-maint').checked = !!s.maintenance_mode;
+  $('bh-rules-en').checked = !!s.rules_enabled;
+  $('bh-fj-en').checked = !!s.force_join_enabled;
+  $('bh-tr-en').checked = !!s.trial_enabled;
+  $('bh-ref-en').checked = !!s.referral_enabled;
+  $('bh-wh-en').checked = !!s.wheel_enabled;
+  $('bh-qa-en').checked = s.quick_app_enabled !== false;
+  $('bh-fj-ch').value = s.force_join_channel || '';
+  $('bh-fj-url').value = s.force_join_url || '';
+  $('bh-tr-mb').value = s.trial_traffic_mb || 500;
+  $('bh-tr-hr').value = s.trial_hours || 24;
+  $('bh-ref-pct').value = s.referral_percent || 10;
+  $('bh-wel').value = s.welcome_text || '';
+  $('bh-ab-wel').value = s.admin_bot_welcome || '';
+  $('bh-footer').value = s.message_footer || '';
+  $('bh-help').value = s.help_text || '';
+  $('bh-rules-txt').value = s.rules_text || '';
+  $('bh-maint-txt').value = s.maintenance_text || '';
+
   // Admin Create Config
   $('ma-ab-mode').value = s.admin_create_mode || 'ask_or_auto';
   $('ma-ab-pat').value = s.admin_username_pattern || 'prefix_rand';
@@ -1206,6 +1331,33 @@ async function saveAllSettings() {
     menu_layout: $('cl-menu-lay').value,
     input_placeholder: $('cl-in-ph').value.trim(),
     colored_buttons: $('cl-col-en').checked,
+    brand_name: $('bh-brand').value.trim() || 'MBot',
+    support_user: $('bh-sup').value.trim(),
+    miniapp_url: $('bh-miniurl').value.trim(),
+    bot_enabled: $('bh-bot-en').checked,
+    admin_bot_auto_open: $('bh-ab-auto').checked,
+    msg_frame_style: $('bh-frame').value,
+    msg_bullet: $('bh-bullet').value,
+    msg_header_icon: $('bh-hicon').value,
+    typing_anim: $('bh-typing').checked,
+    maintenance_mode: $('bh-maint').checked,
+    rules_enabled: $('bh-rules-en').checked,
+    force_join_enabled: $('bh-fj-en').checked,
+    force_join_channel: $('bh-fj-ch').value.trim(),
+    force_join_url: $('bh-fj-url').value.trim(),
+    trial_enabled: $('bh-tr-en').checked,
+    trial_traffic_mb: parseInt($('bh-tr-mb').value || '500', 10) || 500,
+    trial_hours: parseInt($('bh-tr-hr').value || '24', 10) || 24,
+    referral_enabled: $('bh-ref-en').checked,
+    referral_percent: parseInt($('bh-ref-pct').value || '10', 10) || 0,
+    wheel_enabled: $('bh-wh-en').checked,
+    quick_app_enabled: $('bh-qa-en').checked,
+    welcome_text: $('bh-wel').value,
+    admin_bot_welcome: $('bh-ab-wel').value,
+    message_footer: $('bh-footer').value.trim(),
+    help_text: $('bh-help').value,
+    rules_text: $('bh-rules-txt').value,
+    maintenance_text: $('bh-maint-txt').value,
 
     admin_create_mode: $('ma-ab-mode').value,
     admin_username_pattern: $('ma-ab-pat').value,

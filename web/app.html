@@ -182,7 +182,7 @@ button, input, select { font-family: inherit; color: inherit; }
   padding: 6px 10px calc(6px + env(safe-area-inset-bottom));
   background: var(--glass); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
   border-top: 1px solid var(--bd);
-  display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;
+  display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px;
 }
 .bnav {
   border: 0; background: transparent; color: var(--mut); border-radius: 12px;
@@ -219,7 +219,7 @@ button, input, select { font-family: inherit; color: inherit; }
       <div class="logo-sq">M</div>
       <div>
         <div style="font-weight:800;font-size:16px;" id="au-brand">MBot Web App</div>
-        <div class="mono" style="font-size:11px;color:var(--mut);" id="au-ver">v0.7.2.1</div>
+        <div class="mono" style="font-size:11px;color:var(--mut);" id="au-ver">v0.7.2.2</div>
       </div>
     </div>
     <form id="au-form" onsubmit="event.preventDefault(); doLogin();">
@@ -252,7 +252,7 @@ button, input, select { font-family: inherit; color: inherit; }
       <div class="logo-sq">M</div>
       <div style="min-width:0;">
         <div class="top-title" id="top-brand">MBot</div>
-        <div class="top-sub mono" id="top-sub">v0.7.2.1</div>
+        <div class="top-sub mono" id="top-sub">v0.7.2.2</div>
       </div>
     </div>
     <div class="top-act">
@@ -359,6 +359,227 @@ button, input, select { font-family: inherit; color: inherit; }
       </div>
     </section>
 
+
+    <!-- TAB: BOT SETTINGS (Connection, Appearance, Buttons, Config Creation & Pricing) -->
+    <section id="v-bot" class="view">
+      <div class="seg" style="grid-template-columns:repeat(4,1fr);margin-bottom:12px;" id="bt-seg">
+        <button type="button" class="active" data-bs="conn" onclick="setBotSub('conn')">اتصال و رفتار</button>
+        <button type="button" data-bs="ui" onclick="setBotSub('ui')">ظاهر و دکمه</button>
+        <button type="button" data-bs="cfg" onclick="setBotSub('cfg')">ساخت کانفیگ</button>
+        <button type="button" data-bs="prc" onclick="setBotSub('prc')">قیمت</button>
+      </div>
+
+      <!-- Sub 1: Connection & Behavior -->
+      <div id="bs-conn">
+        <div class="card">
+          <div class="card-h">
+            <div class="card-t">اتصال و تنظیمات اصلی ربات</div>
+            <button type="button" class="btn sm ok" onclick="testBotConn()">تست ربات</button>
+          </div>
+          <div class="grid2">
+            <div class="field"><label>نام برند</label><input id="bs-brand" class="inp"></div>
+            <div class="field"><label>آیدی پشتیبانی</label><input id="bs-sup" class="inp mono" placeholder="@support"></div>
+          </div>
+          <div class="field"><label>توکن ربات تلگرام (BotFather)</label><input id="bs-tok" class="inp mono" placeholder="123456:ABC..."></div>
+          <div class="field"><label>آدرس HTTPS مینی‌اپ تلگرام</label><input id="bs-mini" class="inp mono" placeholder="https://panel.domain.com:2083/miniapp"></div>
+          <div class="grid2" style="margin-bottom:8px;">
+            <label class="row between" style="margin:0;cursor:pointer;"><span>ربات فعال</span><input type="checkbox" id="bs-en"></label>
+            <label class="row between" style="margin:0;cursor:pointer;"><span>خودکار ادمین</span><input type="checkbox" id="bs-ab-auto"></label>
+          </div>
+          <div class="grid2" style="margin-bottom:8px;">
+            <label class="row between" style="margin:0;cursor:pointer;"><span>حالت تعمیرات</span><input type="checkbox" id="bs-maint"></label>
+            <label class="row between" style="margin:0;cursor:pointer;"><span>عضویت اجباری</span><input type="checkbox" id="bs-fj"></label>
+          </div>
+          <div class="grid2" style="margin-bottom:8px;">
+            <label class="row between" style="margin:0;cursor:pointer;"><span>اکانت تست</span><input type="checkbox" id="bs-tr"></label>
+            <label class="row between" style="margin:0;cursor:pointer;"><span>رفرال / دعوت</span><input type="checkbox" id="bs-ref"></label>
+          </div>
+          <div class="grid2" style="margin-bottom:10px;">
+            <label class="row between" style="margin:0;cursor:pointer;"><span>گردونه شانس</span><input type="checkbox" id="bs-wh"></label>
+            <label class="row between" style="margin:0;cursor:pointer;"><span>افزودن به اپ</span><input type="checkbox" id="bs-qa"></label>
+          </div>
+          <div class="field"><label>کانال عضویت اجباری</label><input id="bs-fj-ch" class="inp mono" placeholder="@channel"></div>
+          <div class="field"><label>متن خوش‌آمدگویی کلاینت</label><input id="bs-wel" class="inp"></div>
+          <div class="field"><label>متن خوش‌آمدگویی ادمین</label><input id="bs-ab-wel" class="inp"></div>
+          <div class="grid2">
+            <button type="button" class="btn pri" onclick="saveBotSettings()">ذخیره تنظیمات ربات</button>
+            <a class="btn" href="/miniapp">باز کردن مینی‌اپ</a>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sub 2: Appearance & Buttons -->
+      <div id="bs-ui" class="hidden">
+        <div class="card">
+          <div class="card-h"><div class="card-t">ظاهر و قاب پیام‌های ربات</div></div>
+          <div class="grid2">
+            <div class="field">
+              <label>مدل دکمه‌های کلاینت</label>
+              <select id="bs-mmode" class="sel">
+                <option value="reply">کیبورد پایین صفحه</option>
+                <option value="inline">شیشه‌ای زیر پیام</option>
+                <option value="hybrid">ترکیبی</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>چیدمان ستون‌ها</label>
+              <select id="bs-mlay" class="sel">
+                <option value="hero3">اول تمام‌عرض + ۳ ستون</option>
+                <option value="hero2">اول تمام‌عرض + ۲ ستون</option>
+                <option value="grid2">۲ ستونه</option>
+                <option value="grid3">۳ ستونه</option>
+              </select>
+            </div>
+          </div>
+          <div class="grid3">
+            <div class="field">
+              <label>قاب پیام</label>
+              <select id="bs-frame" class="sel">
+                <option value="minimal">ساده</option>
+                <option value="double">دوتایی</option>
+                <option value="boxed">جعبه‌ای</option>
+                <option value="blockquote">نقل‌قول</option>
+                <option value="expandable">بازشونده</option>
+                <option value="dotted">نقطه‌چین</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>بولت</label>
+              <select id="bs-bul" class="sel">
+                <option value="▪">▪</option><option value="◈">◈</option><option value="✦">✦</option><option value="▸">▸</option><option value="•">•</option><option value="🔹">🔹</option><option value="⚡️">⚡️</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>هدر</label>
+              <select id="bs-hic" class="sel">
+                <option value="◆">◆</option><option value="🚀">🚀</option><option value="💎">💎</option><option value="✨">✨</option><option value="🛡️">🛡️</option>
+              </select>
+            </div>
+          </div>
+          <div class="grid2" style="margin-bottom:10px;">
+            <label class="row between" style="margin:0;cursor:pointer;"><span>دکمه‌های رنگی</span><input type="checkbox" id="bs-col"></label>
+            <label class="row between" style="margin:0;cursor:pointer;"><span>انیمیشن تایپ</span><input type="checkbox" id="bs-typ"></label>
+          </div>
+          <button type="button" class="btn pri full" onclick="saveBotSettings()">ذخیره ظاهر ربات</button>
+        </div>
+
+        <div class="card">
+          <div class="card-h">
+            <div class="card-t">مدیریت سریع دکمه‌ها</div>
+            <div style="display:flex;gap:5px;">
+              <button type="button" class="btn sm pri" id="wa-bt-adm" onclick="waSetBtnSc('admin')">ادمین</button>
+              <button type="button" class="btn sm" id="wa-bt-cl" onclick="waSetBtnSc('client')">کلاینت</button>
+            </div>
+          </div>
+          <div id="wa-btns-list"></div>
+          <button type="button" class="btn pri full" style="margin-top:10px;" onclick="saveBotSettings()">ذخیره چیدمان دکمه‌ها</button>
+        </div>
+      </div>
+
+      <!-- Sub 3: Config Creation (Admin & Client Separate) -->
+      <div id="bs-cfg" class="hidden">
+        <div class="card">
+          <div class="card-h"><div class="card-t">روش ساخت کانفیگ ادمین (فروشنده)</div></div>
+          <div class="grid2">
+            <div class="field">
+              <label>حالت ساخت</label>
+              <select id="bs-ab-mode" class="sel">
+                <option value="ask_or_auto">پرسش + دکمه خودکار</option>
+                <option value="auto">خودکار کامل</option>
+                <option value="ask">همیشه نام دلخواه</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>الگوی خودکار</label>
+              <select id="bs-ab-pat" class="sel">
+                <option value="prefix_rand">پیشوند + رندوم</option>
+                <option value="prefix_seq">پیشوند + شمارنده</option>
+                <option value="admin_seq">نام فروشنده + شمارنده</option>
+                <option value="admin_rand">نام فروشنده + رندوم</option>
+                <option value="prefix_uid_rand">پیشوند + آیدی + رندوم</option>
+                <option value="custom_tpl">قالب دلخواه</option>
+              </select>
+            </div>
+          </div>
+          <div class="grid3">
+            <div class="field"><label>پیشوند</label><input id="bs-ab-pfx" class="inp mono"></div>
+            <div class="field"><label>پسوند</label><input id="bs-ab-sfx" class="inp mono"></div>
+            <div class="field"><label>جداکننده</label><select id="bs-ab-sep" class="sel mono"><option value="_">_</option><option value="-">-</option><option value="">بدون</option></select></div>
+          </div>
+          <div class="field"><label>قالب سفارشی ادمین</label><input id="bs-ab-tpl" class="inp mono" placeholder="{prefix}_{admin}_{rand}"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-h"><div class="card-t">روش ساخت کانفیگ کلاینت (خریدار)</div></div>
+          <div class="grid2">
+            <div class="field">
+              <label>حالت ساخت</label>
+              <select id="bs-cl-mode" class="sel">
+                <option value="auto">خودکار</option>
+                <option value="ask_or_auto">پرسش + دکمه خودکار</option>
+                <option value="ask">همیشه نام دلخواه</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>الگوی خودکار</label>
+              <select id="bs-cl-pat" class="sel">
+                <option value="prefix_uid_rand">پیشوند + آیدی + رندوم</option>
+                <option value="prefix_rand">پیشوند + رندوم</option>
+                <option value="prefix_seq">پیشوند + شمارنده</option>
+                <option value="tg_user_seq">یوزرنیم + شمارنده</option>
+                <option value="custom_user">پیشوند + دلخواه</option>
+                <option value="custom_user_rand">پیشوند + دلخواه + رندوم</option>
+                <option value="custom_tpl">قالب دلخواه</option>
+              </select>
+            </div>
+          </div>
+          <div class="grid3">
+            <div class="field"><label>پیشوند</label><input id="bs-cl-pfx" class="inp mono"></div>
+            <div class="field"><label>پسوند</label><input id="bs-cl-sfx" class="inp mono"></div>
+            <div class="field"><label>جداکننده</label><select id="bs-cl-sep" class="sel mono"><option value="_">_</option><option value="-">-</option><option value="">بدون</option></select></div>
+          </div>
+          <div class="field"><label>قالب سفارشی کلاینت</label><input id="bs-cl-tpl" class="inp mono" placeholder="{prefix}_{user}_{rand}"></div>
+          <div class="grid2">
+            <div class="field">
+              <label>نوع تحویل</label>
+              <select id="bs-deliv" class="sel">
+                <option value="sub_only">فقط لینک ساب</option>
+                <option value="configs_only">فقط کانفیگ تکی</option>
+                <option value="both">هر دو</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>ریست ترافیک</label>
+              <select id="bs-rst" class="sel">
+                <option value="never">ندارد</option>
+                <option value="daily">روزانه</option>
+                <option value="weekly">هفتگی</option>
+                <option value="monthly">ماهانه</option>
+              </select>
+            </div>
+          </div>
+          <button type="button" class="btn pri full" onclick="saveBotSettings()">ذخیره روش ساخت کانفیگ</button>
+        </div>
+      </div>
+
+      <!-- Sub 4: Pricing -->
+      <div id="bs-prc" class="hidden">
+        <div class="card">
+          <div class="card-h"><div class="card-t">قیمت‌گذاری سرویس دلخواه</div></div>
+          <div class="grid2" style="margin-bottom:8px;">
+            <label class="row between" style="margin:0;cursor:pointer;"><span>حجم دلخواه</span><input type="checkbox" id="bs-agb"></label>
+            <label class="row between" style="margin:0;cursor:pointer;"><span>مدت دلخواه</span><input type="checkbox" id="bs-aday"></label>
+          </div>
+          <div class="grid2">
+            <div class="field"><label>قیمت هر GB (تومان)</label><input id="bs-pgb" type="number" class="inp mono"></div>
+            <div class="field"><label>قیمت هر روز (تومان)</label><input id="bs-pday" type="number" class="inp mono"></div>
+          </div>
+          <button type="button" class="btn pri full" onclick="saveBotSettings()">ذخیره قیمت‌گذاری</button>
+          <a class="btn full" style="margin-top:8px;" href="/miniapp">مدیریت کامل پلن‌ها و فروشنده‌ها در مینی‌اپ</a>
+        </div>
+      </div>
+    </section>
+
     <section id="v-finance" class="view">
       <div class="card">
         <div class="card-h">
@@ -395,6 +616,7 @@ button, input, select { font-family: inherit; color: inherit; }
       <div class="card">
         <div class="card-h"><div class="card-t">مدیریت و خروج</div></div>
         <div style="display:flex;flex-direction:column;gap:8px;">
+          <a class="btn pri full" href="/miniapp">مینی‌اپ مدیریت ربات‌ها</a>
           <a class="btn full" href="/?desktop=1">باز کردن نمای کامل دسکتاپ</a>
           <button type="button" class="btn bad full" onclick="logout()">خروج از حساب کاربری</button>
         </div>
@@ -410,6 +632,10 @@ button, input, select { font-family: inherit; color: inherit; }
     <button type="button" class="bnav" data-v="clients" onclick="go('clients')">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
       <span>کاربران</span>
+    </button>
+    <button type="button" class="bnav" data-v="bot" onclick="go('bot')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+      <span>ربات</span>
     </button>
     <button type="button" class="bnav" data-v="finance" onclick="go('finance')">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
@@ -559,6 +785,7 @@ function go(tab) {
 function refreshCurrent() {
   if (CUR_TAB === 'home') loadHome();
   else if (CUR_TAB === 'clients') loadServersDropdown();
+  else if (CUR_TAB === 'bot') loadBotSettings();
   else if (CUR_TAB === 'finance') loadFinance();
   else if (CUR_TAB === 'servers') loadServers();
 }
@@ -589,7 +816,7 @@ async function loadHome() {
   const r = await api('/api/overview');
   if (!r.ok) return;
   const s = r.stats || {};
-  $('top-sub').textContent = 'v' + (r.version || '0.7.2.1');
+  $('top-sub').textContent = 'v' + (r.version || '0.7.2.2');
   $('k-srvs').textContent = `${s.servers_online || 0} / ${s.servers_total || 0}`;
   $('k-ords').textContent = fmt(s.orders_active);
   $('k-usrs').textContent = fmt(s.users_total);
@@ -794,6 +1021,181 @@ async function startApp() {
   showApp();
   await loadBots();
   refreshCurrent();
+}
+
+
+let WA_ST = null;
+let WA_ADM_BTNS = [];
+let WA_CL_BTNS = [];
+let WA_BTN_SC = 'admin';
+
+function setBotSub(k) {
+  document.querySelectorAll('#bt-seg button').forEach(b => b.classList.toggle('active', b.dataset.bs === k));
+  ['conn', 'ui', 'cfg', 'prc'].forEach(id => {
+    const el = $('bs-' + id);
+    if (el) el.classList.toggle('hidden', id !== k);
+  });
+}
+
+function waSetBtnSc(sc) {
+  WA_BTN_SC = sc;
+  $('wa-bt-adm').classList.toggle('pri', sc === 'admin');
+  $('wa-bt-cl').classList.toggle('pri', sc === 'client');
+  renderWaBtns();
+}
+
+function renderWaBtns() {
+  const arr = WA_BTN_SC === 'admin' ? WA_ADM_BTNS : WA_CL_BTNS;
+  const box = $('wa-btns-list');
+  if (!box) return;
+  box.innerHTML = arr.map((b, i) => `
+    <div class="row">
+      <div class="between" style="margin-bottom:6px;">
+        <div style="display:flex;gap:6px;flex:1;min-width:0;">
+          <input class="inp" style="width:46px;height:34px;text-align:center;padding:0;" value="${esc(b.icon || '')}" oninput="waUpdBtn(${i},'icon',this.value)">
+          <input class="inp" style="height:34px;" value="${esc(b.label || '')}" oninput="waUpdBtn(${i},'label',this.value)">
+        </div>
+        <div style="display:flex;gap:4px;">
+          <button type="button" class="btn sm" onclick="waMoveBtn(${i},-1)">↑</button>
+          <button type="button" class="btn sm" onclick="waMoveBtn(${i},1)">↓</button>
+        </div>
+      </div>
+      <div class="between" style="font-size:11.5px;">
+        <label style="display:inline-flex;align-items:center;gap:5px;"><input type="checkbox" ${b.enabled !== false ? 'checked' : ''} onchange="waUpdBtn(${i},'enabled',this.checked)"> فعال</label>
+        <label style="display:inline-flex;align-items:center;gap:5px;"><input type="checkbox" ${b.full_width ? 'checked' : ''} onchange="waUpdBtn(${i},'full_width',this.checked)"> تمام‌عرض</label>
+        <select class="sel" style="width:94px;height:30px;font-size:11px;padding:0 6px;" onchange="waUpdBtn(${i},'color',this.value)">
+          <option value="" ${!b.color ? 'selected' : ''}>عادی</option>
+          <option value="primary" ${b.color === 'primary' ? 'selected' : ''}>آبی</option>
+          <option value="success" ${b.color === 'success' ? 'selected' : ''}>سبز</option>
+          <option value="danger" ${b.color === 'danger' ? 'selected' : ''}>قرمز</option>
+        </select>
+      </div>
+    </div>`).join('') || '<div class="empty">دکمه‌ای ثبت نشده است</div>';
+}
+
+function waUpdBtn(i, k, v) {
+  const arr = WA_BTN_SC === 'admin' ? WA_ADM_BTNS : WA_CL_BTNS;
+  if (arr[i]) arr[i][k] = v;
+}
+function waMoveBtn(i, dir) {
+  const arr = WA_BTN_SC === 'admin' ? WA_ADM_BTNS : WA_CL_BTNS;
+  const ni = i + dir;
+  if (ni < 0 || ni >= arr.length) return;
+  const tmp = arr[i]; arr[i] = arr[ni]; arr[ni] = tmp;
+  renderWaBtns();
+}
+
+async function loadBotSettings() {
+  const r = await api('/api/settings');
+  if (!r.ok || !r.settings) return;
+  const s = r.settings;
+  WA_ST = s;
+  WA_ADM_BTNS = Array.isArray(s.admin_bot_buttons) ? s.admin_bot_buttons.map(x => Object.assign({}, x)) : [];
+  WA_CL_BTNS = Array.isArray(s.menu_buttons) ? s.menu_buttons.map(x => Object.assign({}, x)) : [];
+  $('bs-brand').value = s.brand_name || '';
+  $('bs-sup').value = s.support_user || '';
+  $('bs-tok').value = s.bot_token || '';
+  $('bs-mini').value = s.miniapp_url || '';
+  $('bs-en').checked = !!s.bot_enabled;
+  $('bs-ab-auto').checked = s.admin_bot_auto_open !== false;
+  $('bs-maint').checked = !!s.maintenance_mode;
+  $('bs-fj').checked = !!s.force_join_enabled;
+  $('bs-tr').checked = !!s.trial_enabled;
+  $('bs-ref').checked = !!s.referral_enabled;
+  $('bs-wh').checked = !!s.wheel_enabled;
+  $('bs-qa').checked = s.quick_app_enabled !== false;
+  $('bs-fj-ch').value = s.force_join_channel || '';
+  $('bs-wel').value = s.welcome_text || '';
+  $('bs-ab-wel').value = s.admin_bot_welcome || '';
+
+  $('bs-mmode').value = s.menu_mode || 'reply';
+  $('bs-mlay').value = s.menu_layout || 'hero3';
+  $('bs-frame').value = s.msg_frame_style || 'minimal';
+  $('bs-bul').value = s.msg_bullet || '▪';
+  $('bs-hic').value = s.msg_header_icon || '◆';
+  $('bs-col').checked = s.colored_buttons !== false;
+  $('bs-typ').checked = s.typing_anim !== false;
+
+  $('bs-ab-mode').value = s.admin_create_mode || 'ask_or_auto';
+  $('bs-ab-pat').value = s.admin_username_pattern || 'prefix_rand';
+  $('bs-ab-pfx').value = s.admin_username_prefix || 'adm';
+  $('bs-ab-sfx').value = s.admin_username_suffix || '';
+  $('bs-ab-sep').value = (s.admin_username_sep !== undefined && s.admin_username_sep !== null) ? s.admin_username_sep : '_';
+  $('bs-ab-tpl').value = s.admin_username_template || '{prefix}_{admin}_{rand}';
+
+  $('bs-cl-mode').value = s.client_create_mode || 'auto';
+  $('bs-cl-pat').value = s.username_pattern || 'prefix_uid_rand';
+  $('bs-cl-pfx').value = s.username_prefix || 'mb';
+  $('bs-cl-sfx').value = s.username_suffix || '';
+  $('bs-cl-sep').value = (s.username_sep !== undefined && s.username_sep !== null) ? s.username_sep : '_';
+  $('bs-cl-tpl').value = s.username_template || '{prefix}_{user}_{rand}';
+  $('bs-deliv').value = s.config_delivery_mode || 'sub_only';
+  $('bs-rst').value = s.traffic_reset_policy || 'never';
+
+  $('bs-agb').checked = !!s.allow_custom_volume;
+  $('bs-aday').checked = !!s.allow_custom_duration;
+  $('bs-pgb').value = s.price_per_gb_irr || 5000;
+  $('bs-pday').value = s.price_per_day_irr || 2000;
+  renderWaBtns();
+}
+
+async function saveBotSettings() {
+  const payload = {
+    brand_name: $('bs-brand').value.trim() || 'MBot',
+    support_user: $('bs-sup').value.trim(),
+    bot_token: $('bs-tok').value.trim(),
+    miniapp_url: $('bs-mini').value.trim(),
+    bot_enabled: $('bs-en').checked,
+    admin_bot_auto_open: $('bs-ab-auto').checked,
+    maintenance_mode: $('bs-maint').checked,
+    force_join_enabled: $('bs-fj').checked,
+    force_join_channel: $('bs-fj-ch').value.trim(),
+    trial_enabled: $('bs-tr').checked,
+    referral_enabled: $('bs-ref').checked,
+    wheel_enabled: $('bs-wh').checked,
+    quick_app_enabled: $('bs-qa').checked,
+    welcome_text: $('bs-wel').value,
+    admin_bot_welcome: $('bs-ab-wel').value,
+
+    menu_mode: $('bs-mmode').value,
+    menu_layout: $('bs-mlay').value,
+    msg_frame_style: $('bs-frame').value,
+    msg_bullet: $('bs-bul').value,
+    msg_header_icon: $('bs-hic').value,
+    colored_buttons: $('bs-col').checked,
+    typing_anim: $('bs-typ').checked,
+    admin_bot_buttons: WA_ADM_BTNS.filter(x => (x.label || '').trim()),
+    menu_buttons: WA_CL_BTNS.filter(x => (x.label || '').trim()),
+
+    admin_create_mode: $('bs-ab-mode').value,
+    admin_username_pattern: $('bs-ab-pat').value,
+    admin_username_prefix: $('bs-ab-pfx').value.trim() || 'adm',
+    admin_username_suffix: $('bs-ab-sfx').value.trim(),
+    admin_username_sep: $('bs-ab-sep').value,
+    admin_username_template: $('bs-ab-tpl').value.trim() || '{prefix}_{admin}_{rand}',
+
+    client_create_mode: $('bs-cl-mode').value,
+    username_pattern: $('bs-cl-pat').value,
+    username_prefix: $('bs-cl-pfx').value.trim() || 'mb',
+    username_suffix: $('bs-cl-sfx').value.trim(),
+    username_sep: $('bs-cl-sep').value,
+    username_template: $('bs-cl-tpl').value.trim() || '{prefix}_{user}_{rand}',
+    config_delivery_mode: $('bs-deliv').value,
+    traffic_reset_policy: $('bs-rst').value,
+
+    allow_custom_volume: $('bs-agb').checked,
+    allow_custom_duration: $('bs-aday').checked,
+    price_per_gb_irr: parseInt($('bs-pgb').value || '0', 10) || 0,
+    price_per_day_irr: parseInt($('bs-pday').value || '0', 10) || 0
+  };
+  const r = await api('/api/settings', 'POST', payload);
+  toast(r.ok ? 'تنظیمات ربات ذخیره شد ✓' : (r.error || 'خطا در ذخیره'));
+}
+
+async function testBotConn() {
+  toast('در حال تست اتصال ربات...');
+  const r = await api('/api/bot/test', 'POST', { bot_token: $('bs-tok').value.trim() });
+  toast(r.ok ? ('متصل ✓ @' + (r.bot_username || 'bot')) : (r.error || 'خطای اتصال'));
 }
 
 async function boot() {

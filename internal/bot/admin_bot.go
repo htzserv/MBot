@@ -36,12 +36,15 @@ type adminClientTarget struct {
 }
 
 type adminWizard struct {
-	Step          string // "adm_search" | "adm_clone_link" | "adm_new_name" | "adm_new_gb" | "adm_new_days" | "adm_add_vol" | "adm_add_days"
+	Step          string // "adm_search" | "adm_clone_link" | "adm_new_name" | "adm_new_gb" | "adm_new_days" | "adm_add_vol" | "adm_add_days" | "adm_set_val"
 	ServerID      int64
 	SuggestedName string
 	Name          string
 	GB            int
 	Days          int
+	SetScope      string
+	SetKey        string
+	SetIdx        int
 	MenuMsgID     int64
 	CreatedAt     time.Time
 }
@@ -168,6 +171,7 @@ func (b *Bot) matchAdminBotButton(text string, u *db.User, op *db.AdminBotOperat
 		"ab_payments": "Payments & Receipts",
 		"ab_mystats":  "My 7-Day Report",
 		"ab_stats":    "Servers Status",
+		"ab_settings": "Bot Settings",
 		"ab_backup":   "Instant Backup (.zip)",
 		"ab_lang":     "Language / تغییر زبان",
 	}
@@ -189,6 +193,8 @@ func (b *Bot) matchAdminBotButton(text string, u *db.User, op *db.AdminBotOperat
 			return "ab:mystats"
 		case "ab_stats":
 			return "ab:stats"
+		case "ab_settings":
+			return "ab:set"
 		case "ab_backup":
 			return "mb:adm:backup"
 		case "ab_lang":
@@ -342,6 +348,7 @@ func (b *Bot) showAdminBotHome(token string, u *db.User, msgID int64, op *db.Adm
 		"ab_payments": "Payments & Receipts",
 		"ab_mystats":  "My 7-Day Report",
 		"ab_stats":    "Servers Status",
+		"ab_settings": "Bot Settings",
 		"ab_backup":   "Instant Backup (.zip)",
 		"ab_lang":     "Language / تغییر زبان",
 	}
@@ -405,6 +412,8 @@ func (b *Bot) showAdminBotHome(token string, u *db.User, msgID int64, op *db.Adm
 			cb = "ab:mystats"
 		case "ab_stats":
 			cb = "ab:stats"
+		case "ab_settings":
+			cb = "ab:set"
 		case "ab_backup":
 			if !op.SuperAdmin {
 				continue
@@ -474,6 +483,9 @@ func (b *Bot) handleAdminBotCallback(token string, u *db.User, msgID int64, data
 	switch {
 	case data == "ab:home":
 		b.showAdminBotHome(token, u, msgID, op, st)
+
+	case data == "ab:set" || strings.HasPrefix(data, "ab:set:"):
+		b.handleAdminSettingsCallback(token, u, msgID, data, op, st)
 
 	case data == "ab:miniapp":
 		mu := b.resolveMiniAppURL(st)
@@ -749,6 +761,9 @@ func (b *Bot) handleAdminWizardInput(token string, u *db.User, userMsgID int64, 
 			return
 		}
 		b.adminActionAddDays(token, uid, w.MenuMsgID, days, op, st)
+
+	case "adm_set_val":
+		b.handleAdminSettingsWizardInput(token, u, w, text, op, st)
 
 	default:
 		b.setAdminWiz(uid, nil)

@@ -1270,6 +1270,7 @@ func DefaultAdminBotButtons() []MenuButton {
 		{ID: "ab_payments", Label: "تراکنش‌ها و فیش‌ها", Icon: "💳", Action: "ab_payments", Enabled: true},
 		{ID: "ab_mystats", Label: "عملکرد ۷ روزه من", Icon: "📈", Action: "ab_mystats", Enabled: true},
 		{ID: "ab_stats", Label: "وضعیت سرورها", Icon: "📊", Action: "ab_stats", Enabled: true},
+		{ID: "ab_settings", Label: "تنظیمات ربات‌ها", Icon: "⚙️", Action: "ab_settings", Color: "primary", Enabled: true},
 		{ID: "ab_backup", Label: "بکاپ فوری (.zip)", Icon: "💾", Action: "ab_backup", AdminOnly: true, Enabled: true},
 		{ID: "ab_lang", Label: "تغییر زبان / Language", Icon: "🌐", Action: "ab_lang", FullWidth: true, Enabled: true},
 	}
