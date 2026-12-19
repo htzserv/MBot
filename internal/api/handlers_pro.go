@@ -63,6 +63,13 @@ func (s *Server) handleDeleteGiftCard(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"ok": true})
 }
 
+func csvSafe(v string) string {
+	if len(v) > 0 && (v[0] == '=' || v[0] == '+' || v[0] == '-' || v[0] == '@' || v[0] == '\t' || v[0] == '\r') {
+		return "'" + v
+	}
+	return v
+}
+
 func (s *Server) handleExportOrdersCSV(w http.ResponseWriter, r *http.Request) {
 	botID := s.resolveBotID(r)
 	ords, err := s.store.ListOrders(botID, 0, 10000)
@@ -78,7 +85,7 @@ func (s *Server) handleExportOrdersCSV(w http.ResponseWriter, r *http.Request) {
 	_ = cw.Write([]string{"OrderCode", "UserID", "Username", "Product", "Kind", "AmountIRR", "Status", "ClientEmail", "SubURL", "CreatedAt"})
 	for _, o := range ords {
 		_ = cw.Write([]string{
-			o.OrderCode, strconv.FormatInt(o.UserID, 10), o.Username, o.ProductName, o.ProductKind,
+			o.OrderCode, strconv.FormatInt(o.UserID, 10), csvSafe(o.Username), csvSafe(o.ProductName), o.ProductKind,
 			strconv.FormatInt(o.AmountIRR, 10), o.Status, o.ClientEmail, o.SubURL,
 			time.Unix(o.CreatedAt, 0).Format("2006-01-02 15:04:05"),
 		})
@@ -104,7 +111,7 @@ func (s *Server) handleExportUsersCSV(w http.ResponseWriter, r *http.Request) {
 			blk = "yes"
 		}
 		_ = cw.Write([]string{
-			strconv.FormatInt(u.ID, 10), u.FullName, u.Username, u.GroupName,
+			strconv.FormatInt(u.ID, 10), csvSafe(u.FullName), csvSafe(u.Username), csvSafe(u.GroupName),
 			strconv.FormatInt(u.BalanceIRR, 10), strconv.Itoa(u.OrderCount), blk,
 			time.Unix(u.CreatedAt, 0).Format("2006-01-02 15:04:05"),
 		})

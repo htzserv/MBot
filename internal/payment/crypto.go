@@ -70,7 +70,9 @@ func VerifyNOWPaymentsIPN(rawBody []byte, sigHeader, ipnSecret string) bool {
 		return false
 	}
 	var m map[string]any
-	if err := json.Unmarshal(rawBody, &m); err != nil {
+	dec := json.NewDecoder(bytes.NewReader(rawBody))
+	dec.UseNumber()
+	if err := dec.Decode(&m); err != nil {
 		return false
 	}
 	canonical := canonicalSortedJSON(m)

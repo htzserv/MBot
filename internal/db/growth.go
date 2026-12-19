@@ -60,8 +60,9 @@ func (s *Store) ToggleCoupon(botID, id int64) (bool, error) {
 }
 
 func (s *Store) DeleteCoupon(botID, id int64) error {
-	_, _ = s.db.Exec("DELETE FROM coupon_uses WHERE coupon_id=?", id)
-	_, err := s.db.Exec("DELETE FROM coupons WHERE id=? AND bot_id=?", id, normBotID(botID))
+	bid := normBotID(botID)
+	_, _ = s.db.Exec("DELETE FROM coupon_uses WHERE coupon_id IN (SELECT id FROM coupons WHERE id=? AND bot_id=?)", id, bid)
+	_, err := s.db.Exec("DELETE FROM coupons WHERE id=? AND bot_id=?", id, bid)
 	return err
 }
 
@@ -109,7 +110,8 @@ func (s *Store) ConsumeCoupon(couponID, userID, orderID int64) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	_, err := s.db.Exec("UPDATE coupons SET used_count = used_count + 1 WHERE id=?", couponID)
+	res, err := s.db.Exec("UPDATE coupons SET used_count = used_count + 1 WHERE id=? AND (max_uses <= 0 OR used_count < max_uses)", couponID)
+	if err == nil { if n, _ := res.RowsAffected(); n == 0 { return errors.New("coupon usage limit reached") } }
 	if err != nil {
 		return err
 	}

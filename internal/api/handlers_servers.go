@@ -316,7 +316,7 @@ func (s *Server) handleUpdateServer(w http.ResponseWriter, r *http.Request) {
 	}
 	inbJSON := existing.InboundsJSON
 	if req.Inbounds != nil {
-		var selected []xui.InboundInfo
+		selected := make([]xui.InboundInfo, 0, len(req.Inbounds))
 		for _, it := range req.Inbounds {
 			if it.Selected {
 				selected = append(selected, it)

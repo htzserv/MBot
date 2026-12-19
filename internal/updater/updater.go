@@ -132,7 +132,8 @@ func CheckGitHub(repo, ghToken, socksProxy string) ReleaseInfo {
 		ViaProxy:       strings.TrimSpace(socksProxy) != "",
 	}
 	repo = strings.TrimSpace(repo)
-	if repo == "" || !strings.Contains(repo, "/") {
+	parts := strings.Split(repo, "/")
+	if len(parts) != 2 || strings.TrimSpace(parts[0]) == "" || strings.TrimSpace(parts[1]) == "" || strings.Contains(repo, "..") {
 		info.Error = "invalid GitHub repo (expected owner/repo)"
 		return info
 	}
@@ -202,10 +203,24 @@ func InstallFromGitHub(dlURL, shaURL, ghToken, socksProxy string) error {
 	if err != nil {
 		return errors.New("invalid download URL")
 	}
-	host := strings.ToLower(pu.Hostname())
-	if host != "github.com" && host != "objects.githubusercontent.com" && host != "release-assets.githubusercontent.com" && host != "api.github.com" {
-		return errors.New("download URL must be hosted on GitHub")
+	allowedHost := func(rawU string) (string, bool) {
+		pu2, err2 := url.Parse(strings.TrimSpace(rawU))
+		if err2 != nil || strings.ToLower(pu2.Scheme) != "https" {
+			return "", false
+		}
+		h := strings.ToLower(pu2.Hostname())
+		switch h {
+		case "github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com", "api.github.com":
+			return h, true
+		default:
+			return "", false
+		}
 	}
+	host, okHost := allowedHost(dlURL)
+	if !okHost {
+		return errors.New("download URL must be an HTTPS GitHub release URL")
+	}
+	_ = host
 	hc := netutil.MakeHTTPClient(120*time.Second, socksProxy, false)
 	dlTo := func(u string) ([]byte, error) {
 		req, err := http.NewRequest("GET", u, nil)
@@ -213,7 +228,7 @@ func InstallFromGitHub(dlURL, shaURL, ghToken, socksProxy string) error {
 			return nil, err
 		}
 		req.Header.Set("User-Agent", "MBot-Updater/"+version.Current)
-		if strings.TrimSpace(ghToken) != "" && (host == "github.com" || host == "api.github.com") {
+		uHost, _ := allowedHost(u); if strings.TrimSpace(ghToken) != "" && (uHost == "github.com" || uHost == "api.github.com") {
 			req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(ghToken))
 		}
 		resp, err := hc.Do(req)
@@ -231,16 +246,20 @@ func InstallFromGitHub(dlURL, shaURL, ghToken, socksProxy string) error {
 	if err != nil {
 		return err
 	}
-	if strings.TrimSpace(shaURL) != "" {
-		if sb, serr := dlTo(shaURL); serr == nil {
-			fields := strings.Fields(string(sb))
-			if len(fields) > 0 && len(fields[0]) == 64 {
-				sum := sha256.Sum256(data)
-				if !strings.EqualFold(hex.EncodeToString(sum[:]), fields[0]) {
-					return errors.New("SHA-256 verification failed")
-				}
-			}
-		}
+	if strings.TrimSpace(shaURL) == "" {
+		return errors.New("missing SHA-256 checksum URL for release verification")
+	}
+	sb, serr := dlTo(shaURL)
+	if serr != nil {
+		return fmt.Errorf("failed to download SHA-256 checksum: %w", serr)
+	}
+	fields := strings.Fields(string(sb))
+	if len(fields) == 0 || len(fields[0]) != 64 {
+		return errors.New("invalid SHA-256 checksum format")
+	}
+	sum := sha256.Sum256(data)
+	if !strings.EqualFold(hex.EncodeToString(sum[:]), fields[0]) {
+		return errors.New("SHA-256 verification failed")
 	}
 	return ApplyUploadedBytes(data)
 }

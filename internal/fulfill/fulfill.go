@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"html"
 	"io"
 	"regexp"
 	"strconv"
@@ -341,7 +342,7 @@ func (s *Service) ProvisionTrial(botID, userID int64) (*db.Order, error) {
 	subURL := subBase + "/" + created.SubID
 	ord := &db.Order{
 		BotID:         botID,
-		OrderCode:     fmt.Sprintf("TRL-%s", strings.ToUpper(randHex4())),
+		OrderCode:     fmt.Sprintf("TRL-%s%s", strings.ToUpper(randHex4()), strings.ToUpper(randHex4())),
 		UserID:        userID,
 		ProductID:     0,
 		ProductName:   fmt.Sprintf("تست رایگان (%dMB · %dh)", st.TrialTrafficMB, st.TrialHours),
@@ -709,7 +710,7 @@ func (s *Service) SettlePayment(payID int64, note string) (*db.Payment, error) {
 			}
 			s.notifyUser(pay.BotID, pay.UserID, fmt.Sprintf(
 				"! <b>پرداخت تایید شد اما تحویل خودکار با خطا مواجه شد</b>\nمبلغ به کیف پول شما برگشت داده شد. خطا: <code>%s</code>",
-				ferr.Error(),
+				html.EscapeString(ferr.Error()),
 			))
 			return pay, ferr
 		}

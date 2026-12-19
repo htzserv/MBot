@@ -138,11 +138,11 @@ func (s *Server) handleDeleteBot(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	s.bots.StopBot(id)
 	if err := s.store.DeleteSubBot(id); err != nil {
 		fail(w, 400, err.Error())
 		return
 	}
+	s.bots.StopBot(id)
 	writeJSON(w, 200, map[string]any{"ok": true, "message": "ربات و تمام داده‌های ایزوله آن حذف شدند."})
 }
 

@@ -364,6 +364,8 @@ func (s *Server) handleSSLDownload(w http.ResponseWriter, r *http.Request) {
 		dom = "mbot"
 	}
 	w.Header().Set("Content-Type", "application/zip")
-	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=ssl-%s.zip", dom))
+	safeDom := regexp.MustCompile(`[^a-zA-Z0-9.-]+`).ReplaceAllString(dom, "_")
+	if safeDom == "" { safeDom = "mbot" }
+	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=ssl-%s.zip", safeDom))
 	_, _ = w.Write(buf.Bytes())
 }

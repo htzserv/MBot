@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"io/fs"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -357,9 +358,6 @@ func (s *Server) verifyToken(tok string) (string, string, int64, bool) {
 func (s *Server) auth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		tok := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if tok == "" {
-			tok = r.URL.Query().Get("token")
-		}
 		user, role, assignedBotID, ok := s.verifyToken(tok)
 		if !ok {
 			writeJSON(w, http.StatusUnauthorized, map[string]any{"ok": false, "error": "unauthorized"})
@@ -432,18 +430,43 @@ func (s *Server) resolveBotID(r *http.Request) int64 {
 	return s.store.GetDefaultBotID()
 }
 
-func (s *Server) checkRateLimit(ip string) bool {
+func clientIPKey(r *http.Request) string {
+	if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
+		if first := strings.TrimSpace(strings.Split(xff, ",")[0]); first != "" {
+			if net.ParseIP(first) != nil {
+				return first
+			}
+		}
+	}
+	if host, _, err := net.SplitHostPort(strings.TrimSpace(r.RemoteAddr)); err == nil && host != "" {
+		return host
+	}
+	return strings.TrimSpace(r.RemoteAddr)
+}
+
+func (s *Server) checkRateLimit(remoteAddr string) bool {
+	ip := remoteAddr
+	if h, _, err := net.SplitHostPort(strings.TrimSpace(remoteAddr)); err == nil && h != "" {
+		ip = h
+	}
 	s.rlMu.Lock()
 	defer s.rlMu.Unlock()
 	now := time.Now()
-	var kept []time.Time
-	for _, t := range s.rl[ip] {
-		if now.Sub(t) < 15*time.Minute {
-			kept = append(kept, t)
+	for k, ts := range s.rl {
+		var kept []time.Time
+		for _, t := range ts {
+			if now.Sub(t) < 15*time.Minute {
+				kept = append(kept, t)
+			}
+		}
+		if len(kept) == 0 {
+			delete(s.rl, k)
+		} else if k != ip {
+			s.rl[k] = kept
 		}
 	}
+	kept := s.rl[ip]
 	if len(kept) >= 12 {
-		s.rl[ip] = kept
 		return false
 	}
 	s.rl[ip] = append(kept, now)
@@ -454,6 +477,10 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(code)
 	_ = json.NewEncoder(w).Encode(v)
+}
+
+func escapeHTML(s string) string {
+	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", "\"", "&quot;").Replace(s)
 }
 
 func fail(w http.ResponseWriter, code int, msg string) {
@@ -560,7 +587,7 @@ func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
-	if !s.checkRateLimit(r.RemoteAddr) {
+	if !s.checkRateLimit(clientIPKey(r)) {
 		fail(w, http.StatusTooManyRequests, "too many login attempts; wait 15 minutes")
 		return
 	}

@@ -2105,7 +2105,7 @@ func (s *Store) UpdatePaymentReceipt(id int64, note, status string) error {
 func (s *Store) ClaimPaymentPaid(id int64, adminNote string) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	res, err := s.db.Exec("UPDATE payments SET status='paid', admin_note=?, updated_at=? WHERE id=? AND status <> 'paid'", adminNote, time.Now().Unix(), id)
+	res, err := s.db.Exec("UPDATE payments SET status='paid', admin_note=?, updated_at=? WHERE id=? AND status IN ('pending','waiting')", adminNote, time.Now().Unix(), id)
 	if err != nil {
 		return false, err
 	}

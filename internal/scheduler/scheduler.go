@@ -2,6 +2,7 @@ package scheduler
 
 import (
 	"fmt"
+	"html"
 	"log"
 	"strconv"
 	"time"
@@ -77,7 +78,7 @@ func (r *Runner) tick() {
 				if st.AlertServerHealth && prev == "online" {
 					r.bots.NotifySuperAdmins(srv.BotID, fmt.Sprintf(
 						"○ <b>هشدار قطع سرور 3X-UI:</b> %s\n▪ آدرس: <code>%s</code>\n▪ خطا: <code>%s</code>",
-						srv.Name, srv.PanelURL, perr.Error(),
+						html.EscapeString(srv.Name), html.EscapeString(srv.PanelURL), html.EscapeString(perr.Error()),
 					))
 				}
 			} else {
@@ -85,7 +86,7 @@ func (r *Runner) tick() {
 				if st.AlertServerHealth && prev == "offline" {
 					r.bots.NotifySuperAdmins(srv.BotID, fmt.Sprintf(
 						"● <b>سرور 3X-UI مجدداً آنلاین شد:</b> %s\n▪ آدرس: <code>%s</code>",
-						srv.Name, srv.PanelURL,
+						html.EscapeString(srv.Name), html.EscapeString(srv.PanelURL),
 					))
 				}
 			}
@@ -105,7 +106,7 @@ func (r *Runner) tick() {
 			}
 			r.bots.SendMessage(o.BotID, o.UserID, fmt.Sprintf(
 				"! <b>یادآوری تمدید سرویس</b>\n────────────────────\n▪ سرویس <b>%s</b> (کد <code>%s</code>) حدود <b>%d ساعت</b> دیگر منقضی می‌شود.\nبرای تمدید فوری، از منوی «سرویس‌های من» روی سفارش بزنید.",
-				o.ProductName, o.OrderCode, hrsLeft,
+				html.EscapeString(o.ProductName), html.EscapeString(o.OrderCode), hrsLeft,
 			))
 			_ = r.store.MarkOrderExpiryNotified(o.ID)
 		}

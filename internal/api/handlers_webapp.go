@@ -1,6 +1,8 @@
 package api
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -91,7 +93,9 @@ func (s *Server) handleWebAppCreateClient(w http.ResponseWriter, r *http.Request
 		subBase = strings.TrimRight(srv.PanelURL, "/") + "/sub"
 	}
 	subURL := subBase + "/" + created.SubID
-	ordCode := fmt.Sprintf("WA-%d", time.Now().Unix()%1000000)
+	rb := make([]byte, 3)
+	_, _ = rand.Read(rb)
+	ordCode := fmt.Sprintf("WA-%d-%s", time.Now().Unix()%1000000, strings.ToUpper(hex.EncodeToString(rb)))
 	oid, _ := s.store.CreateOrder(&db.Order{
 		BotID:         botID,
 		OrderCode:     ordCode,

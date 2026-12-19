@@ -116,16 +116,43 @@ func (s *Store) RedeemGiftCard(botID, userID int64, code string) (int64, int64, 
 		s.mu.Unlock()
 		return 0, 0, errors.New("این کارت هدیه قبلاً استفاده شده است")
 	}
-	res, err := s.db.Exec("UPDATE gift_cards SET used=1, used_by=?, used_at=? WHERE id=? AND used=0", userID, time.Now().Unix(), id)
-	s.mu.Unlock()
+	tx, err := s.db.Begin()
 	if err != nil {
+		s.mu.Unlock()
+		return 0, 0, err
+	}
+	res, err := tx.Exec("UPDATE gift_cards SET used=1, used_by=?, used_at=? WHERE id=? AND used=0", userID, time.Now().Unix(), id)
+	if err != nil {
+		_ = tx.Rollback()
+		s.mu.Unlock()
 		return 0, 0, err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
+		_ = tx.Rollback()
+		s.mu.Unlock()
 		return 0, 0, errors.New("این کارت هدیه قبلاً استفاده شده است")
 	}
-	newBal, err := s.AdjustUserBalance(botID, userID, amt)
-	return amt, newBal, err
+	var bal int64
+	if err := tx.QueryRow("SELECT balance_irr FROM users WHERE bot_id=? AND id=?", botID, userID).Scan(&bal); err != nil {
+		_ = tx.Rollback()
+		s.mu.Unlock()
+		return 0, 0, err
+	}
+	nextBal := bal + amt
+	if nextBal < 0 {
+		nextBal = 0
+	}
+	if _, err := tx.Exec("UPDATE users SET balance_irr=? WHERE bot_id=? AND id=?", nextBal, botID, userID); err != nil {
+		_ = tx.Rollback()
+		s.mu.Unlock()
+		return 0, 0, err
+	}
+	if err := tx.Commit(); err != nil {
+		s.mu.Unlock()
+		return 0, 0, err
+	}
+	s.mu.Unlock()
+	return amt, nextBal, nil
 }
 
 // ── Analytics (Last 7 Days Revenue, Orders, New Users, Payment Methods & Top Products) ──

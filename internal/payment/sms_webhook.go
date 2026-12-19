@@ -24,8 +24,10 @@ func ParseBankSMSDepositToman(text string) (int64, bool) {
 	norm := persianDigits.Replace(text)
 	low := strings.ToLower(norm)
 	// Ignore withdrawal / debit alerts
-	if strings.Contains(low, "برداشت") && !strings.Contains(low, "واریز") {
-		return 0, false
+	for _, kw := range []string{"برداشت", "خرید", "کسر", "انتقال از", "پرداخت قبض", "debit", "withdraw"} {
+		if strings.Contains(low, kw) && !strings.Contains(low, "واریز") && !strings.Contains(low, "بستانکار") {
+			return 0, false
+		}
 	}
 	var numStr string
 	if m := smsDepositAmtRe.FindStringSubmatch(norm); len(m) == 2 {

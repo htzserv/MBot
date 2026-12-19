@@ -319,7 +319,7 @@ func (s *Server) handleCreateAdminBotOp(w http.ResponseWriter, r *http.Request) 
 		}
 		s.bots.SendMessage(targetBot, op.TelegramID, fmt.Sprintf(
 			"⚙️ <b>دسترسی ربات ادمین (%s) برای شما فعال شد!</b>\n────────────────────\nبرای باز کردن منوی اختصاصی مدیریت، دستور <code>/start</code> یا <code>/admin</code> را ارسال کنید.",
-			pName,
+			escapeHTML(pName),
 		))
 	}
 	writeJSON(w, 200, map[string]any{

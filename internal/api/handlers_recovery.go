@@ -2,6 +2,7 @@ package api
 
 import (
 	"crypto/rand"
+	"crypto/subtle"
 	"crypto/tls"
 	"fmt"
 	"math/big"
@@ -22,12 +23,12 @@ var (
 	otpStore = map[string]recoveryOTP{}
 )
 
-func gen6DigitOTP() string {
+func gen6DigitOTP() (string, error) {
 	n, err := rand.Int(rand.Reader, big.NewInt(900000))
 	if err != nil {
-		return "482910"
+		return "", err
 	}
-	return fmt.Sprintf("%06d", n.Int64()+100000)
+	return fmt.Sprintf("%06d", n.Int64()+100000), nil
 }
 
 func maskEmail(em string) string {
@@ -53,8 +54,9 @@ func sendSMTPEmail(host string, port int, user, pass, from, to, subject, body st
 		from = user
 	}
 	addr := fmt.Sprintf("%s:%d", strings.TrimSpace(host), port)
+	sanitizeHdr := func(v string) string { return strings.NewReplacer("\r", "", "\n", "").Replace(strings.TrimSpace(v)) }
 	msg := []byte(fmt.Sprintf("From: %s\r\nTo: %s\r\nSubject: %s\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n%s\r\n",
-		from, to, subject, body))
+		sanitizeHdr(from), sanitizeHdr(to), sanitizeHdr(subject), body))
 	var auth smtp.Auth
 	if strings.TrimSpace(user) != "" {
 		auth = smtp.PlainAuth("", strings.TrimSpace(user), pass, strings.TrimSpace(host))
@@ -144,10 +146,11 @@ func (s *Server) handleForgotSendOTP(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusNotFound, "حساب کاربری یافت نشد")
 		return
 	}
-	code := gen6DigitOTP()
-	otpMu.Lock()
-	otpStore[strings.ToLower(adm.Username)] = recoveryOTP{Code: code, ExpiresAt: time.Now().Add(10 * time.Minute)}
-	otpMu.Unlock()
+	code, gerr := gen6DigitOTP()
+	if gerr != nil {
+		fail(w, 500, "خطا در تولید کد تایید")
+		return
+	}
 
 	switch strings.ToLower(strings.TrimSpace(req.Channel)) {
 	case "telegram":
@@ -160,9 +163,12 @@ func (s *Server) handleForgotSendOTP(w http.ResponseWriter, r *http.Request) {
 			fail(w, 400, "ربات مستر برای ارسال کد تلگرام فعال نیست")
 			return
 		}
+		otpMu.Lock()
+		otpStore[strings.ToLower(adm.Username)] = recoveryOTP{Code: code, ExpiresAt: time.Now().Add(10 * time.Minute)}
+		otpMu.Unlock()
 		s.bots.SendMessage(1, adm.RecoveryTGID, fmt.Sprintf(
 			"🔐 <b>کد بازیابی رمز عبور پنل MBot</b>\n────────────────────\n▪ نام کاربری: <code>%s</code>\n▪ کد تایید (معتبر تا ۱۰ دقیقه): <code>%s</code>",
-			adm.Username, code,
+			escapeHTML(adm.Username), code,
 		))
 		writeJSON(w, 200, map[string]any{"ok": true, "message": "کد ۶ رقمی بازیابی به تلگرام شما ارسال شد."})
 
@@ -173,6 +179,9 @@ func (s *Server) handleForgotSendOTP(w http.ResponseWriter, r *http.Request) {
 		}
 		st := s.store.GetBotSettings(1)
 		body := fmt.Sprintf("MBot Password Recovery\n\nUsername: %s\nVerification Code (valid 10 minutes): %s\n", adm.Username, code)
+		otpMu.Lock()
+		otpStore[strings.ToLower(adm.Username)] = recoveryOTP{Code: code, ExpiresAt: time.Now().Add(10 * time.Minute)}
+		otpMu.Unlock()
 		if err := sendSMTPEmail(st.SMTPHost, st.SMTPPort, st.SMTPUser, st.SMTPPass, st.SMTPFrom, adm.RecoveryEmail, "MBot Password Recovery Code", body); err != nil {
 			fail(w, http.StatusBadGateway, "ارسال ایمیل ناموفق بود: "+err.Error())
 			return
@@ -221,7 +230,8 @@ func (s *Server) handleForgotReset(w http.ResponseWriter, r *http.Request) {
 		key := strings.ToLower(adm.Username)
 		otpMu.Lock()
 		rec, ok := otpStore[key]
-		if ok && time.Now().Before(rec.ExpiresAt) && strings.TrimSpace(req.OTPCode) == rec.Code {
+		gotCode := []byte(strings.TrimSpace(req.OTPCode))
+		if ok && time.Now().Before(rec.ExpiresAt) && len(gotCode) == len(rec.Code) && subtle.ConstantTimeCompare(gotCode, []byte(rec.Code)) == 1 {
 			delete(otpStore, key)
 			otpMu.Unlock()
 		} else {
@@ -263,7 +273,7 @@ func (s *Server) handleGetAccountRecovery(w http.ResponseWriter, r *http.Request
 		resp["smtp_host"] = st.SMTPHost
 		resp["smtp_port"] = st.SMTPPort
 		resp["smtp_user"] = st.SMTPUser
-		resp["smtp_pass"] = st.SMTPPass
+		resp["has_smtp_pass"] = st.SMTPPass != ""
 		resp["smtp_from"] = st.SMTPFrom
 	}
 	writeJSON(w, 200, resp)

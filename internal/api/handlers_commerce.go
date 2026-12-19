@@ -81,7 +81,11 @@ func (s *Server) handleAdjustBalance(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Delta int64 `json:"delta"`
 	}
-	if !readJSON(w, r, &req) || req.Delta == 0 {
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if req.Delta == 0 {
+		fail(w, 400, "delta must be non-zero")
 		return
 	}
 	bal, err := s.store.AdjustUserBalance(s.resolveBotID(r), id, req.Delta)
@@ -141,7 +145,7 @@ func (s *Server) handleManualDeliverOrder(w http.ResponseWriter, r *http.Request
 		return
 	}
 	_ = s.store.UpdateOrderDelivery(id, "delivered", ord.ClientEmail, ord.ClientUUID, ord.SubID, ord.SubURL, data, ord.ExpiresAt)
-	s.bots.SendMessage(ord.BotID, ord.UserID, fmt.Sprintf("✓ <b>سفارش %s تحویل داده شد</b>\n────────────────────\n<pre>%s</pre>", ord.OrderCode, data))
+	s.bots.SendMessage(ord.BotID, ord.UserID, fmt.Sprintf("✓ <b>سفارش %s تحویل داده شد</b>\n────────────────────\n<pre>%s</pre>", escapeHTML(ord.OrderCode), escapeHTML(data)))
 	writeJSON(w, 200, map[string]any{"ok": true})
 }
 
@@ -195,7 +199,7 @@ func (s *Server) handleRejectPayment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = s.store.RejectPayment(id, strings.TrimSpace(req.Note))
-	s.bots.SendMessage(pay.BotID, pay.UserID, fmt.Sprintf("× پرداخت شما با کد <code>%s</code> توسط مدیریت رد شد.", pay.RefCode))
+	s.bots.SendMessage(pay.BotID, pay.UserID, fmt.Sprintf("× پرداخت شما با کد <code>%s</code> توسط مدیریت رد شد.", escapeHTML(pay.RefCode)))
 	writeJSON(w, 200, map[string]any{"ok": true})
 }
 
