@@ -1217,8 +1217,9 @@ func (b *Bot) Start() {
 			}
 
 			res, viaPx, err := b.tgAPI(st.BotToken, "getUpdates", map[string]any{
-				"offset":  offset,
-				"timeout": 25,
+				"offset":          offset,
+				"timeout":         25,
+				"allowed_updates": []string{"message", "callback_query", "inline_query"},
 			}, 35*time.Second)
 			if err != nil {
 				log.Printf("[bot#%d] getUpdates failed (via_proxy=%v): %v", b.botID, viaPx, err)
@@ -1679,6 +1680,11 @@ func (b *Bot) sendMainMenu(token string, u *db.User, msgID int64, st db.Settings
 
 func (b *Bot) handleUpdate(token string, upd map[string]any) {
 	st := b.settings()
+
+	if iq, ok := upd["inline_query"].(map[string]any); ok {
+		b.handleInlineQuery(token, st, iq)
+		return
+	}
 
 	if cb, ok := upd["callback_query"].(map[string]any); ok {
 		cbID, _ := cb["id"].(string)
@@ -3761,4 +3767,191 @@ func (b *Bot) showWallet(token string, u *db.User, msgID int64, st db.Settings) 
 		wLines = append(wLines, fmt.Sprintf("▪ گروه کاربری: <b>%s</b>", esc(u.GroupName)))
 	}
 	b.render(token, u.ID, msgID, b.formatCard(st, "کیف پول من", wLines), kb)
+}
+
+func extractInlineSearchTerms(raw string) []string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil
+	}
+	var terms []string
+	seen := map[string]bool{}
+	add := func(s string) {
+		s = strings.TrimSpace(s)
+		if s == "" {
+			return
+		}
+		l := strings.ToLower(s)
+		if !seen[l] {
+			seen[l] = true
+			terms = append(terms, s)
+		}
+	}
+	add(raw)
+	if idx := strings.LastIndex(raw, "/"); idx >= 0 && idx+1 < len(raw) {
+		seg := strings.TrimSpace(strings.SplitN(raw[idx+1:], "?", 2)[0])
+		if len(seg) >= 2 {
+			add(seg)
+		}
+	}
+	if strings.Contains(raw, "://") {
+		if after, ok := strings.CutPrefix(raw, "vmess://"); ok {
+			_ = after
+		}
+		if idx := strings.Index(raw, "#"); idx >= 0 && idx+1 < len(raw) {
+			add(raw[idx+1:])
+		}
+	}
+	return terms
+}
+
+func (b *Bot) answerInlineQuery(token, iqID string, results []map[string]any, cacheTime int) {
+	if iqID == "" {
+		return
+	}
+	if results == nil {
+		results = []map[string]any{}
+	}
+	_, _, _ = b.tgAPI(token, "answerInlineQuery", map[string]any{
+		"inline_query_id": iqID,
+		"results":         results,
+		"cache_time":      cacheTime,
+		"is_personal":     true,
+	}, 10*time.Second)
+}
+
+func (b *Bot) handleInlineQuery(token string, st db.Settings, iq map[string]any) {
+	iqID, _ := iq["id"].(string)
+	query, _ := iq["query"].(string)
+	from, _ := iq["from"].(map[string]any)
+	var uid int64
+	if f, ok := from["id"].(float64); ok {
+		uid = int64(f)
+	}
+	if uid <= 0 {
+		b.answerInlineQuery(token, iqID, nil, 5)
+		return
+	}
+
+	admObj, isAdm := b.resolveAdmin(uid, st)
+	admOp, isOp := b.resolveAdminOperator(uid, st)
+	if isOp && db.BoolVal(st.AdminBotEnabled, true) {
+		isAdm = true
+	}
+	if !isAdm && !isOp {
+		b.answerInlineQuery(token, iqID, []map[string]any{
+			{
+				"type":  "article",
+				"id":    "denied",
+				"title": "دسترسی محدود به ادمین‌ها",
+				"description": "جستجوی اینلاین کاربران و لینک ساب فقط برای ادمین‌ها فعال است.",
+				"input_message_content": map[string]any{
+					"message_text": "🔒 جستجوی اینلاین مخصوص ادمین‌های ربات است.",
+				},
+			},
+		}, 10)
+		return
+	}
+
+	q := strings.TrimSpace(query)
+	if q == "" {
+		b.answerInlineQuery(token, iqID, []map[string]any{
+			{
+				"type":  "article",
+				"id":    "hint",
+				"title": "جستجوی کاربر یا لینک ساب (بدون حساسیت به حروف)",
+				"description": "نام کاربری، ایمیل، UUID، شناسه یا لینک ساب را تایپ کنید.",
+				"input_message_content": map[string]any{
+					"message_text": "🔎 برای جستجو، نام کاربری یا لینک ساب را کنار آیدی ربات بنویسید.",
+				},
+			},
+		}, 15)
+		return
+	}
+
+	terms := extractInlineSearchTerms(q)
+	seenOrder := map[int64]bool{}
+	var matches []db.Order
+	for _, t := range terms {
+		ords, err := b.store.SearchOrdersAdmin(b.botID, t, 12)
+		if err != nil {
+			continue
+		}
+		for _, o := range ords {
+			if !seenOrder[o.ID] {
+				seenOrder[o.ID] = true
+				matches = append(matches, o)
+				if len(matches) >= 15 {
+					break
+				}
+			}
+		}
+		if len(matches) >= 15 {
+			break
+		}
+	}
+
+	// Also allow filtering by operator scope if non-superadmin operator
+	if isOp && admOp != nil && !admOp.SuperAdmin && (admObj == nil || !admObj.SuperAdmin) {
+		filtered := matches[:0]
+		for _, o := range matches {
+			if o.CreatedByAdminID == admOp.ID || o.UserID == admOp.TelegramID {
+				filtered = append(filtered, o)
+			}
+		}
+		matches = filtered
+	}
+
+	results := make([]map[string]any, 0, len(matches))
+	for _, o := range matches {
+		label := strings.TrimSpace(o.ClientEmail)
+		if label == "" {
+			label = strings.TrimSpace(o.Username)
+		}
+		if label == "" {
+			label = o.OrderCode
+		}
+		desc := fmt.Sprintf("کد: %s | وضعیت: %s", o.OrderCode, o.Status)
+		if o.SubID != "" {
+			desc += " | Sub: " + o.SubID
+		}
+		msgLines := []string{
+			fmt.Sprintf("👤 <b>کاربر:</b> <code>%s</code>", esc(label)),
+			fmt.Sprintf("📦 <b>سفارش:</b> <code>%s</code> (%s)", esc(o.OrderCode), esc(o.Status)),
+		}
+		if o.UserID > 0 {
+			msgLines = append(msgLines, fmt.Sprintf("🆔 <b>شناسه:</b> <code>%d</code>", o.UserID))
+		}
+		if o.SubURL != "" {
+			msgLines = append(msgLines, fmt.Sprintf("🔗 <b>ساب:</b> <code>%s</code>", esc(o.SubURL)))
+		}
+		if o.ExpiresAt > 0 {
+			msgLines = append(msgLines, fmt.Sprintf("⏳ <b>انقضا:</b> %s", time.Unix(o.ExpiresAt, 0).Format("2006-01-02")))
+		}
+		results = append(results, map[string]any{
+			"type":        "article",
+			"id":          fmt.Sprintf("ord-%d", o.ID),
+			"title":       label,
+			"description": desc,
+			"input_message_content": map[string]any{
+				"message_text": strings.Join(msgLines, "\n"),
+				"parse_mode":   "HTML",
+			},
+		})
+	}
+
+	if len(results) == 0 {
+		results = append(results, map[string]any{
+			"type":        "article",
+			"id":          "notfound",
+			"title":       "کاربری یافت نشد",
+			"description": "موردی با «" + q + "» در سفارش‌ها و ساب‌ها پیدا نشد.",
+			"input_message_content": map[string]any{
+				"message_text": fmt.Sprintf("🔎 موردی برای <code>%s</code> یافت نشد.", esc(q)),
+				"parse_mode":   "HTML",
+			},
+		})
+	}
+
+	b.answerInlineQuery(token, iqID, results, 5)
 }
