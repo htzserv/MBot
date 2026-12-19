@@ -3815,20 +3815,10 @@ func (b *Bot) answerInlineQuery(token, iqID string, results []map[string]any, ca
 		"cache_time":      cacheTime,
 		"is_personal":     true,
 	}
-	if switchText != "" {
-		btn := map[string]any{"text": switchText}
-		if switchParam != "" {
-			btn["start_parameter"] = switchParam
-		} else {
-			b.mu.Lock()
-			botUser := b.botUsername
-			b.mu.Unlock()
-			if botUser != "" {
-				btn["web_app"] = map[string]any{"url": ""}
-			}
-		}
-		if switchParam != "" {
-			payload["button"] = btn
+	if switchText != "" && switchParam != "" {
+		payload["button"] = map[string]any{
+			"text":            switchText,
+			"start_parameter": switchParam,
 		}
 	}
 	_, _, _ = b.tgAPI(token, "answerInlineQuery", payload, 10*time.Second)
@@ -3867,7 +3857,6 @@ func (b *Bot) handleInlineQuery(token string, st db.Settings, iq map[string]any)
 	}
 	isStaff := isAdm || isOp
 	if !isStaff {
-		// Check if user is in bot_tg_admins (enabled) or st.AdminIDs
 		if a, ok := b.store.GetTGAdmin(b.botID, uid); ok && a != nil && a.Enabled {
 			isStaff = true
 		}
@@ -3986,9 +3975,7 @@ func (b *Bot) handleInlineQuery(token string, st db.Settings, iq map[string]any)
 				}
 				priceTxt := fmt.Sprintf("%d تومان", p.PriceIRR)
 				desc := fmt.Sprintf("%s | %d گیگ · %d روز", priceTxt, p.TrafficGB, p.DurationDays)
-				msgTxt := fmt.Sprintf("🛒 <b>%s</b>
-▪ قیمت: <b>%s</b>
-▪ حجم/مدت: <b>%d GB</b> · <b>%d روز</b>", esc(p.Name), esc(priceTxt), p.TrafficGB, p.DurationDays)
+				msgTxt := fmt.Sprintf("🛒 <b>%s</b>\n▪ قیمت: <b>%s</b>\n▪ حجم/مدت: <b>%d GB</b> · <b>%d روز</b>", esc(p.Name), esc(priceTxt), p.TrafficGB, p.DurationDays)
 				itemMap := map[string]any{
 					"type":        "article",
 					"id":          fmt.Sprintf("prod-%d", p.ID),
