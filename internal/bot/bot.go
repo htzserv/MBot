@@ -4116,6 +4116,81 @@ func (b *Bot) handleInlineQuery(token string, st db.Settings, iq map[string]any)
 		})
 	}
 
+	if len(results) == 0 && q != "" {
+		if srvs, serr := b.store.ListServers(b.botID, true); serr == nil {
+			px := b.activeProxy(st)
+			for _, srv := range srvs {
+				if !srv.Enabled {
+					continue
+				}
+				cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
+				var rec *xui.LiveClientRecord
+				for _, term := range terms {
+					if r, err := cli.FindClientLive(term); err == nil && r != nil {
+						rec = r
+						break
+					}
+					if px != "" {
+						cliPx := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, px)
+						if r, err := cliPx.FindClientLive(term); err == nil && r != nil {
+							rec = r
+							break
+						}
+					}
+				}
+				if rec != nil {
+					lbl := strings.TrimSpace(rec.Email)
+					if lbl == "" {
+						lbl = q
+					}
+					subBase := strings.TrimRight(srv.SubBaseURL, "/")
+					if subBase == "" {
+						subBase = strings.TrimRight(srv.PanelURL, "/") + "/sub"
+					}
+					subURL := ""
+					if rec.SubID != "" {
+						subURL = subBase + "/" + rec.SubID
+					}
+					statusTxt := "غیرفعال"
+					if rec.Enable {
+						statusTxt = "فعال"
+					}
+					usedGB := float64(rec.Up+rec.Down) / (1024 * 1024 * 1024)
+					totGB := float64(rec.Total) / (1024 * 1024 * 1024)
+					msgLines := []string{
+						fmt.Sprintf("👤 <b>کاربر:</b> <code>%s</code>", esc(lbl)),
+						fmt.Sprintf("🖥 <b>سرور:</b> %s (%s)", esc(srv.Name), statusTxt),
+						fmt.Sprintf("📊 <b>مصرف:</b> %.2f / %.2f GB", usedGB, totGB),
+					}
+					if rec.UUID != "" {
+						msgLines = append(msgLines, fmt.Sprintf("🔑 <b>UUID:</b> <code>%s</code>", esc(rec.UUID)))
+					}
+					if subURL != "" {
+						msgLines = append(msgLines, fmt.Sprintf("🔗 <b>ساب:</b> <code>%s</code>", esc(subURL)))
+					}
+					if rec.ExpiryTime > 0 {
+						msgLines = append(msgLines, fmt.Sprintf("⏳ <b>انقضا:</b> %s", time.Unix(rec.ExpiryTime/1000, 0).Format("2006-01-02")))
+					}
+					desc := fmt.Sprintf("سرور: %s | %s", srv.Name, statusTxt)
+					if rec.SubID != "" {
+						desc += " | Sub: " + rec.SubID
+					}
+					results = append(results, map[string]any{
+						"type":        "article",
+						"id":          fmt.Sprintf("live-%d-%s", srv.ID, esc(lbl)),
+						"title":       lbl,
+						"description": desc,
+						"input_message_content": map[string]any{
+							"message_text": strings.Join(msgLines, "\n"),
+							"parse_mode":   "HTML",
+						},
+					})
+					break
+				}
+			}
+		}
+	}
+
 	if len(results) == 0 {
 		results = append(results, map[string]any{
 			"type":        "article",
