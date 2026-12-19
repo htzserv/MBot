@@ -3795,9 +3795,6 @@ func extractInlineSearchTerms(raw string) []string {
 		}
 	}
 	if strings.Contains(raw, "://") {
-		if after, ok := strings.CutPrefix(raw, "vmess://"); ok {
-			_ = after
-		}
 		if idx := strings.Index(raw, "#"); idx >= 0 && idx+1 < len(raw) {
 			add(raw[idx+1:])
 		}
@@ -3805,19 +3802,49 @@ func extractInlineSearchTerms(raw string) []string {
 	return terms
 }
 
-func (b *Bot) answerInlineQuery(token, iqID string, results []map[string]any, cacheTime int) {
+func (b *Bot) answerInlineQuery(token, iqID string, results []map[string]any, cacheTime int, switchText, switchParam string) {
 	if iqID == "" {
 		return
 	}
 	if results == nil {
 		results = []map[string]any{}
 	}
-	_, _, _ = b.tgAPI(token, "answerInlineQuery", map[string]any{
+	payload := map[string]any{
 		"inline_query_id": iqID,
 		"results":         results,
 		"cache_time":      cacheTime,
 		"is_personal":     true,
-	}, 10*time.Second)
+	}
+	if switchText != "" {
+		btn := map[string]any{"text": switchText}
+		if switchParam != "" {
+			btn["start_parameter"] = switchParam
+		} else {
+			b.mu.Lock()
+			botUser := b.botUsername
+			b.mu.Unlock()
+			if botUser != "" {
+				btn["web_app"] = map[string]any{"url": ""}
+			}
+		}
+		if switchParam != "" {
+			payload["button"] = btn
+		}
+	}
+	_, _, _ = b.tgAPI(token, "answerInlineQuery", payload, 10*time.Second)
+}
+
+func (b *Bot) botDeepLink(startParam string) string {
+	b.mu.Lock()
+	botUser := strings.TrimSpace(b.botUsername)
+	b.mu.Unlock()
+	if botUser == "" {
+		return ""
+	}
+	if startParam == "" {
+		return "https://t.me/" + botUser
+	}
+	return fmt.Sprintf("https://t.me/%s?start=%s", botUser, startParam)
 }
 
 func (b *Bot) handleInlineQuery(token string, st db.Settings, iq map[string]any) {
@@ -3829,7 +3856,7 @@ func (b *Bot) handleInlineQuery(token string, st db.Settings, iq map[string]any)
 		uid = int64(f)
 	}
 	if uid <= 0 {
-		b.answerInlineQuery(token, iqID, nil, 5)
+		b.answerInlineQuery(token, iqID, nil, 5, "", "")
 		return
 	}
 
@@ -3838,34 +3865,197 @@ func (b *Bot) handleInlineQuery(token string, st db.Settings, iq map[string]any)
 	if isOp && db.BoolVal(st.AdminBotEnabled, true) {
 		isAdm = true
 	}
-	if !isAdm && !isOp {
-		b.answerInlineQuery(token, iqID, []map[string]any{
-			{
-				"type":  "article",
-				"id":    "denied",
-				"title": "دسترسی محدود به ادمین‌ها",
-				"description": "جستجوی اینلاین کاربران و لینک ساب فقط برای ادمین‌ها فعال است.",
-				"input_message_content": map[string]any{
-					"message_text": "🔒 جستجوی اینلاین مخصوص ادمین‌های ربات است.",
-				},
-			},
-		}, 10)
-		return
+	isStaff := isAdm || isOp
+	if !isStaff {
+		// Check if user is in bot_tg_admins (enabled) or st.AdminIDs
+		if a, ok := b.store.GetTGAdmin(b.botID, uid); ok && a != nil && a.Enabled {
+			isStaff = true
+		}
 	}
 
 	q := strings.TrimSpace(query)
+
+	// Customer / non-admin inline mode: buy products + lookup own orders/sub links
+	if !isStaff {
+		results := make([]map[string]any, 0, 12)
+		shopLink := b.botDeepLink("shop")
+
+		// 1. If query looks like a sub link / order code / UUID, check user's own orders (case-insensitive)
+		if q != "" {
+			terms := extractInlineSearchTerms(q)
+			seen := map[int64]bool{}
+			for _, t := range terms {
+				ords, err := b.store.SearchOrdersAdmin(b.botID, t, 8)
+				if err != nil {
+					continue
+				}
+				for _, o := range ords {
+					if o.UserID != uid || seen[o.ID] {
+						continue
+					}
+					seen[o.ID] = true
+					lbl := strings.TrimSpace(o.ProductName)
+					if lbl == "" {
+						lbl = o.OrderCode
+					}
+					lines := []string{
+						fmt.Sprintf("📦 <b>سفارش:</b> <code>%s</code> (%s)", esc(o.OrderCode), esc(o.Status)),
+					}
+					if o.ClientEmail != "" {
+						lines = append(lines, fmt.Sprintf("👤 <b>کاربر:</b> <code>%s</code>", esc(o.ClientEmail)))
+					}
+					if o.SubURL != "" {
+						lines = append(lines, fmt.Sprintf("🔗 <b>ساب:</b> <code>%s</code>", esc(o.SubURL)))
+					}
+					if o.ExpiresAt > 0 {
+						lines = append(lines, fmt.Sprintf("⏳ <b>انقضا:</b> %s", time.Unix(o.ExpiresAt, 0).Format("2006-01-02")))
+					}
+					desc := fmt.Sprintf("وضعیت: %s", o.Status)
+					if o.SubID != "" {
+						desc += " | Sub: " + o.SubID
+					}
+					results = append(results, map[string]any{
+						"type":        "article",
+						"id":          fmt.Sprintf("myord-%d", o.ID),
+						"title":       "استعلام: " + lbl,
+						"description": desc,
+						"input_message_content": map[string]any{
+							"message_text": strings.Join(lines, "\n"),
+							"parse_mode":   "HTML",
+						},
+					})
+				}
+			}
+		}
+
+		// 2. Also list user's own recent orders when query is empty or no match
+		if len(results) == 0 {
+			if myOrds, err := b.store.ListOrders(b.botID, uid, 5); err == nil {
+				qLow := strings.ToLower(q)
+				for _, o := range myOrds {
+					if qLow != "" {
+						hay := strings.ToLower(o.OrderCode + " " + o.ClientEmail + " " + o.SubID + " " + o.SubURL + " " + o.ClientUUID + " " + o.ProductName)
+						if !strings.Contains(hay, qLow) {
+							continue
+						}
+					}
+					lbl := strings.TrimSpace(o.ProductName)
+					if lbl == "" {
+						lbl = o.OrderCode
+					}
+					lines := []string{
+						fmt.Sprintf("📦 <b>سفارش:</b> <code>%s</code> (%s)", esc(o.OrderCode), esc(o.Status)),
+					}
+					if o.SubURL != "" {
+						lines = append(lines, fmt.Sprintf("🔗 <b>ساب:</b> <code>%s</code>", esc(o.SubURL)))
+					}
+					if o.ExpiresAt > 0 {
+						lines = append(lines, fmt.Sprintf("⏳ <b>انقضا:</b> %s", time.Unix(o.ExpiresAt, 0).Format("2006-01-02")))
+					}
+					resItem := map[string]any{
+						"type":        "article",
+						"id":          fmt.Sprintf("my-%d", o.ID),
+						"title":       "سرویس من: " + lbl,
+						"description": fmt.Sprintf("کد: %s | وضعیت: %s", o.OrderCode, o.Status),
+						"input_message_content": map[string]any{
+							"message_text": strings.Join(lines, "\n"),
+							"parse_mode":   "HTML",
+						},
+					}
+					if shopLink != "" {
+						resItem["reply_markup"] = map[string]any{
+							"inline_keyboard": [][]map[string]any{
+								{{"text": "🛒 خرید / مدیریت در ربات", "url": shopLink}},
+							},
+						}
+					}
+					results = append(results, resItem)
+				}
+			}
+		}
+
+		// 3. Products catalog for buying
+		if prods, err := b.store.ListProducts(b.botID, 0, true); err == nil {
+			qLow := strings.ToLower(q)
+			for _, p := range prods {
+				if !p.Enabled {
+					continue
+				}
+				if qLow != "" && !strings.Contains(strings.ToLower(p.Name+" "+p.Description), qLow) {
+					continue
+				}
+				priceTxt := fmt.Sprintf("%d تومان", p.PriceIRR)
+				desc := fmt.Sprintf("%s | %d گیگ · %d روز", priceTxt, p.TrafficGB, p.DurationDays)
+				msgTxt := fmt.Sprintf("🛒 <b>%s</b>
+▪ قیمت: <b>%s</b>
+▪ حجم/مدت: <b>%d GB</b> · <b>%d روز</b>", esc(p.Name), esc(priceTxt), p.TrafficGB, p.DurationDays)
+				itemMap := map[string]any{
+					"type":        "article",
+					"id":          fmt.Sprintf("prod-%d", p.ID),
+					"title":       "🛒 خرید: " + p.Name,
+					"description": desc,
+					"input_message_content": map[string]any{
+						"message_text": msgTxt,
+						"parse_mode":   "HTML",
+					},
+				}
+				buyURL := b.botDeepLink(fmt.Sprintf("buy_%d", p.ID))
+				if buyURL != "" {
+					itemMap["reply_markup"] = map[string]any{
+						"inline_keyboard": [][]map[string]any{
+							{{"text": "💳 تکمیل خرید در ربات", "url": buyURL}},
+						},
+					}
+				}
+				results = append(results, itemMap)
+				if len(results) >= 12 {
+					break
+				}
+			}
+		}
+
+		if len(results) == 0 {
+			msgTxt := "🛒 برای خرید سرویس یا استعلام لینک ساب وارد ربات شوید."
+			if shopLink != "" {
+				msgTxt = fmt.Sprintf("🛒 <a href=\"%s\">ورود به فروشگاه ربات</a>", esc(shopLink))
+			}
+			resItem := map[string]any{
+				"type":        "article",
+				"id":          "shop-cta",
+				"title":       "🛒 خرید سرویس / استعلام لینک ساب",
+				"description": "برای ثبت سفارش یا استعلام سرویس خود وارد ربات شوید.",
+				"input_message_content": map[string]any{
+					"message_text": msgTxt,
+					"parse_mode":   "HTML",
+				},
+			}
+			if shopLink != "" {
+				resItem["reply_markup"] = map[string]any{
+					"inline_keyboard": [][]map[string]any{
+						{{"text": "🛒 باز کردن ربات", "url": shopLink}},
+					},
+				}
+			}
+			results = append(results, resItem)
+		}
+
+		b.answerInlineQuery(token, iqID, results, 10, "🛒 خرید / استعلام در ربات", "shop")
+		return
+	}
+
+	// Staff / Admin / Operator inline mode: search across all bot orders/users (case-insensitive)
 	if q == "" {
 		b.answerInlineQuery(token, iqID, []map[string]any{
 			{
-				"type":  "article",
-				"id":    "hint",
-				"title": "جستجوی کاربر یا لینک ساب (بدون حساسیت به حروف)",
+				"type":        "article",
+				"id":          "hint",
+				"title":       "جستجوی کاربر یا لینک ساب (بدون حساسیت به حروف)",
 				"description": "نام کاربری، ایمیل، UUID، شناسه یا لینک ساب را تایپ کنید.",
 				"input_message_content": map[string]any{
 					"message_text": "🔎 برای جستجو، نام کاربری یا لینک ساب را کنار آیدی ربات بنویسید.",
 				},
 			},
-		}, 15)
+		}, 15, "⚙️ پنل مدیریت", "admin")
 		return
 	}
 
@@ -3873,7 +4063,7 @@ func (b *Bot) handleInlineQuery(token string, st db.Settings, iq map[string]any)
 	seenOrder := map[int64]bool{}
 	var matches []db.Order
 	for _, t := range terms {
-		ords, err := b.store.SearchOrdersAdmin(b.botID, t, 12)
+		ords, err := b.store.SearchOrdersAdmin(b.botID, t, 15)
 		if err != nil {
 			continue
 		}
@@ -3891,7 +4081,6 @@ func (b *Bot) handleInlineQuery(token string, st db.Settings, iq map[string]any)
 		}
 	}
 
-	// Also allow filtering by operator scope if non-superadmin operator
 	if isOp && admOp != nil && !admOp.SuperAdmin && (admObj == nil || !admObj.SuperAdmin) {
 		filtered := matches[:0]
 		for _, o := range matches {
@@ -3953,5 +4142,5 @@ func (b *Bot) handleInlineQuery(token string, st db.Settings, iq map[string]any)
 		})
 	}
 
-	b.answerInlineQuery(token, iqID, results, 5)
+	b.answerInlineQuery(token, iqID, results, 5, "⚙️ پنل مدیریت", "admin")
 }
