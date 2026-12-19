@@ -1427,7 +1427,7 @@ func (b *Bot) mainMenu(u *db.User, st db.Settings, isAdmin bool) (string, [][]ma
 		}
 		items = append(items, it)
 	}
-	if db.BoolVal(st.ShowLangBtn, true) {
+	if true {
 		langLbl := "🌐 تغییر زبان / Language"
 		if b.isEn(u) {
 			langLbl = "🌐 Language / زبان"

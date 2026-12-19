@@ -199,10 +199,6 @@ func CheckGitHub(repo, ghToken, socksProxy string) ReleaseInfo {
 
 // InstallFromGitHub downloads the release binary (verifying SHA256 if available + ELF arch) and atomically replaces the current executable.
 func InstallFromGitHub(dlURL, shaURL, ghToken, socksProxy string) error {
-	pu, err := url.Parse(strings.TrimSpace(dlURL))
-	if err != nil {
-		return errors.New("invalid download URL")
-	}
 	allowedHost := func(rawU string) (string, bool) {
 		pu2, err2 := url.Parse(strings.TrimSpace(rawU))
 		if err2 != nil || strings.ToLower(pu2.Scheme) != "https" {
