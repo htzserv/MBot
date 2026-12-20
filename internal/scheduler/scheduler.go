@@ -122,6 +122,10 @@ func (r *Runner) tick() {
 			key := fmt.Sprintf("last_auto_backup_bot_%d", bi.ID)
 			lastStr := r.store.GetSettingRaw(key)
 			lastTs, _ := strconv.ParseInt(lastStr, 10, 64)
+			if lastTs == 0 {
+				_ = r.store.SetSettingRaw(key, strconv.FormatInt(time.Now().Unix(), 10))
+				continue
+			}
 			if time.Since(time.Unix(lastTs, 0)) >= time.Duration(st.AutoBackupHours)*time.Hour {
 				if err := r.bots.SendBotJSONBackup(bi.ID, fmt.Sprintf("Auto %dh", st.AutoBackupHours)); err != nil {
 					log.Printf("[scheduler] bot #%d auto-backup failed: %v", bi.ID, err)

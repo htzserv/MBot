@@ -124,5 +124,5 @@ func (s *Server) handleSendBackupTelegram(w http.ResponseWriter, r *http.Request
 		fail(w, http.StatusBadGateway, "Telegram backup failed: "+err.Error())
 		return
 	}
-	writeJSON(w, 200, map[string]any{"ok": true, "message": "Encrypted backup ZIP sent to Telegram!"})
+	writeJSON(w, 200, map[string]any{"ok": true, "message": "WAL-safe database backup ZIP sent to Telegram (without .secret.key for security)."})
 }

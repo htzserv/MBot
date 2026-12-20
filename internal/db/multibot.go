@@ -1,6 +1,7 @@
 package db
 
 import (
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -210,7 +211,9 @@ func (s *Store) DeleteSubBot(id int64) error {
 	_, _ = s.db.Exec("DELETE FROM users WHERE bot_id=?", id)
 	_, _ = s.db.Exec("DELETE FROM orders WHERE bot_id=?", id)
 	_, _ = s.db.Exec("DELETE FROM payments WHERE bot_id=?", id)
+	_, _ = s.db.Exec("DELETE FROM coupon_uses WHERE coupon_id IN (SELECT id FROM coupons WHERE bot_id=?)", id)
 	_, _ = s.db.Exec("DELETE FROM coupons WHERE bot_id=?", id)
+	_, _ = s.db.Exec("DELETE FROM sms_webhook_dedup WHERE bot_id=?", id)
 	_, _ = s.db.Exec("DELETE FROM tickets WHERE bot_id=?", id)
 	_, _ = s.db.Exec("DELETE FROM presets WHERE bot_id=?", id)
 	_, _ = s.db.Exec("DELETE FROM user_groups WHERE bot_id=?", id)
@@ -240,7 +243,7 @@ func (s *Store) FindBotBySMSKey(key string) (int64, Settings, bool) {
 	}
 	for _, b := range bots {
 		st := s.GetBotSettings(b.ID)
-		if st.SMSWebhookKey != "" && st.SMSWebhookKey == key {
+		if st.SMSWebhookKey != "" && len(st.SMSWebhookKey) == len(key) && subtle.ConstantTimeCompare([]byte(st.SMSWebhookKey), []byte(key)) == 1 {
 			return b.ID, st, true
 		}
 	}

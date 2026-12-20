@@ -62,16 +62,17 @@ type Product struct {
 	Name          string `json:"name"`
 	Description   string `json:"description"`
 	CustomEmojiID string `json:"custom_emoji_id"`
-	Kind          string `json:"kind"` // vpn_3xui | digital_stock | manual_service
-	ServerID     int64  `json:"server_id"`
-	ServerName   string `json:"server_name,omitempty"`
-	InboundIDs   string `json:"inbound_ids"`
-	TrafficGB    int    `json:"traffic_gb"`
-	DurationDays int    `json:"duration_days"`
-	IPLimit      int    `json:"ip_limit"`
-	PriceIRR     int64  `json:"price_irr"`
-	PriceUSD     string `json:"price_usd"`
-	StockAvail   int    `json:"stock_avail,omitempty"`
+	Kind          string `json:"kind"` // vpn_3xui | digital_stock | manual_service | mlicense
+	ServerID      int64  `json:"server_id"`
+	ServerName    string `json:"server_name,omitempty"`
+	InboundIDs    string `json:"inbound_ids"`
+	TrafficGB     int    `json:"traffic_gb"`
+	DurationDays  int    `json:"duration_days"`
+	IPLimit       int    `json:"ip_limit"`
+	PriceIRR      int64  `json:"price_irr"`
+	PriceUSD      string `json:"price_usd"`
+	MLicensePlanJSON string `json:"mlicense_plan_json,omitempty"`
+	StockAvail    int    `json:"stock_avail,omitempty"`
 	Enabled      bool   `json:"enabled"`
 	SortOrder    int    `json:"sort_order"`
 	CreatedAt    int64  `json:"created_at"`
@@ -183,8 +184,11 @@ type Payment struct {
 	Status      string `json:"status"`
 	ExternalID  string `json:"external_id"`
 	PayURL      string `json:"pay_url"`
-	ReceiptNote string `json:"receipt_note"`
-	AdminNote   string `json:"admin_note"`
+	ReceiptNote   string `json:"receipt_note"`
+	ReceiptFileID string `json:"receipt_file_id,omitempty"`
+	ReceiptType   string `json:"receipt_type,omitempty"` // "" | "text" | "photo" | "document"
+	AdminMsgRefs  string `json:"admin_msg_refs,omitempty"`
+	AdminNote     string `json:"admin_note"`
 	CreatedAt   int64  `json:"created_at"`
 	UpdatedAt   int64  `json:"updated_at"`
 }
@@ -377,13 +381,23 @@ type Settings struct {
 	AlertServerHealth bool  `json:"alert_server_health"`
 	AlertExpiry24h    bool  `json:"alert_expiry_24h"`
 
-	// Card-to-Card + Optional SMS Auto-Verify
-	CardEnabled    bool   `json:"card_enabled"`
-	CardNumber     string `json:"card_number"`
-	CardHolder     string `json:"card_holder"`
-	CardBank       string `json:"card_bank"`
-	SMSWebhookKey  string `json:"sms_webhook_key"`
-	SMSAutoApprove bool   `json:"sms_auto_approve"`
+	// Card-to-Card + Two Approval Modes + Finance Admin Routing
+	CardEnabled        bool    `json:"card_enabled"`
+	CardNumber         string  `json:"card_number"`
+	CardHolder         string  `json:"card_holder"`
+	CardBank           string  `json:"card_bank"`
+	CardSupportApprove *bool   `json:"card_support_approve"` // تایید توسط پشتیبان (پیش‌فرض: فعال)
+	SMSWebhookKey      string  `json:"sms_webhook_key"`
+	SMSAutoApprove     bool    `json:"sms_auto_approve"`     // تایید اتوماتیک (SMS Bridge / Webhook)
+	FinanceAdminIDs    []int64 `json:"finance_admin_ids"`    // ادمین‌های بخش مالی برای دریافت صورتحساب و اسکرین‌شات
+
+	// MLicense Integration (Selling, Lifecycle Webhooks & MLV2 Self-Licensing)
+	MLicenseEnabled       bool   `json:"mlicense_enabled"`
+	MLicenseURL           string `json:"mlicense_url"`
+	MLicenseAPIKey        string `json:"mlicense_api_key"`
+	MLicenseWebhookSecret string `json:"mlicense_webhook_secret"`
+	MLicenseBundle        string `json:"mlicense_bundle"`
+	MLicenseProduct       string `json:"mlicense_product"`
 
 	// Crypto Gateway (NOWPayments + Optional Manual USDT)
 	CryptoEnabled        bool   `json:"crypto_enabled"`
@@ -601,4 +615,12 @@ type AnalyticsSummary struct {
 	NewUsers7d     int              `json:"new_users_7d"`
 	MethodTotals   map[string]int64 `json:"method_totals"`
 	TopProducts    []map[string]any `json:"top_products"`
+}
+
+type FinanceAdminCandidate struct {
+	TelegramID int64  `json:"telegram_id"`
+	Name       string `json:"name"`
+	Source     string `json:"source"` // operator | tg_admin | env_admin
+	Role       string `json:"role"`
+	Selected   bool   `json:"selected"`
 }

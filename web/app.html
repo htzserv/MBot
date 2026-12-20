@@ -475,7 +475,7 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
       <div class="seg4">
         <button type="button" class="active" data-os="dash" onclick="setOpsSub('dash')">نمای کلی</button>
         <button type="button" data-os="users" onclick="setOpsSub('users')">کاربران</button>
-        <button type="button" data-os="fin" onclick="setOpsSub('fin')">مالی</button>
+        <button type="button" data-os="fin" onclick="setOpsSub('fin')">افزایش اعتبار</button>
         <button type="button" data-os="srvs" onclick="setOpsSub('srvs')">سرورها</button>
       </div>
 
@@ -500,9 +500,9 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
           <div class="card-h"><div class="card-t">دسترسی سریع</div></div>
           <div class="g2">
             <button type="button" class="btn pri" onclick="setOpsSub('users')">+ ساخت یوزر سریع</button>
+            <button type="button" class="btn ok" onclick="setOpsSub('fin')">💰 افزایش اعتبار</button>
             <button type="button" class="btn" onclick="goTab('btns')">🎨 ویرایش دکمه‌ها</button>
             <button type="button" class="btn" onclick="goTab('cfg')">🔧 ساخت کانفیگ</button>
-            <button type="button" class="btn" onclick="goTab('price')">💰 قیمت‌گذاری</button>
           </div>
         </div>
         <div class="card">
@@ -547,6 +547,26 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
 
       <!-- Ops Sub 3: Finance (Pending Receipts & Orders) -->
       <div id="os-fin" class="hidden">
+        <div class="card">
+          <div class="card-h">
+            <div class="card-t">💰 افزایش اعتبار مشتریان</div>
+            <button type="button" class="btn sm" onclick="loadFinCustomers($('fin-cu-q')?.value || '')">↻</button>
+          </div>
+          <div class="fld" style="margin-bottom:8px;">
+            <input id="fin-cu-q" class="inp" placeholder="جستجوی نام، @username یا آیدی عددی..." oninput="loadFinCustomers(this.value)">
+          </div>
+          <div id="fin-cu-list"></div>
+        </div>
+        <div class="card">
+          <div class="card-h">
+            <div class="card-t">🧾 ادمین بخش مالی و تایید کارت‌به‌کارت</div>
+            <button type="button" class="btn sm" onclick="loadFinAdmins()">↻</button>
+          </div>
+          <label class="chk"><span>تایید اتوماتیک (پیامک بانکی)</span><input type="checkbox" id="ma-fin-auto"></label>
+          <label class="chk"><span>تایید توسط پشتیبان (ارسال فیش)</span><input type="checkbox" id="ma-fin-sup" checked></label>
+          <div id="ma-fin-admins" style="margin-top:8px;"></div>
+          <button type="button" class="btn pri" style="margin-top:10px;width:100%;" onclick="saveFinAdmins()">ذخیره ادمین بخش مالی</button>
+        </div>
         <div class="card">
           <div class="card-h">
             <div class="card-t">فیش‌های در انتظار تایید</div>
@@ -1114,6 +1134,7 @@ const ADMIN_ACTIONS = [
   ['ab_create',   'ساخت یوزر سریع'],
   ['ab_clone',    'ساخت / کلون از لینک'],
   ['ab_list',     'لیست همه کاربران 3X-UI'],
+  ['ab_credit',   'افزایش اعتبار مشتریان'],
   ['ab_payments', 'تراکنش‌ها و تایید فیش'],
   ['ab_mystats',  'عملکرد ۷ روزه فروشنده'],
   ['ab_stats',    'وضعیت زنده سرورها و نودها'],
@@ -1128,6 +1149,7 @@ const CLIENT_ACTIONS = [
   ['shop',        'فروشگاه و خرید سرویس'],
   ['orders',      'سرویس‌های من'],
   ['wallet',      'کیف پول و شارژ'],
+  ['topup_card',  'افزایش با کارت به کارت'],
   ['custom_plan', 'ساخت سرویس دلخواه (حجم/زمان)'],
   ['trial',       'اکانت تست رایگان'],
   ['quick_app',   'افزودن سریع به برنامه'],
@@ -1272,6 +1294,7 @@ function setOpsSub(k) {
   haptic();
   document.querySelectorAll('[data-os]').forEach(b => b.classList.toggle('active', b.dataset.os === k));
   ['dash', 'users', 'fin', 'srvs'].forEach(id => $('os-' + id).classList.toggle('hidden', id !== k));
+  if (k === 'fin') { loadFinCustomers($('fin-cu-q')?.value || ''); loadFinAdmins(); }
 }
 
 function switchBot(id) {
@@ -1447,6 +1470,57 @@ async function rejectPay(id) {
   toast(r.ok ? 'فیش رد شد' : (r.error || 'خطا'), r.ok ? 'ok' : 'err');
   loadBootstrap(false);
 }
+async function loadFinCustomers(q) {
+  const box = $('fin-cu-list'); if (!box) return;
+  const r = await api('/api/users?q=' + encodeURIComponent(q || ''));
+  const list = (r && r.users) || [];
+  box.innerHTML = list.length ? list.map(u => `
+    <div class="row">
+      <div class="between">
+        <div><b>${esc(u.full_name || ('User ' + u.id))}</b>${u.username ? ` <span class="mono" style="font-size:11px;color:var(--mut);">@${esc(u.username)}</span>` : ''}<div class="mono" style="font-size:10.5px;color:var(--mut);">ID: ${u.id}</div></div>
+        <span class="badge ok mono">${fmt(u.balance_irr)} ت</span>
+      </div>
+      <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:8px;">
+        ${[50000,100000,200000,500000].map(a => `<button type="button" class="btn sm ok" onclick="adjCuBal(${u.id},${a})">+${fmt(a)}</button>`).join('')}
+        <button type="button" class="btn sm pri" onclick="adjCuBalCustom(${u.id})">مبلغ دلخواه</button>
+      </div>
+    </div>`).join('') : '<div class="empty">مشتری‌ای یافت نشد</div>';
+}
+async function adjCuBal(uid, delta) {
+  const r = await api(`/api/users/${uid}/balance`, 'POST', { delta });
+  toast(r.ok ? `موجودی جدید: ${fmt(r.balance_irr)} ت ✓` : (r.error || 'خطا'), r.ok ? 'ok' : 'err');
+  if (r.ok) loadFinCustomers($('fin-cu-q')?.value || '');
+}
+async function adjCuBalCustom(uid) {
+  const raw = prompt('مبلغ افزایش/کاهش به تومان (مثلاً 150000 یا -50000):');
+  if (raw === null) return;
+  const delta = parseInt(raw.trim(), 10);
+  if (!delta) return toast('مبلغ معتبر وارد کنید', 'err');
+  await adjCuBal(uid, delta);
+}
+async function loadFinAdmins() {
+  const box = $('ma-fin-admins'); if (!box) return;
+  const r = await api('/api/finance/admins');
+  if (!r || !r.ok) return;
+  if ($('ma-fin-auto')) $('ma-fin-auto').checked = !!r.sms_auto_approve;
+  if ($('ma-fin-sup')) $('ma-fin-sup').checked = r.card_support_approve !== false;
+  const cands = r.candidates || [];
+  box.innerHTML = cands.length ? cands.map(c => `
+    <label class="chk" style="margin-bottom:6px;">
+      <span><b>${esc(c.name)}</b> <span class="mono" style="font-size:10.5px;color:var(--mut);">(${c.telegram_id})</span></span>
+      <input type="checkbox" class="ma-fin-chk" value="${c.telegram_id}" ${c.selected ? 'checked' : ''}>
+    </label>`).join('') : '<div class="empty">ادمینی ثبت نشده است</div>';
+}
+async function saveFinAdmins() {
+  const ids = Array.from(document.querySelectorAll('.ma-fin-chk:checked')).map(el => parseInt(el.value, 10)).filter(Boolean);
+  const r = await api('/api/finance/config', 'POST', {
+    sms_auto_approve: !!$('ma-fin-auto')?.checked,
+    card_support_approve: $('ma-fin-sup') ? $('ma-fin-sup').checked : true,
+    finance_admin_ids: ids,
+    has_finance_admin_ids: true
+  });
+  toast(r.ok ? 'تنظیمات بخش مالی ذخیره شد ✓' : (r.error || 'خطا'), r.ok ? 'ok' : 'err');
+}
 async function testSrv(id) {
   toast('در حال تست اتصال...');
   const r = await api(`/api/servers/${id}/test`, 'POST');
@@ -1467,6 +1541,7 @@ function defaultAdminBtns() {
     { id: 'ab_create',   label: 'ساخت یوزر سریع',               icon: '➕', custom_emoji_id: '', action: 'ab_create',   color: 'success', full_width: false, enabled: true, admin_only: false, payload: '' },
     { id: 'ab_clone',    label: 'ساخت / کلون از لینک',          icon: '🔗', custom_emoji_id: '', action: 'ab_clone',    color: 'primary', full_width: false, enabled: true, admin_only: false, payload: '' },
     { id: 'ab_list',     label: 'همه کاربران پنل 3X-UI',        icon: '📋', custom_emoji_id: '', action: 'ab_list',     color: '',        full_width: false, enabled: true, admin_only: false, payload: '' },
+    { id: 'ab_credit',   label: 'افزایش اعتبار مشتریان',        icon: '💰', custom_emoji_id: '', action: 'ab_credit',   color: 'success', full_width: false, enabled: true, admin_only: false, payload: '' },
     { id: 'ab_payments', label: 'تراکنش‌ها و فیش‌ها',           icon: '💳', custom_emoji_id: '', action: 'ab_payments', color: '',        full_width: false, enabled: true, admin_only: false, payload: '' },
     { id: 'ab_mystats',  label: 'عملکرد ۷ روزه من',             icon: '📈', custom_emoji_id: '', action: 'ab_mystats',  color: '',        full_width: false, enabled: true, admin_only: false, payload: '' },
     { id: 'ab_stats',    label: 'وضعیت سرورها',                 icon: '📊', custom_emoji_id: '', action: 'ab_stats',    color: '',        full_width: false, enabled: true, admin_only: false, payload: '' },

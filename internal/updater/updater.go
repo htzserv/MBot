@@ -218,6 +218,20 @@ func InstallFromGitHub(dlURL, shaURL, ghToken, socksProxy string) error {
 	}
 	_ = host
 	hc := netutil.MakeHTTPClient(120*time.Second, socksProxy, false)
+	hc.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if len(via) >= 6 {
+			return errors.New("too many redirects")
+		}
+		if _, ok := allowedHost(req.URL.String()); !ok {
+			return fmt.Errorf("redirect to disallowed host blocked: %s", req.URL.Hostname())
+		}
+		// Never leak GitHub Authorization token to CDN hosts
+		h := strings.ToLower(req.URL.Hostname())
+		if h != "github.com" && h != "api.github.com" {
+			req.Header.Del("Authorization")
+		}
+		return nil
+	}
 	dlTo := func(u string) ([]byte, error) {
 		req, err := http.NewRequest("GET", u, nil)
 		if err != nil {

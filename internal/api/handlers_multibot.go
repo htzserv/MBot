@@ -238,7 +238,22 @@ func (s *Server) handleSetUserGroup(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &req) {
 		return
 	}
-	if err := s.store.SetUserGroup(s.resolveBotID(r), uid, req.GroupID); err != nil {
+	botID := s.resolveBotID(r)
+	if req.GroupID > 0 {
+		groups, _ := s.store.ListUserGroups(botID)
+		found := false
+		for _, g := range groups {
+			if g.ID == req.GroupID {
+				found = true
+				break
+			}
+		}
+		if !found {
+			fail(w, 400, "invalid group_id for this bot")
+			return
+		}
+	}
+	if err := s.store.SetUserGroup(botID, uid, req.GroupID); err != nil {
 		fail(w, 500, err.Error())
 		return
 	}

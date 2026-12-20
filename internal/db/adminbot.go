@@ -309,16 +309,15 @@ func (s *Store) ActivateAdminOperator(botID int64, tokenOrEmail string, tgID int
 	if raw == "" || tgID <= 0 {
 		return nil, errors.New("کد فعال‌سازی یا ایمیل معتبر نیست")
 	}
-	lowEmail := strings.ToLower(raw)
 	upCode := strings.ToUpper(raw)
 
 	var id, existingTG int64
 	var en int
 	err := s.db.QueryRow(`SELECT id, telegram_id, enabled FROM admin_bot_users
-		WHERE bot_id=? AND (UPPER(activation_code)=? OR (email<>'' AND LOWER(email)=?)) LIMIT 1`,
-		botID, upCode, lowEmail).Scan(&id, &existingTG, &en)
+		WHERE bot_id=? AND activation_code<>'' AND UPPER(activation_code)=? LIMIT 1`,
+		botID, upCode).Scan(&id, &existingTG, &en)
 	if err != nil {
-		return nil, errors.New("کد فعال‌سازی یا ایمیل در لیست ادمین‌های این ربات یافت نشد")
+		return nil, errors.New("کد فعال‌سازی در لیست ادمین‌های این ربات یافت نشد (برای امنیت، فعال‌سازی فقط با کد یکتا مجاز است)")
 	}
 	if en != 1 {
 		return nil, errors.New("این حساب ادمین توسط مدیریت غیرفعال شده است")

@@ -1116,10 +1116,14 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
     <!-- 4. مالی و درگاه‌ها -->
     <div class="rail-grp" data-grp="finance">
       <button type="button" class="rail-h-btn" onclick="toggleRailGroup('finance')">
-        <span class="rail-h-l"><span>مالی و درگاه‌ها</span><span class="rail-h-cnt">5</span></span>
+        <span class="rail-h-l"><span>مالی و درگاه‌ها</span><span class="rail-h-cnt">6</span></span>
         <svg class="rail-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
       </button>
       <div class="rail-items"><div class="rail-items-in">
+        <button class="nav-btn" data-t="credit" onclick="goTab('credit')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          <span>افزایش اعتبار</span>
+        </button>
         <button class="nav-btn" data-t="payments" onclick="goTab('payments')">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 12V8H6a2 2 0 0 1-2-2c0-1.1.9-2 2-2h12v4"/><path d="M4 6v12c0 1.1.9 2 2 2h14v-4"/><path d="M18 12a2 2 0 0 0-2 2c0 1.1.9 2 2 2h4v-4h-4z"/></svg>
           <span>تراکنش‌ها و تایید فیش</span>
@@ -1339,6 +1343,7 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
                   <div class="field"><label>نوع کالا / تحویل</label>
                     <select id="pr-kind" class="sel" onchange="toggleProdFields()">
                       <option value="vpn_3xui">سرویس VPN خودکار (3X-UI)</option>
+                      <option value="mlicense">لایسنس MLicense (صدور خودکار MCL2)</option>
                       <option value="digital_stock">کالای دیجیتال / اکانت دیتاسنتر (تحویل خودکار از انبار)</option>
                       <option value="manual_service">سفارش دستی (سرور VPS / تانل MControl)</option>
                     </select>
@@ -1352,6 +1357,10 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
                 <div class="grid2" id="pr-vpn-fields">
                   <div class="field"><label>حجم (GB - صفر=نامحدود)</label><input id="pr-gb" type="number" class="inp mono" value="50"></div>
                   <div class="field"><label>مدت (روز)</label><input id="pr-days" type="number" class="inp mono" value="30"></div>
+                </div>
+                <div class="field hidden" id="pr-mlic-wrap">
+                  <label>تنظیمات پلن MLicense (JSON اختیاری — <code>product/role/plan_name/max_servers/max_tunnels</code>)</label>
+                  <textarea id="pr-mlic-json" class="ta mono" style="min-height:64px;" placeholder='{"product":"mcontrol","role":"pro","plan_name":"PRO","max_servers":10,"max_tunnels":20,"bind_hwid":true}'></textarea>
                 </div>
                 <div class="grid3">
                   <div class="field"><label>قیمت (تومان)</label><input id="pr-irr" type="number" class="inp mono" value="150000"></div>
@@ -1513,6 +1522,35 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
       </section>
 
       <!-- 4A. PAYMENTS (Dedicated Finance Page) -->
+      <section id="tab-credit" class="hidden">
+        <div class="page-wrap">
+          <div class="grid2">
+            <div class="card">
+              <div class="card-h">
+                <div class="card-t">افزایش اعتبار مشتریان</div>
+                <button type="button" class="btn sm" onclick="loadCreditPage()">↻ بروزرسانی</button>
+              </div>
+              <div class="card-b">
+                <div style="display:flex;gap:8px;margin-bottom:12px;">
+                  <input id="cr-user-q" class="inp" placeholder="جستجوی نام، @username یا آیدی عددی مشتری..." oninput="loadCreditUsers(this.value)">
+                  <button type="button" class="btn pri sm" onclick="loadCreditUsers($('cr-user-q').value)">جستجو</button>
+                </div>
+                <div id="cr-users-list" style="display:flex;flex-direction:column;gap:8px;max-height:520px;overflow:auto;"></div>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-h">
+                <div class="card-t">فیش‌های کارت‌به‌کارت در انتظار تایید</div>
+                <button type="button" class="btn sm" onclick="goSettingsTab('card')">تنظیم ادمین مالی</button>
+              </div>
+              <div class="card-b">
+                <div id="cr-wait-pays" style="display:flex;flex-direction:column;gap:8px;"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section id="tab-payments" class="hidden">
         <div class="page-wrap">
           <div class="card">
@@ -1837,7 +1875,10 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
                         <label>متن خوش‌آمدگویی (متغیرها: <code>{brand}</code> <code>{name}</code> <code>{id}</code>)</label>
                         <textarea id="st-ab-wel" class="ta" style="min-height:136px;"></textarea>
                       </div>
-                      <button type="button" class="btn pri" onclick="saveSettings()">ذخیره تنظیمات</button>
+                      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                        <button type="button" class="btn pri" onclick="saveSettings()">ذخیره تنظیمات</button>
+                        <button type="button" class="btn ok" onclick="goSettingsTab('card')">💰 ادمین بخش مالی و کارت‌به‌کارت</button>
+                      </div>
                     </div>
                   </div>
                   <div class="card">
@@ -3065,41 +3106,52 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
           </div>
         </div>
 
-        <!-- 5.16 Card-to-Card & Bank SMS Webhook -->
+        <!-- 5.16 Card-to-Card, Finance Admin Routing & Bank SMS Webhook -->
         <div id="st-pane-card" class="st-pane">
           <div class="page-wrap">
             <div class="grid2">
               <div class="card">
-                <div class="card-h"><div class="card-t">تنظیمات کارت‌به‌کارت</div></div>
+                <div class="card-h"><div class="card-t">افزایش با کارت‌به‌کارت و روش‌های تایید</div></div>
                 <div class="card-b">
-                  <label class="chk"><span>فعال‌سازی پرداخت کارت‌به‌کارت در ربات</span><input type="checkbox" id="st-card-en"></label>
+                  <label class="chk"><span>فعال‌سازی افزایش با کارت‌به‌کارت در ربات</span><input type="checkbox" id="st-card-en"></label>
+                  <label class="chk"><span>تایید اتوماتیک (با پیامک بانکی / MLicense SMS Bridge)</span><input type="checkbox" id="st-sms-en"></label>
+                  <label class="chk"><span>تایید توسط پشتیبان (ارسال اسکرین‌شات + آیدی + آیدی عددی در یک پیام)</span><input type="checkbox" id="st-card-sup-en" checked></label>
                   <div class="field"><label>شماره کارت ۱۶ رقمی</label><input id="st-card-num" class="inp mono" placeholder="6037-xxxx-xxxx-xxxx"></div>
                   <div class="grid2">
                     <div class="field"><label>نام صاحب کارت</label><input id="st-card-h" class="inp" placeholder="نام و نام خانوادگی"></div>
                     <div class="field"><label>نام بانک</label><input id="st-card-b" class="inp" placeholder="مثلاً: بانک ملت"></div>
                   </div>
-                  <button type="button" class="btn pri" onclick="saveSettings()">ذخیره تنظیمات کارت</button>
+                  <button type="button" class="btn pri" onclick="saveFinanceSettings()">ذخیره تنظیمات کارت و بخش مالی</button>
                 </div>
               </div>
 
               <div class="card">
-                <div class="card-h"><div class="card-t">تایید خودکار واریز با وب‌هوک پیامک بانکی</div></div>
+                <div class="card-h">
+                  <div class="card-t">ادمین بخش مالی (مقصد صورت‌حساب‌ها)</div>
+                  <button type="button" class="btn sm" onclick="loadFinanceAdminsUI()">↻</button>
+                </div>
                 <div class="card-b">
-                  <label class="chk"><span>فعال‌سازی تایید خودکار واریز بانکی (تطبیق مبلغ)</span><input type="checkbox" id="st-sms-en"></label>
-                  <div class="field">
-                    <label>کلید احراز هویت وب‌هوک (Header: X-SMS-Key)</label>
-                    <div style="display:flex;gap:7px;">
-                      <input id="st-sms-key" class="inp mono" readonly>
-                      <button type="button" class="btn sm" onclick="copyText($('st-sms-key').value)">کپی</button>
-                      <button type="button" class="btn sm bad" onclick="regenSMSKey()">ساخت مجدد</button>
-                    </div>
+                  <p style="font-size:12px;color:var(--mut);margin:0 0 10px;line-height:1.6;">انتخاب کنید صورت‌حساب‌ها (<b>آیدی کاربر + اسکرین‌شات دریافتی + آیدی عددی</b> در یک پیام) برای کدام ادمین یا ادمین‌ها ارسال شود:</p>
+                  <div id="fin-admin-list" style="display:flex;flex-direction:column;gap:7px;margin-bottom:12px;"></div>
+                  <button type="button" class="btn ok" onclick="saveFinanceSettings()">ذخیره ادمین‌های بخش مالی</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="card" style="margin-top:14px;">
+              <div class="card-h"><div class="card-t">وب‌هوک پیامک بانکی (تایید اتوماتیک / MLicense SMS Bridge)</div></div>
+              <div class="card-b">
+                <div class="field">
+                  <label>کلید احراز هویت وب‌هوک (Header: X-SMS-Key / امضای HMAC: X-MLicense-Signature)</label>
+                  <div style="display:flex;gap:7px;">
+                    <input id="st-sms-key" class="inp mono" readonly>
+                    <button type="button" class="btn sm" onclick="copyText($('st-sms-key').value)">کپی</button>
+                    <button type="button" class="btn sm bad" onclick="regenSMSKey()">ساخت مجدد</button>
                   </div>
-                  <div style="font-size:12px;color:var(--mut);background:var(--sf3);border:1px solid var(--bd);border-radius:10px;padding:12px;line-height:1.7;">
-                    <div><b>آدرس وب‌هوک برای اپلیکیشن پیامک‌خوان:</b></div>
-                    <code class="mono" id="sms-ep-hint" style="color:var(--ac);word-break:break-all;">POST /api/payments/sms-webhook</code>
-                    <div style="margin-top:6px;">بدنه JSON نمونه: <code class="mono">{"text":"واریز: ۱,۵۰۰,۰۰۰ ریال"}</code></div>
-                  </div>
-                  <div style="margin-top:12px;"><button type="button" class="btn pri" onclick="saveSettings()">ذخیره</button></div>
+                </div>
+                <div style="font-size:12px;color:var(--mut);background:var(--sf3);border:1px solid var(--bd);border-radius:10px;padding:12px;line-height:1.7;">
+                  <div><b>آدرس وب‌هوک برای MLicense / پیامک‌خوان:</b></div>
+                  <code class="mono" id="sms-ep-hint" style="color:var(--ac);word-break:break-all;">POST /api/payments/sms-webhook</code>
                 </div>
               </div>
             </div>
@@ -3216,6 +3268,28 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
                   </div>
                   <div id="mc-live-box" class="hidden" style="margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--sf3);border:1px solid var(--bd);font-size:12px;line-height:1.7;"></div>
                 </div>
+              </div>
+            </div>
+
+            <div class="card" style="margin-top:14px;">
+              <div class="card-h"><div class="card-t">اتصال کامل به سرور لایسنس MLicense (SMS Match + فروش لایسنس + MLV2)</div></div>
+              <div class="card-b">
+                <label class="chk"><span>فعال‌سازی اتصال MLicense</span><input type="checkbox" id="st-ml-en"></label>
+                <div class="grid2">
+                  <div class="field"><label>آدرس سرور MLicense</label><input id="st-ml-url" class="inp mono" placeholder="https://lic.domain.com:2096"></div>
+                  <div class="field"><label>کلید Admin API (Header: X-API-Key)</label><input id="st-ml-key" type="password" class="inp mono" placeholder="mlapi_..."></div>
+                </div>
+                <div class="grid2">
+                  <div class="field"><label>Webhook Secret (امضای X-MLicense-Signature)</label><input id="st-ml-sec" type="password" class="inp mono"></div>
+                  <div class="field"><label>کد لایسنس خودِ MBot (اختیاری — MCB1:/MCL2:)</label><input id="st-ml-bun" type="password" class="inp mono" placeholder="MCL2:..."></div>
+                </div>
+                <div style="font-size:11.5px;color:var(--mut);margin-bottom:10px;">آدرس وب‌هوک رویدادهای لایسنس: <code class="mono" id="ml-wh-hint" style="color:var(--ac);">POST /api/webhooks/mlicense</code></div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                  <button type="button" class="btn pri" onclick="saveSettings()">ذخیره اتصال MLicense</button>
+                  <button type="button" class="btn ok" onclick="testMLicenseLink()">تست API و وضعیت MLV2</button>
+                  <button type="button" class="btn" onclick="sendMLicenseHeartbeat()">ارسال Heartbeat (MLV2)</button>
+                </div>
+                <div id="ml-live-box" class="hidden" style="margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--sf3);border:1px solid var(--bd);font-size:12px;line-height:1.7;"></div>
               </div>
             </div>
           </div>
@@ -4004,6 +4078,7 @@ function goTab(name) {
     orders: 'سفارش‌ها و سرویس‌ها',
     tickets: 'تیکت‌های پشتیبانی',
     payments: 'تراکنش‌ها و تایید فیش',
+    credit: 'افزایش اعتبار مشتریان',
     coupons: 'کدهای تخفیف',
     giftcards: 'کارت‌های هدیه و شارژ',
     settings: 'تنظیمات سیستم',
@@ -4016,6 +4091,7 @@ function goTab(name) {
   if (name === 'coupons') loadCoupons();
   if (name === 'giftcards') loadGiftCards();
   if (name === 'payments') loadPayments();
+  if (name === 'credit') loadCreditPage();
   if (name === 'orders') loadOrders();
   if (name === 'tickets') loadTickets();
   if (name === 'users') loadUsers();
@@ -4312,6 +4388,7 @@ function toggleProdFields() {
   const k = $('pr-kind').value;
   $('pr-srv-wrap').classList.toggle('hidden', k !== 'vpn_3xui');
   $('pr-vpn-fields').classList.toggle('hidden', k !== 'vpn_3xui');
+  if ($('pr-mlic-wrap')) $('pr-mlic-wrap').classList.toggle('hidden', k !== 'mlicense');
 }
 async function loadCatalog() {
   const [cr, sr, pr, gr] = await Promise.all([api('/api/categories'), api('/api/servers'), api('/api/products'), api('/api/groups')]);
@@ -4334,7 +4411,7 @@ async function loadCatalog() {
         <button type="button" class="btn bad sm" onclick="delCategory(${c.id})">حذف</button>
       </div>
     </div>`).join('') || '<div style="color:var(--mut);">دسته‌بندی ثبت نشده</div>';
-  const kindLbl = { vpn_3xui: 'سرویس VPN', digital_stock: 'کالای دیجیتال', manual_service: 'سفارش دستی' };
+  const kindLbl = { vpn_3xui: 'سرویس VPN', mlicense: 'لایسنس MLicense', digital_stock: 'کالای دیجیتال', manual_service: 'سفارش دستی' };
   $('tb-prods').innerHTML = prods.map(p => `
     <tr data-kind="${esc(p.kind)}">
       <td><b>${esc(p.name)}</b>${p.custom_emoji_id ? ` <span class="pill sky mono" style="font-size:10px;">💎 ${esc(p.custom_emoji_id)}</span>` : ''}</td>
@@ -4363,6 +4440,7 @@ async function addProduct() {
     traffic_gb: parseInt($('pr-gb').value || '0', 10), duration_days: parseInt($('pr-days').value || '30', 10),
     ip_limit: 0, price_irr: parseInt($('pr-irr').value || '0', 10),
     price_usd: $('pr-usd').value.trim() || '0', description: $('pr-desc').value.trim(),
+    mlicense_plan_json: ($('pr-mlic-json')?.value || '').trim(),
     custom_emoji_id: ($('pr-cemo')?.value || '').trim()
   });
   if (!r.ok) return toast(r.error || 'خطا', 'bad');
@@ -4708,7 +4786,14 @@ async function loadSettings() {
   $('st-card-h').value = s.card_holder || '';
   $('st-card-b').value = s.card_bank || '';
   $('st-sms-en').checked = !!s.sms_auto_approve;
+  if ($('st-card-sup-en')) $('st-card-sup-en').checked = s.card_support_approve !== false;
   $('st-sms-key').value = s.sms_webhook_key || '';
+  if ($('st-ml-en')) $('st-ml-en').checked = !!s.mlicense_enabled;
+  if ($('st-ml-url')) $('st-ml-url').value = s.mlicense_url || '';
+  if ($('st-ml-key')) $('st-ml-key').value = s.mlicense_api_key || '';
+  if ($('st-ml-sec')) $('st-ml-sec').value = s.mlicense_webhook_secret || '';
+  if ($('st-ml-bun')) $('st-ml-bun').value = s.mlicense_bundle || '';
+  loadFinanceAdminsUI();
   $('st-cry-en').checked = !!s.crypto_enabled;
   $('st-np-key').value = s.nowpayments_api_key || '';
   $('st-np-ipn').value = s.nowpayments_ipn_secret || '';
@@ -4723,6 +4808,7 @@ async function loadSettings() {
   const base = (s.public_url || location.origin).replace(/\/+$/, '');
   $('sms-ep-hint').textContent = 'POST ' + base + '/api/payments/sms-webhook';
   $('ipn-ep-hint').textContent = base + '/api/payments/nowpayments-ipn';
+  if ($('ml-wh-hint')) $('ml-wh-hint').textContent = 'POST ' + base + '/api/webhooks/mlicense';
 
   const b = r.bot || {};
   $('st-bot-st').textContent = b.connected ? ('@' + b.bot_username + (b.via_proxy ? ' · Proxy' : '')) : (s.bot_enabled ? 'ERROR' : 'OFF');
@@ -4753,7 +4839,13 @@ async function saveSettings() {
     card_holder: $('st-card-h').value.trim(),
     card_bank: $('st-card-b').value.trim(),
     sms_auto_approve: $('st-sms-en').checked,
+    card_support_approve: $('st-card-sup-en') ? $('st-card-sup-en').checked : true,
     sms_webhook_key: $('st-sms-key').value.trim(),
+    mlicense_enabled: !!$('st-ml-en')?.checked,
+    mlicense_url: ($('st-ml-url')?.value || '').trim().replace(/\/+$/, ''),
+    mlicense_api_key: ($('st-ml-key')?.value || '').trim(),
+    mlicense_webhook_secret: ($('st-ml-sec')?.value || '').trim(),
+    mlicense_bundle: ($('st-ml-bun')?.value || '').trim(),
     crypto_enabled: $('st-cry-en').checked,
     nowpayments_api_key: $('st-np-key').value.trim(),
     nowpayments_ipn_secret: $('st-np-ipn').value.trim(),
@@ -7302,6 +7394,109 @@ async function testMControlLink() {
     return;
   }
   if (box) box.innerHTML = `<span style="color:var(--ok);font-weight:700;">● متصل به MControl</span><br>تانل‌های آنلاین: <b>${r.tunnels_online || 0} / ${r.tunnels_total || 0}</b> · سرورها: <b>${r.servers_total || 0}</b> · پروکسی SOCKS5: <b>${r.proxy_online ? 'فعال' : 'غیرفعال'}</b>`;
+}
+async function loadCreditPage() {
+  await Promise.all([loadCreditUsers($('cr-user-q')?.value || ''), loadCreditWaitPays()]);
+}
+async function loadCreditUsers(q) {
+  const box = $('cr-users-list'); if (!box) return;
+  const r = await api('/api/users?q=' + encodeURIComponent(q || ''));
+  const list = (r && r.users) || [];
+  box.innerHTML = list.length ? list.map(u => `
+    <div style="border:1px solid var(--bd);border-radius:10px;padding:10px;background:var(--sf3);">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+        <div><b>${esc(u.full_name || ('User ' + u.id))}</b> ${u.username ? `<span class="mono" style="color:var(--mut);font-size:11.5px;">@${esc(u.username)}</span>` : ''}<div class="mono" style="font-size:11px;color:var(--mut);">ID: ${u.id}</div></div>
+        <span class="pill ok mono">${fmt(u.balance_irr)} ت</span>
+      </div>
+      <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:8px;align-items:center;">
+        ${[50000,100000,200000,500000,1000000].map(a => `<button type="button" class="btn sm ok" onclick="adjustCreditQuick(${u.id},${a})">+${fmt(a)}</button>`).join('')}
+        <input id="cr-amt-${u.id}" type="number" class="inp mono" style="width:110px;height:30px;padding:0 8px;" placeholder="مبلغ +/-">
+        <button type="button" class="btn sm pri" onclick="adjustCreditCustom(${u.id})">اعمال</button>
+      </div>
+    </div>`).join('') : '<div style="color:var(--mut);text-align:center;padding:18px;">مشتری‌ای یافت نشد.</div>';
+}
+async function adjustCreditQuick(uid, delta) {
+  const r = await api(`/api/users/${uid}/balance`, 'POST', { delta });
+  toast(r.ok ? `موجودی جدید: ${fmt(r.balance_irr)} ت` : (r.error || 'خطا'), r.ok ? 'ok' : 'bad');
+  if (r.ok) loadCreditUsers($('cr-user-q')?.value || '');
+}
+async function adjustCreditCustom(uid) {
+  const v = parseInt($('cr-amt-' + uid)?.value || '0', 10);
+  if (!v) return toast('مبلغ معتبر غیرصفر وارد کنید', 'bad');
+  await adjustCreditQuick(uid, v);
+}
+async function loadCreditWaitPays() {
+  const box = $('cr-wait-pays'); if (!box) return;
+  const r = await api('/api/payments?status=waiting');
+  const list = (r && r.payments) || [];
+  box.innerHTML = list.length ? list.map(p => `
+    <div style="border:1px solid var(--bd);border-radius:10px;padding:10px;background:var(--sf3);">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <b class="mono">${esc(p.ref_code)}</b>
+        <span class="pill warn mono">${fmt(p.amount_irr)} ت</span>
+      </div>
+      <div style="font-size:11.5px;color:var(--mut);margin-top:4px;">کاربر: <span class="mono">${p.username ? '@' + esc(p.username) + ' · ' : ''}${p.user_id}</span> ${p.receipt_type === 'photo' ? '· 📷 اسکرین‌شات' : (p.receipt_type === 'document' ? '· 📎 فایل' : '')}</div>
+      ${p.receipt_note ? `<div style="font-size:11px;margin-top:4px;">${esc(p.receipt_note)}</div>` : ''}
+      <div style="display:flex;gap:6px;margin-top:8px;">
+        <button type="button" class="btn sm ok" onclick="approvePayCredit(${p.id})">✓ تایید و شارژ</button>
+        <button type="button" class="btn sm bad" onclick="rejectPayCredit(${p.id})">× رد</button>
+      </div>
+    </div>`).join('') : '<div style="color:var(--mut);text-align:center;padding:18px;">فیش در انتظاری وجود ندارد ✓</div>';
+}
+async function approvePayCredit(id) {
+  const r = await api(`/api/payments/${id}/approve`, 'POST', {});
+  toast(r.ok ? 'فیش تایید و اعمال شد ✓' : (r.error || 'خطا'), r.ok ? 'ok' : 'bad');
+  loadCreditPage();
+}
+async function rejectPayCredit(id) {
+  const r = await api(`/api/payments/${id}/reject`, 'POST', {});
+  toast(r.ok ? 'فیش رد شد' : (r.error || 'خطا'), r.ok ? 'ok' : 'bad');
+  loadCreditPage();
+}
+async function loadFinanceAdminsUI() {
+  const box = $('fin-admin-list'); if (!box) return;
+  const r = await api('/api/finance/admins');
+  if (!r || !r.ok) return;
+  if ($('st-sms-en')) $('st-sms-en').checked = !!r.sms_auto_approve;
+  if ($('st-card-sup-en')) $('st-card-sup-en').checked = r.card_support_approve !== false;
+  const cands = r.candidates || [];
+  box.innerHTML = cands.length ? cands.map(c => `
+    <label class="chk" style="margin:0;">
+      <span><b>${esc(c.name)}</b> <span class="mono" style="font-size:11px;color:var(--mut);">(${c.telegram_id} · ${esc(c.role)})</span></span>
+      <input type="checkbox" class="fin-adm-chk" value="${c.telegram_id}" ${c.selected ? 'checked' : ''}>
+    </label>`).join('') : '<div style="color:var(--mut);font-size:12px;">هیچ ادمین تلگرامی یافت نشد؛ ابتدا یک ادمین در بخش ادمین‌ها اضافه کنید.</div>';
+}
+async function saveFinanceSettings() {
+  const ids = Array.from(document.querySelectorAll('.fin-adm-chk:checked')).map(el => parseInt(el.value, 10)).filter(Boolean);
+  const r = await api('/api/finance/config', 'POST', {
+    card_enabled: !!$('st-card-en')?.checked,
+    card_number: ($('st-card-num')?.value || '').trim(),
+    card_holder: ($('st-card-h')?.value || '').trim(),
+    card_bank: ($('st-card-b')?.value || '').trim(),
+    sms_auto_approve: !!$('st-sms-en')?.checked,
+    card_support_approve: $('st-card-sup-en') ? $('st-card-sup-en').checked : true,
+    finance_admin_ids: ids,
+    has_finance_admin_ids: true
+  });
+  toast(r.ok ? (r.message || 'ذخیره شد ✓') : (r.error || 'خطا'), r.ok ? 'ok' : 'bad');
+  loadFinanceAdminsUI();
+}
+async function testMLicenseLink() {
+  const box = $('ml-live-box');
+  if (box) { box.classList.remove('hidden'); box.textContent = 'در حال بررسی ارتباط با MLicense...'; }
+  const r = await api('/api/mlicense/status');
+  if (!r || !r.ok) {
+    if (box) box.innerHTML = `<span style="color:var(--bad);font-weight:700;">✕ ${esc((r && r.error) || 'خطا')}</span>`;
+    return;
+  }
+  const mlv = r.mlv2 || {};
+  const lease = mlv.lease || null;
+  if (box) box.innerHTML = `${r.connected ? '<span style="color:var(--ok);font-weight:700;">● Admin API متصل</span>' : '<span style="color:var(--bad);font-weight:700;">○ Admin API متصل نیست</span>'}${r.api_error ? ` (<code>${esc(r.api_error)}</code>)` : ''}<br>HWID: <code class="mono">${esc(mlv.hwid || '—')}</code>${lease ? ` · MLV2 Lease: <b>${esc(lease.tier || '')}</b> (${esc(lease.plan_name || '')})` : ''}`;
+}
+async function sendMLicenseHeartbeat() {
+  const r = await api('/api/mlicense/heartbeat', 'POST', {});
+  toast(r.ok ? 'Heartbeat ارسال شد ✓' : (r.error || 'خطا'), r.ok ? 'ok' : 'bad');
+  testMLicenseLink();
 }
 
 let PROD_KIND_FILTER = 'all';

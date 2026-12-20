@@ -12,40 +12,96 @@ var (
 		"۵", "5", "۶", "6", "۷", "7", "۸", "8", "۹", "9",
 		"٠", "0", "١", "1", "٢", "2", "٣", "3", "٤", "4",
 		"٥", "5", "٦", "6", "٧", "7", "٨", "8", "٩", "9",
-		",", "", "٬", "",
+		"ي", "ی", "ك", "ک",
+		"٬", ",", "،", ",", "٫", ".",
 	)
-	smsDepositAmtRe = regexp.MustCompile(`(?i)(?:واریز|انتقال|مبلغ|بستانکار|credit|\+)\s*[:：]?\s*([0-9]{4,12})`)
-	smsAnyNumRe     = regexp.MustCompile(`\b([0-9]{5,12})\b`)
+	smsDepositAmtRe = regexp.MustCompile(`(?i)(?:مبلغ|واریز|بستانکار|افزایش|credit|deposit|\+)\s*[:：]?\s*([0-9]{1,3}(?:,[0-9]{3})+|[0-9]{4,12})`)
+	smsCommaAmtRe   = regexp.MustCompile(`\b([0-9]{1,3}(?:,[0-9]{3})+)\b`)
+	smsDepositKws   = []string{"واریز", "بستانکار", "افزایش", "دریافت", "credit", "deposit"}
+	smsWithdrawKws  = []string{"برداشت", "خرید", "کسر", "بدهکار", "انتقال از", "پرداخت قبض", "debit", "withdraw"}
 )
 
 // ParseBankSMSDepositToman extracts a deposit amount in Toman from an Iranian bank SMS text.
-// If the SMS mentions "ریال" or "rial", it automatically divides by 10 to convert to Toman.
+//   - Rejects withdrawal/debit SMS and ambiguous messages containing both deposit and withdraw keywords.
+//   - Handles mixed Arabic/Persian digits & letters, comma/Arabic thousands separators.
+//   - If both "تومان" and "ریال" appear, prefers the explicit amount unit near the matched value;
+//     otherwise follows Iranian banking convention (defaults to Rial -> divides by 10 unless "تومان" is present).
 func ParseBankSMSDepositToman(text string) (int64, bool) {
 	norm := persianDigits.Replace(text)
 	low := strings.ToLower(norm)
-	// Ignore withdrawal / debit alerts
-	for _, kw := range []string{"برداشت", "خرید", "کسر", "انتقال از", "پرداخت قبض", "debit", "withdraw"} {
-		if strings.Contains(low, kw) && !strings.Contains(low, "واریز") && !strings.Contains(low, "بستانکار") {
-			return 0, false
+
+	hasDeposit := false
+	for _, kw := range smsDepositKws {
+		if strings.Contains(low, kw) {
+			hasDeposit = true
+			break
 		}
 	}
-	var numStr string
-	if m := smsDepositAmtRe.FindStringSubmatch(norm); len(m) == 2 {
-		numStr = m[1]
-	} else if strings.Contains(low, "واریز") || strings.Contains(low, "بستانکار") {
-		if m := smsAnyNumRe.FindStringSubmatch(norm); len(m) == 2 {
-			numStr = m[1]
+	hasWithdraw := false
+	for _, kw := range smsWithdrawKws {
+		if strings.Contains(low, kw) {
+			hasWithdraw = true
+			break
 		}
 	}
-	if numStr == "" {
+	if hasWithdraw {
+		// Reject withdrawals and ambiguous dual-keyword messages (e.g. "برداشت برای واریز")
 		return 0, false
 	}
-	amt, err := strconv.ParseInt(numStr, 10, 64)
+	if !hasDeposit && !strings.Contains(norm, "+") {
+		return 0, false
+	}
+
+	var rawNum string
+	matchEnd := -1
+	if loc := smsDepositAmtRe.FindStringSubmatchIndex(norm); len(loc) == 4 {
+		rawNum = norm[loc[2]:loc[3]]
+		matchEnd = loc[3]
+	} else if hasDeposit {
+		// Only fallback to formatted comma-separated numbers (avoids grabbing card/ref digits)
+		if loc := smsCommaAmtRe.FindStringSubmatchIndex(norm); len(loc) == 4 {
+			rawNum = norm[loc[2]:loc[3]]
+			matchEnd = loc[3]
+		}
+	}
+	if rawNum == "" {
+		return 0, false
+	}
+	cleanNum := strings.ReplaceAll(rawNum, ",", "")
+	amt, err := strconv.ParseInt(cleanNum, 10, 64)
 	if err != nil || amt <= 0 {
 		return 0, false
 	}
-	if strings.Contains(low, "ریال") || strings.Contains(low, "rial") {
-		amt = amt / 10
+
+	isToman := strings.Contains(low, "تومان") || strings.Contains(low, "تومن") || strings.Contains(low, "toman")
+	isRial := strings.Contains(low, "ریال") || strings.Contains(low, "rial") || strings.Contains(low, "irr")
+
+	if isToman && isRial && matchEnd > 0 {
+		// Inspect the window immediately after the matched number to determine its exact unit
+		end := matchEnd + 24
+		if end > len(low) {
+			end = len(low)
+		}
+		after := low[matchEnd:end]
+		idxT := strings.Index(after, "تومان")
+		if idxT < 0 {
+			idxT = strings.Index(after, "toman")
+		}
+		idxR := strings.Index(after, "ریال")
+		if idxR < 0 {
+			idxR = strings.Index(after, "rial")
+		}
+		if idxT >= 0 && (idxR < 0 || idxT < idxR) {
+			isRial = false
+		} else if idxR >= 0 && (idxT < 0 || idxR < idxT) {
+			isToman = false
+		}
 	}
+
+	if isToman && !isRial {
+		return amt, amt > 0
+	}
+	// Iranian bank SMS defaults to Rial -> convert to Toman
+	amt = amt / 10
 	return amt, amt > 0
 }

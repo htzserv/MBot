@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/htzserv/MBot/internal/db"
+	"github.com/htzserv/MBot/internal/mlicense"
 	"github.com/htzserv/MBot/internal/xui"
 )
 
@@ -320,10 +321,12 @@ func (s *Service) ProvisionTrial(botID, userID int64) (*db.Order, error) {
 	}
 	srv, err := s.Store.GetServer(srvID, true)
 	if err != nil || srv.BotID != botID {
+		s.Store.DecrementTrialUsed(botID, userID)
 		return nil, fmt.Errorf("سرور اکانت تست یافت نشد")
 	}
 	inbIDs := ParseInboundIDs("", srv.InboundsJSON)
 	if len(inbIDs) == 0 {
+		s.Store.DecrementTrialUsed(botID, userID)
 		return nil, fmt.Errorf("هیچ اینباندی روی سرور %s انتخاب نشده است", srv.Name)
 	}
 	cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
@@ -360,6 +363,8 @@ func (s *Service) ProvisionTrial(botID, userID int64) (*db.Order, error) {
 	}
 	oid, err := s.Store.CreateOrder(ord)
 	if err != nil {
+		s.Store.DecrementTrialUsed(botID, userID)
+		_ = cli.DeleteClient(inbIDs, created.UUID, created.Email)
 		return nil, err
 	}
 	return s.Store.GetOrder(oid)
@@ -403,6 +408,8 @@ func (s *Service) ProvisionCustomPlan(botID, userID int64, gb, days int, customN
 	}
 	oid, err := s.Store.CreateOrder(ord)
 	if err != nil {
+		s.Store.DecrementTrialUsed(botID, userID)
+		_ = cli.DeleteClient(inbIDs, created.UUID, created.Email)
 		return nil, err
 	}
 	email := s.GenerateClientEmail(botID, userID, oid, customName)
@@ -481,6 +488,9 @@ func (s *Service) AddOrderVolume(orderID int64, addGB int) (*db.Order, error) {
 		return nil, fmt.Errorf("خطا در خواندن حجم فعلی از 3X-UI (عملیات متوقف شد تا حجم قبلی پاک نشود): %w", terr)
 	}
 	curTotal = tr.Total
+	if curTotal <= 0 {
+		return nil, fmt.Errorf("این سرویس نامحدود است و نیازی به افزودن حجم ندارد")
+	}
 	if tr.ExpiryTime > 0 {
 		curExpMs = tr.ExpiryTime
 	}
@@ -603,6 +613,9 @@ func (s *Service) FulfillOrderOpts(orderID int64, sendNotify bool, customName st
 
 	switch prod.Kind {
 	case "vpn_3xui":
+		if ord.Status == "active" && ord.ClientUUID != "" {
+			return ord, nil
+		}
 		var srv *db.Server3XUI
 		if prod.ServerID > 0 {
 			srv, err = s.Store.GetServer(prod.ServerID, true)
@@ -613,6 +626,7 @@ func (s *Service) FulfillOrderOpts(orderID int64, sendNotify bool, customName st
 			_ = s.Store.UpdateOrderDelivery(ord.ID, "failed", "", "", "", "", "3x-ui server not found", 0)
 			return nil, fmt.Errorf("no available 3x-ui server: %w", err)
 		}
+		_ = s.Store.UpdateOrderServerID(ord.ID, srv.ID)
 		inbIDs := ParseInboundIDs(prod.InboundIDs, srv.InboundsJSON)
 		if len(inbIDs) == 0 {
 			_ = s.Store.UpdateOrderDelivery(ord.ID, "failed", "", "", "", "", "no inbounds configured", 0)
@@ -653,13 +667,65 @@ func (s *Service) FulfillOrderOpts(orderID int64, sendNotify bool, customName st
 			} else {
 				s.notifyUser(ord.BotID, ord.UserID, fmt.Sprintf(
 					"✓ <b>سرویس شما آماده و فعال شد</b>\n────────────────────\n▪ کد سفارش: <code>%s</code>\n▪ محصول: <b>%s</b>\n▪ لینک اشتراک (Sub):\n<code>%s</code>",
-					ord.OrderCode, prod.Name, subURL,
+					html.EscapeString(ord.OrderCode), html.EscapeString(prod.Name), html.EscapeString(subURL),
 				))
 			}
 		}
 		return updated, nil
 
+	case "mlicense":
+		if ord.Status == "active" && ord.SubID != "" && ord.ClientUUID != "" {
+			return ord, nil
+		}
+		proxy := ""
+		if st.UseProxyTelegram {
+			proxy = st.SocksProxy
+		}
+		mlc := mlicense.NewClient(st.MLicenseURL, st.MLicenseAPIKey, proxy)
+		if !mlc.Configured() {
+			_ = s.Store.UpdateOrderDelivery(ord.ID, "failed", "", "", "", "", "MLicense API not configured", 0)
+			return nil, fmt.Errorf("اتصال به سرور MLicense تنظیم نشده است")
+		}
+		plan := mlicense.ParsePlanConfig(prod.MLicensePlanJSON, prod.DurationDays)
+		custName := fmt.Sprintf("TG-%d (%s)", ord.UserID, ord.OrderCode)
+		contact := fmt.Sprintf("bot:%d uid:%d", ord.BotID, ord.UserID)
+		if u, uerr := s.Store.GetUser(ord.BotID, ord.UserID); uerr == nil && u != nil {
+			if strings.TrimSpace(u.FullName) != "" {
+				custName = u.FullName
+			}
+			if strings.TrimSpace(u.Username) != "" {
+				contact = "@" + u.Username + " (" + strconv.FormatInt(ord.UserID, 10) + ")"
+			}
+		}
+		lic, lerr := mlc.CreateLicense(custName, contact, plan)
+		if lerr != nil {
+			_ = s.Store.UpdateOrderDelivery(ord.ID, "failed", "", "", "", "", lerr.Error(), 0)
+			return nil, lerr
+		}
+		sealed, serr := mlc.GetSealedToken(lic.ID)
+		if serr != nil {
+			sealed = lic.Token
+		}
+		licIDStr := strconv.FormatInt(lic.ID, 10)
+		_ = s.Store.UpdateOrderDelivery(ord.ID, "active", lic.PlanName, lic.Token, licIDStr, "", sealed, lic.ExpiresAt)
+		updated, _ := s.Store.GetOrder(ord.ID)
+		if sendNotify {
+			expTxt := "دائمی"
+			if lic.ExpiresAt > 0 {
+				expTxt = time.Unix(lic.ExpiresAt, 0).Format("2006-01-02")
+			}
+			s.notifyUser(ord.BotID, ord.UserID, fmt.Sprintf(
+				"✓ <b>لایسنس MLicense شما صادر و فعال شد</b>\n────────────────────\n▪ کد سفارش: <code>%s</code>\n▪ محصول: <b>%s</b>\n▪ پلن: <code>%s</code> | انقضا: <b>%s</b>\n▪ توکن لایسنس:\n<code>%s</code>\n▪ کد فعال‌سازی تک‌خطی (MCL2):\n<pre>%s</pre>",
+				html.EscapeString(ord.OrderCode), html.EscapeString(prod.Name), html.EscapeString(lic.PlanName),
+				expTxt, html.EscapeString(lic.Token), html.EscapeString(sealed),
+			))
+		}
+		return updated, nil
+
 	case "digital_stock":
+		if ord.Status == "delivered" && ord.DeliveredData != "" {
+			return ord, nil
+		}
 		payload, err := s.Store.ClaimOneStockItem(prod.ID, ord.ID, ord.UserID)
 		if err != nil {
 			_ = s.Store.UpdateOrderDelivery(ord.ID, "failed", "", "", "", "", "out of stock", 0)
@@ -670,7 +736,7 @@ func (s *Service) FulfillOrderOpts(orderID int64, sendNotify bool, customName st
 		if sendNotify {
 			s.notifyUser(ord.BotID, ord.UserID, fmt.Sprintf(
 				"✓ <b>سفارش دیجیتال شما تحویل داده شد</b>\n────────────────────\n▪ کد سفارش: <code>%s</code>\n▪ محصول: <b>%s</b>\n\n<pre>%s</pre>",
-				ord.OrderCode, prod.Name, payload,
+				html.EscapeString(ord.OrderCode), html.EscapeString(prod.Name), html.EscapeString(payload),
 			))
 		}
 		return updated, nil
@@ -681,7 +747,7 @@ func (s *Service) FulfillOrderOpts(orderID int64, sendNotify bool, customName st
 		if sendNotify {
 			s.notifyUser(ord.BotID, ord.UserID, fmt.Sprintf(
 				"✓ <b>پرداخت سفارش شما تایید شد</b>\n────────────────────\n▪ کد سفارش: <code>%s</code>\n▪ محصول: <b>%s</b>\n▪ وضعیت: در صف تحویل توسط پشتیبانی",
-				ord.OrderCode, prod.Name,
+				html.EscapeString(ord.OrderCode), html.EscapeString(prod.Name),
 			))
 		}
 		return updated, nil
@@ -700,9 +766,6 @@ func (s *Service) SettlePayment(payID int64, note string) (*db.Payment, error) {
 	if !claimed {
 		return pay, nil
 	}
-	if pay.AmountIRR > 0 {
-		s.RewardReferrer(pay.BotID, pay.UserID, pay.AmountIRR)
-	}
 	if pay.OrderID > 0 {
 		if _, ferr := s.FulfillOrder(pay.OrderID); ferr != nil {
 			if pay.AmountIRR > 0 {
@@ -714,13 +777,17 @@ func (s *Service) SettlePayment(payID int64, note string) (*db.Payment, error) {
 			))
 			return pay, ferr
 		}
+		if pay.AmountIRR > 0 {
+			s.RewardReferrer(pay.BotID, pay.UserID, pay.AmountIRR)
+		}
 		return pay, nil
 	}
 	if pay.AmountIRR > 0 {
+		s.RewardReferrer(pay.BotID, pay.UserID, pay.AmountIRR)
 		newBal, _ := s.Store.AdjustUserBalance(pay.BotID, pay.UserID, pay.AmountIRR)
 		s.notifyUser(pay.BotID, pay.UserID, fmt.Sprintf(
 			"✓ <b>کیف پول شما شارژ شد</b>\n────────────────────\n▪ مبلغ: <b>%d تومان</b>\n▪ موجودی فعلی: <b>%d تومان</b>\n▪ کد پیگیری: <code>%s</code>",
-			pay.AmountIRR, newBal, pay.RefCode,
+			pay.AmountIRR, newBal, html.EscapeString(pay.RefCode),
 		))
 	}
 	return pay, nil
@@ -751,11 +818,75 @@ func (s *Service) DeleteOrderService(botID, orderID int64) error {
 	return s.Store.DeleteOrder(botID, orderID)
 }
 
+func (s *Service) mlClientForBot(botID int64) *mlicense.Client {
+	st := s.Store.GetBotSettings(botID)
+	proxy := ""
+	if st.UseProxyTelegram {
+		proxy = st.SocksProxy
+	}
+	return mlicense.NewClient(st.MLicenseURL, st.MLicenseAPIKey, proxy)
+}
+
+func (s *Service) ExtendOrderLicense(orderID int64, days int) (*db.Order, error) {
+	ord, err := s.Store.GetOrder(orderID)
+	if err != nil || ord.ProductKind != "mlicense" {
+		return nil, fmt.Errorf("سفارش لایسنس یافت نشد")
+	}
+	licID, err := strconv.ParseInt(strings.TrimSpace(ord.SubID), 10, 64)
+	if err != nil || licID <= 0 {
+		return nil, fmt.Errorf("شناسه لایسنس معتبر نیست")
+	}
+	lic, err := s.mlClientForBot(ord.BotID).ExtendLicense(licID, days)
+	if err != nil {
+		return nil, err
+	}
+	newExp := ord.ExpiresAt
+	if lic != nil && lic.ExpiresAt > 0 {
+		newExp = lic.ExpiresAt
+	}
+	_ = s.Store.UpdateOrderExpiry(ord.ID, newExp)
+	return s.Store.GetOrder(ord.ID)
+}
+
+func (s *Service) ResetOrderLicenseHWID(orderID int64) error {
+	ord, err := s.Store.GetOrder(orderID)
+	if err != nil || ord.ProductKind != "mlicense" {
+		return fmt.Errorf("سفارش لایسنس یافت نشد")
+	}
+	licID, err := strconv.ParseInt(strings.TrimSpace(ord.SubID), 10, 64)
+	if err != nil || licID <= 0 {
+		return fmt.Errorf("شناسه لایسنس معتبر نیست")
+	}
+	return s.mlClientForBot(ord.BotID).ResetHWID(licID)
+}
+
+func (s *Service) RotateOrderLicenseToken(orderID int64) (*db.Order, error) {
+	ord, err := s.Store.GetOrder(orderID)
+	if err != nil || ord.ProductKind != "mlicense" {
+		return nil, fmt.Errorf("سفارش لایسنس یافت نشد")
+	}
+	licID, err := strconv.ParseInt(strings.TrimSpace(ord.SubID), 10, 64)
+	if err != nil || licID <= 0 {
+		return nil, fmt.Errorf("شناسه لایسنس معتبر نیست")
+	}
+	mlc := s.mlClientForBot(ord.BotID)
+	lic, err := mlc.RotateToken(licID)
+	if err != nil || lic == nil {
+		return nil, fmt.Errorf("خطا در چرخش توکن: %w", err)
+	}
+	sealed, serr := mlc.GetSealedToken(lic.ID)
+	if serr != nil {
+		sealed = lic.Token
+	}
+	_ = s.Store.UpdateOrderDelivery(ord.ID, "active", ord.ClientEmail, lic.Token, ord.SubID, "", sealed, ord.ExpiresAt)
+	return s.Store.GetOrder(ord.ID)
+}
+
 func (s *Service) DeleteUserAndServices(botID, userID int64, removeXUI bool) error {
 	if removeXUI {
-		if ords, err := s.Store.ListOrders(botID, userID, 200); err == nil {
+		if ords, err := s.Store.ListOrders(botID, userID, 10000); err == nil {
 			for _, o := range ords {
-				if o.ProductKind == "vpn_3xui" && o.Status == "active" {
+				if o.ProductKind == "vpn_3xui" {
 					_ = s.DeleteOrderService(botID, o.ID)
 				}
 			}

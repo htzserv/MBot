@@ -50,6 +50,19 @@ func (s *Server) botQRBgPath(botID int64) string {
 func (s *Server) handleGetSettings(w http.ResponseWriter, r *http.Request) {
 	botID := s.resolveBotID(r)
 	st := s.store.GetBotSettings(botID)
+	role := r.Header.Get("X-MB-Role")
+	if role != "superadmin" && role != "bot_admin" {
+		st.BotToken = ""
+		st.NOWPaymentsAPIKey = ""
+		st.NOWPaymentsIPNSecret = ""
+		st.SMTPPass = ""
+		st.SMSWebhookKey = ""
+		st.UpdaterToken = ""
+		st.MControlToken = ""
+		st.MLicenseAPIKey = ""
+		st.MLicenseWebhookSecret = ""
+		st.MLicenseBundle = ""
+	}
 	_, photoErr := os.Stat(s.botWelcomePhotoPath(botID))
 	_, qrErr := os.Stat(s.botQRBgPath(botID))
 	writeJSON(w, 200, map[string]any{
@@ -73,6 +86,15 @@ func (s *Server) handleSaveSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	if strings.TrimSpace(st.SMSWebhookKey) == "" {
 		st.SMSWebhookKey = prev.SMSWebhookKey
+	}
+	if strings.TrimSpace(st.MLicenseAPIKey) == "" {
+		st.MLicenseAPIKey = prev.MLicenseAPIKey
+	}
+	if strings.TrimSpace(st.MLicenseWebhookSecret) == "" {
+		st.MLicenseWebhookSecret = prev.MLicenseWebhookSecret
+	}
+	if strings.TrimSpace(st.MLicenseBundle) == "" {
+		st.MLicenseBundle = prev.MLicenseBundle
 	}
 	if strings.TrimSpace(st.AdminIDs) == "" {
 		st.AdminIDs = prev.AdminIDs
@@ -233,7 +255,7 @@ func (s *Server) handleUpdaterUpload(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleDownloadBackup(w http.ResponseWriter, r *http.Request) {
-	data, err := os.ReadFile(s.store.DBPath())
+	data, err := s.store.ReadConsistentDBBytes()
 	if err != nil {
 		fail(w, 500, "cannot read database file")
 		return

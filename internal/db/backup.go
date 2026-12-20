@@ -90,6 +90,8 @@ func (s *Store) RestoreBotBackupJSON(botID int64, raw []byte) (map[string]int, e
 
 	wipeStmts := []string{
 		"DELETE FROM stock_items WHERE product_id IN (SELECT id FROM products WHERE bot_id=?)",
+		"DELETE FROM coupon_uses WHERE coupon_id IN (SELECT id FROM coupons WHERE bot_id=?)",
+		"DELETE FROM admin_activities WHERE bot_id=?",
 		"DELETE FROM servers_3xui WHERE bot_id=?",
 		"DELETE FROM categories WHERE bot_id=?",
 		"DELETE FROM user_groups WHERE bot_id=?",
@@ -114,6 +116,7 @@ func (s *Store) RestoreBotBackupJSON(botID int64, raw []byte) (map[string]int, e
 	srvMap := map[int64]int64{}
 	catMap := map[int64]int64{}
 	grpMap := map[int64]int64{}
+	presetMap := map[int64]int64{}
 	prodMap := map[int64]int64{}
 	ordMap := map[int64]int64{}
 	now := time.Now().Unix()
@@ -147,8 +150,8 @@ func (s *Store) RestoreBotBackupJSON(botID int64, raw []byte) (map[string]int, e
 	}
 
 	for _, c := range pkg.Categories {
-		res, err := tx.Exec("INSERT INTO categories(bot_id, name, description, sort_order, enabled, created_at) VALUES(?,?,?,?,?,?)",
-			botID, c.Name, c.Description, c.SortOrder, b2i(c.Enabled), c.CreatedAt)
+		res, err := tx.Exec("INSERT INTO categories(bot_id, name, description, custom_emoji_id, sort_order, enabled, created_at) VALUES(?,?,?,?,?,?,?)",
+			botID, c.Name, c.Description, c.CustomEmojiID, c.SortOrder, b2i(c.Enabled), c.CreatedAt)
 		if err == nil {
 			if nid, _ := res.LastInsertId(); nid > 0 {
 				catMap[c.ID] = nid
@@ -157,9 +160,25 @@ func (s *Store) RestoreBotBackupJSON(botID int64, raw []byte) (map[string]int, e
 		}
 	}
 
+	for _, pr := range pkg.Presets {
+		res, err := tx.Exec(`INSERT INTO presets(bot_id, name, description, server_id, username_pattern, username_prefix,
+			allow_custom_volume, allow_custom_duration, price_per_gb_irr, price_per_day_irr, traffic_reset_policy, config_delivery_mode, ip_limit,
+			client_can_renew, client_can_add_volume, client_can_add_time, client_can_revoke_sub, client_can_reset_traffic, client_can_view_configs, created_at)
+			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			botID, pr.Name, pr.Description, srvMap[pr.ServerID], pr.UsernamePattern, pr.UsernamePrefix,
+			b2i(pr.AllowCustomVolume), b2i(pr.AllowCustomDuration), pr.PricePerGBIRR, pr.PricePerDayIRR, pr.TrafficResetPolicy, pr.ConfigDeliveryMode, pr.IPLimit,
+			b2i(pr.ClientCanRenew), b2i(pr.ClientCanAddVolume), b2i(pr.ClientCanAddTime), b2i(pr.ClientCanRevokeSub), b2i(pr.ClientCanResetTraffic), b2i(pr.ClientCanViewConfigs), pr.CreatedAt)
+		if err == nil {
+			if nid, _ := res.LastInsertId(); nid > 0 {
+				presetMap[pr.ID] = nid
+			}
+			counts["presets"]++
+		}
+	}
+
 	for _, g := range pkg.UserGroups {
 		res, err := tx.Exec("INSERT INTO user_groups(bot_id, name, color, discount_percent, default_preset_id, description, created_at) VALUES(?,?,?,?,?,?,?)",
-			botID, g.Name, g.Color, g.DiscountPercent, g.DefaultPresetID, g.Description, g.CreatedAt)
+			botID, g.Name, g.Color, g.DiscountPercent, presetMap[g.DefaultPresetID], g.Description, g.CreatedAt)
 		if err == nil {
 			if nid, _ := res.LastInsertId(); nid > 0 {
 				grpMap[g.ID] = nid
@@ -168,24 +187,11 @@ func (s *Store) RestoreBotBackupJSON(botID int64, raw []byte) (map[string]int, e
 		}
 	}
 
-	for _, pr := range pkg.Presets {
-		_, err := tx.Exec(`INSERT INTO presets(bot_id, name, description, server_id, username_pattern, username_prefix,
-			allow_custom_volume, allow_custom_duration, price_per_gb_irr, price_per_day_irr, traffic_reset_policy, config_delivery_mode, ip_limit,
-			client_can_renew, client_can_add_volume, client_can_add_time, client_can_revoke_sub, client_can_reset_traffic, client_can_view_configs, created_at)
-			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			botID, pr.Name, pr.Description, srvMap[pr.ServerID], pr.UsernamePattern, pr.UsernamePrefix,
-			b2i(pr.AllowCustomVolume), b2i(pr.AllowCustomDuration), pr.PricePerGBIRR, pr.PricePerDayIRR, pr.TrafficResetPolicy, pr.ConfigDeliveryMode, pr.IPLimit,
-			b2i(pr.ClientCanRenew), b2i(pr.ClientCanAddVolume), b2i(pr.ClientCanAddTime), b2i(pr.ClientCanRevokeSub), b2i(pr.ClientCanResetTraffic), b2i(pr.ClientCanViewConfigs), pr.CreatedAt)
-		if err == nil {
-			counts["presets"]++
-		}
-	}
-
 	for _, p := range pkg.Products {
-		res, err := tx.Exec(`INSERT INTO products(bot_id, category_id, group_id, name, description, kind, server_id, inbound_ids, traffic_gb, duration_days, ip_limit, price_irr, price_usd, enabled, sort_order, created_at)
-			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			botID, catMap[p.CategoryID], grpMap[p.GroupID], p.Name, p.Description, p.Kind, srvMap[p.ServerID], p.InboundIDs,
-			p.TrafficGB, p.DurationDays, p.IPLimit, p.PriceIRR, p.PriceUSD, b2i(p.Enabled), p.SortOrder, p.CreatedAt)
+		res, err := tx.Exec(`INSERT INTO products(bot_id, category_id, group_id, name, description, custom_emoji_id, kind, server_id, inbound_ids, traffic_gb, duration_days, ip_limit, price_irr, price_usd, mlicense_plan_json, enabled, sort_order, created_at)
+			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			botID, catMap[p.CategoryID], grpMap[p.GroupID], p.Name, p.Description, p.CustomEmojiID, p.Kind, srvMap[p.ServerID], p.InboundIDs,
+			p.TrafficGB, p.DurationDays, p.IPLimit, p.PriceIRR, p.PriceUSD, p.MLicensePlanJSON, b2i(p.Enabled), p.SortOrder, p.CreatedAt)
 		if err == nil {
 			if nid, _ := res.LastInsertId(); nid > 0 {
 				prodMap[p.ID] = nid
@@ -194,22 +200,10 @@ func (s *Store) RestoreBotBackupJSON(botID int64, raw []byte) (map[string]int, e
 		}
 	}
 
-	for _, si := range pkg.StockItems {
-		newPID := prodMap[si.ProductID]
-		if newPID == 0 {
-			continue
-		}
-		_, err := tx.Exec("INSERT INTO stock_items(product_id, payload_enc, note, sold, order_id, sold_to_user, created_at, sold_at) VALUES(?,?,?,?,?,?,?,?)",
-			newPID, s.Encrypt(si.Payload), si.Note, b2i(si.Sold), 0, si.SoldToUser, si.CreatedAt, si.SoldAt)
-		if err == nil {
-			counts["stock"]++
-		}
-	}
-
 	for _, u := range pkg.Users {
-		_, err := tx.Exec(`INSERT OR REPLACE INTO users(bot_id, id, username, full_name, balance_irr, blocked, lang, group_id, rules_accepted, trial_used, referred_by, referral_earnings_irr, created_at, last_seen_at)
-			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			botID, u.ID, u.Username, u.FullName, u.BalanceIRR, b2i(u.Blocked), u.Lang, grpMap[u.GroupID],
+		_, err := tx.Exec(`INSERT OR REPLACE INTO users(bot_id, id, username, full_name, balance_irr, blocked, lang, lang_chosen, group_id, rules_accepted, trial_used, referred_by, referral_earnings_irr, created_at, last_seen_at)
+			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			botID, u.ID, u.Username, u.FullName, u.BalanceIRR, b2i(u.Blocked), u.Lang, b2i(u.LangChosen), grpMap[u.GroupID],
 			b2i(u.RulesAccepted), u.TrialUsed, u.ReferredBy, u.ReferralEarningsIRR, u.CreatedAt, u.LastSeenAt)
 		if err == nil {
 			counts["users"]++
@@ -221,15 +215,27 @@ func (s *Store) RestoreBotBackupJSON(botID int64, raw []byte) (map[string]int, e
 		if code == "" {
 			code = fmt.Sprintf("RST-%d-%d", botID, now)
 		}
-		res, err := tx.Exec(`INSERT OR IGNORE INTO orders(bot_id, order_code, user_id, product_id, product_name, product_kind, server_id, amount_irr, amount_usd, status, client_email, client_uuid, sub_id, sub_url, delivered_data, expires_at, created_by_admin_id, created_at)
-			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		res, err := tx.Exec(`INSERT OR IGNORE INTO orders(bot_id, order_code, user_id, product_id, product_name, product_kind, server_id, amount_irr, amount_usd, status, client_email, client_uuid, sub_id, sub_url, delivered_data, expires_at, expiry_notified, created_by_admin_id, created_at)
+			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 			botID, code, o.UserID, prodMap[o.ProductID], o.ProductName, o.ProductKind, srvMap[o.ServerID],
-			o.AmountIRR, o.AmountUSD, o.Status, o.ClientEmail, o.ClientUUID, o.SubID, o.SubURL, o.DeliveredData, o.ExpiresAt, o.CreatedByAdminID, o.CreatedAt)
+			o.AmountIRR, o.AmountUSD, o.Status, o.ClientEmail, o.ClientUUID, o.SubID, o.SubURL, o.DeliveredData, o.ExpiresAt, b2i(o.ExpiryNotified), o.CreatedByAdminID, o.CreatedAt)
 		if err == nil {
 			if nid, _ := res.LastInsertId(); nid > 0 {
 				ordMap[o.ID] = nid
 				counts["orders"]++
 			}
+		}
+	}
+
+	for _, si := range pkg.StockItems {
+		newPID := prodMap[si.ProductID]
+		if newPID == 0 {
+			continue
+		}
+		_, err := tx.Exec("INSERT INTO stock_items(product_id, payload_enc, note, sold, order_id, sold_to_user, created_at, sold_at) VALUES(?,?,?,?,?,?,?,?)",
+			newPID, s.Encrypt(si.Payload), si.Note, b2i(si.Sold), ordMap[si.OrderID], si.SoldToUser, si.CreatedAt, si.SoldAt)
+		if err == nil {
+			counts["stock"]++
 		}
 	}
 

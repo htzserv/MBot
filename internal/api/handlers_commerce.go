@@ -1,12 +1,17 @@
 package api
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
+	"time"
 
+	"github.com/htzserv/MBot/internal/mlicense"
 	"github.com/htzserv/MBot/internal/payment"
 )
 
@@ -198,7 +203,15 @@ func (s *Server) handleRejectPayment(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, "این تراکنش قبلاً تایید و پرداخت شده است")
 		return
 	}
-	_ = s.store.RejectPayment(id, strings.TrimSpace(req.Note))
+	rejected, err := s.store.RejectPaymentChecked(id, strings.TrimSpace(req.Note))
+	if err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	if !rejected {
+		fail(w, http.StatusBadRequest, "این تراکنش قبلاً تایید یا رد شده است")
+		return
+	}
 	s.bots.SendMessage(pay.BotID, pay.UserID, fmt.Sprintf("× پرداخت شما با کد <code>%s</code> توسط مدیریت رد شد.", escapeHTML(pay.RefCode)))
 	writeJSON(w, 200, map[string]any{"ok": true})
 }
@@ -210,15 +223,17 @@ func (s *Server) handleNOWPaymentsIPN(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var payload struct {
-		PaymentStatus string `json:"payment_status"`
-		OrderID       string `json:"order_id"`
+		PaymentStatus string  `json:"payment_status"`
+		OrderID       string  `json:"order_id"`
+		PriceAmount   float64 `json:"price_amount"`
+		PriceCurrency string  `json:"price_currency"`
 	}
 	if json.Unmarshal(raw, &payload) != nil || payload.OrderID == "" {
 		fail(w, 400, "invalid IPN payload")
 		return
 	}
 	pay, err := s.store.GetPaymentByRef(payload.OrderID)
-	if err != nil {
+	if err != nil || pay.Method != "nowpayments" {
 		fail(w, 404, "payment not found")
 		return
 	}
@@ -228,43 +243,78 @@ func (s *Server) handleNOWPaymentsIPN(w http.ResponseWriter, r *http.Request) {
 		fail(w, 403, "invalid IPN signature")
 		return
 	}
+	if strings.ToLower(strings.TrimSpace(payload.PriceCurrency)) != "" && strings.ToLower(strings.TrimSpace(payload.PriceCurrency)) != "usd" {
+		fail(w, 400, "unexpected currency")
+		return
+	}
+	if expectedUSD, perr := strconv.ParseFloat(strings.TrimSpace(pay.AmountUSD), 64); perr == nil && expectedUSD > 0 && payload.PriceAmount > 0 && payload.PriceAmount < expectedUSD*0.97 {
+		fail(w, 400, "underpaid amount")
+		return
+	}
 	if payload.PaymentStatus == "finished" || payload.PaymentStatus == "confirmed" {
-		_, _ = s.fulfiller.SettlePayment(pay.ID, "NOWPayments IPN: "+payload.PaymentStatus)
+		if _, serr := s.fulfiller.SettlePayment(pay.ID, "NOWPayments IPN: "+payload.PaymentStatus); serr != nil {
+			fail(w, 500, serr.Error())
+			return
+		}
 	}
 	writeJSON(w, 200, map[string]any{"ok": true})
 }
 
 func (s *Server) handleBankSMSWebhook(w http.ResponseWriter, r *http.Request) {
-	key := strings.TrimSpace(r.Header.Get("X-SMS-Key"))
-	if key == "" {
-		key = strings.TrimSpace(r.URL.Query().Get("key"))
+	raw, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+	if err != nil {
+		fail(w, 400, "read error")
+		return
 	}
+	// Security: reject ?key= query auth to avoid leaking webhook secrets in proxy/access logs.
+	key := strings.TrimSpace(r.Header.Get("X-SMS-Key"))
 	if key == "" {
 		if authH := strings.TrimSpace(r.Header.Get("Authorization")); strings.HasPrefix(strings.ToLower(authH), "bearer ") {
 			key = strings.TrimSpace(authH[7:])
 		}
 	}
 	botID, st, ok := s.store.FindBotBySMSKey(key)
+	sig := strings.TrimSpace(r.Header.Get("X-MLicense-Signature"))
+	if !ok && sig != "" {
+		if botsList, berr := s.store.ListBots(false); berr == nil {
+			for _, bi := range botsList {
+				cand := s.store.GetBotSettings(bi.ID)
+				if cand.SMSWebhookKey != "" && mlicense.VerifyHMACSignature(raw, sig, cand.SMSWebhookKey) {
+					botID, st, ok = bi.ID, cand, true
+					break
+				}
+			}
+		}
+	}
 	if !ok {
-		fail(w, 403, "invalid SMS webhook key")
+		fail(w, 403, "invalid SMS webhook credentials")
+		return
+	}
+	if sig != "" && !mlicense.VerifyHMACSignature(raw, sig, st.SMSWebhookKey) {
+		fail(w, 403, "invalid X-MLicense-Signature")
 		return
 	}
 	var req struct {
-		Event     string `json:"event"`
-		Text      string `json:"text"`
-		Body      string `json:"body"`
-		AmountIRR int64  `json:"amount_irr"`
-		Sender    string `json:"sender"`
-		TxType    string `json:"tx_type"`
-		Message   *struct {
+		Event       string `json:"event"`
+		Text        string `json:"text"`
+		Body        string `json:"body"`
+		AmountIRR   int64  `json:"amount_irr"`
+		AmountToman int64  `json:"amount_toman"`
+		AmountRial  int64  `json:"amount_rial"`
+		Sender      string `json:"sender"`
+		TxType      string `json:"tx_type"`
+		Message     *struct {
+			ID          int64  `json:"id"`
 			Sender      string `json:"sender"`
 			Body        string `json:"body"`
 			AmountToman int64  `json:"amount_toman"`
 			AmountRial  int64  `json:"amount_rial"`
 			TxType      string `json:"tx_type"`
+			DedupHash   string `json:"dedup_hash"`
 		} `json:"message"`
 	}
-	if !readJSON(w, r, &req) {
+	if json.Unmarshal(raw, &req) != nil {
+		fail(w, 400, "invalid JSON payload")
 		return
 	}
 	// Clean handshake response for MLicense "Test Webhook" button
@@ -276,11 +326,27 @@ func (s *Server) handleBankSMSWebhook(w http.ResponseWriter, r *http.Request) {
 	if smsText == "" {
 		smsText = strings.TrimSpace(req.Body)
 	}
-	amt := req.AmountIRR
+	var amt int64
+	switch {
+	case req.AmountToman > 0:
+		amt = req.AmountToman
+	case req.AmountRial > 0:
+		amt = req.AmountRial / 10
+	case req.AmountIRR > 0:
+		amt = req.AmountIRR
+	}
 	txType := strings.ToLower(strings.TrimSpace(req.TxType))
+	sender := strings.TrimSpace(req.Sender)
+	var msgID int64
+	var msgDedup string
 	if req.Message != nil {
+		msgID = req.Message.ID
+		msgDedup = strings.TrimSpace(req.Message.DedupHash)
 		if smsText == "" {
 			smsText = strings.TrimSpace(req.Message.Body)
+		}
+		if sender == "" {
+			sender = strings.TrimSpace(req.Message.Sender)
 		}
 		if amt <= 0 {
 			if req.Message.AmountToman > 0 {
@@ -293,8 +359,9 @@ func (s *Server) handleBankSMSWebhook(w http.ResponseWriter, r *http.Request) {
 			txType = strings.ToLower(strings.TrimSpace(req.Message.TxType))
 		}
 	}
-	if txType == "withdraw" || txType == "withdrawal" || txType == "debit" {
-		writeJSON(w, 200, map[string]any{"ok": true, "matched": false, "reason": "ignored withdrawal SMS"})
+	// Strictly accept only deposit SMS when tx_type is provided (reject unknown/withdraw/debit)
+	if txType != "" && txType != "deposit" {
+		writeJSON(w, 200, map[string]any{"ok": true, "matched": false, "reason": "ignored non-deposit SMS: " + txType})
 		return
 	}
 	if amt <= 0 && smsText != "" {
@@ -311,6 +378,20 @@ func (s *Server) handleBankSMSWebhook(w http.ResponseWriter, r *http.Request) {
 	}
 	if !st.SMSAutoApprove {
 		writeJSON(w, 200, map[string]any{"ok": true, "matched": false, "parsed_amount_irr": amt, "reason": "auto-approve disabled"})
+		return
+	}
+	// Deduplicate webhook replays
+	dedupKey := ""
+	if msgDedup != "" {
+		dedupKey = fmt.Sprintf("ml:%d:%s", botID, msgDedup)
+	} else if msgID > 0 {
+		dedupKey = fmt.Sprintf("mlid:%d:%d", botID, msgID)
+	} else {
+		h := sha256.Sum256([]byte(fmt.Sprintf("%d|%s|%s|%d|%d", botID, sender, smsText, amt, time.Now().Unix()/30)))
+		dedupKey = "smsh:" + hex.EncodeToString(h[:16])
+	}
+	if !s.store.RecordSMSDedup(dedupKey, botID, 0) {
+		writeJSON(w, 200, map[string]any{"ok": true, "matched": false, "duplicate": true})
 		return
 	}
 	pay, err := s.store.FindMatchingWaitingCardPayment(botID, amt, 45*60)

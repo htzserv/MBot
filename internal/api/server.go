@@ -17,6 +17,7 @@ import (
 	"github.com/htzserv/MBot/internal/bot"
 	"github.com/htzserv/MBot/internal/db"
 	"github.com/htzserv/MBot/internal/fulfill"
+	"github.com/htzserv/MBot/internal/mlicense"
 	"github.com/htzserv/MBot/internal/version"
 )
 
@@ -28,6 +29,7 @@ type Server struct {
 	listenPort string
 	useTLS     bool
 	onRestart  func()
+	mlv2       *mlicense.MLV2Client
 
 	rlMu sync.Mutex
 	rl   map[string][]time.Time
@@ -42,6 +44,7 @@ func NewServer(store *db.Store, botMgr *bot.Manager, fulfiller *fulfill.Service,
 		listenPort: listenPort,
 		useTLS:     useTLS,
 		onRestart:  onRestart,
+		mlv2:       mlicense.NewMLV2Client(store.DataDir()),
 		rl:         map[string][]time.Time{},
 	}
 }
@@ -57,9 +60,10 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/auth/forgot/send-otp", s.handleForgotSendOTP)
 	mux.HandleFunc("POST /api/auth/forgot/reset", s.handleForgotReset)
 
-	// Public Payment Webhooks
+	// Public Payment & MLicense Webhooks
 	mux.HandleFunc("POST /api/payments/nowpayments-ipn", s.handleNOWPaymentsIPN)
 	mux.HandleFunc("POST /api/payments/sms-webhook", s.handleBankSMSWebhook)
+	mux.HandleFunc("POST /api/webhooks/mlicense", s.handleMLicenseWebhook)
 
 	// Protected Dashboard & Web App APIs (tenant-scoped by resolveBotID)
 	mux.HandleFunc("GET /api/overview", s.auth(s.handleOverview))
@@ -81,27 +85,27 @@ func (s *Server) Routes() http.Handler {
 	// 3X-UI Servers + Smart 2-Step Wizard (scoped to active bot)
 	mux.HandleFunc("GET /api/servers", s.auth(s.handleListServers))
 	mux.HandleFunc("GET /api/servers/{id}", s.auth(s.handleGetServer))
-	mux.HandleFunc("PUT /api/servers/{id}", s.auth(s.handleUpdateServer))
-	mux.HandleFunc("POST /api/servers/wizard/probe", s.auth(s.handleServerWizardProbe))
-	mux.HandleFunc("POST /api/servers/wizard/analyze", s.auth(s.handleServerWizardAnalyze))
-	mux.HandleFunc("POST /api/servers/wizard/save", s.auth(s.handleServerWizardSave))
-	mux.HandleFunc("POST /api/servers/{id}/toggle", s.auth(s.handleToggleServer))
+	mux.HandleFunc("PUT /api/servers/{id}", s.authBotAdmin(s.handleUpdateServer))
+	mux.HandleFunc("POST /api/servers/wizard/probe", s.authBotAdmin(s.handleServerWizardProbe))
+	mux.HandleFunc("POST /api/servers/wizard/analyze", s.authBotAdmin(s.handleServerWizardAnalyze))
+	mux.HandleFunc("POST /api/servers/wizard/save", s.authBotAdmin(s.handleServerWizardSave))
+	mux.HandleFunc("POST /api/servers/{id}/toggle", s.authBotAdmin(s.handleToggleServer))
 	mux.HandleFunc("POST /api/servers/{id}/test", s.auth(s.handleTestServer))
-	mux.HandleFunc("DELETE /api/servers/{id}", s.auth(s.handleDeleteServer))
+	mux.HandleFunc("DELETE /api/servers/{id}", s.authBotAdmin(s.handleDeleteServer))
 
 	// Catalog: Categories, Products & Digital Stock (scoped to active bot)
 	mux.HandleFunc("GET /api/categories", s.auth(s.handleListCategories))
-	mux.HandleFunc("POST /api/categories", s.auth(s.handleCreateCategory))
-	mux.HandleFunc("PUT /api/categories/{id}", s.auth(s.handleUpdateCategory))
-	mux.HandleFunc("DELETE /api/categories/{id}", s.auth(s.handleDeleteCategory))
+	mux.HandleFunc("POST /api/categories", s.authBotAdmin(s.handleCreateCategory))
+	mux.HandleFunc("PUT /api/categories/{id}", s.authBotAdmin(s.handleUpdateCategory))
+	mux.HandleFunc("DELETE /api/categories/{id}", s.authBotAdmin(s.handleDeleteCategory))
 
 	mux.HandleFunc("GET /api/products", s.auth(s.handleListProducts))
-	mux.HandleFunc("POST /api/products", s.auth(s.handleCreateProduct))
-	mux.HandleFunc("PUT /api/products/{id}", s.auth(s.handleUpdateProduct))
-	mux.HandleFunc("DELETE /api/products/{id}", s.auth(s.handleDeleteProduct))
-	mux.HandleFunc("GET /api/products/{id}/stock", s.auth(s.handleListStock))
-	mux.HandleFunc("POST /api/products/{id}/stock", s.auth(s.handleAddStock))
-	mux.HandleFunc("DELETE /api/stock/{id}", s.auth(s.handleDeleteStock))
+	mux.HandleFunc("POST /api/products", s.authBotAdmin(s.handleCreateProduct))
+	mux.HandleFunc("PUT /api/products/{id}", s.authBotAdmin(s.handleUpdateProduct))
+	mux.HandleFunc("DELETE /api/products/{id}", s.authBotAdmin(s.handleDeleteProduct))
+	mux.HandleFunc("GET /api/products/{id}/stock", s.authBotAdmin(s.handleListStock))
+	mux.HandleFunc("POST /api/products/{id}/stock", s.authBotAdmin(s.handleAddStock))
+	mux.HandleFunc("DELETE /api/stock/{id}", s.authBotAdmin(s.handleDeleteStock))
 
 	// Presets & User Groups (scoped to active bot)
 	mux.HandleFunc("GET /api/presets", s.auth(s.handleListPresets))
@@ -116,17 +120,23 @@ func (s *Server) Routes() http.Handler {
 	// Commerce: Users, Orders, Payments (scoped to active bot)
 	mux.HandleFunc("GET /api/users", s.auth(s.handleListUsers))
 	mux.HandleFunc("GET /api/users/{id}", s.auth(s.handleGetUser))
-	mux.HandleFunc("PUT /api/users/{id}", s.auth(s.handleUpdateUser))
+	mux.HandleFunc("PUT /api/users/{id}", s.authBotAdmin(s.handleUpdateUser))
 	mux.HandleFunc("DELETE /api/users/{id}", s.authBotAdmin(s.handleDeleteUser))
-	mux.HandleFunc("POST /api/users/{id}/balance", s.auth(s.handleAdjustBalance))
-	mux.HandleFunc("POST /api/users/{id}/block", s.auth(s.handleToggleBlock))
-	mux.HandleFunc("POST /api/users/{id}/group", s.auth(s.handleSetUserGroup))
+	mux.HandleFunc("POST /api/users/{id}/balance", s.authBotAdmin(s.handleAdjustBalance))
+	mux.HandleFunc("POST /api/users/{id}/block", s.authBotAdmin(s.handleToggleBlock))
+	mux.HandleFunc("POST /api/users/{id}/group", s.authBotAdmin(s.handleSetUserGroup))
 	mux.HandleFunc("GET /api/orders", s.auth(s.handleListOrders))
 	mux.HandleFunc("DELETE /api/orders/{id}", s.authBotAdmin(s.handleDeleteOrder))
-	mux.HandleFunc("POST /api/orders/{id}/deliver", s.auth(s.handleManualDeliverOrder))
+	mux.HandleFunc("POST /api/orders/{id}/deliver", s.authBotAdmin(s.handleManualDeliverOrder))
 	mux.HandleFunc("GET /api/payments", s.auth(s.handleListPayments))
-	mux.HandleFunc("POST /api/payments/{id}/approve", s.auth(s.handleApprovePayment))
-	mux.HandleFunc("POST /api/payments/{id}/reject", s.auth(s.handleRejectPayment))
+	mux.HandleFunc("POST /api/payments/{id}/approve", s.authBotAdmin(s.handleApprovePayment))
+	mux.HandleFunc("POST /api/payments/{id}/reject", s.authBotAdmin(s.handleRejectPayment))
+
+	// Finance Admin Routing & MLicense Integration
+	mux.HandleFunc("GET /api/finance/admins", s.authBotAdmin(s.handleFinanceAdmins))
+	mux.HandleFunc("POST /api/finance/config", s.authBotAdmin(s.handleSaveFinanceConfig))
+	mux.HandleFunc("GET /api/mlicense/status", s.authBotAdmin(s.handleMLicenseStatus))
+	mux.HandleFunc("POST /api/mlicense/heartbeat", s.authSuper(s.handleMLicenseHeartbeat))
 
 	// Bot Operations, Welcome Photo & Branded QR Background (scoped to active bot)
 	mux.HandleFunc("POST /api/bot/test", s.auth(s.handleBotTest))
@@ -431,17 +441,21 @@ func (s *Server) resolveBotID(r *http.Request) int64 {
 }
 
 func clientIPKey(r *http.Request) string {
-	if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
-		if first := strings.TrimSpace(strings.Split(xff, ",")[0]); first != "" {
-			if net.ParseIP(first) != nil {
-				return first
+	remoteHost := strings.TrimSpace(r.RemoteAddr)
+	if host, _, err := net.SplitHostPort(remoteHost); err == nil && host != "" {
+		remoteHost = host
+	}
+	parsedRemote := net.ParseIP(remoteHost)
+	if parsedRemote != nil && (parsedRemote.IsLoopback() || parsedRemote.IsPrivate()) {
+		if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
+			if first := strings.TrimSpace(strings.Split(xff, ",")[0]); first != "" {
+				if net.ParseIP(first) != nil {
+					return first
+				}
 			}
 		}
 	}
-	if host, _, err := net.SplitHostPort(strings.TrimSpace(r.RemoteAddr)); err == nil && host != "" {
-		return host
-	}
-	return strings.TrimSpace(r.RemoteAddr)
+	return remoteHost
 }
 
 func (s *Server) checkRateLimit(remoteAddr string) bool {
@@ -461,7 +475,7 @@ func (s *Server) checkRateLimit(remoteAddr string) bool {
 		}
 		if len(kept) == 0 {
 			delete(s.rl, k)
-		} else if k != ip {
+		} else {
 			s.rl[k] = kept
 		}
 	}

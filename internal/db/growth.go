@@ -110,14 +110,35 @@ func (s *Store) ConsumeCoupon(couponID, userID, orderID int64) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	res, err := s.db.Exec("UPDATE coupons SET used_count = used_count + 1 WHERE id=? AND (max_uses <= 0 OR used_count < max_uses)", couponID)
-	if err == nil { if n, _ := res.RowsAffected(); n == 0 { return errors.New("coupon usage limit reached") } }
+	var usedByUser int
+	_ = s.db.QueryRow("SELECT COUNT(*) FROM coupon_uses WHERE coupon_id=? AND user_id=?", couponID, userID).Scan(&usedByUser)
+	if usedByUser > 0 {
+		return errors.New("شما قبلاً از این کد تخفیف استفاده کرده‌اید")
+	}
+	res, err := s.db.Exec("UPDATE coupons SET used_count = used_count + 1 WHERE id=? AND enabled=1 AND (max_uses <= 0 OR used_count < max_uses)", couponID)
 	if err != nil {
 		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return errors.New("coupon usage limit reached")
 	}
 	_, _ = s.db.Exec("INSERT INTO coupon_uses(coupon_id, user_id, order_id, created_at) VALUES(?,?,?,?)",
 		couponID, userID, orderID, time.Now().Unix())
 	return nil
+}
+
+func (s *Store) RefundCoupon(couponID, userID, orderID int64) {
+	if couponID <= 0 {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	res, err := s.db.Exec("DELETE FROM coupon_uses WHERE coupon_id=? AND user_id=? AND order_id=?", couponID, userID, orderID)
+	if err == nil {
+		if n, _ := res.RowsAffected(); n > 0 {
+			_, _ = s.db.Exec("UPDATE coupons SET used_count = CASE WHEN used_count > 0 THEN used_count - 1 ELSE 0 END WHERE id=?", couponID)
+		}
+	}
 }
 
 // ── Support Tickets (Scoped by bot_id) ──

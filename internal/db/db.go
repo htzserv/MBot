@@ -452,6 +452,12 @@ func (s *Store) migrate() error {
 			note TEXT NOT NULL DEFAULT '',
 			created_at INTEGER NOT NULL
 		);`,
+		`CREATE TABLE IF NOT EXISTS sms_webhook_dedup (
+			dedup_key TEXT PRIMARY KEY,
+			bot_id INTEGER NOT NULL DEFAULT 1,
+			payment_id INTEGER NOT NULL DEFAULT 0,
+			created_at INTEGER NOT NULL
+		);`,
 	}
 	for _, q := range stmts {
 		if _, err := s.db.Exec(q); err != nil {
@@ -502,6 +508,10 @@ func (s *Store) migrate() error {
 		"ALTER TABLE admin_bot_users ADD COLUMN can_delete_clients INTEGER NOT NULL DEFAULT 1",
 		"ALTER TABLE admin_bot_users ADD COLUMN web_admin_id INTEGER NOT NULL DEFAULT 0",
 		"ALTER TABLE users ADD COLUMN lang_chosen INTEGER NOT NULL DEFAULT 0",
+		"ALTER TABLE products ADD COLUMN mlicense_plan_json TEXT NOT NULL DEFAULT ''",
+		"ALTER TABLE payments ADD COLUMN receipt_file_id TEXT NOT NULL DEFAULT ''",
+		"ALTER TABLE payments ADD COLUMN receipt_type TEXT NOT NULL DEFAULT ''",
+		"ALTER TABLE payments ADD COLUMN admin_msg_refs TEXT NOT NULL DEFAULT ''",
 	}
 	for _, q := range alters {
 		_, _ = s.db.Exec(q)
@@ -863,18 +873,19 @@ func (s *Store) UpdateWebAdmin(id int64, role string, botID int64, newPassword s
 		if err != nil {
 			return err
 		}
-		_, err = s.db.Exec("UPDATE admins SET role=?, bot_id=?, password_hash=?, token_ver=token_ver+1 WHERE id=?", r, botID, string(hash), id)
-		return err
-	}
-	_, err := s.db.Exec("UPDATE admins SET role=?, bot_id=? WHERE id=?", r, botID, id)
-	if err == nil {
-		if r == "superadmin" {
-			_, _ = s.db.Exec("DELETE FROM bot_web_admins WHERE admin_id=?", id)
-		} else if botID > 0 {
-			_, _ = s.db.Exec("INSERT OR IGNORE INTO bot_web_admins(bot_id, admin_id) VALUES(?,?)", botID, id)
+		if _, err := s.db.Exec("UPDATE admins SET role=?, bot_id=?, password_hash=?, token_ver=token_ver+1 WHERE id=?", r, botID, string(hash), id); err != nil {
+			return err
+		}
+	} else {
+		if _, err := s.db.Exec("UPDATE admins SET role=?, bot_id=? WHERE id=?", r, botID, id); err != nil {
+			return err
 		}
 	}
-	return err
+	_, _ = s.db.Exec("DELETE FROM bot_web_admins WHERE admin_id=?", id)
+	if r != "superadmin" && botID > 0 {
+		_, _ = s.db.Exec("INSERT OR IGNORE INTO bot_web_admins(bot_id, admin_id) VALUES(?,?)", botID, id)
+	}
+	return nil
 }
 
 func (s *Store) DeleteWebAdmin(id int64) error {
@@ -1133,9 +1144,15 @@ func normalizeSettings(st *Settings) {
 		st.QRPadding = 18
 	}
 	switch st.UsernamePattern {
-	case "prefix_uid_rand", "prefix_seq", "tg_user_seq", "custom_user", "custom_user_rand":
+	case "prefix_uid_rand", "prefix_rand", "prefix_seq", "tg_user_seq", "custom_user", "custom_user_rand", "custom_tpl":
 	default:
 		st.UsernamePattern = "prefix_uid_rand"
+	}
+	if st.CardSupportApprove == nil {
+		st.CardSupportApprove = BoolPtr(true)
+	}
+	if strings.TrimSpace(st.MLicenseProduct) == "" {
+		st.MLicenseProduct = "mbot"
 	}
 	if strings.TrimSpace(st.UsernamePrefix) == "" {
 		st.UsernamePrefix = "mb"
@@ -1270,6 +1287,7 @@ func DefaultAdminBotButtons() []MenuButton {
 		{ID: "ab_create", Label: "ساخت یوزر سریع", Icon: "➕", Action: "ab_create", Color: "success", Enabled: true},
 		{ID: "ab_clone", Label: "ساخت / کلون از لینک", Icon: "🔗", Action: "ab_clone", Color: "primary", Enabled: true},
 		{ID: "ab_list", Label: "همه کاربران پنل 3X-UI", Icon: "📋", Action: "ab_list", Enabled: true},
+		{ID: "ab_credit", Label: "افزایش اعتبار مشتریان", Icon: "💰", Action: "ab_credit", Color: "success", Enabled: true},
 		{ID: "ab_payments", Label: "تراکنش‌ها و فیش‌ها", Icon: "💳", Action: "ab_payments", Enabled: true},
 		{ID: "ab_mystats", Label: "عملکرد ۷ روزه من", Icon: "📈", Action: "ab_mystats", Enabled: true},
 		{ID: "ab_stats", Label: "وضعیت سرورها", Icon: "📊", Action: "ab_stats", Enabled: true},
@@ -1310,6 +1328,7 @@ func buildDefaultMenuButtons(st *Settings) []MenuButton {
 		{ID: "btn_shop", Label: stripLeadingSymbol(st.BtnShop), Icon: "🛒", ShowIcon: true, Color: st.BtnShopStyle, Action: "shop", FullWidth: true, Enabled: BoolVal(st.ShowShop, true)},
 		{ID: "btn_orders", Label: stripLeadingSymbol(st.BtnOrders), Icon: "📦", ShowIcon: true, Color: st.BtnOrdersStyle, Action: "orders", Enabled: BoolVal(st.ShowOrders, true)},
 		{ID: "btn_wallet", Label: stripLeadingSymbol(st.BtnWallet), Icon: "💳", ShowIcon: true, Color: st.BtnWalletStyle, Action: "wallet", Enabled: BoolVal(st.ShowWallet, true)},
+		{ID: "btn_card_topup", Label: "افزایش با کارت به کارت", Icon: "🏦", ShowIcon: true, Color: "success", Action: "topup_card", Enabled: st.CardEnabled},
 		{ID: "btn_quickapp", Label: "افزودن سریع به برنامه", Icon: "📲", ShowIcon: true, Color: "cyan", Action: "quick_app", Enabled: BoolVal(st.QuickAppEnabled, true)},
 		{ID: "btn_help", Label: stripLeadingSymbol(st.BtnHelp), Icon: "📘", ShowIcon: true, Color: st.BtnHelpStyle, Action: "help", Enabled: BoolVal(st.ShowHelp, true)},
 		{ID: "btn_invite", Label: "دعوت از دیگران", Icon: "📨", ShowIcon: true, Color: "purple", Action: "invite", Enabled: true},
@@ -1367,10 +1386,23 @@ func (s *Store) GetBotSettings(botID int64) Settings {
 		}
 	}
 	if st.SMSWebhookKey == "" {
-		b := make([]byte, 16)
-		_, _ = io.ReadFull(rand.Reader, b)
-		st.SMSWebhookKey = hex.EncodeToString(b)
-		_ = s.SaveBotSettings(botID, st)
+		s.mu.Lock()
+		// Re-read inside lock to avoid concurrent regeneration
+		var enc2 string
+		_ = s.db.QueryRow("SELECT settings_enc FROM bots WHERE id=?", botID).Scan(&enc2)
+		if enc2 != "" {
+			var cur Settings
+			if json.Unmarshal([]byte(s.Decrypt(enc2)), &cur) == nil && cur.SMSWebhookKey != "" {
+				st.SMSWebhookKey = cur.SMSWebhookKey
+			}
+		}
+		if st.SMSWebhookKey == "" {
+			b := make([]byte, 16)
+			_, _ = io.ReadFull(rand.Reader, b)
+			st.SMSWebhookKey = hex.EncodeToString(b)
+			_ = s.SaveBotSettings(botID, st)
+		}
+		s.mu.Unlock()
 	}
 	normalizeSettings(&st)
 	return st
@@ -1562,7 +1594,7 @@ func (s *Store) DeleteCategory(botID, id int64) error {
 func (s *Store) ListProducts(botID, categoryID int64, onlyEnabled bool) ([]Product, error) {
 	botID = normBotID(botID)
 	q := `SELECT p.id, p.bot_id, p.category_id, COALESCE(c.name,''), p.group_id, COALESCE(g.name,''), p.name, p.description, COALESCE(p.custom_emoji_id,''), p.kind, p.server_id, COALESCE(sv.name,''),
-	      p.inbound_ids, p.traffic_gb, p.duration_days, p.ip_limit, p.price_irr, p.price_usd, p.enabled, p.sort_order, p.created_at,
+	      p.inbound_ids, p.traffic_gb, p.duration_days, p.ip_limit, p.price_irr, p.price_usd, COALESCE(p.mlicense_plan_json,''), p.enabled, p.sort_order, p.created_at,
 	      (SELECT COUNT(*) FROM stock_items si WHERE si.product_id = p.id AND si.sold = 0) AS stock_avail
 	      FROM products p
 	      LEFT JOIN categories c ON c.id = p.category_id
@@ -1587,7 +1619,7 @@ func (s *Store) ListProducts(botID, categoryID int64, onlyEnabled bool) ([]Produ
 		var p Product
 		var en int
 		if rows.Scan(&p.ID, &p.BotID, &p.CategoryID, &p.CategoryName, &p.GroupID, &p.GroupName, &p.Name, &p.Description, &p.CustomEmojiID, &p.Kind, &p.ServerID, &p.ServerName,
-			&p.InboundIDs, &p.TrafficGB, &p.DurationDays, &p.IPLimit, &p.PriceIRR, &p.PriceUSD, &en, &p.SortOrder, &p.CreatedAt, &p.StockAvail) == nil {
+			&p.InboundIDs, &p.TrafficGB, &p.DurationDays, &p.IPLimit, &p.PriceIRR, &p.PriceUSD, &p.MLicensePlanJSON, &en, &p.SortOrder, &p.CreatedAt, &p.StockAvail) == nil {
 			p.Enabled = en == 1
 			out = append(out, p)
 		}
@@ -1599,14 +1631,14 @@ func (s *Store) GetProduct(id int64) (*Product, error) {
 	var p Product
 	var en int
 	err := s.db.QueryRow(`SELECT p.id, p.bot_id, p.category_id, COALESCE(c.name,''), p.group_id, COALESCE(g.name,''), p.name, p.description, COALESCE(p.custom_emoji_id,''), p.kind, p.server_id, COALESCE(sv.name,''),
-	      p.inbound_ids, p.traffic_gb, p.duration_days, p.ip_limit, p.price_irr, p.price_usd, p.enabled, p.sort_order, p.created_at,
+	      p.inbound_ids, p.traffic_gb, p.duration_days, p.ip_limit, p.price_irr, p.price_usd, COALESCE(p.mlicense_plan_json,''), p.enabled, p.sort_order, p.created_at,
 	      (SELECT COUNT(*) FROM stock_items si WHERE si.product_id = p.id AND si.sold = 0)
 	      FROM products p
 	      LEFT JOIN categories c ON c.id = p.category_id
 	      LEFT JOIN user_groups g ON g.id = p.group_id
 	      LEFT JOIN servers_3xui sv ON sv.id = p.server_id WHERE p.id = ?`, id).
 		Scan(&p.ID, &p.BotID, &p.CategoryID, &p.CategoryName, &p.GroupID, &p.GroupName, &p.Name, &p.Description, &p.CustomEmojiID, &p.Kind, &p.ServerID, &p.ServerName,
-			&p.InboundIDs, &p.TrafficGB, &p.DurationDays, &p.IPLimit, &p.PriceIRR, &p.PriceUSD, &en, &p.SortOrder, &p.CreatedAt, &p.StockAvail)
+			&p.InboundIDs, &p.TrafficGB, &p.DurationDays, &p.IPLimit, &p.PriceIRR, &p.PriceUSD, &p.MLicensePlanJSON, &en, &p.SortOrder, &p.CreatedAt, &p.StockAvail)
 	if err != nil {
 		return nil, err
 	}
@@ -1616,8 +1648,8 @@ func (s *Store) GetProduct(id int64) (*Product, error) {
 
 func (s *Store) AddProduct(p *Product) (int64, error) {
 	p.BotID = normBotID(p.BotID)
-	res, err := s.db.Exec(`INSERT INTO products(bot_id, category_id, group_id, name, description, custom_emoji_id, kind, server_id, inbound_ids, traffic_gb, duration_days, ip_limit, price_irr, price_usd, enabled, sort_order, created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-		p.BotID, p.CategoryID, p.GroupID, p.Name, p.Description, strings.TrimSpace(p.CustomEmojiID), p.Kind, p.ServerID, p.InboundIDs, p.TrafficGB, p.DurationDays, p.IPLimit, p.PriceIRR, p.PriceUSD, b2i(p.Enabled), p.SortOrder, time.Now().Unix())
+	res, err := s.db.Exec(`INSERT INTO products(bot_id, category_id, group_id, name, description, custom_emoji_id, kind, server_id, inbound_ids, traffic_gb, duration_days, ip_limit, price_irr, price_usd, mlicense_plan_json, enabled, sort_order, created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		p.BotID, p.CategoryID, p.GroupID, p.Name, p.Description, strings.TrimSpace(p.CustomEmojiID), p.Kind, p.ServerID, p.InboundIDs, p.TrafficGB, p.DurationDays, p.IPLimit, p.PriceIRR, p.PriceUSD, strings.TrimSpace(p.MLicensePlanJSON), b2i(p.Enabled), p.SortOrder, time.Now().Unix())
 	if err != nil {
 		return 0, err
 	}
@@ -1625,8 +1657,8 @@ func (s *Store) AddProduct(p *Product) (int64, error) {
 }
 
 func (s *Store) UpdateProduct(p *Product) error {
-	_, err := s.db.Exec(`UPDATE products SET category_id=?, group_id=?, name=?, description=?, custom_emoji_id=?, kind=?, server_id=?, inbound_ids=?, traffic_gb=?, duration_days=?, ip_limit=?, price_irr=?, price_usd=?, enabled=?, sort_order=? WHERE id=? AND bot_id=?`,
-		p.CategoryID, p.GroupID, p.Name, p.Description, strings.TrimSpace(p.CustomEmojiID), p.Kind, p.ServerID, p.InboundIDs, p.TrafficGB, p.DurationDays, p.IPLimit, p.PriceIRR, p.PriceUSD, b2i(p.Enabled), p.SortOrder, p.ID, normBotID(p.BotID))
+	_, err := s.db.Exec(`UPDATE products SET category_id=?, group_id=?, name=?, description=?, custom_emoji_id=?, kind=?, server_id=?, inbound_ids=?, traffic_gb=?, duration_days=?, ip_limit=?, price_irr=?, price_usd=?, mlicense_plan_json=?, enabled=?, sort_order=? WHERE id=? AND bot_id=?`,
+		p.CategoryID, p.GroupID, p.Name, p.Description, strings.TrimSpace(p.CustomEmojiID), p.Kind, p.ServerID, p.InboundIDs, p.TrafficGB, p.DurationDays, p.IPLimit, p.PriceIRR, p.PriceUSD, strings.TrimSpace(p.MLicensePlanJSON), b2i(p.Enabled), p.SortOrder, p.ID, normBotID(p.BotID))
 	return err
 }
 
@@ -1761,7 +1793,7 @@ func (s *Store) ListUsers(botID int64, query string, limit, offset int) ([]User,
 	var total int
 	_ = s.db.QueryRow("SELECT COUNT(*) FROM users u"+where, args...).Scan(&total)
 	qArgs := append(append([]any{}, args...), limit, offset)
-	rows, err := s.db.Query(`SELECT u.id, u.bot_id, u.username, u.full_name, u.balance_irr, u.blocked, u.lang, u.group_id, COALESCE(g.name,''), u.created_at, u.last_seen_at,
+	rows, err := s.db.Query(`SELECT u.id, u.bot_id, u.username, u.full_name, u.balance_irr, u.blocked, u.lang, COALESCE(u.lang_chosen,0), u.group_id, COALESCE(g.name,''), COALESCE(u.rules_accepted,0), COALESCE(u.trial_used,0), COALESCE(u.referred_by,0), COALESCE(u.referral_earnings_irr,0), u.created_at, u.last_seen_at,
 		(SELECT COUNT(*) FROM orders o WHERE o.bot_id = u.bot_id AND o.user_id = u.id)
 		FROM users u LEFT JOIN user_groups g ON g.id = u.group_id`+where+` ORDER BY u.created_at DESC LIMIT ? OFFSET ?`, qArgs...)
 	if err != nil {
@@ -1771,9 +1803,11 @@ func (s *Store) ListUsers(botID int64, query string, limit, offset int) ([]User,
 	out := []User{}
 	for rows.Next() {
 		var u User
-		var blk int
-		if rows.Scan(&u.ID, &u.BotID, &u.Username, &u.FullName, &u.BalanceIRR, &blk, &u.Lang, &u.GroupID, &u.GroupName, &u.CreatedAt, &u.LastSeenAt, &u.OrderCount) == nil {
+		var blk, lc, ra int
+		if rows.Scan(&u.ID, &u.BotID, &u.Username, &u.FullName, &u.BalanceIRR, &blk, &u.Lang, &lc, &u.GroupID, &u.GroupName, &ra, &u.TrialUsed, &u.ReferredBy, &u.ReferralEarningsIRR, &u.CreatedAt, &u.LastSeenAt, &u.OrderCount) == nil {
 			u.Blocked = blk == 1
+			u.LangChosen = lc == 1
+			u.RulesAccepted = ra == 1
 			out = append(out, u)
 		}
 	}
@@ -1903,6 +1937,9 @@ func (s *Store) AdjustUserBalance(botID, id, delta int64) (int64, error) {
 }
 
 func (s *Store) DeductUserBalanceAtomic(botID, id, cost int64) (int64, error) {
+	if cost < 0 {
+		return 0, errors.New("invalid negative cost")
+	}
 	botID = normBotID(botID)
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -2004,7 +2041,7 @@ func (s *Store) ListOrders(botID, userID int64, limit int) ([]Order, error) {
 		limit = 10000
 	}
 	q := `SELECT o.id, o.bot_id, o.order_code, o.user_id, COALESCE(u.username,''), o.product_id, o.product_name, o.product_kind, o.server_id,
-		o.amount_irr, o.amount_usd, o.status, o.client_email, o.client_uuid, o.sub_id, o.sub_url, o.delivered_data, o.expires_at, o.created_at
+		o.amount_irr, o.amount_usd, o.status, o.client_email, o.client_uuid, o.sub_id, o.sub_url, o.delivered_data, o.expires_at, COALESCE(o.expiry_notified,0), COALESCE(o.created_by_admin_id,0), o.created_at
 		FROM orders o LEFT JOIN users u ON u.bot_id = o.bot_id AND u.id = o.user_id WHERE o.bot_id = ?`
 	args := []any{botID}
 	if userID > 0 {
@@ -2021,8 +2058,10 @@ func (s *Store) ListOrders(botID, userID int64, limit int) ([]Order, error) {
 	out := []Order{}
 	for rows.Next() {
 		var o Order
+		var expN int
 		if rows.Scan(&o.ID, &o.BotID, &o.OrderCode, &o.UserID, &o.Username, &o.ProductID, &o.ProductName, &o.ProductKind, &o.ServerID,
-			&o.AmountIRR, &o.AmountUSD, &o.Status, &o.ClientEmail, &o.ClientUUID, &o.SubID, &o.SubURL, &o.DeliveredData, &o.ExpiresAt, &o.CreatedAt) == nil {
+			&o.AmountIRR, &o.AmountUSD, &o.Status, &o.ClientEmail, &o.ClientUUID, &o.SubID, &o.SubURL, &o.DeliveredData, &o.ExpiresAt, &expN, &o.CreatedByAdminID, &o.CreatedAt) == nil {
+			o.ExpiryNotified = expN == 1
 			out = append(out, o)
 		}
 	}
@@ -2040,9 +2079,9 @@ func (s *Store) NextOrderSequence(botID int64) int64 {
 func (s *Store) CreatePayment(p *Payment) (int64, error) {
 	now := time.Now().Unix()
 	p.BotID = normBotID(p.BotID)
-	res, err := s.db.Exec(`INSERT INTO payments(bot_id, ref_code, user_id, order_id, method, amount_irr, amount_usd, status, external_id, pay_url, receipt_note, admin_note, created_at, updated_at)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-		p.BotID, p.RefCode, p.UserID, p.OrderID, p.Method, p.AmountIRR, p.AmountUSD, p.Status, p.ExternalID, p.PayURL, p.ReceiptNote, p.AdminNote, now, now)
+	res, err := s.db.Exec(`INSERT INTO payments(bot_id, ref_code, user_id, order_id, method, amount_irr, amount_usd, status, external_id, pay_url, receipt_note, receipt_file_id, receipt_type, admin_msg_refs, admin_note, created_at, updated_at)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		p.BotID, p.RefCode, p.UserID, p.OrderID, p.Method, p.AmountIRR, p.AmountUSD, p.Status, p.ExternalID, p.PayURL, p.ReceiptNote, p.ReceiptFileID, p.ReceiptType, p.AdminMsgRefs, p.AdminNote, now, now)
 	if err != nil {
 		return 0, err
 	}
@@ -2051,9 +2090,9 @@ func (s *Store) CreatePayment(p *Payment) (int64, error) {
 
 func (s *Store) GetPayment(id int64) (*Payment, error) {
 	var p Payment
-	err := s.db.QueryRow(`SELECT p.id, p.bot_id, p.ref_code, p.user_id, COALESCE(u.username,''), p.order_id, p.method, p.amount_irr, p.amount_usd, p.status, p.external_id, p.pay_url, p.receipt_note, p.admin_note, p.created_at, p.updated_at
+	err := s.db.QueryRow(`SELECT p.id, p.bot_id, p.ref_code, p.user_id, COALESCE(u.username,''), p.order_id, p.method, p.amount_irr, p.amount_usd, p.status, p.external_id, p.pay_url, p.receipt_note, COALESCE(p.receipt_file_id,''), COALESCE(p.receipt_type,''), COALESCE(p.admin_msg_refs,''), p.admin_note, p.created_at, p.updated_at
 		FROM payments p LEFT JOIN users u ON u.bot_id = p.bot_id AND u.id = p.user_id WHERE p.id = ?`, id).
-		Scan(&p.ID, &p.BotID, &p.RefCode, &p.UserID, &p.Username, &p.OrderID, &p.Method, &p.AmountIRR, &p.AmountUSD, &p.Status, &p.ExternalID, &p.PayURL, &p.ReceiptNote, &p.AdminNote, &p.CreatedAt, &p.UpdatedAt)
+		Scan(&p.ID, &p.BotID, &p.RefCode, &p.UserID, &p.Username, &p.OrderID, &p.Method, &p.AmountIRR, &p.AmountUSD, &p.Status, &p.ExternalID, &p.PayURL, &p.ReceiptNote, &p.ReceiptFileID, &p.ReceiptType, &p.AdminMsgRefs, &p.AdminNote, &p.CreatedAt, &p.UpdatedAt)
 	if err != nil {
 		return nil, err
 	}
@@ -2073,7 +2112,7 @@ func (s *Store) ListPayments(botID int64, status string, limit int) ([]Payment, 
 	if limit <= 0 || limit > 200 {
 		limit = 50
 	}
-	q := `SELECT p.id, p.bot_id, p.ref_code, p.user_id, COALESCE(u.username,''), p.order_id, p.method, p.amount_irr, p.amount_usd, p.status, p.external_id, p.pay_url, p.receipt_note, p.admin_note, p.created_at, p.updated_at
+	q := `SELECT p.id, p.bot_id, p.ref_code, p.user_id, COALESCE(u.username,''), p.order_id, p.method, p.amount_irr, p.amount_usd, p.status, p.external_id, p.pay_url, p.receipt_note, COALESCE(p.receipt_file_id,''), COALESCE(p.receipt_type,''), COALESCE(p.admin_msg_refs,''), p.admin_note, p.created_at, p.updated_at
 		FROM payments p LEFT JOIN users u ON u.bot_id = p.bot_id AND u.id = p.user_id WHERE p.bot_id = ?`
 	args := []any{botID}
 	if status != "" {
@@ -2090,7 +2129,7 @@ func (s *Store) ListPayments(botID int64, status string, limit int) ([]Payment, 
 	out := []Payment{}
 	for rows.Next() {
 		var p Payment
-		if rows.Scan(&p.ID, &p.BotID, &p.RefCode, &p.UserID, &p.Username, &p.OrderID, &p.Method, &p.AmountIRR, &p.AmountUSD, &p.Status, &p.ExternalID, &p.PayURL, &p.ReceiptNote, &p.AdminNote, &p.CreatedAt, &p.UpdatedAt) == nil {
+		if rows.Scan(&p.ID, &p.BotID, &p.RefCode, &p.UserID, &p.Username, &p.OrderID, &p.Method, &p.AmountIRR, &p.AmountUSD, &p.Status, &p.ExternalID, &p.PayURL, &p.ReceiptNote, &p.ReceiptFileID, &p.ReceiptType, &p.AdminMsgRefs, &p.AdminNote, &p.CreatedAt, &p.UpdatedAt) == nil {
 			out = append(out, p)
 		}
 	}

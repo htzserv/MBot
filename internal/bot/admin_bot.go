@@ -36,8 +36,9 @@ type adminClientTarget struct {
 }
 
 type adminWizard struct {
-	Step          string // "adm_search" | "adm_clone_link" | "adm_new_name" | "adm_new_gb" | "adm_new_days" | "adm_add_vol" | "adm_add_days" | "adm_set_val"
+	Step          string // "adm_search" | "adm_clone_link" | "adm_new_name" | "adm_new_gb" | "adm_new_days" | "adm_add_vol" | "adm_add_days" | "adm_set_val" | "adm_credit_q" | "adm_credit_amt"
 	ServerID      int64
+	TargetUserID  int64
 	SuggestedName string
 	Name          string
 	GB            int
@@ -168,6 +169,7 @@ func (b *Bot) matchAdminBotButton(text string, u *db.User, op *db.AdminBotOperat
 		"ab_create":   "Quick Create Client",
 		"ab_clone":    "Clone / Import Link",
 		"ab_list":     "All 3X-UI Panel Clients",
+		"ab_credit":   "Customer Credit Top-up",
 		"ab_payments": "Payments & Receipts",
 		"ab_mystats":  "My 7-Day Report",
 		"ab_stats":    "Servers Status",
@@ -187,6 +189,8 @@ func (b *Bot) matchAdminBotButton(text string, u *db.User, op *db.AdminBotOperat
 			return "ab:clone"
 		case "ab_list":
 			return "ab:list:0"
+		case "ab_credit":
+			return "ab:credit"
 		case "ab_payments":
 			return "mb:adm:pays"
 		case "ab_mystats":
@@ -345,6 +349,7 @@ func (b *Bot) showAdminBotHome(token string, u *db.User, msgID int64, op *db.Adm
 		"ab_create":   "Quick Create Client",
 		"ab_clone":    "Clone / Import Link",
 		"ab_list":     "All 3X-UI Panel Clients",
+		"ab_credit":   "Customer Credit Top-up",
 		"ab_payments": "Payments & Receipts",
 		"ab_mystats":  "My 7-Day Report",
 		"ab_stats":    "Servers Status",
@@ -400,6 +405,11 @@ func (b *Bot) showAdminBotHome(token string, u *db.User, msgID int64, op *db.Adm
 				continue
 			}
 			cb = "ab:list:0"
+		case "ab_credit":
+			if !op.SuperAdmin && !op.CanPayments && !op.CanUsers {
+				continue
+			}
+			cb = "ab:credit"
 		case "ab_payments":
 			if !op.SuperAdmin && !op.CanPayments {
 				continue
@@ -487,6 +497,9 @@ func (b *Bot) handleAdminBotCallback(token string, u *db.User, msgID int64, data
 	case data == "ab:home":
 		b.showAdminBotHome(token, u, msgID, op, st)
 
+	case data == "ab:credit" || strings.HasPrefix(data, "ab:credit:"):
+		b.handleAdminCreditCallback(token, u, msgID, data, op, st)
+
 	case data == "ab:set" || strings.HasPrefix(data, "ab:set:"):
 		b.handleAdminSettingsCallback(token, u, msgID, data, op, st)
 
@@ -567,6 +580,10 @@ func (b *Bot) handleAdminBotCallback(token string, u *db.User, msgID int64, data
 
 	case strings.HasPrefix(data, "ab:csrv:"):
 		sid, _ := strconv.ParseInt(strings.TrimPrefix(data, "ab:csrv:"), 10, 64)
+		if !op.SuperAdmin && op.AssignedServerID > 0 && sid != op.AssignedServerID {
+			b.render(token, uid, msgID, "✕ شما فقط به سرور اختصاص‌یافته خود دسترسی دارید.", [][]map[string]string{{btn("‹ منوی ربات ادمین", "ab:home")}})
+			return true
+		}
 		w := b.getAdminWiz(uid)
 		sug := ""
 		if w != nil {
@@ -662,7 +679,7 @@ func (b *Bot) handleAdminBotCallback(token string, u *db.User, msgID int64, data
 		})
 
 	case data == "ab:cl:rotate:yes":
-		if !op.SuperAdmin && !op.CanManageClients {
+		if !op.SuperAdmin && (!op.CanManageClients || !op.CanRotateCreds) {
 			return true
 		}
 		b.adminActionRotateCreds(token, uid, msgID, op, st)
@@ -695,7 +712,7 @@ func (b *Bot) handleAdminBotCallback(token string, u *db.User, msgID int64, data
 		})
 
 	case data == "ab:cl:del:yes":
-		if !op.SuperAdmin && !op.CanManageClients {
+		if !op.SuperAdmin && (!op.CanManageClients || !op.CanDeleteClients) {
 			return true
 		}
 		b.adminActionDeleteClient(token, uid, msgID, op, st)
@@ -708,6 +725,20 @@ func (b *Bot) handleAdminWizardInput(token string, u *db.User, userMsgID int64, 
 	colOn := db.BoolVal(st.ColoredButtons, true)
 
 	switch w.Step {
+	case "adm_credit_q":
+		b.setAdminWiz(uid, nil)
+		b.showAdminCreditUsers(token, uid, w.MenuMsgID, strings.TrimSpace(text), 0, st)
+
+	case "adm_credit_amt":
+		rawAmt := normalizeDigits(text)
+		delta, err := strconv.ParseInt(rawAmt, 10, 64)
+		if err != nil || delta == 0 {
+			b.render(token, uid, w.MenuMsgID, "✕ مبلغ معتبر غیرصفر به تومان وارد کنید (مثلاً <code>100000</code> یا <code>-50000</code>):", [][]map[string]string{{btn("× انصراف", fmt.Sprintf("ab:credit:u:%d", w.TargetUserID))}})
+			return
+		}
+		b.setAdminWiz(uid, nil)
+		b.execAdminAdjustCustomerCredit(token, uid, w.MenuMsgID, op, w.TargetUserID, delta, colOn, st)
+
 	case "adm_search", "adm_clone_link":
 		b.setAdminWiz(uid, nil)
 		b.sendChatAction(token, uid, "typing")
@@ -1525,6 +1556,10 @@ func (b *Bot) askAdminCreateName(token string, uid, msgID, serverID int64, sugge
 
 func (b *Bot) executeAdminCreateUser(token string, uid, msgID, serverID int64, customName string, gb, days, ipLimit int, op *db.AdminBotOperator, st db.Settings) {
 	b.sendChatAction(token, uid, "typing")
+	if !op.SuperAdmin && op.AssignedServerID > 0 && serverID != op.AssignedServerID {
+		b.render(token, uid, msgID, "✕ شما مجاز به ساخت کاربر روی این سرور نیستید.", [][]map[string]string{{btn("‹ منوی ربات ادمین", "ab:home")}})
+		return
+	}
 	srv, err := b.store.GetServer(serverID, true)
 	if err != nil || srv.BotID != b.botID {
 		b.render(token, uid, msgID, "✕ سرور انتخاب‌شده یافت نشد.", [][]map[string]string{{btn("‹ منوی ربات ادمین", "ab:home")}})

@@ -90,8 +90,18 @@ func (s *Server) handleCreateProduct(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "product name is required")
 		return
 	}
-	if p.Kind != "vpn_3xui" && p.Kind != "digital_stock" && p.Kind != "manual_service" {
+	if p.Kind != "vpn_3xui" && p.Kind != "digital_stock" && p.Kind != "manual_service" && p.Kind != "mlicense" {
 		p.Kind = "vpn_3xui"
+	}
+	if p.PriceIRR < 0 {
+		fail(w, 400, "price cannot be negative")
+		return
+	}
+	if p.ServerID > 0 {
+		if sv, err := s.store.GetServer(p.ServerID, false); err != nil || sv.BotID != p.BotID {
+			fail(w, 400, "invalid server_id for this bot")
+			return
+		}
 	}
 	if p.PriceUSD == "" {
 		p.PriceUSD = "0"
@@ -116,6 +126,24 @@ func (s *Server) handleUpdateProduct(w http.ResponseWriter, r *http.Request) {
 	}
 	p.ID = id
 	p.BotID = s.resolveBotID(r)
+	p.Name = strings.TrimSpace(p.Name)
+	if p.Name == "" {
+		fail(w, 400, "product name is required")
+		return
+	}
+	if p.Kind != "vpn_3xui" && p.Kind != "digital_stock" && p.Kind != "manual_service" && p.Kind != "mlicense" {
+		p.Kind = "vpn_3xui"
+	}
+	if p.PriceIRR < 0 {
+		fail(w, 400, "price cannot be negative")
+		return
+	}
+	if p.ServerID > 0 {
+		if sv, err := s.store.GetServer(p.ServerID, false); err != nil || sv.BotID != p.BotID {
+			fail(w, 400, "invalid server_id for this bot")
+			return
+		}
+	}
 	if err := s.store.UpdateProduct(&p); err != nil {
 		fail(w, 500, err.Error())
 		return

@@ -111,8 +111,8 @@ func (c *Client) originHeader() string {
 
 func (c *Client) effectiveBaseURL() string {
 	b := strings.TrimRight(strings.TrimSpace(c.BaseURL), "/")
-	if strings.HasSuffix(strings.ToLower(b), "/panel") {
-		return strings.TrimSuffix(b, "/panel")
+	if len(b) >= 6 && strings.EqualFold(b[len(b)-6:], "/panel") {
+		return b[:len(b)-6]
 	}
 	return b
 }
@@ -1413,7 +1413,7 @@ func (c *Client) DeleteClient(inboundIDs []int, uuid, email string) error {
 		useBearer = false
 	}
 	if uuid == "" || len(inboundIDs) == 0 {
-		return nil
+		return fmt.Errorf("missing uuid or inbound IDs for delete")
 	}
 	deleted := 0
 	var lastErr error
@@ -1430,9 +1430,20 @@ func (c *Client) DeleteClient(inboundIDs []int, uuid, email string) error {
 			lastErr = err
 			continue
 		}
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 		resp.Body.Close()
 		if resp.StatusCode == 200 {
+			var xr struct {
+				Success *bool  `json:"success"`
+				Msg     string `json:"msg"`
+			}
+			if json.Unmarshal(b, &xr) == nil && xr.Success != nil && !*xr.Success {
+				lastErr = fmt.Errorf("3X-UI delClient rejected: %s", xr.Msg)
+				continue
+			}
 			deleted++
+		} else {
+			lastErr = fmt.Errorf("3X-UI delClient HTTP %d", resp.StatusCode)
 		}
 	}
 	if deleted == 0 && lastErr != nil {

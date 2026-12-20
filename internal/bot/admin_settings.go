@@ -215,6 +215,23 @@ func (b *Bot) handleAdminSettingsCallback(token string, u *db.User, msgID int64,
 		_ = b.saveBotSettingsAndRefresh(st)
 		b.showAdminPriceMenu(token, uid, msgID, st)
 
+	// ── Finance Admin & Card Top-Up Modes ──
+	case data == "ab:set:finance":
+		b.showAdminFinanceMenu(token, uid, msgID, st)
+	case data == "ab:set:fin:auto":
+		st.SMSAutoApprove = !st.SMSAutoApprove
+		_ = b.saveBotSettingsAndRefresh(st)
+		b.showAdminFinanceMenu(token, uid, msgID, st)
+	case data == "ab:set:fin:support":
+		st.CardSupportApprove = db.BoolPtr(!db.BoolVal(st.CardSupportApprove, true))
+		_ = b.saveBotSettingsAndRefresh(st)
+		b.showAdminFinanceMenu(token, uid, msgID, st)
+	case strings.HasPrefix(data, "ab:set:fin:tog:"):
+		tgID, _ := strconv.ParseInt(strings.TrimPrefix(data, "ab:set:fin:tog:"), 10, 64)
+		b.toggleFinanceAdminID(&st, tgID)
+		_ = b.saveBotSettingsAndRefresh(st)
+		b.showAdminFinanceMenu(token, uid, msgID, st)
+
 	// ── Premium Custom Emoji ID Extractor ──
 	case data == "ab:set:emoid":
 		b.promptAdminSettingInput(token, uid, msgID, "emo_extract", "", 0)
@@ -251,6 +268,9 @@ func (b *Bot) showAdminSettingsHub(token string, uid, msgID int64, st db.Setting
 		[]map[string]string{
 			btn("🔧 ساخت کانفیگ ادمین", "ab:set:cfg:admin"),
 			btn("🔧 ساخت کانفیگ کلاینت", "ab:set:cfg:client"),
+		},
+		[]map[string]string{
+			btnS("💰 ادمین بخش مالی و کارت‌به‌کارت", "ab:set:finance", "success", colOn),
 		},
 		[]map[string]string{
 			btn("💰 قیمت‌گذاری سرویس دلخواه", "ab:set:price"),

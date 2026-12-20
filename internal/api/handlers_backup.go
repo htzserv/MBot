@@ -91,7 +91,7 @@ func (s *Server) handleSendBotBackupTelegram(w http.ResponseWriter, r *http.Requ
 }
 
 func (s *Server) handleDownloadFullBackupZip(w http.ResponseWriter, r *http.Request) {
-	dbBytes, err := os.ReadFile(s.store.DBPath())
+	dbBytes, err := s.store.ReadConsistentDBBytes()
 	if err != nil {
 		fail(w, 500, "خطا در خواندن فایل دیتابیس")
 		return
@@ -198,8 +198,13 @@ func (s *Server) handleRestoreFullBackup(w http.ResponseWriter, r *http.Request)
 		fail(w, 500, "خطا در نوشتن فایل دیتابیس: "+err.Error())
 		return
 	}
+	tmpKey := filepath.Join(dataDir, ".secret.key.restore.tmp")
 	if len(keyData) >= 32 {
-		_ = os.WriteFile(filepath.Join(dataDir, ".secret.key"), keyData, 0600)
+		if err := os.WriteFile(tmpKey, keyData, 0600); err != nil {
+			_ = os.Remove(tmpDB)
+			fail(w, 500, "خطا در نوشتن کلید رمزنگاری: "+err.Error())
+			return
+		}
 	}
 	for nm, ab := range assets {
 		_ = os.WriteFile(filepath.Join(dataDir, filepath.Base(nm)), ab, 0640)
@@ -209,8 +214,12 @@ func (s *Server) handleRestoreFullBackup(w http.ResponseWriter, r *http.Request)
 	_ = os.Remove(dbPath + "-wal")
 	_ = os.Remove(dbPath + "-shm")
 	if err := os.Rename(tmpDB, dbPath); err != nil {
+		_ = os.Remove(tmpKey)
 		fail(w, 500, "جایگزینی فایل دیتابیس ناموفق بود: "+err.Error())
 		return
+	}
+	if len(keyData) >= 32 {
+		_ = os.Rename(tmpKey, filepath.Join(dataDir, ".secret.key"))
 	}
 
 	writeJSON(w, 200, map[string]any{
