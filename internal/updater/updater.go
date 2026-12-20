@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -23,18 +24,68 @@ import (
 )
 
 type ReleaseInfo struct {
-	CurrentVersion string `json:"current_version"`
-	Arch           string `json:"arch"`
-	Repo           string `json:"repo"`
-	Available      bool   `json:"available"`
-	LatestTag      string `json:"latest_tag"`
-	LatestVersion  string `json:"latest_version"`
-	PublishedAt    string `json:"published_at"`
-	Notes          string `json:"notes"`
-	DownloadURL    string `json:"download_url"`
-	SHA256URL      string `json:"sha256_url"`
-	ViaProxy       bool   `json:"via_proxy"`
-	Error          string `json:"error,omitempty"`
+	CurrentVersion     string `json:"current_version"`
+	CurrentCommit      string `json:"current_commit"`
+	CurrentShortCommit string `json:"current_short_commit"`
+	Arch               string `json:"arch"`
+	Repo               string `json:"repo"`
+	Available          bool   `json:"available"`
+	UpdateBy           string `json:"update_by"` // "commit" | "version"
+	LatestTag          string `json:"latest_tag"`
+	LatestVersion      string `json:"latest_version"`
+	LatestCommit       string `json:"latest_commit"`
+	LatestShortCommit  string `json:"latest_short_commit"`
+	PublishedAt        string `json:"published_at"`
+	Notes              string `json:"notes"`
+	DownloadURL        string `json:"download_url"`
+	SHA256URL          string `json:"sha256_url"`
+	ViaProxy           bool   `json:"via_proxy"`
+	Error              string `json:"error,omitempty"`
+}
+
+var (
+	commitMarkerRe = regexp.MustCompile(`(?i)<!--\s*mbot-commit:\s*([0-9a-f]{7,40})\s*-->`)
+	hexSHARe       = regexp.MustCompile(`(?i)^[0-9a-f]{40}$`)
+)
+
+func shortSHA(s string) string {
+	s = strings.TrimSpace(s)
+	if len(s) > 7 {
+		return s[:7]
+	}
+	return s
+}
+
+func extractCommitMarker(body string) string {
+	m := commitMarkerRe.FindStringSubmatch(body)
+	if len(m) == 2 {
+		return strings.ToLower(strings.TrimSpace(m[1]))
+	}
+	return ""
+}
+
+func commitsEqual(a, b string) bool {
+	a = strings.ToLower(strings.TrimSpace(a))
+	b = strings.ToLower(strings.TrimSpace(b))
+	if len(a) < 7 || len(b) < 7 {
+		return false
+	}
+	return a == b || strings.HasPrefix(a, b) || strings.HasPrefix(b, a)
+}
+
+// isUpdateAvailable prefers exact commit SHA comparison so every pushed commit triggers an update
+// without needing to bump VERSION manually. Falls back to semver only when release commit metadata is absent.
+func isUpdateAvailable(curCommit, latCommit, curVer, latVer string) (bool, string) {
+	curCommit = strings.TrimSpace(curCommit)
+	latCommit = strings.TrimSpace(latCommit)
+	if latCommit != "" {
+		if curCommit != "" {
+			return !commitsEqual(curCommit, latCommit), "commit"
+		}
+		// Legacy binary without embedded Commit: offer upgrade unless remote version is strictly older.
+		return compareSemver(latVer, curVer) >= 0, "commit"
+	}
+	return compareSemver(latVer, curVer) > 0, "version"
 }
 
 type releaseAsset struct {
@@ -126,10 +177,12 @@ func compareSemver(a, b string) int {
 // CheckGitHub queries the latest GitHub Release for owner/repo and finds the matching amd64/arm64 asset.
 func CheckGitHub(repo, ghToken, socksProxy string) ReleaseInfo {
 	info := ReleaseInfo{
-		CurrentVersion: version.Current,
-		Arch:           hostArch(),
-		Repo:           repo,
-		ViaProxy:       strings.TrimSpace(socksProxy) != "",
+		CurrentVersion:     version.Current,
+		CurrentCommit:      strings.TrimSpace(version.Commit),
+		CurrentShortCommit: version.ShortCommit(),
+		Arch:               hostArch(),
+		Repo:               repo,
+		ViaProxy:           strings.TrimSpace(socksProxy) != "",
 	}
 	repo = strings.TrimSpace(repo)
 	parts := strings.Split(repo, "/")
@@ -174,10 +227,11 @@ func CheckGitHub(repo, ghToken, socksProxy string) ReleaseInfo {
 		}
 	}
 	var rel struct {
-		TagName     string         `json:"tag_name"`
-		PublishedAt string         `json:"published_at"`
-		Body        string         `json:"body"`
-		Assets      []releaseAsset `json:"assets"`
+		TagName         string         `json:"tag_name"`
+		TargetCommitish string         `json:"target_commitish"`
+		PublishedAt     string         `json:"published_at"`
+		Body            string         `json:"body"`
+		Assets          []releaseAsset `json:"assets"`
 	}
 	if err := json.Unmarshal(raw, &rel); err != nil || rel.TagName == "" {
 		info.Error = "no published GitHub releases found yet"
@@ -193,7 +247,28 @@ func CheckGitHub(repo, ghToken, socksProxy string) ReleaseInfo {
 	} else {
 		info.Notes = rel.Body
 	}
-	info.Available = compareSemver(info.LatestVersion, version.Current) > 0
+	latCommit := extractCommitMarker(rel.Body)
+	if latCommit == "" {
+		for _, a := range rel.Assets {
+			if strings.EqualFold(strings.TrimSpace(a.Name), "build-info.json") && strings.HasPrefix(strings.ToLower(a.BrowserDownloadURL), "https://") {
+				if biRaw, biCode, biErr := fetch(a.BrowserDownloadURL); biErr == nil && biCode == 200 {
+					var bi struct {
+						Commit string `json:"commit"`
+					}
+					if json.Unmarshal(biRaw, &bi) == nil && len(strings.TrimSpace(bi.Commit)) >= 7 {
+						latCommit = strings.ToLower(strings.TrimSpace(bi.Commit))
+					}
+				}
+				break
+			}
+		}
+	}
+	if latCommit == "" && hexSHARe.MatchString(strings.TrimSpace(rel.TargetCommitish)) {
+		latCommit = strings.ToLower(strings.TrimSpace(rel.TargetCommitish))
+	}
+	info.LatestCommit = latCommit
+	info.LatestShortCommit = shortSHA(latCommit)
+	info.Available, info.UpdateBy = isUpdateAvailable(info.CurrentCommit, info.LatestCommit, info.CurrentVersion, info.LatestVersion)
 	return info
 }
 

@@ -1,5 +1,19 @@
 package version
 
+import "strings"
+
 // Current holds the application version in four-part format (major.minor.patch.build).
-// Defined as a var so build pipelines can override it via -ldflags "-X github.com/htzserv/MBot/internal/version.Current=...".
-var Current = "0.7.2.16"
+// Commit and BuildTime are injected by CI via -ldflags "-X github.com/htzserv/MBot/internal/version.Commit=...".
+var (
+	Current   = "0.7.2.16"
+	Commit    = ""
+	BuildTime = ""
+)
+
+func ShortCommit() string {
+	c := strings.TrimSpace(Commit)
+	if len(c) > 7 {
+		return c[:7]
+	}
+	return c
+}

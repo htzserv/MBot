@@ -51,7 +51,11 @@ func main() {
 	flag.Parse()
 
 	if *showVer {
-		fmt.Printf("MBot v%s\n", version.Current)
+		if sc := version.ShortCommit(); sc != "" {
+			fmt.Printf("MBot v%s (%s)\n", version.Current, sc)
+		} else {
+			fmt.Printf("MBot v%s\n", version.Current)
+		}
 		return
 	}
 
@@ -113,7 +117,11 @@ func main() {
 		if useTLS {
 			scheme = "https"
 		}
-		log.Printf("[mbot] v%s listening on %s://0.0.0.0:%s (Desktop: / | Web App: /app | Mini App: /miniapp)", version.Current, scheme, *port)
+		verLbl := "v" + version.Current
+		if sc := version.ShortCommit(); sc != "" {
+			verLbl += " (" + sc + ")"
+		}
+		log.Printf("[mbot] %s listening on %s://0.0.0.0:%s (Desktop: / | Web App: /app | Mini App: /miniapp)", verLbl, scheme, *port)
 		var lerr error
 		if useTLS {
 			lerr = httpSrv.ListenAndServeTLS(certPath, keyPath)

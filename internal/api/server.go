@@ -522,11 +522,13 @@ func pathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 func (s *Server) handleMeta(w http.ResponseWriter, r *http.Request) {
 	st := s.store.GetBotSettings(1)
 	writeJSON(w, 200, map[string]any{
-		"ok":         true,
-		"version":    version.Current,
-		"setup_done": s.store.HasAdmin(),
-		"brand_name": st.BrandName,
-		"language":   st.Language,
+		"ok":           true,
+		"version":      version.Current,
+		"commit":       version.Commit,
+		"short_commit": version.ShortCommit(),
+		"setup_done":   s.store.HasAdmin(),
+		"brand_name":   st.BrandName,
+		"language":     st.Language,
 	})
 }
 
@@ -639,6 +641,8 @@ func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{
 		"ok":                 true,
 		"version":            version.Current,
+		"commit":             version.Commit,
+		"short_commit":       version.ShortCommit(),
 		"current_user":       r.Header.Get("X-MB-User"),
 		"current_role":       r.Header.Get("X-MB-Role"),
 		"active_bot_id":      botID,

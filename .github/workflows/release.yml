@@ -28,31 +28,53 @@ jobs:
         id: build
         run: |
           VER=$(tr -d '[:space:]' < VERSION)
+          SHA_FULL=$(git rev-parse HEAD)
+          SHA_SHORT=$(git rev-parse --short=7 HEAD)
+          BUILD_TIME=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          COMMIT_MSG=$(git log -1 --pretty=%s)
           TAG="v${VER}"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "ver=${VER}" >> "$GITHUB_OUTPUT"
+          echo "sha_full=${SHA_FULL}" >> "$GITHUB_OUTPUT"
+          echo "sha_short=${SHA_SHORT}" >> "$GITHUB_OUTPUT"
+          echo "build_time=${BUILD_TIME}" >> "$GITHUB_OUTPUT"
+          {
+            echo "commit_msg<<__MBOT_EOF__"
+            echo "${COMMIT_MSG}"
+            echo "__MBOT_EOF__"
+          } >> "$GITHUB_OUTPUT"
+
           go mod tidy
           go vet ./...
           go test -race -count=1 ./...
           mkdir -p dist
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w -X github.com/htzserv/MBot/internal/version.Current=${VER}" -o dist/mbot-linux-amd64 .
-          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w -X github.com/htzserv/MBot/internal/version.Current=${VER}" -o dist/mbot-linux-arm64 .
+          LDFLAGS="-s -w -X github.com/htzserv/MBot/internal/version.Current=${VER} -X github.com/htzserv/MBot/internal/version.Commit=${SHA_FULL} -X github.com/htzserv/MBot/internal/version.BuildTime=${BUILD_TIME}"
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="${LDFLAGS}" -o dist/mbot-linux-amd64 .
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="${LDFLAGS}" -o dist/mbot-linux-arm64 .
           (cd dist && zip -q mbot-linux-amd64.zip mbot-linux-amd64 && zip -q mbot-linux-arm64.zip mbot-linux-arm64)
           (cd dist && for f in mbot-linux-amd64 mbot-linux-arm64 mbot-linux-amd64.zip mbot-linux-arm64.zip; do
             sha256sum "$f" > "${f}.sha256"
           done)
+          printf '{"version":"%s","commit":"%s","short_commit":"%s","built_at":"%s"}\n' "${VER}" "${SHA_FULL}" "${SHA_SHORT}" "${BUILD_TIME}" > dist/build-info.json
           ls -lh dist/
 
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.build.outputs.tag }}
+          VER: ${{ steps.build.outputs.ver }}
+          SHA_FULL: ${{ steps.build.outputs.sha_full }}
+          SHA_SHORT: ${{ steps.build.outputs.sha_short }}
+          BUILD_TIME: ${{ steps.build.outputs.build_time }}
+          COMMIT_MSG: ${{ steps.build.outputs.commit_msg }}
         run: |
           set -euo pipefail
+          NOTES="<!-- mbot-commit: ${SHA_FULL} -->"$'\n'"**Latest Commit:** \`${SHA_SHORT}\` (${BUILD_TIME})"$'\n'"**Change:** ${COMMIT_MSG}"$'\n\n'"Auto-published from \`main\` (commit-based updates enabled)."
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release edit "$TAG" --title "MBot ${TAG}" --latest
+            gh release edit "$TAG" --title "MBot ${TAG} (${SHA_SHORT})" --notes "$NOTES" --latest
           else
-            gh release create "$TAG" --title "MBot ${TAG}" --generate-notes --latest
+            gh release create "$TAG" --title "MBot ${TAG} (${SHA_SHORT})" --notes "$NOTES" --latest
           fi
-          for f in dist/mbot-linux-amd64 dist/mbot-linux-amd64.sha256 dist/mbot-linux-amd64.zip dist/mbot-linux-amd64.zip.sha256 dist/mbot-linux-arm64 dist/mbot-linux-arm64.sha256 dist/mbot-linux-arm64.zip dist/mbot-linux-arm64.zip.sha256; do
+          for f in dist/mbot-linux-amd64 dist/mbot-linux-amd64.sha256 dist/mbot-linux-amd64.zip dist/mbot-linux-amd64.zip.sha256 dist/mbot-linux-arm64 dist/mbot-linux-arm64.sha256 dist/mbot-linux-arm64.zip dist/mbot-linux-arm64.zip.sha256 dist/build-info.json; do
             gh release upload "$TAG" "$f" --clobber
           done

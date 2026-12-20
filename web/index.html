@@ -5004,10 +5004,12 @@ async function checkGitHubUpdate() {
     const rel = (r && r.release) || {};
     if (rel.error) { $('upd-gh-info').textContent = 'خطا: ' + rel.error; return; }
     GH_REL = rel;
-    $('upd-gh-info').textContent = `نسخه فعلی: v${rel.current_version} (${rel.arch})\nآخرین ریلیز گیت‌هاب: ${rel.latest_tag}\n${rel.notes || ''}`;
+    const curC = rel.current_short_commit ? (' (' + rel.current_short_commit + ')') : '';
+    const latC = rel.latest_short_commit ? (' (' + rel.latest_short_commit + ')') : '';
+    $('upd-gh-info').textContent = `نسخه فعلی: v${rel.current_version}${curC} (${rel.arch})\nآخرین بیلد گیت‌هاب: ${rel.latest_tag}${latC}${rel.available ? ' [آپدیت جدید]' : ' [به‌روز]'}\n${rel.notes || ''}`;
     if (rel.download_url) {
       $('btn-upd-gh').classList.remove('hidden');
-      $('btn-upd-gh').textContent = (rel.available ? 'نصب ' : 'نصب مجدد ') + rel.latest_tag;
+      $('btn-upd-gh').textContent = (rel.available ? 'نصب ' : 'نصب مجدد ') + rel.latest_tag + latC;
     }
   } finally { $('btn-upd-chk').disabled = false; }
 }
@@ -5090,44 +5092,50 @@ async function checkUpdatesModal(notify = false) {
     const rel = r.release;
     GH_REL = rel;
 
+    const curCommit = rel.current_short_commit || '';
+    const latCommit = rel.latest_short_commit || '';
+    const curDisp = 'v' + (rel.current_version || '0.7.2.16') + (curCommit ? (' · ' + curCommit) : '');
+    const latDisp = (rel.latest_tag || ('v' + rel.current_version)) + (latCommit ? (' · ' + latCommit) : '');
+
     // Update topbar MControl-style floating bubble
     const vb = $('nav-ver-bubble'), vLbl = $('nav-ver-lbl');
     if (vb && vLbl) {
-      vLbl.textContent = 'v' + (rel.current_version || '0.7.2.8');
+      vLbl.textContent = curDisp;
       vb.classList.toggle('has-upd', !!rel.available);
-      vb.title = rel.available ? ('نسخه جدید ' + rel.latest_tag + ' آماده نصب است') : ('MBot v' + rel.current_version);
+      vb.title = rel.available ? ('آپدیت جدید ' + latDisp + ' آماده نصب است') : ('MBot ' + curDisp);
     }
-    if ($('nav-ver')) $('nav-ver').textContent = 'v' + (rel.current_version || '0.7.2.8');
-    if ($('upd-cur-ver')) $('upd-cur-ver').textContent = 'v' + (rel.current_version || '0.7.2.8');
+    if ($('nav-ver')) $('nav-ver').textContent = curDisp;
+    if ($('upd-cur-ver')) $('upd-cur-ver').textContent = curDisp;
 
     // Populate modal KV rows
     if ($('updm-cur')) {
-      $('updm-cur').innerHTML = 'v' + esc(rel.current_version) + ' <span class="pill sky" style="margin-inline-start:6px;">linux/' + esc(rel.arch || 'amd64') + '</span>' + (rel.via_proxy ? ' <span class="pill ok">via Proxy</span>' : '');
+      $('updm-cur').innerHTML = esc(curDisp) + ' <span class="pill sky" style="margin-inline-start:6px;">linux/' + esc(rel.arch || 'amd64') + '</span>' + (rel.via_proxy ? ' <span class="pill ok">via Proxy</span>' : '');
     }
-    if ($('updm-meta')) $('updm-meta').textContent = (rel.repo || 'htzserv/MBot') + ' · linux/' + (rel.arch || 'amd64');
+    if ($('updm-meta')) $('updm-meta').textContent = (rel.repo || 'htzserv/MBot') + ' · linux/' + (rel.arch || 'amd64') + (rel.update_by === 'commit' ? ' · بر اساس کامیت' : '');
     if ($('updm-repo') && !$('updm-repo').value) $('updm-repo').value = rel.repo || 'htzserv/MBot';
 
     if ($('updm-gh')) {
       if (rel.error) {
         $('updm-gh').innerHTML = '<span style="color:var(--bad);">' + esc(rel.error) + '</span>';
       } else if (rel.available) {
-        $('updm-gh').innerHTML = '<span style="color:var(--warn);">' + esc(rel.latest_tag) + ' (نسخه جدید)</span>';
+        $('updm-gh').innerHTML = '<span style="color:var(--warn);">' + esc(latDisp) + ' (کامیت جدید)</span>';
       } else {
-        $('updm-gh').innerHTML = '<span style="color:var(--ok);">' + esc(rel.latest_tag || ('v' + rel.current_version)) + ' (به‌روز)</span>';
+        $('updm-gh').innerHTML = '<span style="color:var(--ok);">' + esc(latDisp) + ' (به‌روز)</span>';
       }
     }
 
     const ghBtn = $('updm-btn-gh'), ghLbl = $('updm-gh-lbl');
     if (ghBtn && ghLbl) {
       ghBtn.disabled = !rel.download_url;
-      ghLbl.textContent = rel.download_url ? ((rel.available ? 'نصب ' : 'نصب مجدد ') + (rel.latest_tag || '')) : 'فایل بیلد یافت نشد';
+      ghLbl.textContent = rel.download_url ? ((rel.available ? 'نصب ' : 'نصب مجدد ') + latDisp) : 'فایل بیلد یافت نشد';
     }
 
-    if (rel.available && rel.latest_tag && rel.latest_tag !== LAST_NOTIFIED_VER) {
-      LAST_NOTIFIED_VER = rel.latest_tag;
-      toast('نسخه جدید MBot (' + rel.latest_tag + ') منتشر شده است!', 'ok');
+    const notifKey = rel.latest_commit || rel.latest_tag;
+    if (rel.available && notifKey && notifKey !== LAST_NOTIFIED_VER) {
+      LAST_NOTIFIED_VER = notifKey;
+      toast('کامیت جدید MBot (' + latDisp + ') آماده نصب است!', 'ok');
     } else if (notify) {
-      toast(rel.error ? rel.error : (rel.available ? ('نسخه جدید ' + rel.latest_tag + ' آماده نصب است') : 'شما روی آخرین نسخه هستید'), rel.error ? 'bad' : 'ok');
+      toast(rel.error ? rel.error : (rel.available ? ('کامیت جدید ' + latDisp + ' آماده نصب است') : 'شما روی آخرین کامیت هستید'), rel.error ? 'bad' : 'ok');
     }
   } finally {
     if (chkBtn) chkBtn.disabled = false;

@@ -39,3 +39,26 @@ func TestCompareSemverFourPart(t *testing.T) {
 		}
 	}
 }
+
+func TestCommitBasedUpdateDetection(t *testing.T) {
+	body := "<!-- mbot-commit: 9ab08f0abcdef1234567890abcdef1234567890a -->\nRelease notes"
+	got := extractCommitMarker(body)
+	if got != "9ab08f0abcdef1234567890abcdef1234567890a" {
+		t.Fatalf("unexpected commit marker: %q", got)
+	}
+	if !commitsEqual("9ab08f0", got) {
+		t.Fatal("expected short commit prefix to match full SHA")
+	}
+	if avail, by := isUpdateAvailable("9ab08f0", got, "0.7.2.16", "0.7.2.16"); avail || by != "commit" {
+		t.Fatalf("expected up-to-date on same commit, got avail=%v by=%s", avail, by)
+	}
+	if avail, by := isUpdateAvailable("ba2c9ed", got, "0.7.2.16", "0.7.2.16"); !avail || by != "commit" {
+		t.Fatalf("expected update on different commit with SAME version number, got avail=%v by=%s", avail, by)
+	}
+	if avail, by := isUpdateAvailable("", got, "0.7.2.16", "0.7.2.16"); !avail || by != "commit" {
+		t.Fatalf("expected legacy binary without commit to update, got avail=%v by=%s", avail, by)
+	}
+	if avail, by := isUpdateAvailable("", "", "0.7.2.15", "0.7.2.16"); !avail || by != "version" {
+		t.Fatalf("expected fallback semver update, got avail=%v by=%s", avail, by)
+	}
+}
