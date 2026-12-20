@@ -78,7 +78,7 @@ func (s *Server) handleSaveFinanceConfig(w http.ResponseWriter, r *http.Request)
 		fail(w, 500, err.Error())
 		return
 	}
-	s.bots.Reload(botID)
+	s.bots.ReloadBot(botID)
 	s.store.AddAuditLog(botID, r.Header.Get("X-MB-User"), "finance.config",
 		fmt.Sprintf("auto=%v support=%v admins=%d", st.SMSAutoApprove, db.BoolVal(st.CardSupportApprove, true), len(st.FinanceAdminIDs)), r.RemoteAddr)
 	writeJSON(w, 200, map[string]any{
