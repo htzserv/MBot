@@ -408,8 +408,6 @@ func (s *Service) ProvisionCustomPlan(botID, userID int64, gb, days int, customN
 	}
 	oid, err := s.Store.CreateOrder(ord)
 	if err != nil {
-		s.Store.DecrementTrialUsed(botID, userID)
-		_ = cli.DeleteClient(inbIDs, created.UUID, created.Email)
 		return nil, err
 	}
 	email := s.GenerateClientEmail(botID, userID, oid, customName)
