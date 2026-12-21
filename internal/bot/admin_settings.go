@@ -273,6 +273,10 @@ func (b *Bot) showAdminSettingsHub(token string, uid, msgID int64, st db.Setting
 			btnS("💰 ادمین بخش مالی و کارت‌به‌کارت", "ab:set:finance", "success", colOn),
 		},
 		[]map[string]string{
+			btnS("📚 مدیریت آموزش‌ها", "ab:tut", "primary", colOn),
+			btnS("🗂 گروه چندبخشی (پشتیبانی/رسید/بکاپ)", "ab:grp", "primary", colOn),
+		},
+		[]map[string]string{
 			btn("💰 قیمت‌گذاری سرویس دلخواه", "ab:set:price"),
 			btn("💎 استخراج ID ایموجی پریمیوم", "ab:set:emoid"),
 		},
@@ -416,7 +420,7 @@ func (b *Bot) execAdminBtnAction(token string, uid, msgID int64, scope string, i
 		st = b.saveBtnsByScope(scope, btns, st)
 		b.showAdminBtnDetail(token, uid, msgID, scope, idx, st)
 	case "action":
-		acts := []string{"ab_miniapp", "ab_search", "ab_create", "ab_clone", "ab_list", "ab_payments", "ab_mystats", "ab_stats", "ab_settings", "ab_backup", "ab_lang", "custom_text", "custom_url"}
+		acts := []string{"ab_miniapp", "ab_search", "ab_create", "ab_clone", "ab_list", "ab_tutorials", "ab_credit", "ab_payments", "ab_mystats", "ab_stats", "ab_settings", "ab_backup", "ab_lang", "custom_text", "custom_url"}
 		if scope == "client" {
 			acts = []string{"shop", "orders", "wallet", "custom_plan", "trial", "quick_app", "help", "invite", "referral", "wheel", "gift_redeem", "coupons", "welcome", "rules", "support", "custom_text", "custom_url"}
 		}

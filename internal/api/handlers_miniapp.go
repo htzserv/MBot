@@ -229,6 +229,7 @@ func (s *Server) handleMiniAppBootstrap(w http.ResponseWriter, r *http.Request) 
 	stats := s.store.GetDashboardStats(botID)
 	ords, _ := s.store.ListOrders(botID, 0, 12)
 	pays, _ := s.store.ListPayments(botID, "waiting", 15)
+	tuts, _ := s.store.ListTutorials(botID, "", false)
 	bStat := s.bots.Status(botID)
 
 	isSuper := role == "superadmin"
@@ -255,5 +256,6 @@ func (s *Server) handleMiniAppBootstrap(w http.ResponseWriter, r *http.Request) 
 		"categories":       cats,
 		"servers":          srvs,
 		"operators":        ops,
+		"tutorials":        tuts,
 	})
 }

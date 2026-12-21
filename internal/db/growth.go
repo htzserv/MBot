@@ -158,7 +158,7 @@ func (s *Store) ListTickets(botID int64, status string, limit int) ([]Ticket, er
 	if limit <= 0 || limit > 200 {
 		limit = 60
 	}
-	q := `SELECT t.id, t.bot_id, t.user_id, COALESCE(u.username,''), COALESCE(u.full_name,''), t.subject, t.message, t.admin_reply, t.status, t.created_at, t.updated_at
+	q := `SELECT t.id, t.bot_id, t.user_id, COALESCE(u.username,''), COALESCE(u.full_name,''), t.subject, t.message, t.admin_reply, t.status, COALESCE(t.group_chat_id,0), COALESCE(t.group_msg_id,0), t.created_at, t.updated_at
 		FROM tickets t LEFT JOIN users u ON u.bot_id = t.bot_id AND u.id = t.user_id WHERE t.bot_id = ?`
 	args := []any{botID}
 	if status != "" {
@@ -175,7 +175,7 @@ func (s *Store) ListTickets(botID int64, status string, limit int) ([]Ticket, er
 	out := []Ticket{}
 	for rows.Next() {
 		var t Ticket
-		if rows.Scan(&t.ID, &t.BotID, &t.UserID, &t.Username, &t.FullName, &t.Subject, &t.Message, &t.AdminReply, &t.Status, &t.CreatedAt, &t.UpdatedAt) == nil {
+		if rows.Scan(&t.ID, &t.BotID, &t.UserID, &t.Username, &t.FullName, &t.Subject, &t.Message, &t.AdminReply, &t.Status, &t.GroupChatID, &t.GroupMsgID, &t.CreatedAt, &t.UpdatedAt) == nil {
 			out = append(out, t)
 		}
 	}
@@ -184,9 +184,9 @@ func (s *Store) ListTickets(botID int64, status string, limit int) ([]Ticket, er
 
 func (s *Store) GetTicket(id int64) (*Ticket, error) {
 	var t Ticket
-	err := s.db.QueryRow(`SELECT t.id, t.bot_id, t.user_id, COALESCE(u.username,''), COALESCE(u.full_name,''), t.subject, t.message, t.admin_reply, t.status, t.created_at, t.updated_at
+	err := s.db.QueryRow(`SELECT t.id, t.bot_id, t.user_id, COALESCE(u.username,''), COALESCE(u.full_name,''), t.subject, t.message, t.admin_reply, t.status, COALESCE(t.group_chat_id,0), COALESCE(t.group_msg_id,0), t.created_at, t.updated_at
 		FROM tickets t LEFT JOIN users u ON u.bot_id = t.bot_id AND u.id = t.user_id WHERE t.id=?`, id).
-		Scan(&t.ID, &t.BotID, &t.UserID, &t.Username, &t.FullName, &t.Subject, &t.Message, &t.AdminReply, &t.Status, &t.CreatedAt, &t.UpdatedAt)
+		Scan(&t.ID, &t.BotID, &t.UserID, &t.Username, &t.FullName, &t.Subject, &t.Message, &t.AdminReply, &t.Status, &t.GroupChatID, &t.GroupMsgID, &t.CreatedAt, &t.UpdatedAt)
 	if err != nil {
 		return nil, err
 	}

@@ -458,6 +458,21 @@ func (s *Store) migrate() error {
 			payment_id INTEGER NOT NULL DEFAULT 0,
 			created_at INTEGER NOT NULL
 		);`,
+		`CREATE TABLE IF NOT EXISTS tutorials (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			bot_id INTEGER NOT NULL DEFAULT 1,
+			title TEXT NOT NULL,
+			category TEXT NOT NULL DEFAULT 'general',
+			body TEXT NOT NULL DEFAULT '',
+			media_type TEXT NOT NULL DEFAULT '',
+			media_file_id TEXT NOT NULL DEFAULT '',
+			video_url TEXT NOT NULL DEFAULT '',
+			button_label TEXT NOT NULL DEFAULT '',
+			sort_order INTEGER NOT NULL DEFAULT 0,
+			enabled INTEGER NOT NULL DEFAULT 1,
+			created_at INTEGER NOT NULL,
+			updated_at INTEGER NOT NULL
+		);`,
 	}
 	for _, q := range stmts {
 		if _, err := s.db.Exec(q); err != nil {
@@ -512,6 +527,8 @@ func (s *Store) migrate() error {
 		"ALTER TABLE payments ADD COLUMN receipt_file_id TEXT NOT NULL DEFAULT ''",
 		"ALTER TABLE payments ADD COLUMN receipt_type TEXT NOT NULL DEFAULT ''",
 		"ALTER TABLE payments ADD COLUMN admin_msg_refs TEXT NOT NULL DEFAULT ''",
+		"ALTER TABLE tickets ADD COLUMN group_chat_id INTEGER NOT NULL DEFAULT 0",
+		"ALTER TABLE tickets ADD COLUMN group_msg_id INTEGER NOT NULL DEFAULT 0",
 	}
 	for _, q := range alters {
 		_, _ = s.db.Exec(q)
@@ -559,6 +576,7 @@ func (s *Store) migrate() error {
 	_, _ = s.db.Exec("CREATE INDEX IF NOT EXISTS idx_tickets_bot_st ON tickets(bot_id, status, updated_at)")
 	_, _ = s.db.Exec("CREATE INDEX IF NOT EXISTS idx_users_bot_id ON users(bot_id, id)")
 	_, _ = s.db.Exec("CREATE INDEX IF NOT EXISTS idx_adm_act_bot_adm ON admin_activities(bot_id, admin_id, created_at)")
+	_, _ = s.db.Exec("CREATE INDEX IF NOT EXISTS idx_tutorials_bot_cat ON tutorials(bot_id, category, sort_order)")
 
 	// Backfill bot_web_admins from existing admins.bot_id and bots.owner_admin_id
 	_, _ = s.db.Exec("INSERT OR IGNORE INTO bot_web_admins(bot_id, admin_id) SELECT bot_id, id FROM admins WHERE bot_id > 0 AND role <> 'superadmin'")
@@ -1287,6 +1305,7 @@ func DefaultAdminBotButtons() []MenuButton {
 		{ID: "ab_create", Label: "ساخت یوزر سریع", Icon: "➕", Action: "ab_create", Color: "success", Enabled: true},
 		{ID: "ab_clone", Label: "ساخت / کلون از لینک", Icon: "🔗", Action: "ab_clone", Color: "primary", Enabled: true},
 		{ID: "ab_list", Label: "همه کاربران پنل 3X-UI", Icon: "📋", Action: "ab_list", Enabled: true},
+		{ID: "ab_tutorials", Label: "مدیریت آموزش‌ها", Icon: "📚", Action: "ab_tutorials", Color: "primary", Enabled: true},
 		{ID: "ab_credit", Label: "افزایش اعتبار مشتریان", Icon: "💰", Action: "ab_credit", Color: "success", Enabled: true},
 		{ID: "ab_payments", Label: "تراکنش‌ها و فیش‌ها", Icon: "💳", Action: "ab_payments", Enabled: true},
 		{ID: "ab_mystats", Label: "عملکرد ۷ روزه من", Icon: "📈", Action: "ab_mystats", Enabled: true},

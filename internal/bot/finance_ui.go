@@ -14,6 +14,7 @@ import (
 
 type adminMsgRef struct {
 	ChatID    int64 `json:"chat_id"`
+	ThreadID  int64 `json:"thread_id,omitempty"`
 	MessageID int64 `json:"message_id"`
 	IsMedia   bool  `json:"is_media"`
 }
@@ -83,10 +84,27 @@ func truncateRunes(s string, max int) string {
 }
 
 // notifyFinanceAdminsReceipt sends ONE single message containing the screenshot (if attached),
-// customer @username, numeric Telegram ID, amount, ref code, and approve/reject buttons to every finance admin.
+// customer @username, numeric Telegram ID, amount, ref code, and approve/reject buttons to the
+// configured Ops Group Receipts Topic and/or selected finance admins.
 func (b *Bot) notifyFinanceAdminsReceipt(token string, st db.Settings, pay *db.Payment, u *db.User, note, fileID, mediaType string) {
 	colOn := db.BoolVal(st.ColoredButtons, true)
-	targets := b.resolveFinanceRecipientIDs(st)
+	type rcptTarget struct {
+		chatID   int64
+		threadID int64
+	}
+	var targets []rcptTarget
+	hasGroupTopic := st.OpsGroupChatID != 0 && st.TopicReceiptsID > 0
+	if hasGroupTopic {
+		targets = append(targets, rcptTarget{chatID: st.OpsGroupChatID, threadID: st.TopicReceiptsID})
+	}
+	if !hasGroupTopic || db.BoolVal(st.OpsGroupSendDM, true) {
+		for _, cid := range b.resolveFinanceRecipientIDs(st) {
+			if hasGroupTopic && cid == st.OpsGroupChatID {
+				continue
+			}
+			targets = append(targets, rcptTarget{chatID: cid, threadID: 0})
+		}
+	}
 	if len(targets) == 0 {
 		return
 	}
@@ -127,45 +145,57 @@ func (b *Bot) notifyFinanceAdminsReceipt(token string, st db.Settings, pay *db.P
 	markup := map[string]any{"inline_keyboard": kb}
 
 	var refs []adminMsgRef
-	for _, chatID := range targets {
+	for _, tgt := range targets {
 		var res map[string]any
 		var err error
 		isMedia := false
 		if fileID != "" && mediaType == "photo" {
-			res, _, err = b.tgAPI(token, "sendPhoto", map[string]any{
-				"chat_id":      chatID,
+			p := map[string]any{
+				"chat_id":      tgt.chatID,
 				"photo":        fileID,
 				"caption":      truncateRunes(caption, 1020),
 				"parse_mode":   "HTML",
 				"reply_markup": markup,
-			}, 15*time.Second)
+			}
+			if tgt.threadID > 0 {
+				p["message_thread_id"] = tgt.threadID
+			}
+			res, _, err = b.tgAPI(token, "sendPhoto", p, 15*time.Second)
 			isMedia = err == nil
 		} else if fileID != "" && mediaType == "document" {
-			res, _, err = b.tgAPI(token, "sendDocument", map[string]any{
-				"chat_id":      chatID,
+			p := map[string]any{
+				"chat_id":      tgt.chatID,
 				"document":     fileID,
 				"caption":      truncateRunes(caption, 1020),
 				"parse_mode":   "HTML",
 				"reply_markup": markup,
-			}, 15*time.Second)
+			}
+			if tgt.threadID > 0 {
+				p["message_thread_id"] = tgt.threadID
+			}
+			res, _, err = b.tgAPI(token, "sendDocument", p, 15*time.Second)
 			isMedia = err == nil
 		}
 		if res == nil || err != nil {
-			res, _, err = b.tgAPI(token, "sendMessage", map[string]any{
-				"chat_id":      chatID,
+			p := map[string]any{
+				"chat_id":      tgt.chatID,
 				"text":         caption,
 				"parse_mode":   "HTML",
 				"reply_markup": markup,
-			}, 12*time.Second)
+			}
+			if tgt.threadID > 0 {
+				p["message_thread_id"] = tgt.threadID
+			}
+			res, _, err = b.tgAPI(token, "sendMessage", p, 12*time.Second)
 			isMedia = false
 		}
 		if err != nil {
-			log.Printf("[bot#%d] finance notify failed chat=%d pay=%d: %v", b.botID, chatID, pay.ID, err)
+			log.Printf("[bot#%d] finance notify failed chat=%d thread=%d pay=%d: %v", b.botID, tgt.chatID, tgt.threadID, pay.ID, err)
 			continue
 		}
 		if rm, ok := res["result"].(map[string]any); ok {
 			if midF, ok := rm["message_id"].(float64); ok && int64(midF) > 0 {
-				refs = append(refs, adminMsgRef{ChatID: chatID, MessageID: int64(midF), IsMedia: isMedia})
+				refs = append(refs, adminMsgRef{ChatID: tgt.chatID, ThreadID: tgt.threadID, MessageID: int64(midF), IsMedia: isMedia})
 			}
 		}
 	}

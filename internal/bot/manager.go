@@ -147,3 +147,34 @@ func (m *Manager) SendBotJSONBackup(botID int64, reason string) error {
 	}
 	return b.SendBotJSONBackup(reason)
 }
+
+func (m *Manager) SetupOpsGroupTopics(botID, chatID int64, forceRecreate bool) (*OpsGroupResult, error) {
+	if botID <= 0 {
+		botID = m.store.GetDefaultBotID()
+	}
+	b := m.getOrCreate(botID)
+	if b == nil {
+		return nil, fmt.Errorf("bot #%d unavailable", botID)
+	}
+	return b.SetupOpsGroupTopics(chatID, forceRecreate)
+}
+
+func (m *Manager) TestOpsGroupTopics(botID int64) error {
+	if botID <= 0 {
+		botID = m.store.GetDefaultBotID()
+	}
+	b := m.getOrCreate(botID)
+	if b == nil {
+		return fmt.Errorf("bot #%d unavailable", botID)
+	}
+	return b.TestOpsGroupTopics()
+}
+
+func (m *Manager) NotifyTicketReply(botID int64, tk *db.Ticket, reply string) {
+	if botID <= 0 {
+		botID = m.store.GetDefaultBotID()
+	}
+	if b := m.getOrCreate(botID); b != nil {
+		b.NotifyTicketReply(tk, reply)
+	}
+}

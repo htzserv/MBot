@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mbot-go-pwa-v4';
+const CACHE_NAME = 'mbot-go-pwa-v5';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.map(k => caches.delete(k)))));

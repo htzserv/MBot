@@ -275,9 +275,16 @@ func (b *Bot) tgAPI(token, method string, payload any, timeout time.Duration) (m
 }
 
 func (b *Bot) sendDocument(token string, chatID int64, filename string, data []byte, caption string) error {
+	return b.sendDocumentTo(token, chatID, 0, filename, data, caption)
+}
+
+func (b *Bot) sendDocumentTo(token string, chatID, threadID int64, filename string, data []byte, caption string) error {
 	var body bytes.Buffer
 	mw := multipart.NewWriter(&body)
 	_ = mw.WriteField("chat_id", strconv.FormatInt(chatID, 10))
+	if threadID > 0 {
+		_ = mw.WriteField("message_thread_id", strconv.FormatInt(threadID, 10))
+	}
 	if caption != "" {
 		_ = mw.WriteField("caption", caption)
 		_ = mw.WriteField("parse_mode", "HTML")
@@ -337,11 +344,20 @@ func (b *Bot) SendDatabaseBackup(reason string) error {
 	}
 	_ = zw.Close()
 
-	var targets []int64
-	if st.BackupChatID != 0 {
-		targets = []int64{st.BackupChatID}
-	} else {
-		targets = b.superAdminIDs(st)
+	type bakTarget struct {
+		chatID   int64
+		threadID int64
+	}
+	var targets []bakTarget
+	if st.OpsGroupChatID != 0 && st.TopicBackupID > 0 {
+		targets = append(targets, bakTarget{chatID: st.OpsGroupChatID, threadID: st.TopicBackupID})
+	}
+	if st.BackupChatID != 0 && st.BackupChatID != st.OpsGroupChatID {
+		targets = append(targets, bakTarget{chatID: st.BackupChatID, threadID: 0})
+	} else if len(targets) == 0 {
+		for _, id := range b.superAdminIDs(st) {
+			targets = append(targets, bakTarget{chatID: id, threadID: 0})
+		}
 	}
 	if len(targets) == 0 {
 		return fmt.Errorf("no backup chat ID or superadmin configured")
@@ -353,8 +369,8 @@ func (b *Bot) SendDatabaseBackup(reason string) error {
 
 	var lastErr error
 	sent := 0
-	for _, cid := range targets {
-		if err := b.sendDocument(st.BotToken, cid, fname, buf.Bytes(), capText); err != nil {
+	for _, tgt := range targets {
+		if err := b.sendDocumentTo(st.BotToken, tgt.chatID, tgt.threadID, fname, buf.Bytes(), capText); err != nil {
 			lastErr = err
 		} else {
 			sent++
@@ -383,11 +399,20 @@ func (b *Bot) SendBotJSONBackup(reason string) error {
 	}
 	_ = zw.Close()
 
-	var targets []int64
-	if st.BackupChatID != 0 {
-		targets = []int64{st.BackupChatID}
-	} else {
-		targets = b.superAdminIDs(st)
+	type jbakTarget struct {
+		chatID   int64
+		threadID int64
+	}
+	var targets []jbakTarget
+	if st.OpsGroupChatID != 0 && st.TopicBackupID > 0 {
+		targets = append(targets, jbakTarget{chatID: st.OpsGroupChatID, threadID: st.TopicBackupID})
+	}
+	if st.BackupChatID != 0 && st.BackupChatID != st.OpsGroupChatID {
+		targets = append(targets, jbakTarget{chatID: st.BackupChatID, threadID: 0})
+	} else if len(targets) == 0 {
+		for _, id := range b.superAdminIDs(st) {
+			targets = append(targets, jbakTarget{chatID: id, threadID: 0})
+		}
 	}
 	if len(targets) == 0 {
 		return fmt.Errorf("چت‌آیدی بکاپ یا ادمین تلگرام برای این ربات تنظیم نشده است")
@@ -399,8 +424,8 @@ func (b *Bot) SendBotJSONBackup(reason string) error {
 
 	var lastErr error
 	sent := 0
-	for _, cid := range targets {
-		if err := b.sendDocument(st.BotToken, cid, fname, buf.Bytes(), capText); err != nil {
+	for _, tgt := range targets {
+		if err := b.sendDocumentTo(st.BotToken, tgt.chatID, tgt.threadID, fname, buf.Bytes(), capText); err != nil {
 			lastErr = err
 		} else {
 			sent++
@@ -1708,8 +1733,60 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 		if f, ok := msg["message_id"].(float64); ok {
 			msgID = int64(f)
 		}
+		cbChat, _ := msg["chat"].(map[string]any)
+		cbChatType, _ := cbChat["type"].(string)
+		isGroupCB := cbChatType == "group" || cbChatType == "supergroup"
 		if uid <= 0 {
 			b.answerCB(token, cbID, "شناسه کاربر تلگرام نامعتبر است")
+			return
+		}
+		// Group receipt approve/reject buttons (inside Ops Group Receipts Topic)
+		if isGroupCB && (strings.HasPrefix(data, "mb:adm:ok:") || strings.HasPrefix(data, "mb:adm:no:")) {
+			admObjG, isAdmG := b.resolveAdmin(uid, st)
+			admOpG, isOpG := b.resolveAdminOperator(uid, st)
+			canPay := (isAdmG && admObjG != nil && (admObjG.SuperAdmin || admObjG.CanPayments)) ||
+				(isOpG && admOpG != nil && (admOpG.SuperAdmin || admOpG.CanPayments))
+			if !canPay {
+				b.answerCB(token, cbID, "✕ دسترسی تایید مالی ندارید.")
+				return
+			}
+			actorName := strings.TrimSpace(fname)
+			if actorName == "" {
+				actorName = strconv.FormatInt(uid, 10)
+			}
+			if strings.HasPrefix(data, "mb:adm:ok:") {
+				pid, _ := strconv.ParseInt(strings.TrimPrefix(data, "mb:adm:ok:"), 10, 64)
+				if existingPay, gerr := b.store.GetPayment(pid); gerr != nil || existingPay.BotID != b.botID {
+					b.answerCB(token, cbID, "تراکنش یافت نشد.")
+					return
+				}
+				pay, err := b.fulfiller.SettlePayment(pid, "Approved via Ops Group Topic by "+actorName)
+				if err != nil {
+					b.answerCB(token, cbID, "خطا در تایید: "+truncateRunes(err.Error(), 120))
+					return
+				}
+				b.updateFinanceAdminCopies(token, pay, fmt.Sprintf("✓ تایید شده توسط %s", esc(actorName)))
+				b.answerCB(token, cbID, "✓ تایید و اعمال شد.")
+				return
+			}
+			pid, _ := strconv.ParseInt(strings.TrimPrefix(data, "mb:adm:no:"), 10, 64)
+			pay, perr := b.store.GetPayment(pid)
+			if perr != nil || pay.BotID != b.botID {
+				b.answerCB(token, cbID, "تراکنش یافت نشد.")
+				return
+			}
+			rejected, _ := b.store.RejectPaymentChecked(pid, "Rejected via Ops Group Topic by "+actorName)
+			if !rejected {
+				b.answerCB(token, cbID, "این تراکنش قبلاً تعیین تکلیف شده است.")
+				return
+			}
+			b.updateFinanceAdminCopies(token, pay, fmt.Sprintf("× رد شده توسط %s", esc(actorName)))
+			b.SendMessage(pay.UserID, fmt.Sprintf("× پرداخت شما با کد <code>%s</code> توسط مدیریت رد شد.", esc(pay.RefCode)))
+			b.answerCB(token, cbID, "× تراکنش رد شد.")
+			return
+		}
+		if isGroupCB {
+			b.answerCB(token, cbID, "")
 			return
 		}
 		u, _, userErr := b.store.UpsertUserTracked(b.botID, uid, uname, fname, st.Language)
@@ -1803,6 +1880,12 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 	msg, ok := upd["message"].(map[string]any)
 	if !ok {
 		return
+	}
+	if chatObj, cok := msg["chat"].(map[string]any); cok {
+		if ctype, _ := chatObj["type"].(string); ctype == "group" || ctype == "supergroup" {
+			b.handleGroupMessage(token, st, msg)
+			return
+		}
 	}
 	from, _ := msg["from"].(map[string]any)
 	uid, userMsgID := int64(0), int64(0)
@@ -1998,6 +2081,11 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 			return
 		}
 		if aw := b.getAdminWiz(uid); aw != nil {
+			if strings.HasPrefix(aw.Step, "adm_tut_") {
+				tfid, tmt := extractTutorialMediaFileID(msg)
+				b.handleAdminTutorialWizardInput(token, u, aw, text, caption, tfid, tmt, st)
+				return
+			}
 			b.handleAdminWizardInput(token, u, userMsgID, aw, text, customEmoIDs, admOp, st)
 			return
 		}
@@ -2532,43 +2620,15 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 		b.sendMainMenu(token, u, msgID, st, isAdmin)
 
 	case data == "mb:help":
-		kb := [][]map[string]string{
-			{btn("🤖 اندروید (Android)", "mb:tut:android"), btn("🍎 آیفون (iOS)", "mb:tut:ios")},
-			{btn("🪟 ویندوز (Windows)", "mb:tut:windows"), btn("💻 مک (macOS)", "mb:tut:mac")},
-		}
-		if db.BoolVal(st.QuickAppEnabled, true) {
-			kb = append(kb, []map[string]string{btnS("📲 افزودن سریع سرورها به برنامه", "mb:quickapp:menu", "primary", colOn)})
-		}
-		kb = append(kb, []map[string]string{btn("‹ منوی اصلی", "mb:home")})
-		b.render(token, uid, msgID, b.expandVars(st.HelpText, u, st), kb)
+		b.showClientTutorialsHome(token, u, msgID, st)
+
+	case strings.HasPrefix(data, "mb:tutid:"):
+		tid, _ := strconv.ParseInt(strings.TrimPrefix(data, "mb:tutid:"), 10, 64)
+		b.showClientTutorialItem(token, u, msgID, tid, st)
 
 	case strings.HasPrefix(data, "mb:tut:"):
 		osName := strings.TrimPrefix(data, "mb:tut:")
-		txt := st.HelpText
-		switch osName {
-		case "android":
-			if strings.TrimSpace(st.TutorialAndroid) != "" {
-				txt = st.TutorialAndroid
-			}
-		case "ios":
-			if strings.TrimSpace(st.TutorialIOS) != "" {
-				txt = st.TutorialIOS
-			}
-		case "windows":
-			if strings.TrimSpace(st.TutorialWindows) != "" {
-				txt = st.TutorialWindows
-			}
-		case "mac":
-			if strings.TrimSpace(st.TutorialMac) != "" {
-				txt = st.TutorialMac
-			}
-		}
-		tkb := [][]map[string]string{}
-		if db.BoolVal(st.QuickAppEnabled, true) {
-			tkb = append(tkb, []map[string]string{btnS("📲 افزودن سریع سرویس من به برنامه", "mb:quickapp:menu", "primary", colOn)})
-		}
-		tkb = append(tkb, []map[string]string{btn("‹ انتخاب سیستم‌عامل دیگر", "mb:help"), btn("‹ منوی اصلی", "mb:home")})
-		b.render(token, uid, msgID, b.expandVars(txt, u, st), tkb)
+		b.showClientTutorialCategory(token, u, msgID, osName, st)
 
 	case data == "mb:orders":
 		b.showOrders(token, uid, msgID)
@@ -3529,7 +3589,11 @@ func (b *Bot) handleWizardInput(token string, u *db.User, userMsgID int64, activ
 			return
 		}
 		b.render(token, u.ID, active.MenuMsgID, fmt.Sprintf("✓ <b>تیکت #%d ثبت شد</b>\nپشتیبانی به زودی پاسخ شما را در همین چت ارسال می‌کند.", tid), [][]map[string]string{{btn("‹ منوی اصلی", "mb:home")}})
-		b.NotifySuperAdmins(fmt.Sprintf("≡ <b>تیکت پشتیبانی جدید #%d (Bot #%d)</b>\n▪ کاربر: <b>%s</b> (<code>%d</code>)\n▪ پیام:\n<pre>%s</pre>", tid, b.botID, esc(u.FullName), u.ID, esc(text)))
+		if st.OpsGroupChatID != 0 && st.TopicSupportID > 0 {
+			b.notifyOpsGroupSupportTicket(token, st, tid, u, text)
+		} else {
+			b.NotifySuperAdmins(fmt.Sprintf("≡ <b>تیکت پشتیبانی جدید #%d (Bot #%d)</b>\n▪ کاربر: <b>%s</b> (<code>%d</code>)\n▪ پیام:\n<pre>%s</pre>", tid, b.botID, esc(u.FullName), u.ID, esc(text)))
+		}
 
 	case "card_receipt":
 		note := text

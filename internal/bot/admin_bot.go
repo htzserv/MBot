@@ -36,13 +36,16 @@ type adminClientTarget struct {
 }
 
 type adminWizard struct {
-	Step          string // "adm_search" | "adm_clone_link" | "adm_new_name" | "adm_new_gb" | "adm_new_days" | "adm_add_vol" | "adm_add_days" | "adm_set_val" | "adm_credit_q" | "adm_credit_amt"
+	Step          string // "adm_search" | "adm_clone_link" | "adm_new_name" | "adm_new_gb" | "adm_new_days" | "adm_add_vol" | "adm_add_days" | "adm_set_val" | "adm_credit_q" | "adm_credit_amt" | "adm_tut_title" | "adm_tut_body" | "adm_tut_edit_body" | "adm_grp_id"
 	ServerID      int64
 	TargetUserID  int64
 	SuggestedName string
 	Name          string
 	GB            int
 	Days          int
+	TutCat        string
+	TutTitle      string
+	TutID         int64
 	SetScope      string
 	SetKey        string
 	SetIdx        int
@@ -168,9 +171,10 @@ func (b *Bot) matchAdminBotButton(text string, u *db.User, op *db.AdminBotOperat
 		"ab_search":   "Search / Lookup Client & Link",
 		"ab_create":   "Quick Create Client",
 		"ab_clone":    "Clone / Import Link",
-		"ab_list":     "All 3X-UI Panel Clients",
-		"ab_credit":   "Customer Credit Top-up",
-		"ab_payments": "Payments & Receipts",
+		"ab_list":      "All 3X-UI Panel Clients",
+		"ab_tutorials": "Tutorials Manager",
+		"ab_credit":    "Customer Credit Top-up",
+		"ab_payments":  "Payments & Receipts",
 		"ab_mystats":  "My 7-Day Report",
 		"ab_stats":    "Servers Status",
 		"ab_settings": "Bot Settings",
@@ -189,6 +193,8 @@ func (b *Bot) matchAdminBotButton(text string, u *db.User, op *db.AdminBotOperat
 			return "ab:clone"
 		case "ab_list":
 			return "ab:list:0"
+		case "ab_tutorials":
+			return "ab:tut"
 		case "ab_credit":
 			return "ab:credit"
 		case "ab_payments":
@@ -348,9 +354,10 @@ func (b *Bot) showAdminBotHome(token string, u *db.User, msgID int64, op *db.Adm
 		"ab_search":   "Search / Lookup Client & Link",
 		"ab_create":   "Quick Create Client",
 		"ab_clone":    "Clone / Import Link",
-		"ab_list":     "All 3X-UI Panel Clients",
-		"ab_credit":   "Customer Credit Top-up",
-		"ab_payments": "Payments & Receipts",
+		"ab_list":      "All 3X-UI Panel Clients",
+		"ab_tutorials": "Tutorials Manager",
+		"ab_credit":    "Customer Credit Top-up",
+		"ab_payments":  "Payments & Receipts",
 		"ab_mystats":  "My 7-Day Report",
 		"ab_stats":    "Servers Status",
 		"ab_settings": "Bot Settings",
@@ -405,6 +412,11 @@ func (b *Bot) showAdminBotHome(token string, u *db.User, msgID int64, op *db.Adm
 				continue
 			}
 			cb = "ab:list:0"
+		case "ab_tutorials":
+			if !op.SuperAdmin && !op.CanOrders && !op.CanUsers {
+				continue
+			}
+			cb = "ab:tut"
 		case "ab_credit":
 			if !op.SuperAdmin && !op.CanPayments && !op.CanUsers {
 				continue
@@ -499,6 +511,12 @@ func (b *Bot) handleAdminBotCallback(token string, u *db.User, msgID int64, data
 
 	case data == "ab:credit" || strings.HasPrefix(data, "ab:credit:"):
 		b.handleAdminCreditCallback(token, u, msgID, data, op, st)
+
+	case data == "ab:tut" || strings.HasPrefix(data, "ab:tut:"):
+		b.handleAdminTutorialsCallback(token, u, msgID, data, op, st)
+
+	case data == "ab:grp" || strings.HasPrefix(data, "ab:grp:"):
+		b.handleAdminOpsGroupCallback(token, u, msgID, data, op, st)
 
 	case data == "ab:set" || strings.HasPrefix(data, "ab:set:"):
 		b.handleAdminSettingsCallback(token, u, msgID, data, op, st)
@@ -738,6 +756,9 @@ func (b *Bot) handleAdminWizardInput(token string, u *db.User, userMsgID int64, 
 		}
 		b.setAdminWiz(uid, nil)
 		b.execAdminAdjustCustomerCredit(token, uid, w.MenuMsgID, op, w.TargetUserID, delta, colOn, st)
+
+	case "adm_grp_id":
+		b.handleAdminOpsGroupWizardInput(token, u, w, text, st)
 
 	case "adm_search", "adm_clone_link":
 		b.setAdminWiz(uid, nil)

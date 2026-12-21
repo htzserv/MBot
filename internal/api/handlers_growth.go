@@ -115,6 +115,7 @@ func (s *Server) handleReplyTicket(w http.ResponseWriter, r *http.Request) {
 	}
 	if reply != "" {
 		s.bots.SendMessage(tk.BotID, tk.UserID, fmt.Sprintf("≡ <b>پاسخ پشتیبانی به تیکت #%d</b>\n────────────────────\n%s", tk.ID, escapeHTML(reply)))
+		s.bots.NotifyTicketReply(tk.BotID, tk, reply)
 	}
 	writeJSON(w, 200, map[string]any{"ok": true, "message": "Ticket updated & sent to user."})
 }

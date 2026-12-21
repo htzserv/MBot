@@ -214,10 +214,28 @@ type Ticket struct {
 	FullName   string `json:"full_name,omitempty"`
 	Subject    string `json:"subject"`
 	Message    string `json:"message"`
-	AdminReply string `json:"admin_reply"`
-	Status     string `json:"status"`
-	CreatedAt  int64  `json:"created_at"`
-	UpdatedAt  int64  `json:"updated_at"`
+	AdminReply  string `json:"admin_reply"`
+	Status      string `json:"status"`
+	GroupChatID int64  `json:"group_chat_id,omitempty"`
+	GroupMsgID  int64  `json:"group_msg_id,omitempty"`
+	CreatedAt   int64  `json:"created_at"`
+	UpdatedAt   int64  `json:"updated_at"`
+}
+
+type Tutorial struct {
+	ID          int64  `json:"id"`
+	BotID       int64  `json:"bot_id"`
+	Title       string `json:"title"`
+	Category    string `json:"category"` // general | android | ios | windows | mac | linux
+	Body        string `json:"body"`
+	MediaType   string `json:"media_type"` // "" | photo | video | document
+	MediaFileID string `json:"media_file_id,omitempty"`
+	VideoURL    string `json:"video_url,omitempty"`
+	ButtonLabel string `json:"button_label,omitempty"`
+	SortOrder   int    `json:"sort_order"`
+	Enabled     bool   `json:"enabled"`
+	CreatedAt   int64  `json:"created_at"`
+	UpdatedAt   int64  `json:"updated_at"`
 }
 
 type Settings struct {
@@ -375,9 +393,14 @@ type Settings struct {
 	ReferralPercent  int   `json:"referral_percent"`
 	ReferralBonusIRR int64 `json:"referral_bonus_irr"`
 
-	// Background Automation & Telegram Auto-Backup
+	// Background Automation, Telegram Auto-Backup & Unified Ops Forum Group (Topics)
 	AutoBackupHours   int   `json:"auto_backup_hours"`
 	BackupChatID      int64 `json:"backup_chat_id"`
+	OpsGroupChatID    int64 `json:"ops_group_chat_id"`
+	TopicSupportID    int64 `json:"topic_support_id"`
+	TopicReceiptsID   int64 `json:"topic_receipts_id"`
+	TopicBackupID     int64 `json:"topic_backup_id"`
+	OpsGroupSendDM    *bool `json:"ops_group_send_dm"` // ارسال همزمان رونوشت رسید به پی‌وی ادمین‌های مالی
 	AlertServerHealth bool  `json:"alert_server_health"`
 	AlertExpiry24h    bool  `json:"alert_expiry_24h"`
 

@@ -1,36 +1,45 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <defs>
-    <linearGradient id="mbBg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#3E1A06"/>
-      <stop offset="100%" stop-color="#1A0A02"/>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4A2109"/>
+      <stop offset="52%" stop-color="#271005"/>
+      <stop offset="100%" stop-color="#140702"/>
     </linearGradient>
-    <linearGradient id="mbAmb" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#FFD166"/>
-      <stop offset="100%" stop-color="#F97316"/>
+    <linearGradient id="rib" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="32%" stop-color="#FFF2CC"/>
+      <stop offset="60%" stop-color="#FFD166"/>
+      <stop offset="88%" stop-color="#F97316"/>
+      <stop offset="100%" stop-color="#FDBA74"/>
     </linearGradient>
-    <linearGradient id="mbOrb" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#FFE88A"/>
-      <stop offset="100%" stop-color="#F97316"/>
+    <linearGradient id="sheen" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#FFE88A" stop-opacity="0"/>
     </linearGradient>
-    <filter id="mbGlow" x="-40%" y="-40%" width="180%" height="180%">
-      <feGaussianBlur stdDeviation="8" result="b"/>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="10" result="b"/>
       <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
     </filter>
   </defs>
-  <rect width="512" height="512" rx="128" ry="128" fill="url(#mbBg)"/>
-  <!-- Side Ear Pods (unmistakable Bot emblem, seamlessly joined behind head) -->
-  <rect x="48" y="248" width="56" height="104" rx="22" fill="#F59E0B" fill-opacity="0.20" stroke="url(#mbAmb)" stroke-width="12" filter="url(#mbGlow)"/>
-  <rect x="408" y="248" width="56" height="104" rx="22" fill="#F59E0B" fill-opacity="0.20" stroke="url(#mbAmb)" stroke-width="12" filter="url(#mbGlow)"/>
-  <!-- Top Antenna + Glowing Signal Orb -->
-  <line x1="256" y1="180" x2="256" y2="124" stroke="url(#mbAmb)" stroke-width="15" stroke-linecap="round" filter="url(#mbGlow)"/>
-  <circle cx="256" cy="102" r="23" fill="url(#mbOrb)" filter="url(#mbGlow)"/>
-  <circle cx="248" cy="94" r="6" fill="#FFFBEB" fill-opacity="0.72"/>
-  <!-- Robot Head / Visor Chassis -->
-  <rect x="96" y="180" width="320" height="240" rx="72" fill="#2A1104" stroke="url(#mbAmb)" stroke-width="16" filter="url(#mbGlow)"/>
-  <rect x="118" y="202" width="276" height="196" rx="54" fill="#F59E0B" fill-opacity="0.11" stroke="#FDE68A" stroke-opacity="0.22" stroke-width="3"/>
-  <!-- Signature MControl Brush-Script "M." INSIDE Robot Visor -->
-  <g transform="translate(123, 206) scale(1.24)" fill="none">
-    <path d="M 36 62 C 42 40, 62 24, 72 28 C 80 31, 66 86, 56 116 C 66 84, 92 22, 108 24 C 120 26, 100 84, 94 106 C 104 82, 132 38, 148 44 C 160 49, 134 94, 140 116 C 143 126, 152 128, 158 124" stroke="#FFFFFF" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/>
-    <circle cx="182" cy="116" r="13.5" fill="url(#mbOrb)" filter="url(#mbGlow)"/>
-  </g>
+  <rect width="512" height="512" rx="128" ry="128" fill="url(#bg)"/>
+  <rect x="6" y="6" width="500" height="500" rx="122" ry="122" fill="none" stroke="#C87D3E" stroke-opacity="0.52" stroke-width="6"/>
+  <ellipse cx="250" cy="292" rx="150" ry="96" fill="#F97316" fill-opacity="0.14"/>
+  <!-- Soft under-glow -->
+  <path d="M 102 362 L 166 170 Q 179 132 194 170 L 244 316 Q 256 346 270 316 L 318 170 Q 332 132 346 170 L 382 322 Q 393 360 418 332" fill="none" stroke="#F97316" stroke-opacity="0.28" stroke-width="60" stroke-linecap="round" stroke-linejoin="round" filter="url(#glow)"/>
+  <!-- Main sculptural glass ribbon M -->
+  <path d="M 102 362 L 166 170 Q 179 132 194 170 L 244 316 Q 256 346 270 316 L 318 170 Q 332 132 346 170 L 382 322 Q 393 360 418 332" fill="none" stroke="url(#rib)" stroke-width="42" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Animated flowing light sheen along ribbon -->
+  <path d="M 102 362 L 166 170 Q 179 132 194 170 L 244 316 Q 256 346 270 316 L 318 170 Q 332 132 346 170 L 382 322 Q 393 360 418 332" fill="none" stroke="url(#sheen)" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" pathLength="1000" stroke-dasharray="180 820" stroke-dashoffset="1000">
+    <animate attributeName="stroke-dashoffset" from="1000" to="0" dur="3.4s" repeatCount="indefinite"/>
+  </path>
+  <!-- Pulsing amber spark orb -->
+  <circle cx="426" cy="284" r="28" fill="#FBBF24" fill-opacity="0.25">
+    <animate attributeName="r" values="22;36;22" dur="2.6s" repeatCount="indefinite"/>
+    <animate attributeName="fill-opacity" values="0.34;0.06;0.34" dur="2.6s" repeatCount="indefinite"/>
+  </circle>
+  <circle cx="426" cy="284" r="19" fill="url(#rib)" filter="url(#glow)">
+    <animate attributeName="cy" values="286;278;286" dur="2.6s" repeatCount="indefinite"/>
+    <animate attributeName="r" values="18;21;18" dur="2.6s" repeatCount="indefinite"/>
+  </circle>
 </svg>

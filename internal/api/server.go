@@ -132,11 +132,22 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/payments/{id}/approve", s.authBotAdmin(s.handleApprovePayment))
 	mux.HandleFunc("POST /api/payments/{id}/reject", s.authBotAdmin(s.handleRejectPayment))
 
-	// Finance Admin Routing & MLicense Integration
+	// Finance Admin Routing, Unified Ops Group (Forum Topics) & MLicense Integration
 	mux.HandleFunc("GET /api/finance/admins", s.authBotAdmin(s.handleFinanceAdmins))
 	mux.HandleFunc("POST /api/finance/config", s.authBotAdmin(s.handleSaveFinanceConfig))
+	mux.HandleFunc("GET /api/ops-group", s.authBotAdmin(s.handleGetOpsGroup))
+	mux.HandleFunc("POST /api/ops-group/setup", s.authBotAdmin(s.handleSetupOpsGroup))
+	mux.HandleFunc("POST /api/ops-group/save", s.authBotAdmin(s.handleSaveOpsGroup))
+	mux.HandleFunc("POST /api/ops-group/test", s.authBotAdmin(s.handleTestOpsGroup))
 	mux.HandleFunc("GET /api/mlicense/status", s.authBotAdmin(s.handleMLicenseStatus))
 	mux.HandleFunc("POST /api/mlicense/heartbeat", s.authSuper(s.handleMLicenseHeartbeat))
+
+	// Tutorials / Guides CMS (Panel, MiniApp, Client Bot & Admin Bot)
+	mux.HandleFunc("GET /api/tutorials", s.auth(s.handleListTutorials))
+	mux.HandleFunc("POST /api/tutorials", s.authBotAdmin(s.handleCreateTutorial))
+	mux.HandleFunc("PUT /api/tutorials/{id}", s.authBotAdmin(s.handleUpdateTutorial))
+	mux.HandleFunc("POST /api/tutorials/{id}/toggle", s.authBotAdmin(s.handleToggleTutorial))
+	mux.HandleFunc("DELETE /api/tutorials/{id}", s.authBotAdmin(s.handleDeleteTutorial))
 
 	// Bot Operations, Welcome Photo & Branded QR Background (scoped to active bot)
 	mux.HandleFunc("POST /api/bot/test", s.auth(s.handleBotTest))
