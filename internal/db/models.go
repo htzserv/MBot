@@ -396,8 +396,10 @@ type Settings struct {
 	ReferralBonusIRR int64 `json:"referral_bonus_irr"`
 
 	// Background Automation, Telegram Auto-Backup & Unified Ops Forum Group (Topics)
-	AutoBackupHours   int   `json:"auto_backup_hours"`
-	BackupChatID      int64 `json:"backup_chat_id"`
+	AutoBackupHours        int   `json:"auto_backup_hours"`
+	AutoBackupMinutes      int   `json:"auto_backup_minutes"`
+	AutoPanelBackupMinutes int   `json:"auto_panel_backup_minutes"`
+	BackupChatID           int64 `json:"backup_chat_id"`
 	OpsGroupChatID    int64 `json:"ops_group_chat_id"`
 	TopicSupportID    int64 `json:"topic_support_id"`
 	TopicReceiptsID   int64 `json:"topic_receipts_id"`

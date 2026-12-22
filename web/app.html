@@ -1694,11 +1694,18 @@ async function setupMaOpsGroup(explicitChatId) {
 async function sendMaBackupTG() {
   const btn = $('ma-qbak-btn');
   if (btn) btn.disabled = true;
-  toast('در حال ارسال بکاپ کامل به تلگرام...');
+  toast(IS_SUPER ? 'در حال ارسال جداگانه بکاپ پنل و بکاپ ربات...' : 'در حال ارسال بکاپ ربات به تلگرام...');
   try {
-    const ep = IS_SUPER ? '/api/backup/telegram' : '/api/backup/bot/telegram';
-    const r = await api(ep, 'POST', {});
-    toast(r.ok ? (r.message || 'بکاپ به تلگرام ارسال شد ✓') : (r.error || 'خطا در ارسال بکاپ'), r.ok ? 'ok' : 'err');
+    if (IS_SUPER) {
+      const r1 = await api('/api/backup/telegram', 'POST', {});
+      const r2 = await api('/api/backup/bot/telegram', 'POST', {});
+      const ok = r1.ok || r2.ok;
+      const msg = (r1.ok && r2.ok) ? 'بکاپ پنل و بکاپ ربات جداگانه ارسال شدند ✓' : (r1.error || r2.error || 'خطا در ارسال بکاپ');
+      toast(msg, ok ? 'ok' : 'err');
+    } else {
+      const r = await api('/api/backup/bot/telegram', 'POST', {});
+      toast(r.ok ? (r.message || 'بکاپ ربات ارسال شد ✓') : (r.error || 'خطا در ارسال بکاپ'), r.ok ? 'ok' : 'err');
+    }
   } finally {
     if (btn) btn.disabled = false;
   }

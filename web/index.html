@@ -3468,12 +3468,15 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
                 <div class="grid2">
                   <div class="field">
                     <label>بازه بکاپ خودکار این ربات به تلگرام</label>
-                    <select id="st-bak-hrs" class="sel">
+                    <select id="st-bak-min" class="sel">
                       <option value="0">خاموش (فقط دستی)</option>
-                      <option value="6">هر ۶ ساعت</option>
-                      <option value="12">هر ۱۲ ساعت</option>
-                      <option value="24">هر ۲۴ ساعت (روزانه)</option>
-                      <option value="48">هر ۴۸ ساعت</option>
+                      <option value="30">هر ۳۰ دقیقه</option>
+                      <option value="60">هر ۱ ساعت</option>
+                      <option value="180">هر ۳ ساعت</option>
+                      <option value="360">هر ۶ ساعت</option>
+                      <option value="720">هر ۱۲ ساعت</option>
+                      <option value="1440">هر ۲۴ ساعت (روزانه)</option>
+                      <option value="2880">هر ۴۸ ساعت</option>
                     </select>
                   </div>
                   <div class="field"><label>چت‌آیدی بکاپ تلگرام (۰ = ارسال به ادمین‌های این ربات)</label><input id="st-bak-cid" type="number" class="inp mono" value="0"></div>
@@ -3500,6 +3503,24 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
                 <p style="font-size:12px;color:var(--mut);margin-bottom:12px;line-height:1.7;">
                   شامل کل دیتابیس SQLite (<code>mbot.db</code>)، کلید رمزنگاری (<code>.secret.key</code>)، گواهی‌های <b>SSL</b> (<code>tls.crt</code>، <code>tls.key</code>، پوشه <code>certs/</code> و <code>Let's Encrypt</code>)، تمام ربات‌ها، آدرس و یوزر/پسورد و توکن پنل‌ها، توکن‌های ربات و MLicense، آموزش‌ها، بنرها/QR و فایل JSON رمزگشایی‌شده تمام ربات‌ها. <span style="color:var(--warn);">برای انتقال سرور یا بازیابی کامل حتماً از فایل <code>.zip</code> کامل استفاده کنید (دیتابیس خام <code>.db</code> به‌تنهایی شامل کلید رمزنگاری و SSL نیست).</span>
                 </p>
+                <div class="grid2" style="margin-bottom:10px;">
+                  <div class="field" style="margin:0;">
+                    <label>بازه بکاپ خودکار کل پنل به تلگرام (جدا از بکاپ ربات)</label>
+                    <select id="st-panel-bak-min" class="sel">
+                      <option value="0">خاموش (فقط دستی)</option>
+                      <option value="30">هر ۳۰ دقیقه</option>
+                      <option value="60">هر ۱ ساعت</option>
+                      <option value="180">هر ۳ ساعت</option>
+                      <option value="360">هر ۶ ساعت</option>
+                      <option value="720">هر ۱۲ ساعت</option>
+                      <option value="1440">هر ۲۴ ساعت (روزانه)</option>
+                      <option value="2880">هر ۴۸ ساعت</option>
+                    </select>
+                  </div>
+                  <div class="field" style="margin:0;display:flex;align-items:flex-end;">
+                    <button type="button" class="btn pri sm" onclick="saveSettings()">ذخیره بازه بکاپ پنل</button>
+                  </div>
+                </div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
                   <button type="button" class="btn pri sm" onclick="downloadFullBackupZip()">دانلود بکاپ کامل سیستم (.zip)</button>
                   <button type="button" class="btn sm" onclick="downloadDB()">دانلود دیتابیس خام (.db)</button>
@@ -4926,7 +4947,9 @@ async function loadSettings() {
   if ($('st-ref-en')) $('st-ref-en').checked = !!s.referral_enabled;
   if ($('st-ref-pct')) $('st-ref-pct').value = s.referral_percent || 10;
   if ($('st-ref-bon')) $('st-ref-bon').value = s.referral_bonus_irr || 0;
-  if ($('st-bak-hrs')) $('st-bak-hrs').value = String(s.auto_backup_hours || 0);
+  const botBakMin = s.auto_backup_minutes || ((s.auto_backup_hours || 0) * 60) || 0;
+  if ($('st-bak-min')) $('st-bak-min').value = String(botBakMin);
+  if ($('st-panel-bak-min')) $('st-panel-bak-min').value = String(s.auto_panel_backup_minutes || 0);
   if ($('st-bak-cid')) $('st-bak-cid').value = s.backup_chat_id || 0;
   if ($('st-al-srv')) $('st-al-srv').checked = s.alert_server_health !== false;
   if ($('st-al-exp')) $('st-al-exp').checked = s.alert_expiry_24h !== false;
@@ -5115,7 +5138,9 @@ async function saveSettings() {
     referral_enabled: !!$('st-ref-en')?.checked,
     referral_percent: parseInt($('st-ref-pct')?.value || '10', 10) || 0,
     referral_bonus_irr: parseInt($('st-ref-bon')?.value || '0', 10) || 0,
-    auto_backup_hours: parseInt($('st-bak-hrs')?.value || '0', 10) || 0,
+    auto_backup_hours: 0,
+    auto_backup_minutes: parseInt($('st-bak-min')?.value || '0', 10) || 0,
+    auto_panel_backup_minutes: parseInt($('st-panel-bak-min')?.value || '0', 10) || 0,
     backup_chat_id: parseInt($('st-bak-cid')?.value || '0', 10) || 0,
     alert_server_health: $('st-al-srv') ? $('st-al-srv').checked : true,
     alert_expiry_24h: $('st-al-exp') ? $('st-al-exp').checked : true,

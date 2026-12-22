@@ -353,7 +353,7 @@ func (b *Bot) SendDatabaseBackup(reason string) error {
 	if len(targets) == 0 {
 		return fmt.Errorf("no backup chat ID or superadmin configured")
 	}
-	fname := fmt.Sprintf("mbot-full-backup-%s.zip", time.Now().Format("20060102-1504"))
+	fname := fmt.Sprintf("mbot-panel-backup-%s.zip", time.Now().Format("20060102-1504"))
 	sslLbl := "ندارد"
 	if sum.HasTLSCert && sum.HasTLSKey {
 		sslLbl = "✓ tls.crt + tls.key"
@@ -366,12 +366,12 @@ func (b *Bot) SendDatabaseBackup(reason string) error {
 		keyLbl = "✓ .secret.key"
 	}
 	capText := fmt.Sprintf(
-		"<b>💾 MBot v%s — Full System Backup (%s)</b>\n"+
+		"<b>🖥 MBot v%s — بکاپ کامل پنل و سیستم (%s)</b>\n"+
 			"────────────────────\n"+
 			"▪ کلید رمزنگاری: <b>%s</b> | SSL: <b>%s</b>\n"+
 			"▪ ربات‌ها: <b>%d</b> | سرورها/پنل‌ها: <b>%d</b> | آموزش‌ها: <b>%d</b>\n"+
 			"▪ کاربران: <b>%d</b> | سفارش‌ها: <b>%d</b> | فایل‌ها: <b>%d</b>\n"+
-			"<i>شامل mbot.db، کلید، گواهی SSL، توکن‌ها، یوزر/پس پنل‌ها و خروجی JSON رمزگشایی‌شده. محرمانه نگهداری کنید.</i>",
+			"<i>شامل mbot.db، کلید، گواهی SSL/certs، توکن‌ها، یوزر/پس پنل‌ها و خروجی JSON. محرمانه نگهداری کنید.</i>",
 		version.Current, esc(reason), keyLbl, esc(sslLbl),
 		sum.BotsCount, sum.ServersCount, sum.TutorialsCount,
 		sum.UsersCount, sum.OrdersCount, len(sum.Files),
@@ -440,7 +440,7 @@ func (b *Bot) SendBotJSONBackup(reason string) error {
 	}
 	fname := fmt.Sprintf("mbot-bot%d-backup-%s.zip", b.botID, time.Now().Format("20060102-1504"))
 	ds := b.store.GetDashboardStats(b.botID)
-	capText := fmt.Sprintf("<b>MBot v%s — Bot #%d Isolated Backup (%s)</b>\n▪ Users: <b>%d</b> | Orders: <b>%d</b> | Servers: <b>%d</b>",
+	capText := fmt.Sprintf("<b>🤖 MBot v%s — بکاپ اختصاصی ربات #%d (%s)</b>\n────────────────────\n▪ کاربران: <b>%d</b> | سفارش فعال: <b>%d</b> | سرورها: <b>%d</b>\n<i>شامل تنظیمات، توکن‌ها، پنل‌ها/یوزرپس‌ها، آموزش‌ها و تصاویر همین ربات.</i>",
 		version.Current, b.botID, esc(reason), ds.UsersTotal, ds.OrdersActive, ds.ServersTotal)
 
 	var lastErr error
@@ -2953,12 +2953,20 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 		if _, ok := b.resolveAdminOperator(uid, st); ok && db.BoolVal(st.AdminBotEnabled, true) {
 			backCB = "ab:home"
 		}
-		b.render(token, uid, msgID, "▸ در حال ساخت و ارسال بکاپ...", nil)
-		if err := b.SendDatabaseBackup("Admin Manual"); err != nil {
-			b.render(token, uid, msgID, "✕ خطا در بکاپ: <code>"+esc(err.Error())+"</code>", [][]map[string]string{{btn("‹ منوی ربات ادمین", backCB)}})
+		b.render(token, uid, msgID, "▸ در حال ساخت و ارسال جداگانه بکاپ پنل و بکاپ ربات...", nil)
+		panelErr := b.SendDatabaseBackup("Admin Manual")
+		botErr := b.SendBotJSONBackup("Admin Manual")
+		if panelErr != nil && botErr != nil {
+			b.render(token, uid, msgID, "✕ خطا در بکاپ: <code>"+esc(panelErr.Error())+"</code>", [][]map[string]string{{btn("‹ منوی ربات ادمین", backCB)}})
 			return
 		}
-		b.render(token, uid, msgID, "✓ فایل بکاپ (.zip) ارسال شد.", [][]map[string]string{{btn("‹ منوی ربات ادمین", backCB)}})
+		resMsg := "✓ هر ۲ فایل جداگانه ارسال شدند:\n▪ 🖥 بکاپ کامل پنل (DB + Key + SSL)\n▪ 🤖 بکاپ اختصاصی ربات"
+		if panelErr != nil {
+			resMsg = "✓ بکاپ ربات ارسال شد (خطا در بکاپ پنل: <code>" + esc(panelErr.Error()) + "</code>)"
+		} else if botErr != nil {
+			resMsg = "✓ بکاپ پنل ارسال شد (خطا در بکاپ ربات: <code>" + esc(botErr.Error()) + "</code>)"
+		}
+		b.render(token, uid, msgID, resMsg, [][]map[string]string{{btn("‹ منوی ربات ادمین", backCB)}})
 
 	case data == "mb:adm:pays":
 		backCB := "mb:admin"

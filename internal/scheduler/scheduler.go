@@ -43,10 +43,12 @@ func (r *Runner) Start() {
 		case <-r.stopCh:
 			return
 		}
-		ticker := time.NewTicker(5 * time.Minute)
+		ticker := time.NewTicker(1 * time.Minute)
 		defer ticker.Stop()
+		tickIdx := 0
 		for {
-			r.tick()
+			r.tick(tickIdx)
+			tickIdx++
 			select {
 			case <-ticker.C:
 			case <-r.stopCh:
@@ -56,44 +58,56 @@ func (r *Runner) Start() {
 	}()
 }
 
-func (r *Runner) tick() {
-	// 1. Periodic 3X-UI Server Health Check across all bots (alerts go to each server's own bot!)
-	srvs, err := r.store.ListServers(0, true)
-	if err == nil {
-		for _, srv := range srvs {
-			if !srv.Enabled {
-				continue
-			}
-			st := r.store.GetBotSettings(srv.BotID)
-			prev := srv.Status
-			cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
-			activeCli := cli
-			_, perr := cli.ListInbounds()
-			if perr != nil && st.SocksProxy != "" && netutil.IsProxyReachable(st.SocksProxy) {
-				cliPx := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, st.SocksProxy)
-				if _, errPx := cliPx.ListInbounds(); errPx == nil {
-					perr = nil
-					activeCli = cliPx
+func formatBackupInterval(mins int) string {
+	if mins < 60 {
+		return fmt.Sprintf("Auto %dm", mins)
+	}
+	if mins%60 == 0 {
+		return fmt.Sprintf("Auto %dh", mins/60)
+	}
+	return fmt.Sprintf("Auto %dm", mins)
+}
+
+func (r *Runner) tick(tickIdx int) {
+	// 1. Periodic 3X-UI Server Health Check & Low-Traffic Alerts (every 5 minutes)
+	if tickIdx%5 == 0 {
+		srvs, err := r.store.ListServers(0, true)
+		if err == nil {
+			for _, srv := range srvs {
+				if !srv.Enabled {
+					continue
 				}
-			}
-			if perr != nil {
-				_ = r.store.UpdateServerStatus(srv.ID, "offline", perr.Error())
-				if st.AlertServerHealth && prev == "online" {
-					r.bots.NotifySuperAdmins(srv.BotID, fmt.Sprintf(
-						"○ <b>هشدار قطع سرور 3X-UI:</b> %s\n▪ آدرس: <code>%s</code>\n▪ خطا: <code>%s</code>",
-						html.EscapeString(srv.Name), html.EscapeString(srv.PanelURL), html.EscapeString(perr.Error()),
-					))
+				st := r.store.GetBotSettings(srv.BotID)
+				prev := srv.Status
+				cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
+				activeCli := cli
+				_, perr := cli.ListInbounds()
+				if perr != nil && st.SocksProxy != "" && netutil.IsProxyReachable(st.SocksProxy) {
+					cliPx := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, st.SocksProxy)
+					if _, errPx := cliPx.ListInbounds(); errPx == nil {
+						perr = nil
+						activeCli = cliPx
+					}
 				}
-			} else {
-				_ = r.store.UpdateServerStatus(srv.ID, "online", "")
-				if st.AlertServerHealth && prev == "offline" {
-					r.bots.NotifySuperAdmins(srv.BotID, fmt.Sprintf(
-						"● <b>سرور 3X-UI مجدداً آنلاین شد:</b> %s\n▪ آدرس: <code>%s</code>",
-						html.EscapeString(srv.Name), html.EscapeString(srv.PanelURL),
-					))
-				}
-				if st.AlertExpiry24h {
-					r.checkLowTrafficAlerts(srv, activeCli)
+				if perr != nil {
+					_ = r.store.UpdateServerStatus(srv.ID, "offline", perr.Error())
+					if st.AlertServerHealth && prev == "online" {
+						r.bots.NotifySuperAdmins(srv.BotID, fmt.Sprintf(
+							"○ <b>هشدار قطع سرور 3X-UI:</b> %s\n▪ آدرس: <code>%s</code>\n▪ خطا: <code>%s</code>",
+							html.EscapeString(srv.Name), html.EscapeString(srv.PanelURL), html.EscapeString(perr.Error()),
+						))
+					}
+				} else {
+					_ = r.store.UpdateServerStatus(srv.ID, "online", "")
+					if st.AlertServerHealth && prev == "offline" {
+						r.bots.NotifySuperAdmins(srv.BotID, fmt.Sprintf(
+							"● <b>سرور 3X-UI مجدداً آنلاین شد:</b> %s\n▪ آدرس: <code>%s</code>",
+							html.EscapeString(srv.Name), html.EscapeString(srv.PanelURL),
+						))
+					}
+					if st.AlertExpiry24h {
+						r.checkLowTrafficAlerts(srv, activeCli)
+					}
 				}
 			}
 		}
@@ -145,32 +159,45 @@ func (r *Runner) tick() {
 		}
 	}
 
-	// 3. Scheduled Auto-Backup to Telegram (independent per bot)
+	// 3. Scheduled Auto-Backup to Telegram (Bot Backup & Master Panel Backup sent SEPARATELY, from 30m+)
 	if botsList, berr := r.store.ListBots(false); berr == nil {
 		for _, bi := range botsList {
 			st := r.store.GetBotSettings(bi.ID)
-			if st.AutoBackupHours <= 0 || !st.BotEnabled || st.BotToken == "" {
+			if !st.BotEnabled || st.BotToken == "" {
 				continue
 			}
-			key := fmt.Sprintf("last_auto_backup_bot_%d", bi.ID)
-			lastStr := r.store.GetSettingRaw(key)
-			lastTs, _ := strconv.ParseInt(lastStr, 10, 64)
-			if lastTs == 0 {
-				_ = r.store.SetSettingRaw(key, strconv.FormatInt(time.Now().Unix(), 10))
-				continue
+
+			// 3A. Isolated Per-Bot Backup (.zip)
+			botMin := st.AutoBackupMinutes
+			if botMin <= 0 && st.AutoBackupHours > 0 {
+				botMin = st.AutoBackupHours * 60
 			}
-			if time.Since(time.Unix(lastTs, 0)) >= time.Duration(st.AutoBackupHours)*time.Hour {
-				var berr error
-				reason := fmt.Sprintf("Auto %dh", st.AutoBackupHours)
-				if bi.IsMaster || bi.ID == 1 {
-					berr = r.bots.SendDatabaseBackup(bi.ID, reason)
-				} else {
-					berr = r.bots.SendBotJSONBackup(bi.ID, reason)
-				}
-				if berr != nil {
-					log.Printf("[scheduler] bot #%d auto-backup failed: %v", bi.ID, berr)
-				} else {
+			if botMin > 0 {
+				key := fmt.Sprintf("last_auto_bot_backup_%d", bi.ID)
+				lastTs, _ := strconv.ParseInt(r.store.GetSettingRaw(key), 10, 64)
+				if lastTs == 0 {
 					_ = r.store.SetSettingRaw(key, strconv.FormatInt(time.Now().Unix(), 10))
+				} else if time.Since(time.Unix(lastTs, 0)) >= time.Duration(botMin)*time.Minute {
+					if berr := r.bots.SendBotJSONBackup(bi.ID, formatBackupInterval(botMin)); berr != nil {
+						log.Printf("[scheduler] bot #%d auto bot-backup failed: %v", bi.ID, berr)
+					} else {
+						_ = r.store.SetSettingRaw(key, strconv.FormatInt(time.Now().Unix(), 10))
+					}
+				}
+			}
+
+			// 3B. Full Master Panel System Backup (.zip: mbot.db + .secret.key + SSL/certs + assets + all bots JSON)
+			if (bi.IsMaster || bi.ID == 1) && st.AutoPanelBackupMinutes > 0 {
+				pKey := "last_auto_panel_backup"
+				lastPTs, _ := strconv.ParseInt(r.store.GetSettingRaw(pKey), 10, 64)
+				if lastPTs == 0 {
+					_ = r.store.SetSettingRaw(pKey, strconv.FormatInt(time.Now().Unix(), 10))
+				} else if time.Since(time.Unix(lastPTs, 0)) >= time.Duration(st.AutoPanelBackupMinutes)*time.Minute {
+					if perr := r.bots.SendDatabaseBackup(bi.ID, formatBackupInterval(st.AutoPanelBackupMinutes)); perr != nil {
+						log.Printf("[scheduler] master panel auto-backup failed: %v", perr)
+					} else {
+						_ = r.store.SetSettingRaw(pKey, strconv.FormatInt(time.Now().Unix(), 10))
+					}
 				}
 			}
 		}
