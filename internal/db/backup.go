@@ -28,6 +28,7 @@ type BotBackupPackage struct {
 	TGAdmins      []TGAdmin          `json:"tg_admins"`
 	AdminOps      []AdminBotOperator `json:"admin_ops"`
 	GiftCards     []GiftCard         `json:"gift_cards"`
+	Tutorials     []Tutorial         `json:"tutorials"`
 }
 
 func (s *Store) ExportBotBackupJSON(botID int64) ([]byte, error) {
@@ -37,30 +38,41 @@ func (s *Store) ExportBotBackupJSON(botID int64) ([]byte, error) {
 		return nil, fmt.Errorf("ربات #%d یافت نشد", botID)
 	}
 	pkg := BotBackupPackage{
-		FormatVersion: 1,
+		FormatVersion: 2,
 		ExportedAt:    time.Now().Unix(),
 		SourceBotID:   botID,
 		BotName:       bi.Name,
 		Settings:      s.GetBotSettings(botID),
 	}
-	pkg.Servers, _ = s.ListServers(botID, true)
+	if pkg.Servers, err = s.ListServers(botID, true); err != nil {
+		return nil, fmt.Errorf("export servers: %w", err)
+	}
 	pkg.Categories, _ = s.ListCategories(botID, false)
 	pkg.UserGroups, _ = s.ListUserGroups(botID)
 	pkg.Presets, _ = s.ListPresets(botID)
-	pkg.Products, _ = s.ListProducts(botID, 0, false)
+	if pkg.Products, err = s.ListProducts(botID, 0, false); err != nil {
+		return nil, fmt.Errorf("export products: %w", err)
+	}
 	for _, p := range pkg.Products {
 		if items, ierr := s.ListStockItems(p.ID); ierr == nil {
 			pkg.StockItems = append(pkg.StockItems, items...)
 		}
 	}
-	pkg.Users, _, _ = s.ListUsers(botID, "", 10000, 0)
-	pkg.Orders, _ = s.ListOrders(botID, 0, 10000)
-	pkg.Payments, _ = s.ListPayments(botID, "", 10000)
+	if pkg.Users, _, err = s.ListUsers(botID, "", 100000, 0); err != nil {
+		return nil, fmt.Errorf("export users: %w", err)
+	}
+	if pkg.Orders, err = s.ListOrders(botID, 0, 100000); err != nil {
+		return nil, fmt.Errorf("export orders: %w", err)
+	}
+	if pkg.Payments, err = s.ListPayments(botID, "", 100000); err != nil {
+		return nil, fmt.Errorf("export payments: %w", err)
+	}
 	pkg.Coupons, _ = s.ListCoupons(botID)
-	pkg.Tickets, _ = s.ListTickets(botID, "", 200)
+	pkg.Tickets, _ = s.ListTickets(botID, "", 1000)
 	pkg.TGAdmins, _ = s.ListTGAdmins(botID)
 	pkg.AdminOps, _ = s.ListAdminBotOperators(botID)
 	pkg.GiftCards, _ = s.ListGiftCards(botID)
+	pkg.Tutorials, _ = s.ListTutorials(botID, "", false)
 
 	return json.MarshalIndent(pkg, "", "  ")
 }
@@ -105,6 +117,7 @@ func (s *Store) RestoreBotBackupJSON(botID int64, raw []byte) (map[string]int, e
 		"DELETE FROM bot_tg_admins WHERE bot_id=?",
 		"DELETE FROM admin_bot_users WHERE bot_id=?",
 		"DELETE FROM gift_cards WHERE bot_id=?",
+		"DELETE FROM tutorials WHERE bot_id=?",
 	}
 	for _, q := range wipeStmts {
 		if _, err := tx.Exec(q, botID); err != nil {
@@ -141,11 +154,12 @@ func (s *Store) RestoreBotBackupJSON(botID int64, raw []byte) (map[string]int, e
 			normAuthMode(sv.AuthMode), sv.Username, s.Encrypt(sv.Password), s.Encrypt(sv.APIToken),
 			sv.InboundsJSON, b2i(sv.ShowQR), b2i(sv.ShowDetails), b2i(sv.ShowLink), b2i(sv.ShowFlags),
 			b2i(sv.Enabled), sv.Status, sv.LastError, sv.LastCheckedAt, sv.CreatedAt)
-		if err == nil {
-			if nid, _ := res.LastInsertId(); nid > 0 {
-				srvMap[sv.ID] = nid
-				counts["servers"]++
-			}
+		if err != nil {
+			return nil, fmt.Errorf("restore server %q failed: %w", sv.Name, err)
+		}
+		if nid, _ := res.LastInsertId(); nid > 0 {
+			srvMap[sv.ID] = nid
+			counts["servers"]++
 		}
 	}
 
@@ -240,13 +254,14 @@ func (s *Store) RestoreBotBackupJSON(botID int64, raw []byte) (map[string]int, e
 	}
 
 	for _, p := range pkg.Payments {
-		_, err := tx.Exec(`INSERT OR IGNORE INTO payments(bot_id, ref_code, user_id, order_id, method, amount_irr, amount_usd, status, external_id, pay_url, receipt_note, admin_note, created_at, updated_at)
-			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		_, err := tx.Exec(`INSERT OR IGNORE INTO payments(bot_id, ref_code, user_id, order_id, method, amount_irr, amount_usd, status, external_id, pay_url, receipt_note, receipt_file_id, receipt_type, admin_msg_refs, admin_note, created_at, updated_at)
+			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 			botID, p.RefCode, p.UserID, ordMap[p.OrderID], p.Method, p.AmountIRR, p.AmountUSD, p.Status,
-			p.ExternalID, p.PayURL, p.ReceiptNote, p.AdminNote, p.CreatedAt, p.UpdatedAt)
-		if err == nil {
-			counts["payments"]++
+			p.ExternalID, p.PayURL, p.ReceiptNote, p.ReceiptFileID, p.ReceiptType, p.AdminMsgRefs, p.AdminNote, p.CreatedAt, p.UpdatedAt)
+		if err != nil {
+			return nil, fmt.Errorf("restore payment %q failed: %w", p.RefCode, err)
 		}
+		counts["payments"]++
 	}
 
 	for _, c := range pkg.Coupons {
@@ -258,8 +273,8 @@ func (s *Store) RestoreBotBackupJSON(botID int64, raw []byte) (map[string]int, e
 	}
 
 	for _, tk := range pkg.Tickets {
-		_, err := tx.Exec("INSERT INTO tickets(bot_id, user_id, subject, message, admin_reply, status, created_at, updated_at) VALUES(?,?,?,?,?,?,?,?)",
-			botID, tk.UserID, tk.Subject, tk.Message, tk.AdminReply, tk.Status, tk.CreatedAt, tk.UpdatedAt)
+		_, err := tx.Exec("INSERT INTO tickets(bot_id, user_id, subject, message, admin_reply, status, group_chat_id, group_msg_id, created_at, updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
+			botID, tk.UserID, tk.Subject, tk.Message, tk.AdminReply, tk.Status, tk.GroupChatID, tk.GroupMsgID, tk.CreatedAt, tk.UpdatedAt)
 		if err == nil {
 			counts["tickets"]++
 		}
@@ -301,6 +316,17 @@ func (s *Store) RestoreBotBackupJSON(botID int64, raw []byte) (map[string]int, e
 		if err == nil {
 			counts["gift_cards"]++
 		}
+	}
+
+	for _, t := range pkg.Tutorials {
+		_, err := tx.Exec(`INSERT INTO tutorials(bot_id, title, category, body, media_type, media_file_id, video_url, button_label, sort_order, enabled, created_at, updated_at)
+			VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
+			botID, t.Title, normTutorialCategory(t.Category), t.Body, normTutorialMediaType(t.MediaType), t.MediaFileID,
+			t.VideoURL, t.ButtonLabel, t.SortOrder, b2i(t.Enabled), t.CreatedAt, t.UpdatedAt)
+		if err != nil {
+			return nil, fmt.Errorf("restore tutorial %q failed: %w", t.Title, err)
+		}
+		counts["tutorials"]++
 	}
 
 	if err := tx.Commit(); err != nil {

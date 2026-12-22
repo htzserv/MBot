@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/htzserv/MBot/internal/version"
 )
 
 func (s *Server) handleDownloadBotBackup(w http.ResponseWriter, r *http.Request) {
@@ -43,22 +45,53 @@ func (s *Server) handleRestoreBotBackup(w http.ResponseWriter, r *http.Request) 
 		fail(w, 400, "فایل بکاپ خالی است")
 		return
 	}
+	botAssets := map[string][]byte{}
 	if bytes.HasPrefix(raw, []byte{'P', 'K', 0x03, 0x04}) {
 		zr, zerr := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
 		if zerr != nil {
 			fail(w, 400, "فایل ZIP نامعتبر است")
 			return
 		}
-		var found []byte
+		preferred := fmt.Sprintf("bot-%d.json", botID)
+		preferred2 := fmt.Sprintf("mbot-bot%d-backup.json", botID)
+		var exactMatch, fallbackJSON []byte
 		for _, zf := range zr.File {
-			if strings.HasSuffix(strings.ToLower(zf.Name), ".json") {
-				rc, oerr := zf.Open()
-				if oerr == nil {
-					found, _ = io.ReadAll(io.LimitReader(rc, 40<<20))
-					rc.Close()
-					break
-				}
+			if zf.FileInfo().IsDir() {
+				continue
 			}
+			nm := filepath.ToSlash(strings.TrimLeft(zf.Name, "/\\"))
+			base := filepath.Base(nm)
+			lowBase := strings.ToLower(base)
+			if strings.HasPrefix(lowBase, "welcome_banner") || strings.HasPrefix(lowBase, "qr_bg") {
+				if rc, oerr := zf.Open(); oerr == nil {
+					if ab, _ := io.ReadAll(io.LimitReader(rc, 20<<20)); len(ab) > 0 {
+						botAssets[base] = ab
+					}
+					rc.Close()
+				}
+				continue
+			}
+			if !strings.HasSuffix(lowBase, ".json") || lowBase == "manifest.json" || lowBase == ".mlv2_lease.json" {
+				continue
+			}
+			rc, oerr := zf.Open()
+			if oerr != nil {
+				continue
+			}
+			b, _ := io.ReadAll(io.LimitReader(rc, 40<<20))
+			rc.Close()
+			if len(b) == 0 {
+				continue
+			}
+			if lowBase == preferred || lowBase == preferred2 {
+				exactMatch = b
+			} else if len(fallbackJSON) == 0 {
+				fallbackJSON = b
+			}
+		}
+		found := exactMatch
+		if len(found) == 0 {
+			found = fallbackJSON
 		}
 		if len(found) == 0 {
 			fail(w, 400, "فایل JSON بکاپ ربات داخل آرشیو ZIP یافت نشد")
@@ -72,12 +105,15 @@ func (s *Server) handleRestoreBotBackup(w http.ResponseWriter, r *http.Request) 
 		fail(w, 400, err.Error())
 		return
 	}
+	for nm, ab := range botAssets {
+		_ = os.WriteFile(filepath.Join(s.store.DataDir(), filepath.Base(nm)), ab, 0640)
+	}
 	s.bots.ReloadBot(botID)
 	s.store.AddAuditLog(botID, r.Header.Get("X-MB-User"), "backup.bot_restore", fmt.Sprintf("Restored bot #%d (%v)", botID, counts), r.RemoteAddr)
 	writeJSON(w, 200, map[string]any{
 		"ok":      true,
 		"counts":  counts,
-		"message": fmt.Sprintf("بکاپ ربات #%d با موفقیت بازیابی شد! (%d سرور، %d کاربر، %d سفارش)", botID, counts["servers"], counts["users"], counts["orders"]),
+		"message": fmt.Sprintf("بکاپ ربات #%d با موفقیت بازیابی شد! (%d سرور، %d کاربر، %d سفارش، %d آموزش)", botID, counts["servers"], counts["users"], counts["orders"], counts["tutorials"]),
 	})
 }
 
@@ -91,44 +127,28 @@ func (s *Server) handleSendBotBackupTelegram(w http.ResponseWriter, r *http.Requ
 }
 
 func (s *Server) handleDownloadFullBackupZip(w http.ResponseWriter, r *http.Request) {
-	dbBytes, err := s.store.ReadConsistentDBBytes()
+	zipBytes, _, err := s.store.BuildFullBackupZip(version.Current, version.Commit)
 	if err != nil {
-		fail(w, 500, "خطا در خواندن فایل دیتابیس")
+		fail(w, 500, "خطا در ساخت بکاپ کامل: "+err.Error())
 		return
 	}
-	keyBytes, _ := os.ReadFile(filepath.Join(s.store.DataDir(), ".secret.key"))
-
-	var buf bytes.Buffer
-	zw := zip.NewWriter(&buf)
-	if fw, err := zw.Create("mbot.db"); err == nil {
-		_, _ = fw.Write(dbBytes)
-	}
-	if len(keyBytes) > 0 {
-		if fw, err := zw.Create(".secret.key"); err == nil {
-			_, _ = fw.Write(keyBytes)
-		}
-	}
-	if entries, err := os.ReadDir(s.store.DataDir()); err == nil {
-		for _, e := range entries {
-			if e.IsDir() {
-				continue
-			}
-			nm := e.Name()
-			if strings.HasPrefix(nm, "welcome_banner") || strings.HasPrefix(nm, "qr_bg") {
-				if data, rerr := os.ReadFile(filepath.Join(s.store.DataDir(), nm)); rerr == nil && len(data) > 0 {
-					if fw, cerr := zw.Create("assets/" + nm); cerr == nil {
-						_, _ = fw.Write(data)
-					}
-				}
-			}
-		}
-	}
-	_ = zw.Close()
-
 	fn := fmt.Sprintf("mbot-master-full-%s.zip", time.Now().Format("20060102-150405"))
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", "attachment; filename="+filepath.Base(fn))
-	_, _ = w.Write(buf.Bytes())
+	_, _ = w.Write(zipBytes)
+}
+
+func safeJoinUnder(baseDir, rel string) (string, bool) {
+	cleanRel := filepath.Clean(filepath.FromSlash(strings.TrimLeft(rel, "/\\")))
+	if cleanRel == "." || cleanRel == "" || strings.HasPrefix(cleanRel, "..") || filepath.IsAbs(cleanRel) {
+		return "", false
+	}
+	dst := filepath.Join(baseDir, cleanRel)
+	baseClean := filepath.Clean(baseDir) + string(os.PathSeparator)
+	if !strings.HasPrefix(filepath.Clean(dst), baseClean) {
+		return "", false
+	}
+	return dst, true
 }
 
 func (s *Server) handleRestoreFullBackup(w http.ResponseWriter, r *http.Request) {
@@ -150,8 +170,9 @@ func (s *Server) handleRestoreFullBackup(w http.ResponseWriter, r *http.Request)
 	}
 
 	sqliteMagic := []byte("SQLite format 3\x00")
-	var dbData, keyData []byte
+	var dbData, keyData, tlsCrtData, tlsKeyData, leFullchain, lePrivkey, hwidData, mlv2Data []byte
 	assets := map[string][]byte{}
+	certSubFiles := map[string][]byte{}
 
 	if bytes.HasPrefix(raw, []byte{'P', 'K', 0x03, 0x04}) {
 		zr, zerr := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
@@ -163,23 +184,55 @@ func (s *Server) handleRestoreFullBackup(w http.ResponseWriter, r *http.Request)
 			if zf.FileInfo().IsDir() {
 				continue
 			}
-			base := filepath.Base(zf.Name)
+			slashName := filepath.ToSlash(strings.TrimLeft(zf.Name, "/\\"))
+			base := filepath.Base(slashName)
 			rc, oerr := zf.Open()
 			if oerr != nil {
 				continue
 			}
 			b, _ := io.ReadAll(io.LimitReader(rc, 100<<20))
 			rc.Close()
-			if base == "mbot.db" || strings.HasSuffix(strings.ToLower(base), ".db") {
+			if len(b) == 0 {
+				continue
+			}
+			switch {
+			case base == "mbot.db" || strings.HasSuffix(strings.ToLower(base), ".db"):
 				dbData = b
-			} else if base == ".secret.key" {
+			case base == ".secret.key":
 				keyData = b
-			} else if strings.HasPrefix(base, "welcome_banner") || strings.HasPrefix(base, "qr_bg") {
+			case base == "tls.crt" || slashName == "ssl/tls.crt":
+				tlsCrtData = b
+			case base == "tls.key" || slashName == "ssl/tls.key":
+				tlsKeyData = b
+			case strings.HasPrefix(slashName, "ssl/certs/"):
+				rel := strings.TrimPrefix(slashName, "ssl/certs/")
+				certSubFiles[rel] = b
+			case strings.HasPrefix(slashName, "certs/") || strings.HasPrefix(slashName, "cert/"):
+				rel := strings.TrimPrefix(strings.TrimPrefix(slashName, "certs/"), "cert/")
+				certSubFiles[rel] = b
+			case strings.HasPrefix(slashName, "ssl/letsencrypt/"):
+				if base == "fullchain.pem" && len(leFullchain) == 0 {
+					leFullchain = b
+				} else if base == "privkey.pem" && len(lePrivkey) == 0 {
+					lePrivkey = b
+				}
+			case base == ".hwid":
+				hwidData = b
+			case base == ".mlv2_lease.json":
+				mlv2Data = b
+			case strings.HasPrefix(base, "welcome_banner") || strings.HasPrefix(base, "qr_bg"):
 				assets[base] = b
 			}
 		}
 	} else {
 		dbData = raw
+	}
+
+	if len(tlsCrtData) == 0 && len(leFullchain) > 0 {
+		tlsCrtData = leFullchain
+	}
+	if len(tlsKeyData) == 0 && len(lePrivkey) > 0 {
+		tlsKeyData = lePrivkey
 	}
 
 	if len(dbData) < 100 || !bytes.HasPrefix(dbData, sqliteMagic) {
@@ -209,6 +262,29 @@ func (s *Server) handleRestoreFullBackup(w http.ResponseWriter, r *http.Request)
 	for nm, ab := range assets {
 		_ = os.WriteFile(filepath.Join(dataDir, filepath.Base(nm)), ab, 0640)
 	}
+	restoredSSL := false
+	if len(tlsCrtData) > 0 && len(tlsKeyData) > 0 {
+		if os.WriteFile(filepath.Join(dataDir, "tls.crt"), tlsCrtData, 0600) == nil &&
+			os.WriteFile(filepath.Join(dataDir, "tls.key"), tlsKeyData, 0600) == nil {
+			restoredSSL = true
+		}
+	}
+	if len(certSubFiles) > 0 {
+		certsRoot := filepath.Join(dataDir, "certs")
+		_ = os.MkdirAll(certsRoot, 0700)
+		for rel, cb := range certSubFiles {
+			if dst, ok := safeJoinUnder(certsRoot, rel); ok {
+				_ = os.MkdirAll(filepath.Dir(dst), 0700)
+				_ = os.WriteFile(dst, cb, 0600)
+			}
+		}
+	}
+	if len(hwidData) > 0 {
+		_ = os.WriteFile(filepath.Join(dataDir, ".hwid"), hwidData, 0600)
+	}
+	if len(mlv2Data) > 0 {
+		_ = os.WriteFile(filepath.Join(dataDir, ".mlv2_lease.json"), mlv2Data, 0600)
+	}
 
 	_ = s.store.Close()
 	_ = os.Remove(dbPath + "-wal")
@@ -222,9 +298,22 @@ func (s *Server) handleRestoreFullBackup(w http.ResponseWriter, r *http.Request)
 		_ = os.Rename(tmpKey, filepath.Join(dataDir, ".secret.key"))
 	}
 
+	parts := []string{"دیتابیس"}
+	if len(keyData) >= 32 {
+		parts = append(parts, "کلید رمزنگاری (.secret.key)")
+	}
+	if restoredSSL {
+		parts = append(parts, "گواهی SSL (tls.crt/tls.key)")
+	}
+	if len(certSubFiles) > 0 {
+		parts = append(parts, fmt.Sprintf("%d فایل certs", len(certSubFiles)))
+	}
+	if len(assets) > 0 {
+		parts = append(parts, fmt.Sprintf("%d فایل تصویر", len(assets)))
+	}
 	writeJSON(w, 200, map[string]any{
 		"ok":      true,
-		"message": "بکاپ کلی پنل مستر بازیابی شد! سرویس MBot در حال راه‌اندازی مجدد است...",
+		"message": "بکاپ کلی پنل مستر بازیابی شد (" + strings.Join(parts, " + ") + ")! سرویس MBot در حال راه‌اندازی مجدد است...",
 	})
 	go func() {
 		time.Sleep(1100 * time.Millisecond)

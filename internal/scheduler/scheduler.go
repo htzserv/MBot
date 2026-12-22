@@ -127,8 +127,15 @@ func (r *Runner) tick() {
 				continue
 			}
 			if time.Since(time.Unix(lastTs, 0)) >= time.Duration(st.AutoBackupHours)*time.Hour {
-				if err := r.bots.SendBotJSONBackup(bi.ID, fmt.Sprintf("Auto %dh", st.AutoBackupHours)); err != nil {
-					log.Printf("[scheduler] bot #%d auto-backup failed: %v", bi.ID, err)
+				var berr error
+				reason := fmt.Sprintf("Auto %dh", st.AutoBackupHours)
+				if bi.IsMaster || bi.ID == 1 {
+					berr = r.bots.SendDatabaseBackup(bi.ID, reason)
+				} else {
+					berr = r.bots.SendBotJSONBackup(bi.ID, reason)
+				}
+				if berr != nil {
+					log.Printf("[scheduler] bot #%d auto-backup failed: %v", bi.ID, berr)
 				} else {
 					_ = r.store.SetSettingRaw(key, strconv.FormatInt(time.Now().Unix(), 10))
 				}

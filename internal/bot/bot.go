@@ -330,19 +330,10 @@ func (b *Bot) SendDatabaseBackup(reason string) error {
 	if strings.TrimSpace(st.BotToken) == "" {
 		return fmt.Errorf("bot token is empty")
 	}
-	dbBytes, err := b.store.ReadConsistentDBBytes()
+	zipBytes, sum, err := b.store.BuildFullBackupZip(version.Current, version.Commit)
 	if err != nil {
 		return err
 	}
-	var buf bytes.Buffer
-	zw := zip.NewWriter(&buf)
-	if fw, err := zw.Create("mbot.db"); err == nil {
-		_, _ = fw.Write(dbBytes)
-	}
-	if fw, err := zw.Create("README.txt"); err == nil {
-		_, _ = fw.Write([]byte("MBot WAL-safe SQLite snapshot.\nFor security, .secret.key is NOT sent over Telegram. Keep a separate offline copy of .secret.key from your server.\n"))
-	}
-	_ = zw.Close()
 
 	type bakTarget struct {
 		chatID   int64
@@ -362,15 +353,34 @@ func (b *Bot) SendDatabaseBackup(reason string) error {
 	if len(targets) == 0 {
 		return fmt.Errorf("no backup chat ID or superadmin configured")
 	}
-	fname := fmt.Sprintf("mbot-bot%d-backup-%s.zip", b.botID, time.Now().Format("20060102-1504"))
-	ds := b.store.GetDashboardStats(b.botID)
-	capText := fmt.Sprintf("<b>MBot v%s — Bot #%d Backup (%s)</b>\n▪ Users: <b>%d</b> | Orders: <b>%d</b> | Servers: <b>%d</b>",
-		version.Current, b.botID, esc(reason), ds.UsersTotal, ds.OrdersActive, ds.ServersTotal)
+	fname := fmt.Sprintf("mbot-full-backup-%s.zip", time.Now().Format("20060102-1504"))
+	sslLbl := "ندارد"
+	if sum.HasTLSCert && sum.HasTLSKey {
+		sslLbl = "✓ tls.crt + tls.key"
+		if sum.CertFiles > 0 || sum.LetsEncryptFiles > 0 {
+			sslLbl += fmt.Sprintf(" (+%d certs)", sum.CertFiles+sum.LetsEncryptFiles)
+		}
+	}
+	keyLbl := "✕"
+	if sum.HasSecretKey {
+		keyLbl = "✓ .secret.key"
+	}
+	capText := fmt.Sprintf(
+		"<b>💾 MBot v%s — Full System Backup (%s)</b>\n"+
+			"────────────────────\n"+
+			"▪ کلید رمزنگاری: <b>%s</b> | SSL: <b>%s</b>\n"+
+			"▪ ربات‌ها: <b>%d</b> | سرورها/پنل‌ها: <b>%d</b> | آموزش‌ها: <b>%d</b>\n"+
+			"▪ کاربران: <b>%d</b> | سفارش‌ها: <b>%d</b> | فایل‌ها: <b>%d</b>\n"+
+			"<i>شامل mbot.db، کلید، گواهی SSL، توکن‌ها، یوزر/پس پنل‌ها و خروجی JSON رمزگشایی‌شده. محرمانه نگهداری کنید.</i>",
+		version.Current, esc(reason), keyLbl, esc(sslLbl),
+		sum.BotsCount, sum.ServersCount, sum.TutorialsCount,
+		sum.UsersCount, sum.OrdersCount, len(sum.Files),
+	)
 
 	var lastErr error
 	sent := 0
 	for _, tgt := range targets {
-		if err := b.sendDocumentTo(st.BotToken, tgt.chatID, tgt.threadID, fname, buf.Bytes(), capText); err != nil {
+		if err := b.sendDocumentTo(st.BotToken, tgt.chatID, tgt.threadID, fname, zipBytes, capText); err != nil {
 			lastErr = err
 		} else {
 			sent++
@@ -382,7 +392,8 @@ func (b *Bot) SendDatabaseBackup(reason string) error {
 	return nil
 }
 
-// SendBotJSONBackup sends an isolated JSON backup (zipped) of ONLY this bot to its Telegram admin/backup chat.
+// SendBotJSONBackup sends an isolated JSON backup (zipped) of ONLY this bot (with decrypted tokens,
+// panel URLs, usernames, passwords, API tokens, tutorials & bot assets) to its Telegram backup topic/chat.
 func (b *Bot) SendBotJSONBackup(reason string) error {
 	st := b.settings()
 	if strings.TrimSpace(st.BotToken) == "" {
@@ -396,6 +407,16 @@ func (b *Bot) SendBotJSONBackup(reason string) error {
 	zw := zip.NewWriter(&buf)
 	if fw, err := zw.Create(fmt.Sprintf("mbot-bot%d-backup.json", b.botID)); err == nil {
 		_, _ = fw.Write(jsonBytes)
+	}
+	for _, nm := range []string{
+		fmt.Sprintf("welcome_banner_%d.img", b.botID),
+		fmt.Sprintf("qr_bg_%d.img", b.botID),
+	} {
+		if ab, aerr := os.ReadFile(filepath.Join(b.store.DataDir(), nm)); aerr == nil && len(ab) > 0 {
+			if fw, cerr := zw.Create("assets/" + nm); cerr == nil {
+				_, _ = fw.Write(ab)
+			}
+		}
 	}
 	_ = zw.Close()
 

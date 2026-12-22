@@ -297,21 +297,29 @@ WantedBy=multi-user.target
 }
 
 func RunBackup(dataDir string) {
-	src := filepath.Join(dataDir, "mbot.db")
-	data, err := os.ReadFile(src)
+	st, err := db.Open(dataDir)
 	if err != nil {
-		fmt.Printf("%s[ERR] Cannot read %s: %v%s\n", cRed, src, err, cReset)
+		fmt.Printf("%s[ERR] Cannot open data dir %s: %v%s\n", cRed, dataDir, err, cReset)
 		return
 	}
-	dst := fmt.Sprintf("/root/mbot-backup-%s.db", time.Now().Format("20060102-150405"))
-	if err := os.WriteFile(dst, data, 0600); err != nil {
-		dst = fmt.Sprintf("./mbot-backup-%s.db", time.Now().Format("20060102-150405"))
-		if err2 := os.WriteFile(dst, data, 0600); err2 != nil {
+	defer st.Close()
+	zipBytes, sum, err := st.BuildFullBackupZip(version.Current, version.Commit)
+	if err != nil {
+		fmt.Printf("%s[ERR] Backup build failed: %v%s\n", cRed, err, cReset)
+		return
+	}
+	dst := fmt.Sprintf("/root/mbot-full-backup-%s.zip", time.Now().Format("20060102-150405"))
+	if err := os.WriteFile(dst, zipBytes, 0600); err != nil {
+		dst = fmt.Sprintf("./mbot-full-backup-%s.zip", time.Now().Format("20060102-150405"))
+		if err2 := os.WriteFile(dst, zipBytes, 0600); err2 != nil {
 			fmt.Printf("%s[ERR] Backup write failed: %v%s\n", cRed, err2, cReset)
 			return
 		}
 	}
-	fmt.Printf("%s[OK] Backup saved to %s (%d bytes)%s\n", cGreen, dst, len(data), cReset)
+	fmt.Printf("%s[OK] Full backup saved to %s (%d bytes)%s\n", cGreen, dst, len(zipBytes), cReset)
+	fmt.Printf("%s     DB + Key=%v | SSL(crt=%v,key=%v,certs=%d,le=%d) | Assets=%d | Bots=%d | Panels=%d | Users=%d | Orders=%d | Tutorials=%d%s\n",
+		cDim, sum.HasSecretKey, sum.HasTLSCert, sum.HasTLSKey, sum.CertFiles, sum.LetsEncryptFiles, sum.AssetFiles,
+		sum.BotsCount, sum.ServersCount, sum.UsersCount, sum.OrdersCount, sum.TutorialsCount, cReset)
 }
 
 func RunUninstall(dataDir string, r *bufio.Reader) bool {
