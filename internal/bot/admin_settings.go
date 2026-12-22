@@ -422,7 +422,7 @@ func (b *Bot) execAdminBtnAction(token string, uid, msgID int64, scope string, i
 	case "action":
 		acts := []string{"ab_miniapp", "ab_search", "ab_create", "ab_clone", "ab_list", "ab_tutorials", "ab_credit", "ab_payments", "ab_mystats", "ab_stats", "ab_settings", "ab_backup", "ab_lang", "custom_text", "custom_url"}
 		if scope == "client" {
-			acts = []string{"shop", "orders", "wallet", "custom_plan", "trial", "quick_app", "help", "invite", "referral", "wheel", "gift_redeem", "coupons", "welcome", "rules", "support", "custom_text", "custom_url"}
+			acts = []string{"shop", "orders", "wallet", "profile", "topup_card", "custom_plan", "trial", "quick_app", "help", "invite", "referral", "wheel", "gift_redeem", "coupons", "welcome", "rules", "support", "custom_text", "custom_url"}
 		}
 		btns[idx].Action = cycleStr(btns[idx].Action, acts)
 		st = b.saveBtnsByScope(scope, btns, st)
@@ -487,9 +487,9 @@ func (b *Bot) showAdminBehavMenu(token string, uid, msgID int64, st db.Settings)
 		{btn("👥 رفرال: "+boolBadge(st.ReferralEnabled), "ab:set:bh:ref"), btn("🎡 گردونه: "+boolBadge(st.WheelEnabled), "ab:set:bh:wheel")},
 		{btn("📲 افزودن به اپ: "+boolBadge(db.BoolVal(st.QuickAppEnabled, true)), "ab:set:bh:qa"), btn("📜 قوانین: "+boolBadge(st.RulesEnabled), "ab:set:bh:rules")},
 		{btn("✏️ خوش‌آمد کلاینت", "ab:set:edit:welcome"), btn("✏️ خوش‌آمد ادمین", "ab:set:edit:ab_welcome")},
-		{btn("✏️ کانال عضویت اجباری", "ab:set:edit:fj_chan"), btn("✏️ آدرس مینی‌اپ HTTPS", "ab:set:edit:miniapp_url")},
-		{btn("✏️ متن راهنما", "ab:set:edit:help"), btn("✏️ متن قوانین", "ab:set:edit:rules_txt")},
-		{btn("‹ تنظیمات ربات‌ها", "ab:set")},
+		{btn("📉 متن اطلاعات کاربر", "ab:set:edit:profile_text"), btn("✏️ کانال عضویت اجباری", "ab:set:edit:fj_chan")},
+		{btn("✏️ آدرس مینی‌اپ HTTPS", "ab:set:edit:miniapp_url"), btn("✏️ متن راهنما", "ab:set:edit:help")},
+		{btn("✏️ متن قوانین", "ab:set:edit:rules_txt"), btn("‹ تنظیمات ربات‌ها", "ab:set")},
 	}
 	b.render(token, uid, msgID, b.formatCard(st, "عملکردها، ماژول‌ها و متن‌های ربات", lines), kb)
 }
@@ -563,7 +563,8 @@ func (b *Bot) promptAdminSettingInput(token string, uid, msgID int64, key, scope
 		"brand":       "نام برند جدید را ارسال کنید:",
 		"support":     "آیدی پشتیبانی (مثلاً <code>@support</code>) را ارسال کنید:",
 		"placeholder": "متن کادر تایپ پایین تلگرام (Placeholder) را ارسال کنید:",
-		"welcome":     "متن خوش‌آمدگویی ربات کلاینت را ارسال کنید (متغیرها: <code>{brand}</code> <code>{name}</code> <code>{balance}</code>):",
+		"welcome":      "متن خوش‌آمدگویی ربات کلاینت را ارسال کنید (متغیرها: <code>{brand}</code> <code>{name}</code> <code>{balance}</code> <code>{referrals}</code> <code>{active_services}</code>).\n<i>ایموجی‌های عادی و پریمیوم تلگرام پشتیبانی می‌شوند.</i>",
+		"profile_text": "متن دکمه <b>«اطلاعات کاربر»</b> را ارسال کنید (یا <code>-</code> برای بازگشت به متن پیش‌فرض).\nمتغیرها: <code>{id}</code> <code>{name}</code> <code>{username}</code> <code>{balance}</code> <code>{referrals}</code> <code>{active_services}</code> <code>{orders}</code> <code>{brand}</code>\n<i>می‌توانید از هر ایموجی عادی یا ایموجی پریمیوم تلگرام و تگ HTML استفاده کنید!</i>",
 		"ab_welcome":  "متن خوش‌آمدگویی ربات ادمین را ارسال کنید (متغیرها: <code>{brand}</code> <code>{name}</code>):",
 		"fj_chan":     "یوزرنیم یا آیدی عددی کانال عضویت اجباری (مثلاً <code>@mychannel</code>) را ارسال کنید:",
 		"miniapp_url": "آدرس HTTPS مینی‌اپ (مثلاً <code>https://panel.domain.com:2083/miniapp</code>) را ارسال کنید:",
@@ -680,6 +681,14 @@ func (b *Bot) handleAdminSettingsWizardInput(token string, u *db.User, w *adminW
 		b.showAdminAppearMenu(token, uid, w.MenuMsgID, st)
 	case "welcome":
 		st.WelcomeText = val
+		_ = b.saveBotSettingsAndRefresh(st)
+		b.showAdminBehavMenu(token, uid, w.MenuMsgID, st)
+	case "profile_text":
+		if val == "-" {
+			st.ProfileText = ""
+		} else {
+			st.ProfileText = val
+		}
 		_ = b.saveBotSettingsAndRefresh(st)
 		b.showAdminBehavMenu(token, uid, w.MenuMsgID, st)
 	case "ab_welcome":

@@ -616,6 +616,7 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
             <button type="button" class="btn ok sm" onclick="testMaOpsGroup()">تست بخش‌ها</button>
             <button type="button" class="btn pri sm" onclick="setupMaOpsGroup()">تکمیل ۱۳ بخش</button>
           </div>
+          <button type="button" class="btn bad sm full hidden" id="ma-og-del" style="margin-top:6px;" onclick="deleteMaOpsGroup()">🗑 حذف / تغییر گروه متصل</button>
           <details style="margin-top:8px;">
             <summary style="font-size:11px;color:var(--mut);cursor:pointer;">ورود دستی آیدی (اختیاری)</summary>
             <div style="display:flex;gap:6px;margin-top:6px;">
@@ -832,6 +833,7 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
       <div class="card">
         <div class="card-h"><div class="card-t">متن‌های اصلی ربات</div></div>
         <div class="fld"><label>خوش‌آمدگویی ربات کلاینت</label><textarea id="bh-wel" class="ta" oninput="markDirty()"></textarea></div>
+        <div class="fld"><label>متن دکمه «اطلاعات کاربر» ({id} {balance} {referrals} {active_services} + ایموجی/HTML)</label><textarea id="bh-profile-text" class="ta" oninput="markDirty()"></textarea></div>
         <div class="fld"><label>خوش‌آمدگویی ربات ادمین</label><textarea id="bh-ab-wel" class="ta" oninput="markDirty()"></textarea></div>
         <div class="fld"><label>فوتر پیام‌ها</label><input id="bh-footer" class="inp" oninput="markDirty()"></div>
         <div class="fld"><label>متن راهنمای اتصال</label><textarea id="bh-help" class="ta" oninput="markDirty()"></textarea></div>
@@ -1245,6 +1247,7 @@ const CLIENT_ACTIONS = [
   ['shop',        'فروشگاه و خرید سرویس'],
   ['orders',      'سرویس‌های من'],
   ['wallet',      'کیف پول و شارژ'],
+  ['profile',     'اطلاعات کاربر (پروفایل)'],
   ['topup_card',  'افزایش با کارت به کارت'],
   ['custom_plan', 'ساخت سرویس دلخواه (حجم/زمان)'],
   ['trial',       'اکانت تست رایگان'],
@@ -1263,7 +1266,7 @@ const CLIENT_ACTIONS = [
 ];
 
 const ADMIN_ICONS = ['📱','🔍','➕','🔗','📋','💳','📈','📊','⚙️','💾','🌐','🛡','⚡','✨'];
-const CLIENT_ICONS = ['🛒','📦','💳','📲','📘','📨','👥','🎡','⚡','👋','📜','💬','🎁','⭐'];
+const CLIENT_ICONS = ['🛒','📦','💳','📉','📲','📘','📨','👥','🎡','⚡','👋','📜','💬','🎁','⭐'];
 const ADMIN_COLORS = [['','عادی'],['primary','آبی'],['success','سبز'],['danger','قرمز']];
 const CLIENT_COLORS = [['','عادی'],['primary','آبی'],['success','سبز'],['danger','قرمز'],['purple','بنفش'],['amber','نارنجی'],['cyan','فیروزه‌ای']];
 
@@ -1677,6 +1680,7 @@ async function loadMaOpsGroup(refresh) {
     }).join('');
   }
   $('ma-og-meta').textContent = r.ops_group_chat_id ? `● متصل · ${cnt} از ${defs.length || 13} بخش فعال` : 'هنوز متصل نشده است';
+  if ($('ma-og-del')) $('ma-og-del').classList.toggle('hidden', !r.ops_group_chat_id);
   const addA = $('ma-og-add');
   if (addA) {
     if (r.add_to_group_url) { addA.href = r.add_to_group_url; addA.classList.remove('hidden'); }
@@ -1691,11 +1695,23 @@ async function loadMaOpsGroup(refresh) {
       <div class="row" style="margin-bottom:6px;">
         <div class="between">
           <div><b style="font-size:12px;">📁 ${esc(g.title || ('گروه ' + g.chat_id))}</b> <span class="badge ${g.is_forum ? 'ok' : ''}">${g.is_forum ? 'Topics ✓' : 'Topics خاموش'}</span></div>
-          <button type="button" class="btn sm ${isCur ? '' : 'pri'}" onclick="setupMaOpsGroup(${g.chat_id})">${isCur ? 'همگام‌سازی' : 'اتصال'}</button>
+          <div style="display:flex;gap:5px;">
+            <button type="button" class="btn sm ${isCur ? '' : 'pri'}" onclick="setupMaOpsGroup(${g.chat_id})">${isCur ? 'همگام‌سازی' : (r.ops_group_chat_id ? 'تغییر گروه' : 'اتصال')}</button>
+            <button type="button" class="btn sm bad" onclick="deleteMaOpsGroup(${g.chat_id}, ${isCur ? 'true' : 'false'})">🗑</button>
+          </div>
         </div>
       </div>`;
     }).join('');
   }
+}
+async function deleteMaOpsGroup(chatId, isActive) {
+  const msg = (isActive !== false)
+    ? 'اتصال گروه فعلی حذف شود تا بتوانید گروه جدیدی متصل کنید؟'
+    : 'این گروه از لیست حذف شود؟';
+  if (!confirm(msg)) return;
+  const r = await api('/api/ops-group/disconnect', 'POST', { chat_id: chatId || 0, remove_detected: true });
+  toast(r.ok ? (r.message || 'گروه حذف شد ✓') : (r.error || 'خطا'), r.ok ? 'ok' : 'err');
+  loadMaOpsGroup(true);
 }
 async function setupMaOpsGroup(explicitChatId) {
   const cid = explicitChatId ? explicitChatId : (parseInt(($('ma-og-id')?.value || '0').trim(), 10) || 0);
@@ -2257,6 +2273,7 @@ function hydrateUI() {
   $('bh-tr-hr').value = s.trial_hours || 24;
   $('bh-ref-pct').value = s.referral_percent || 10;
   $('bh-wel').value = s.welcome_text || '';
+  if ($('bh-profile-text')) $('bh-profile-text').value = s.profile_text || '';
   $('bh-ab-wel').value = s.admin_bot_welcome || '';
   $('bh-footer').value = s.message_footer || '';
   $('bh-help').value = s.help_text || '';
@@ -2347,6 +2364,7 @@ async function saveAllSettings() {
     wheel_enabled: $('bh-wh-en').checked,
     quick_app_enabled: $('bh-qa-en').checked,
     welcome_text: $('bh-wel').value,
+    profile_text: $('bh-profile-text') ? $('bh-profile-text').value : '',
     admin_bot_welcome: $('bh-ab-wel').value,
     message_footer: $('bh-footer').value.trim(),
     help_text: $('bh-help').value,

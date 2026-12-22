@@ -190,6 +190,15 @@ func (m *Manager) ListDetectedGroups(botID int64, refresh bool) []DetectedOpsGro
 	return b.ListDetectedGroups(refresh)
 }
 
+func (m *Manager) RemoveDetectedGroup(botID, chatID int64) {
+	if botID <= 0 {
+		botID = m.store.GetDefaultBotID()
+	}
+	if b := m.getOrCreate(botID); b != nil {
+		b.removeDetectedGroup(chatID)
+	}
+}
+
 func (m *Manager) OpsGroupAddURL(botID int64) string {
 	if botID <= 0 {
 		botID = m.store.GetDefaultBotID()

@@ -1,8 +1,10 @@
 package api
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/htzserv/MBot/internal/bot"
@@ -87,6 +89,12 @@ func (s *Server) handleSaveOpsGroup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.OpsGroupChatID != nil {
+		if *req.OpsGroupChatID != st.OpsGroupChatID {
+			st.TopicSupportID = 0
+			st.TopicReceiptsID = 0
+			st.TopicBackupID = 0
+			st.OpsTopics = nil
+		}
 		st.OpsGroupChatID = *req.OpsGroupChatID
 	}
 	if req.TopicSupportID != nil {
@@ -124,4 +132,55 @@ func (s *Server) handleTestOpsGroup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, map[string]any{"ok": true, "message": "پیام تست به بخش‌های گروه ارسال شد."})
+}
+
+func (s *Server) handleDeleteOpsGroup(w http.ResponseWriter, r *http.Request) {
+	botID := s.resolveBotID(r)
+	st := s.store.GetBotSettings(botID)
+	var req struct {
+		ChatID         int64 `json:"chat_id"`
+		RemoveDetected *bool `json:"remove_detected"`
+	}
+	if r.Body != nil {
+		_ = json.NewDecoder(r.Body).Decode(&req)
+	}
+	if req.ChatID == 0 {
+		if q := strings.TrimSpace(r.URL.Query().Get("chat_id")); q != "" {
+			req.ChatID, _ = strconv.ParseInt(q, 10, 64)
+		}
+	}
+	remDet := true
+	if req.RemoveDetected != nil {
+		remDet = *req.RemoveDetected
+	}
+
+	// If deleting a specific non-active detected group from the list, keep active group untouched.
+	if req.ChatID < 0 && st.OpsGroupChatID != 0 && req.ChatID != st.OpsGroupChatID {
+		s.bots.RemoveDetectedGroup(botID, req.ChatID)
+		writeJSON(w, 200, map[string]any{"ok": true, "message": "گروه از لیست شناسایی‌شده حذف شد."})
+		return
+	}
+
+	oldCID := st.OpsGroupChatID
+	if oldCID == 0 && req.ChatID < 0 {
+		oldCID = req.ChatID
+	}
+	st.OpsGroupChatID = 0
+	st.TopicSupportID = 0
+	st.TopicReceiptsID = 0
+	st.TopicBackupID = 0
+	st.OpsTopics = nil
+	if err := s.store.SaveBotSettings(botID, st); err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	if remDet && oldCID < 0 {
+		s.bots.RemoveDetectedGroup(botID, oldCID)
+	}
+	s.bots.ReloadBot(botID)
+	s.store.AddAuditLog(botID, r.Header.Get("X-MB-User"), "opsgroup.disconnect", fmt.Sprintf("Disconnected chat=%d", oldCID), r.RemoteAddr)
+	writeJSON(w, 200, map[string]any{
+		"ok":      true,
+		"message": "اتصال گروه حذف شد. اکنون می‌توانید گروه جدیدی اضافه و متصل کنید.",
+	})
 }

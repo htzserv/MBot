@@ -139,6 +139,8 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/ops-group/setup", s.authBotAdmin(s.handleSetupOpsGroup))
 	mux.HandleFunc("POST /api/ops-group/save", s.authBotAdmin(s.handleSaveOpsGroup))
 	mux.HandleFunc("POST /api/ops-group/test", s.authBotAdmin(s.handleTestOpsGroup))
+	mux.HandleFunc("DELETE /api/ops-group", s.authBotAdmin(s.handleDeleteOpsGroup))
+	mux.HandleFunc("POST /api/ops-group/disconnect", s.authBotAdmin(s.handleDeleteOpsGroup))
 	mux.HandleFunc("GET /api/mlicense/status", s.authBotAdmin(s.handleMLicenseStatus))
 	mux.HandleFunc("POST /api/mlicense/heartbeat", s.authSuper(s.handleMLicenseHeartbeat))
 

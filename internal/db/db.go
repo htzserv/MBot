@@ -1016,6 +1016,7 @@ func defaultSettings() Settings {
 		InputPlaceholder:      "از منوی زیر انتخاب کنید...",
 		ColoredButtons:        BoolPtr(true),
 		WelcomeText:           "<b>{brand}</b>\n────────────────────\n▪ سلام <b>{name}</b> عزیز، خوش آمدید!\n▪ شناسه کاربری: <code>{id}</code>\n▪ موجودی کیف پول: <b>{balance} تومان</b>\n\nاز منوی زیر بخش مورد نظر را انتخاب کنید:",
+		ProfileText:           "📉 <b>اطلاعات حساب شما</b>\n\n🧾 شناسه کاربری: <code>{id}</code>\n💰 موجودی: <b>{balance} تومان</b>\n👥 زیرمجموعه‌ها: <b>{referrals}</b>\n📦 سرویس‌های فعال: <b>{active_services}</b>",
 		MsgFrameStyle:         "minimal",
 		MsgBullet:             "▪",
 		MsgHeaderIcon:         "◆",
@@ -1289,6 +1290,9 @@ func normalizeSettings(st *Settings) {
 	if st.ShowCoupons == nil {
 		st.ShowCoupons = BoolPtr(true)
 	}
+	if strings.TrimSpace(st.ProfileText) == "" {
+		st.ProfileText = "📉 <b>اطلاعات حساب شما</b>\n\n🧾 شناسه کاربری: <code>{id}</code>\n💰 موجودی: <b>{balance} تومان</b>\n👥 زیرمجموعه‌ها: <b>{referrals}</b>\n📦 سرویس‌های فعال: <b>{active_services}</b>"
+	}
 	if len(st.MenuButtons) == 0 {
 		st.MenuButtons = buildDefaultMenuButtons(st)
 	}
@@ -1324,6 +1328,7 @@ func DefaultBotCommands() []BotCommandItem {
 		{Command: "shop", Description: "خرید سرویس و محصولات"},
 		{Command: "orders", Description: "سرویس‌ها و سفارش‌های من"},
 		{Command: "wallet", Description: "کیف پول و شارژ حساب"},
+		{Command: "profile", Description: "اطلاعات حساب کاربری"},
 		{Command: "quickapp", Description: "افزودن سریع سرورها به برنامه"},
 		{Command: "tutorial", Description: "آموزش اتصال"},
 		{Command: "invite", Description: "دعوت از دیگران"},
@@ -1349,6 +1354,7 @@ func buildDefaultMenuButtons(st *Settings) []MenuButton {
 		{ID: "btn_shop", Label: stripLeadingSymbol(st.BtnShop), Icon: "🛒", ShowIcon: true, Color: st.BtnShopStyle, Action: "shop", FullWidth: true, Enabled: BoolVal(st.ShowShop, true)},
 		{ID: "btn_orders", Label: stripLeadingSymbol(st.BtnOrders), Icon: "📦", ShowIcon: true, Color: st.BtnOrdersStyle, Action: "orders", Enabled: BoolVal(st.ShowOrders, true)},
 		{ID: "btn_wallet", Label: stripLeadingSymbol(st.BtnWallet), Icon: "💳", ShowIcon: true, Color: st.BtnWalletStyle, Action: "wallet", Enabled: BoolVal(st.ShowWallet, true)},
+		{ID: "btn_profile", Label: "اطلاعات کاربر", Icon: "📉", ShowIcon: true, Color: "cyan", Action: "profile", Enabled: true},
 		{ID: "btn_card_topup", Label: "افزایش با کارت به کارت", Icon: "🏦", ShowIcon: true, Color: "success", Action: "topup_card", Enabled: st.CardEnabled},
 		{ID: "btn_quickapp", Label: "افزودن سریع به برنامه", Icon: "📲", ShowIcon: true, Color: "cyan", Action: "quick_app", Enabled: BoolVal(st.QuickAppEnabled, true)},
 		{ID: "btn_help", Label: stripLeadingSymbol(st.BtnHelp), Icon: "📘", ShowIcon: true, Color: st.BtnHelpStyle, Action: "help", Enabled: BoolVal(st.ShowHelp, true)},
@@ -1794,6 +1800,13 @@ func (s *Store) GetUser(botID, id int64) (*User, error) {
 	u.RulesAccepted = ra == 1
 	u.LangChosen = lc == 1
 	return &u, nil
+}
+
+func (s *Store) CountUserActiveOrders(botID, userID int64) int {
+	botID = normBotID(botID)
+	var cnt int
+	_ = s.db.QueryRow("SELECT COUNT(*) FROM orders WHERE bot_id=? AND user_id=? AND status IN ('active','delivered')", botID, userID).Scan(&cnt)
+	return cnt
 }
 
 func (s *Store) ListUsers(botID int64, query string, limit, offset int) ([]User, int, error) {

@@ -729,12 +729,16 @@ func (b *Bot) handleAdminOpsGroupCallback(token string, u *db.User, msgID int64,
 		_ = b.saveBotSettingsAndRefresh(st)
 		b.showAdminOpsGroupMenu(token, uid, msgID, st)
 	case data == "ab:grp:clear":
+		oldCID := st.OpsGroupChatID
 		st.OpsGroupChatID = 0
 		st.TopicSupportID = 0
 		st.TopicReceiptsID = 0
 		st.TopicBackupID = 0
 		st.OpsTopics = nil
 		_ = b.saveBotSettingsAndRefresh(st)
+		if oldCID < 0 {
+			b.removeDetectedGroup(oldCID)
+		}
 		b.showAdminOpsGroupMenu(token, uid, msgID, st)
 	}
 	return true

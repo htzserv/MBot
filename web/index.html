@@ -2377,6 +2377,26 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
                     <textarea id="st-first-welcome" class="ta" style="min-height:110px;" placeholder="سلام {name} عزیز! به فروشگاه {brand} خوش آمدید"></textarea>
                   </div>
                   <div class="field">
+                    <label>متن دکمه «اطلاعات کاربر» (پشتیبانی از ایموجی، HTML و <code>&lt;tg-emoji&gt;</code>)</label>
+                    <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:6px;">
+                      <button type="button" class="btn sm" onclick="insertProfileSnippet('{id}')">{id}</button>
+                      <button type="button" class="btn sm" onclick="insertProfileSnippet('{balance}')">{balance}</button>
+                      <button type="button" class="btn sm" onclick="insertProfileSnippet('{referrals}')">{referrals}</button>
+                      <button type="button" class="btn sm" onclick="insertProfileSnippet('{active_services}')">{active_services}</button>
+                      <button type="button" class="btn sm" onclick="insertProfileSnippet('{name}')">{name}</button>
+                      <button type="button" class="btn sm" onclick="insertProfileSnippet('{username}')">{username}</button>
+                      <button type="button" class="btn sm" onclick="insertProfileSnippet('{orders}')">{orders}</button>
+                      <button type="button" class="btn sm" onclick="insertProfileSnippet('📉 ')">📉</button>
+                      <button type="button" class="btn sm" onclick="insertProfileSnippet('🧾 ')">🧾</button>
+                      <button type="button" class="btn sm" onclick="insertProfileSnippet('💰 ')">💰</button>
+                      <button type="button" class="btn sm" onclick="insertProfileSnippet('👥 ')">👥</button>
+                      <button type="button" class="btn sm" onclick="insertProfileSnippet('📦 ')">📦</button>
+                      <button type="button" class="btn sm" onclick="insertProfileSnippet('⭐ ')">⭐</button>
+                      <button type="button" class="btn sm" onclick="insertProfileSnippet('✨ ')">✨</button>
+                    </div>
+                    <textarea id="st-profile-text" class="ta" style="min-height:130px;"></textarea>
+                  </div>
+                  <div class="field">
                     <label>امضای پایین پیام (اختیاری)</label>
                     <input id="st-footer" class="inp" placeholder="@mychannel" oninput="renderBotPreview()">
                   </div>
@@ -3440,6 +3460,7 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
                   <button type="button" class="btn ok sm" onclick="testOpsGroup()">تست ارسال به بخش‌ها</button>
                   <button type="button" class="btn pri sm" onclick="setupOpsGroup(false)">تکمیل بخش‌های جدید (۱۳ تاپیک)</button>
                   <button type="button" class="btn sm" onclick="setupOpsGroup(true)">ساخت مجدد همه</button>
+                  <button type="button" class="btn bad sm hidden" id="og-del-btn" onclick="deleteOpsGroup()">🗑 حذف / تغییر گروه</button>
                   <details style="margin-right:auto;">
                     <summary style="cursor:pointer;font-size:11.5px;color:var(--mut);user-select:none;">ورود دستی آیدی گروه (اختیاری)</summary>
                     <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;align-items:center;">
@@ -4918,6 +4939,7 @@ async function loadSettings() {
   if ($('ab-u-tpl')) $('ab-u-tpl').value = s.admin_username_template || '{prefix}_{admin}_{rand}';
   updateAdminCreatePreview();
   if ($('st-welcome')) $('st-welcome').value = s.welcome_text || '';
+  if ($('st-profile-text')) $('st-profile-text').value = s.profile_text || '';
   if ($('st-help')) $('st-help').value = s.help_text || '';
   if ($('st-rules-en')) $('st-rules-en').checked = !!s.rules_enabled;
   if ($('st-rules-txt')) $('st-rules-txt').value = s.rules_text || '';
@@ -5118,6 +5140,7 @@ async function saveSettings() {
     client_can_view_configs: $('pv-c-cfgs') ? $('pv-c-cfgs').checked : true,
     client_can_delete_service: $('pv-c-del') ? $('pv-c-del').checked : true,
     welcome_text: $('st-welcome')?.value || '',
+    profile_text: $('st-profile-text')?.value || '',
     help_text: $('st-help')?.value || '',
     rules_enabled: !!$('st-rules-en')?.checked,
     rules_text: $('st-rules-txt')?.value || '',
@@ -5569,6 +5592,8 @@ const BOT_OPERATORS = [
   { k: 'shop',        t: 'فروشگاه و خرید سرویس',         d: 'لیست دسته‌بندی‌ها و محصولات فعال (VPN، انبار دیجیتال و سرور) را برای خرید به کاربر نمایش می‌دهد.' },
   { k: 'orders',      t: 'سرویس‌های من',                 d: 'لیست سرویس‌های فعال و سفارش‌های کاربر شامل مصرف زنده، QR Code، پرچم کشورها، تمدید و حذف را باز می‌کند.' },
   { k: 'wallet',      t: 'کیف پول و شارژ',               d: 'موجودی کیف پول کاربر، شارژ کارت‌به‌کارت و گزینه شارژ با کارت هدیه را نمایش می‌دهد.' },
+  { k: 'profile',     t: 'اطلاعات کاربر (پروفایل)',      d: 'شناسه کاربری، موجودی، تعداد زیرمجموعه‌ها و سرویس‌های فعال کاربر را با متن و ایموجی دلخواه نمایش می‌دهد.' },
+  { k: 'topup_card',  t: 'افزایش با کارت به کارت',       d: 'مستقیماً منوی افزایش اعتبار با کارت‌به‌کارت (اتوماتیک / تایید پشتیبان) را باز می‌کند.' },
   { k: 'custom_plan', t: 'ساخت سرویس دلخواه (حجم/زمان)', d: 'کاربر حجم (GB) و مدت (روز) دلخواه خود را وارد کرده و سرویس اختصاصی می‌سازد.' },
   { k: 'trial',       t: 'اکانت تست رایگان',             d: 'به‌صورت خودکار یک اکانت تست رایگان روی سرور 3X-UI ساخته و تحویل کاربر می‌دهد.' },
   { k: 'welcome',     t: 'خوش‌آمدگویی و معرفی ربات',    d: 'بنر و پیام خوش‌آمدگویی ربات را همراه دکمه‌های دسترسی سریع نمایش می‌دهد.' },
@@ -5584,7 +5609,7 @@ const BOT_OPERATORS = [
   { k: 'custom_text', t: 'نمایش متن دلخواه (HTML)',      d: 'هر متن یا تعرفه دلخواهی که زیر این گزینه بنویسید (با متغیرهای {brand}، {name}، {balance}، {id}) نمایش داده می‌شود.' },
   { k: 'custom_url',  t: 'باز کردن لینک خارجی (URL)',    d: 'کاربر را به یک لینک دلخواه مثل کانال تلگرام، وب‌سایت یا وب‌اپ هدایت می‌کند.' }
 ];
-const QUICK_ICONS = ['🛒','📦','💳','⚡','🎁','🎡','🏷️','💬','📘','📜','🔗','⚙️','💎','🚀','🛡️','🔥','⭐','👤','📊','🎯'];
+const QUICK_ICONS = ['🛒','📦','💳','📉','🧾','⚡','🎁','🎡','🏷️','💬','📘','📜','🔗','⚙️','💎','🚀','🛡️','🔥','⭐','👤','📊','🎯'];
 
 let MENU_BTNS = [];
 let SEL_BTN_IDX = 0;
@@ -5594,6 +5619,7 @@ function defaultMenuButtons() {
     { id: 'b1',  label: 'خرید سرویس / محصول', icon: '🛒', show_icon: true, color: 'primary', action: 'shop',      payload: '', full_width: true,  admin_only: false, enabled: true },
     { id: 'b2',  label: 'سرویس‌های من',       icon: '📦', show_icon: true, color: '',        action: 'orders',    payload: '', full_width: false, admin_only: false, enabled: true },
     { id: 'b3',  label: 'کیف پول و شارژ',     icon: '💳', show_icon: true, color: 'success', action: 'wallet',    payload: '', full_width: false, admin_only: false, enabled: true },
+    { id: 'b_prof', label: 'اطلاعات کاربر',   icon: '📉', show_icon: true, color: 'cyan',    action: 'profile',   payload: '', full_width: false, admin_only: false, enabled: true },
     { id: 'b4',  label: 'افزودن سریع به برنامه', icon: '📲', show_icon: true, color: 'cyan', action: 'quick_app', payload: '', full_width: false, admin_only: false, enabled: true },
     { id: 'b5',  label: 'آموزش اتصال',        icon: '📘', show_icon: true, color: '',        action: 'help',      payload: '', full_width: false, admin_only: false, enabled: true },
     { id: 'b6',  label: 'دعوت از دیگران',     icon: '📨', show_icon: true, color: 'purple',  action: 'invite',    payload: '', full_width: false, admin_only: false, enabled: true },
@@ -5727,6 +5753,16 @@ function deleteSelectedBtn() {
   MENU_BTNS.splice(SEL_BTN_IDX, 1);
   if ($('mb-count-in')) $('mb-count-in').value = MENU_BTNS.length;
   selectMenuButton(Math.max(0, SEL_BTN_IDX - 1));
+}
+
+function insertProfileSnippet(snip) {
+  const el = $('st-profile-text');
+  if (!el) return;
+  const st = el.selectionStart || 0;
+  const en = el.selectionEnd || 0;
+  el.value = el.value.slice(0, st) + snip + el.value.slice(en);
+  el.focus();
+  el.selectionStart = el.selectionEnd = st + snip.length;
 }
 
 function resetDefaultMenuButtons() {
@@ -7878,6 +7914,7 @@ async function loadOpsGroupUI(refresh) {
     pill.textContent = ok ? `متصل (${activeCnt}/${defs.length || 13}) ✓` : 'متصل نشده';
     pill.className = 'pill ' + (ok ? 'ok' : '');
   }
+  if ($('og-del-btn')) $('og-del-btn').classList.toggle('hidden', !r.ops_group_chat_id);
   const box = $('og-detected-list');
   if (box) {
     const list = r.detected_groups || [];
@@ -7893,11 +7930,23 @@ async function loadOpsGroupUI(refresh) {
             <span class="pill ${g.is_forum ? 'ok' : 'warn'}" style="margin-right:6px;">${g.is_forum ? 'Topics فعال ✓' : 'Topics خاموش'}</span>
             ${isCur ? '<span class="pill ok">گروه فعال</span>' : ''}
           </div>
-          <button type="button" class="btn sm ${isCur ? '' : 'pri'}" onclick="setupOpsGroup(false, ${g.chat_id})">${isCur ? 'همگام‌سازی ۱۳ بخش' : 'اتصال و ساخت ۱۳ بخش'}</button>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <button type="button" class="btn sm ${isCur ? '' : 'pri'}" onclick="setupOpsGroup(false, ${g.chat_id})">${isCur ? 'همگام‌سازی ۱۳ بخش' : (r.ops_group_chat_id ? 'تغییر به این گروه' : 'اتصال و ساخت ۱۳ بخش')}</button>
+            <button type="button" class="btn sm bad" onclick="deleteOpsGroup(${g.chat_id}, ${isCur ? 'true' : 'false'})" title="${isCur ? 'حذف و قطع اتصال گروه' : 'حذف از لیست'}">🗑</button>
+          </div>
         </div>`;
       }).join('');
     }
   }
+}
+async function deleteOpsGroup(chatId, isActive) {
+  const msg = (isActive !== false)
+    ? 'اتصال گروه فعلی از پنل حذف شود؟ (پس از حذف می‌توانید بلافاصله گروه جدیدی اضافه و متصل کنید.)'
+    : 'این گروه از لیست شناسایی‌شده حذف شود؟';
+  if (!confirm(msg)) return;
+  const r = await api('/api/ops-group/disconnect', 'POST', { chat_id: chatId || 0, remove_detected: true });
+  toast(r.ok ? (r.message || 'گروه حذف شد ✓') : (r.error || 'خطا'), r.ok ? 'ok' : 'bad');
+  loadOpsGroupUI(true);
 }
 async function setupOpsGroup(force, explicitChatId) {
   const raw = ($('og-chat-id')?.value || '').trim();

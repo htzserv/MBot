@@ -273,6 +273,7 @@ type Settings struct {
 	WelcomePhotoEnabled bool   `json:"welcome_photo_enabled"`
 	FirstWelcomeText    string `json:"first_welcome_text"`
 	WelcomeText         string `json:"welcome_text"`
+	ProfileText         string `json:"profile_text"`
 	MessageFooter       string `json:"message_footer"`
 	MsgFrameStyle       string `json:"msg_frame_style"`    // minimal | double | boxed | blockquote | expandable | dotted
 	MsgBullet           string `json:"msg_bullet"`         // ▪ | ◈ | ✦ | ▸ | • | 🔹 | ⚡️

@@ -19,6 +19,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf16"
 
 	"github.com/htzserv/MBot/internal/db"
 	"github.com/htzserv/MBot/internal/fulfill"
@@ -697,6 +698,103 @@ func extractCustomEmojiIDs(msg map[string]any) []string {
 	scan("entities")
 	scan("caption_entities")
 	return out
+}
+
+// applyCustomEmojiTags preserves Telegram Premium custom_emoji entities in an admin's text
+// by wrapping their UTF-16 spans into <tg-emoji emoji-id="...">fallback</tg-emoji>.
+func applyCustomEmojiTags(text string, msg map[string]any) string {
+	if text == "" || msg == nil {
+		return text
+	}
+	arr, ok := msg["entities"].([]any)
+	if !ok || len(arr) == 0 {
+		return text
+	}
+	u16 := utf16.Encode([]rune(text))
+	type emoSpan struct {
+		off int
+		ln  int
+		id  string
+	}
+	var spans []emoSpan
+	for _, raw := range arr {
+		em, ok := raw.(map[string]any)
+		if !ok {
+			continue
+		}
+		if tp, _ := em["type"].(string); tp != "custom_emoji" {
+			continue
+		}
+		id, _ := em["custom_emoji_id"].(string)
+		id = strings.TrimSpace(id)
+		offF, _ := em["offset"].(float64)
+		lnF, _ := em["length"].(float64)
+		off, ln := int(offF), int(lnF)
+		if id != "" && off >= 0 && ln > 0 && off+ln <= len(u16) {
+			spans = append(spans, emoSpan{off: off, ln: ln, id: id})
+		}
+	}
+	if len(spans) == 0 {
+		return text
+	}
+	for i := 1; i < len(spans); i++ {
+		for j := i; j > 0 && spans[j].off < spans[j-1].off; j-- {
+			spans[j], spans[j-1] = spans[j-1], spans[j]
+		}
+	}
+	var sb strings.Builder
+	cur := 0
+	for _, sp := range spans {
+		if sp.off < cur {
+			continue
+		}
+		sb.WriteString(string(utf16.Decode(u16[cur:sp.off])))
+		fb := string(utf16.Decode(u16[sp.off : sp.off+sp.ln]))
+		sb.WriteString(`<tg-emoji emoji-id="`)
+		sb.WriteString(sp.id)
+		sb.WriteString(`">`)
+		sb.WriteString(fb)
+		sb.WriteString(`</tg-emoji>`)
+		cur = sp.off + sp.ln
+	}
+	sb.WriteString(string(utf16.Decode(u16[cur:])))
+	return sb.String()
+}
+
+func isRichTextSettingKey(k string) bool {
+	return k == "profile_text" || k == "welcome" || k == "ab_welcome" || k == "help" || k == "rules_txt"
+}
+
+func formatCommas(n int64) string {
+	neg := n < 0
+	if neg {
+		n = -n
+	}
+	s := strconv.FormatInt(n, 10)
+	if len(s) <= 3 {
+		if neg {
+			return "-" + s
+		}
+		return s
+	}
+	var b strings.Builder
+	if neg {
+		b.WriteByte('-')
+	}
+	rem := len(s) % 3
+	if rem > 0 {
+		b.WriteString(s[:rem])
+		if len(s) > rem {
+			b.WriteByte(',')
+		}
+	}
+	for i := rem; i < len(s); i += 3 {
+		if i > rem {
+			b.WriteByte(',')
+		}
+		b.WriteString(s[i : i+3])
+	}
+	return b.String()
 }
 
 func (b *Bot) sendKB(token string, chatID int64, html string, kb [][]map[string]string) int64 {
@@ -1417,13 +1515,26 @@ func (b *Bot) expandVars(tpl string, u *db.User, st db.Settings) string {
 	if uname == "" {
 		uname = "—"
 	}
+	activeSvcStr := "0"
+	if strings.Contains(tpl, "{active_services}") {
+		activeSvcStr = strconv.Itoa(b.store.CountUserActiveOrders(b.botID, u.ID))
+	}
+	grp := strings.TrimSpace(u.GroupName)
+	if grp == "" {
+		grp = "عادی"
+	}
 	r := strings.NewReplacer(
 		"{brand}", esc(brand),
 		"{name}", esc(u.FullName),
 		"{username}", esc(uname),
 		"{id}", strconv.FormatInt(u.ID, 10),
-		"{balance}", strconv.FormatInt(u.BalanceIRR, 10),
+		"{balance}", formatCommas(u.BalanceIRR),
 		"{orders}", strconv.Itoa(u.OrderCount),
+		"{referrals}", strconv.Itoa(u.ReferralCount),
+		"{ref_earnings}", formatCommas(u.ReferralEarningsIRR),
+		"{active_services}", activeSvcStr,
+		"{group}", esc(grp),
+		"{support}", esc(st.SupportUser),
 	)
 	return r.Replace(tpl)
 }
@@ -1615,6 +1726,8 @@ func (b *Bot) execMenuButton(token string, u *db.User, msgID int64, mb db.MenuBu
 		b.handleCallback(token, u, msgID, "mb:orders", admObj, st)
 	case "wallet":
 		b.handleCallback(token, u, msgID, "mb:wallet", admObj, st)
+	case "profile":
+		b.handleCallback(token, u, msgID, "mb:profile", admObj, st)
 	case "topup_card":
 		b.handleCallback(token, u, msgID, "mb:topup:card", admObj, st)
 	case "custom_plan":
@@ -2104,6 +2217,8 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 			b.showOrders(token, uid, 0)
 		case "/wallet":
 			b.showWallet(token, u, 0, st)
+		case "/profile", "/account":
+			b.handleCallback(token, u, 0, "mb:profile", admObj, st)
 		case "/help", "/tutorial":
 			b.handleCallback(token, u, 0, "mb:help", admObj, st)
 		case "/welcome":
@@ -2204,7 +2319,11 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 				b.handleAdminTutorialWizardInput(token, u, aw, text, caption, tfid, tmt, st)
 				return
 			}
-			b.handleAdminWizardInput(token, u, userMsgID, aw, text, customEmoIDs, admOp, st)
+			inTxt := text
+			if aw.Step == "adm_set_val" && isRichTextSettingKey(aw.SetKey) {
+				inTxt = applyCustomEmojiTags(text, msg)
+			}
+			b.handleAdminWizardInput(token, u, userMsgID, aw, inTxt, customEmoIDs, admOp, st)
 			return
 		}
 		if active := b.getState(uid); active != nil {
@@ -2327,7 +2446,11 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 
 	if aw := b.getAdminWiz(uid); aw != nil {
 		if admOp, ok := b.resolveAdminOperator(uid, st); ok {
-			b.handleAdminWizardInput(token, u, userMsgID, aw, text, customEmoIDs, admOp, st)
+			inTxt := text
+			if aw.Step == "adm_set_val" && isRichTextSettingKey(aw.SetKey) {
+				inTxt = applyCustomEmojiTags(text, msg)
+			}
+			b.handleAdminWizardInput(token, u, userMsgID, aw, inTxt, customEmoIDs, admOp, st)
 			return
 		}
 	}
@@ -2990,6 +3113,21 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 		b.render(token, uid, msgID, "<b>◈ افزایش با کارت‌به‌کارت (تایید توسط پشتیبان)</b>\n────────────────────\nمبلغ شارژ را به <b>تومان</b> وارد و ارسال کنید (مثلاً <code>150000</code>):", [][]map[string]string{
 			{btn("‹ بازگشت", "mb:topup:card")},
 		})
+
+	case data == "mb:profile":
+		freshU := u
+		if fu, ferr := b.store.GetUser(b.botID, uid); ferr == nil && fu != nil {
+			freshU = fu
+		}
+		tpl := strings.TrimSpace(st.ProfileText)
+		if tpl == "" {
+			tpl = "📉 <b>اطلاعات حساب شما</b>\n\n🧾 شناسه کاربری: <code>{id}</code>\n💰 موجودی: <b>{balance} تومان</b>\n👥 زیرمجموعه‌ها: <b>{referrals}</b>\n📦 سرویس‌های فعال: <b>{active_services}</b>"
+		}
+		pkb := [][]map[string]string{
+			{btnS("📦 سرویس‌های من", "mb:orders", "primary", colOn), btnS("💳 کیف پول و شارژ", "mb:wallet", "success", colOn)},
+			{btn("👥 زیرمجموعه‌گیری", "mb:ref"), btn("‹ منوی اصلی", "mb:home")},
+		}
+		b.render(token, uid, msgID, b.expandVars(tpl, freshU, st), pkb)
 
 	case data == "mb:support":
 		sup := strings.TrimSpace(st.SupportUser)
