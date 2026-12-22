@@ -362,6 +362,22 @@ func (b *Bot) handleAdminCreditCallback(token string, u *db.User, msgID int64, d
 		b.render(token, uid, msgID,
 			fmt.Sprintf("<b>💰 مبلغ افزایش/کاهش اعتبار</b>\n────────────────────\n▪ مشتری: <code>%d</code>\nمبلغ را به <b>تومان</b> بفرستید (برای کسر، علامت <code>-</code> بگذارید؛ مثلاً <code>100000</code> یا <code>-50000</code>):", targetID),
 			[][]map[string]string{{btn("× انصراف", fmt.Sprintf("ab:credit:u:%d", targetID))}})
+	case strings.HasPrefix(data, "ab:credit:reset:"):
+		targetID, _ := strconv.ParseInt(strings.TrimPrefix(data, "ab:credit:reset:"), 10, 64)
+		if targetID > 0 {
+			newBal, rerr := b.store.SetUserBalance(b.botID, targetID, 0)
+			if rerr != nil {
+				b.render(token, uid, msgID, "✕ خطا در ریست موجودی: <code>"+esc(rerr.Error())+"</code>", [][]map[string]string{{btn("‹ بازگشت", fmt.Sprintf("ab:credit:u:%d", targetID))}})
+				return true
+			}
+			actor := op.Name
+			if actor == "" {
+				actor = "TG:" + strconv.FormatInt(uid, 10)
+			}
+			b.store.AddAuditLog(b.botID, actor, "user.balance", fmt.Sprintf("AdminBot %d reset -> %d T", targetID, newBal), "telegram")
+			b.SendMessage(targetID, "ℹ️ موجودی کیف پول شما توسط مدیریت ریست (۰ تومان) شد.")
+			b.showAdminCreditUserDetail(token, uid, msgID, targetID, st)
+		}
 	case strings.HasPrefix(data, "ab:credit:add:"):
 		parts := strings.Split(strings.TrimPrefix(data, "ab:credit:add:"), ":")
 		if len(parts) == 2 {
@@ -437,18 +453,25 @@ func (b *Bot) showAdminCreditUserDetail(token string, uid, msgID, targetID int64
 	})
 	kb := [][]map[string]string{
 		{
+			btnS("+۲۰٬۰۰۰ ت", fmt.Sprintf("ab:credit:add:%d:20000", cu.ID), "success", colOn),
 			btnS("+۵۰٬۰۰۰ ت", fmt.Sprintf("ab:credit:add:%d:50000", cu.ID), "success", colOn),
+		},
+		{
 			btnS("+۱۰۰٬۰۰۰ ت", fmt.Sprintf("ab:credit:add:%d:100000", cu.ID), "success", colOn),
-		},
-		{
 			btnS("+۲۰۰٬۰۰۰ ت", fmt.Sprintf("ab:credit:add:%d:200000", cu.ID), "success", colOn),
-			btnS("+۵۰۰٬۰۰۰ ت", fmt.Sprintf("ab:credit:add:%d:500000", cu.ID), "success", colOn),
 		},
 		{
+			btnS("+۵۰۰٬۰۰۰ ت", fmt.Sprintf("ab:credit:add:%d:500000", cu.ID), "success", colOn),
 			btnS("+۱٬۰۰۰٬۰۰۰ ت", fmt.Sprintf("ab:credit:add:%d:1000000", cu.ID), "success", colOn),
+		},
+		{
+			btnS("+۲٬۰۰۰٬۰۰۰ ت", fmt.Sprintf("ab:credit:add:%d:2000000", cu.ID), "success", colOn),
 			btnS("✏️ مبلغ دلخواه", fmt.Sprintf("ab:credit:custom:%d", cu.ID), "primary", colOn),
 		},
-		{btn("‹ لیست مشتریان", "ab:credit")},
+		{
+			btnS("↺ ریست موجودی (صفر)", fmt.Sprintf("ab:credit:reset:%d", cu.ID), "danger", colOn),
+			btn("‹ لیست مشتریان", "ab:credit"),
+		},
 	}
 	b.render(token, uid, msgID, txt, kb)
 }

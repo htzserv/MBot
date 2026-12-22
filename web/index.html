@@ -7561,24 +7561,54 @@ async function testMControlLink() {
 async function loadCreditPage() {
   await Promise.all([loadCreditUsers($('cr-user-q')?.value || ''), loadCreditWaitPays()]);
 }
+let _OPEN_CR_UID = 0;
+function toggleCreditAcc(uid) {
+  _OPEN_CR_UID = (_OPEN_CR_UID === uid) ? 0 : uid;
+  document.querySelectorAll('[data-cr-acc]').forEach(el => {
+    const id = parseInt(el.dataset.crAcc, 10);
+    const open = id === _OPEN_CR_UID;
+    const body = el.querySelector('.cr-acc-body');
+    const chev = el.querySelector('.cr-acc-chev');
+    if (body) body.classList.toggle('hidden', !open);
+    if (chev) chev.style.transform = open ? 'rotate(180deg)' : '';
+  });
+}
 async function loadCreditUsers(q) {
   const box = $('cr-users-list'); if (!box) return;
   const r = await api('/api/users?q=' + encodeURIComponent(q || ''));
   const list = (r && r.users) || [];
-  box.innerHTML = list.length ? list.map(u => `
-    <div style="border:1px solid var(--bd);border-radius:10px;padding:10px;background:var(--sf3);">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-        <div><b>${esc(u.full_name || ('User ' + u.id))}</b> ${u.username ? `<span class="mono" style="color:var(--mut);font-size:11.5px;">@${esc(u.username)}</span>` : ''}<div class="mono" style="font-size:11px;color:var(--mut);">ID: ${u.id}</div></div>
-        <span class="pill ok mono">${fmt(u.balance_irr)} ت</span>
+  const plusAmts = [20000, 50000, 100000, 200000, 500000, 1000000, 2000000, 5000000];
+  const minusAmts = [-50000, -100000];
+  box.innerHTML = list.length ? list.map(u => {
+    const isOpen = _OPEN_CR_UID === u.id;
+    return `
+    <div data-cr-acc="${u.id}" style="border:1px solid var(--bd);border-radius:12px;background:var(--sf3);overflow:hidden;">
+      <div onclick="toggleCreditAcc(${u.id})" style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;cursor:pointer;user-select:none;">
+        <div style="min-width:0;">
+          <b>${esc(u.full_name || ('User ' + u.id))}</b>${u.username ? ` <span class="mono" style="color:var(--mut);font-size:11.5px;">@${esc(u.username)}</span>` : ''}
+          <div class="mono" style="font-size:11px;color:var(--mut);">ID: ${u.id}</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:7px;flex-shrink:0;">
+          <span class="pill ok mono">${fmt(u.balance_irr)} ت</span>
+          <span class="cr-acc-chev" style="font-size:11px;color:var(--mut);transition:transform .18s ease;${isOpen ? 'transform:rotate(180deg);' : ''}">▾</span>
+        </div>
       </div>
-      <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:8px;align-items:center;">
-        ${[50000,100000,200000,500000,1000000].map(a => `<button type="button" class="btn sm ok" onclick="adjustCreditQuick(${u.id},${a})">+${fmt(a)}</button>`).join('')}
-        <input id="cr-amt-${u.id}" type="number" class="inp mono" style="width:110px;height:30px;padding:0 8px;" placeholder="مبلغ +/-">
-        <button type="button" class="btn sm pri" onclick="adjustCreditCustom(${u.id})">اعمال</button>
+      <div class="cr-acc-body${isOpen ? '' : ' hidden'}" style="padding:10px 12px 12px;border-top:1px solid var(--bd);background:var(--sf2);">
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:6px;">
+          ${plusAmts.map(a => `<button type="button" class="btn sm ok mono" onclick="adjustCreditQuick(${u.id},${a})">+${fmt(a)}</button>`).join('')}
+          ${minusAmts.map(a => `<button type="button" class="btn sm warn mono" onclick="adjustCreditQuick(${u.id},${a})">${fmt(a)}</button>`).join('')}
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:9px;align-items:center;">
+          <input id="cr-amt-${u.id}" type="number" class="inp mono" style="flex:1;min-width:120px;height:31px;padding:0 9px;" placeholder="مبلغ دلخواه (مثلاً 150000 یا -50000)">
+          <button type="button" class="btn sm pri" onclick="adjustCreditCustom(${u.id})">اعمال</button>
+          <button type="button" class="btn sm bad" onclick="resetCreditUser(${u.id},${u.balance_irr || 0})">↺ ریست (۰)</button>
+        </div>
       </div>
-    </div>`).join('') : '<div style="color:var(--mut);text-align:center;padding:18px;">مشتری‌ای یافت نشد.</div>';
+    </div>`;
+  }).join('') : '<div style="color:var(--mut);text-align:center;padding:18px;">مشتری‌ای یافت نشد.</div>';
 }
 async function adjustCreditQuick(uid, delta) {
+  _OPEN_CR_UID = uid;
   const r = await api(`/api/users/${uid}/balance`, 'POST', { delta });
   toast(r.ok ? `موجودی جدید: ${fmt(r.balance_irr)} ت` : (r.error || 'خطا'), r.ok ? 'ok' : 'bad');
   if (r.ok) loadCreditUsers($('cr-user-q')?.value || '');
@@ -7587,6 +7617,13 @@ async function adjustCreditCustom(uid) {
   const v = parseInt($('cr-amt-' + uid)?.value || '0', 10);
   if (!v) return toast('مبلغ معتبر غیرصفر وارد کنید', 'bad');
   await adjustCreditQuick(uid, v);
+}
+async function resetCreditUser(uid, curBal) {
+  if (!confirm(`موجودی کاربر ${uid} (فعلاً ${fmt(curBal)} تومان) به صفر ریست شود؟`)) return;
+  _OPEN_CR_UID = uid;
+  const r = await api(`/api/users/${uid}/balance`, 'POST', { reset: true });
+  toast(r.ok ? 'موجودی ریست (۰ تومان) شد ✓' : (r.error || 'خطا'), r.ok ? 'ok' : 'bad');
+  if (r.ok) loadCreditUsers($('cr-user-q')?.value || '');
 }
 async function loadCreditWaitPays() {
   const box = $('cr-wait-pays'); if (!box) return;

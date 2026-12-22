@@ -1955,6 +1955,23 @@ func (s *Store) AdjustUserBalance(botID, id, delta int64) (int64, error) {
 	return next, err
 }
 
+func (s *Store) SetUserBalance(botID, id, balance int64) (int64, error) {
+	botID = normBotID(botID)
+	if balance < 0 {
+		balance = 0
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	res, err := s.db.Exec("UPDATE users SET balance_irr=? WHERE bot_id=? AND id=?", balance, botID, id)
+	if err != nil {
+		return 0, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return 0, errors.New("user not found")
+	}
+	return balance, nil
+}
+
 func (s *Store) DeductUserBalanceAtomic(botID, id, cost int64) (int64, error) {
 	if cost < 0 {
 		return 0, errors.New("invalid negative cost")

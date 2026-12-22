@@ -84,21 +84,38 @@ func (s *Server) handleAdjustBalance(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Delta int64 `json:"delta"`
+		Delta      int64  `json:"delta"`
+		Reset      bool   `json:"reset"`
+		SetBalance *int64 `json:"set_balance"`
 	}
 	if !readJSON(w, r, &req) {
+		return
+	}
+	botID := s.resolveBotID(r)
+	if req.Reset || req.SetBalance != nil {
+		target := int64(0)
+		if !req.Reset && req.SetBalance != nil {
+			target = *req.SetBalance
+		}
+		bal, err := s.store.SetUserBalance(botID, id, target)
+		if err != nil {
+			fail(w, 404, err.Error())
+			return
+		}
+		s.store.AddAuditLog(botID, r.Header.Get("X-MB-User"), "user.balance", fmt.Sprintf("User %d set -> %d T", id, bal), r.RemoteAddr)
+		writeJSON(w, 200, map[string]any{"ok": true, "balance_irr": bal})
 		return
 	}
 	if req.Delta == 0 {
 		fail(w, 400, "delta must be non-zero")
 		return
 	}
-	bal, err := s.store.AdjustUserBalance(s.resolveBotID(r), id, req.Delta)
+	bal, err := s.store.AdjustUserBalance(botID, id, req.Delta)
 	if err != nil {
 		fail(w, 404, err.Error())
 		return
 	}
-	s.store.AddAuditLog(s.resolveBotID(r), r.Header.Get("X-MB-User"), "user.balance", fmt.Sprintf("User %d delta %+d T -> %d T", id, req.Delta, bal), r.RemoteAddr)
+	s.store.AddAuditLog(botID, r.Header.Get("X-MB-User"), "user.balance", fmt.Sprintf("User %d delta %+d T -> %d T", id, req.Delta, bal), r.RemoteAddr)
 	writeJSON(w, 200, map[string]any{"ok": true, "balance_irr": bal})
 }
 
