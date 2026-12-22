@@ -1,6 +1,7 @@
 package bot
 
 import (
+	"encoding/json"
 	"fmt"
 	"log"
 	"strconv"
@@ -9,6 +10,231 @@ import (
 
 	"github.com/htzserv/MBot/internal/db"
 )
+
+type DetectedOpsGroup struct {
+	ChatID          int64  `json:"chat_id"`
+	Title           string `json:"title"`
+	ChatType        string `json:"chat_type"`
+	IsForum         bool   `json:"is_forum"`
+	IsAdmin         bool   `json:"is_admin"`
+	CanManageTopics bool   `json:"can_manage_topics"`
+	SeenAt          int64  `json:"seen_at"`
+}
+
+func (b *Bot) detectedGroupsKey() string {
+	return fmt.Sprintf("detected_ops_groups_bot_%d", b.botID)
+}
+
+func (b *Bot) ListDetectedGroups(refresh bool) []DetectedOpsGroup {
+	raw := b.store.GetSettingRaw(b.detectedGroupsKey())
+	var list []DetectedOpsGroup
+	if raw != "" {
+		_ = json.Unmarshal([]byte(raw), &list)
+	}
+	st := b.settings()
+	if st.OpsGroupChatID < 0 {
+		found := false
+		for _, g := range list {
+			if g.ChatID == st.OpsGroupChatID {
+				found = true
+				break
+			}
+		}
+		if !found {
+			list = append([]DetectedOpsGroup{{ChatID: st.OpsGroupChatID, Title: "گروه متصل فعلی", ChatType: "supergroup", IsForum: true, IsAdmin: true, CanManageTopics: true, SeenAt: time.Now().Unix()}}, list...)
+		}
+	}
+	if refresh && strings.TrimSpace(st.BotToken) != "" && len(list) > 0 {
+		changed := false
+		for i := range list {
+			res, _, err := b.tgAPI(st.BotToken, "getChat", map[string]any{"chat_id": list[i].ChatID}, 8*time.Second)
+			if err != nil {
+				continue
+			}
+			if ch, ok := res["result"].(map[string]any); ok {
+				if t, _ := ch["title"].(string); strings.TrimSpace(t) != "" {
+					list[i].Title = strings.TrimSpace(t)
+				}
+				if ct, _ := ch["type"].(string); ct != "" {
+					list[i].ChatType = ct
+				}
+				list[i].IsForum, _ = ch["is_forum"].(bool)
+				changed = true
+			}
+		}
+		if changed {
+			if bts, merr := json.Marshal(list); merr == nil {
+				_ = b.store.SetSettingRaw(b.detectedGroupsKey(), string(bts))
+			}
+		}
+	}
+	return list
+}
+
+func (b *Bot) recordDetectedGroup(g DetectedOpsGroup) {
+	if g.ChatID >= 0 {
+		return
+	}
+	if strings.TrimSpace(g.Title) == "" {
+		g.Title = fmt.Sprintf("گروه %d", g.ChatID)
+	}
+	g.SeenAt = time.Now().Unix()
+	list := b.ListDetectedGroups(false)
+	out := make([]DetectedOpsGroup, 0, len(list)+1)
+	out = append(out, g)
+	for _, item := range list {
+		if item.ChatID == g.ChatID {
+			continue
+		}
+		out = append(out, item)
+		if len(out) >= 12 {
+			break
+		}
+	}
+	if bts, err := json.Marshal(out); err == nil {
+		_ = b.store.SetSettingRaw(b.detectedGroupsKey(), string(bts))
+	}
+}
+
+func (b *Bot) removeDetectedGroup(chatID int64) {
+	list := b.ListDetectedGroups(false)
+	out := make([]DetectedOpsGroup, 0, len(list))
+	for _, item := range list {
+		if item.ChatID != chatID {
+			out = append(out, item)
+		}
+	}
+	if bts, err := json.Marshal(out); err == nil {
+		_ = b.store.SetSettingRaw(b.detectedGroupsKey(), string(bts))
+	}
+}
+
+func (b *Bot) opsGroupAddURL() string {
+	b.mu.Lock()
+	uname := strings.TrimPrefix(strings.TrimSpace(b.botUsername), "@")
+	b.mu.Unlock()
+	if uname == "" {
+		if bi, err := b.store.GetBot(b.botID, false); err == nil && bi != nil {
+			uname = strings.TrimPrefix(strings.TrimSpace(bi.BotUsername), "@")
+		}
+	}
+	if uname == "" {
+		return ""
+	}
+	return fmt.Sprintf("https://t.me/%s?startgroup=mbot_ops&admin=manage_topics+delete_messages+pin_messages+invite_users", uname)
+}
+
+func (b *Bot) isSuperAdminUser(uid int64, st db.Settings) bool {
+	if uid <= 0 {
+		return false
+	}
+	if admOp, isOp := b.resolveAdminOperator(uid, st); isOp && admOp != nil && admOp.SuperAdmin {
+		return true
+	}
+	if admObj, isAdm := b.resolveAdmin(uid, st); isAdm && admObj != nil && admObj.SuperAdmin {
+		return true
+	}
+	return false
+}
+
+// handleMyChatMember automatically detects when the bot is added to or promoted in a Telegram group/supergroup.
+// If a SuperAdmin adds/promotes it with Manage Topics in a Forum supergroup, it auto-creates the 3 topics immediately!
+func (b *Bot) handleMyChatMember(token string, st db.Settings, mcm map[string]any) {
+	chat, _ := mcm["chat"].(map[string]any)
+	chatIDF, _ := chat["id"].(float64)
+	chatID := int64(chatIDF)
+	chatType, _ := chat["type"].(string)
+	if chatID >= 0 || (chatType != "group" && chatType != "supergroup") {
+		return
+	}
+	title, _ := chat["title"].(string)
+	ncm, _ := mcm["new_chat_member"].(map[string]any)
+	status, _ := ncm["status"].(string)
+	if status == "left" || status == "kicked" {
+		b.removeDetectedGroup(chatID)
+		return
+	}
+	isAdmin := status == "administrator" || status == "creator"
+	canManageTopics, _ := ncm["can_manage_topics"].(bool)
+	if status == "creator" {
+		canManageTopics = true
+	}
+	isForum := false
+	if res, _, err := b.tgAPI(token, "getChat", map[string]any{"chat_id": chatID}, 8*time.Second); err == nil {
+		if ch, ok := res["result"].(map[string]any); ok {
+			isForum, _ = ch["is_forum"].(bool)
+			if t, _ := ch["title"].(string); strings.TrimSpace(t) != "" {
+				title = strings.TrimSpace(t)
+			}
+			if ct, _ := ch["type"].(string); ct != "" {
+				chatType = ct
+			}
+		}
+	}
+	b.recordDetectedGroup(DetectedOpsGroup{
+		ChatID:          chatID,
+		Title:           title,
+		ChatType:        chatType,
+		IsForum:         isForum,
+		IsAdmin:         isAdmin,
+		CanManageTopics: canManageTopics,
+	})
+
+	from, _ := mcm["from"].(map[string]any)
+	fromIDF, _ := from["id"].(float64)
+	fromID := int64(fromIDF)
+	if !b.isSuperAdminUser(fromID, st) {
+		return
+	}
+	if isAdmin && canManageTopics && isForum && st.OpsGroupChatID == 0 {
+		res, err := b.SetupOpsGroupTopics(chatID, false)
+		if err == nil {
+			b.SendMessage(fromID, fmt.Sprintf(
+				"✓ <b>گروه «%s» به‌صورت خودکار متصل شد!</b>\n────────────────────\n▪ 💬 پشتیبانی: <code>#%d</code>\n▪ 🧾 رسیدهای ارسال شده: <code>#%d</code>\n▪ 💾 بکاپ‌ها: <code>#%d</code>",
+				esc(title), res.SupportTopicID, res.ReceiptsTopicID, res.BackupTopicID,
+			))
+		}
+		return
+	}
+	if isAdmin && !isForum {
+		b.SendMessage(fromID, fmt.Sprintf(
+			"ℹ️ گروه <b>«%s»</b> شناسایی شد!\nبرای ساخت ۳ بخش (پشتیبانی/رسیدها/بکاپ‌ها)، در تنظیمات همین گروه گزینه <b>Topics (موضوعات)</b> را روشن کنید و سپس در پنل یا ربات ادمین روی دکمه <b>«اتصال و ساخت ۳ بخش»</b> بزنید.",
+			esc(title),
+		))
+	}
+}
+
+// handleChatShared handles Telegram's native request_chat picker response from Admin Bot.
+func (b *Bot) handleChatShared(token string, u *db.User, st db.Settings, shared map[string]any) {
+	if !b.isSuperAdminUser(u.ID, st) {
+		return
+	}
+	cidF, _ := shared["chat_id"].(float64)
+	chatID := int64(cidF)
+	title, _ := shared["title"].(string)
+	if chatID >= 0 {
+		return
+	}
+	b.recordDetectedGroup(DetectedOpsGroup{
+		ChatID:   chatID,
+		Title:    title,
+		ChatType: "supergroup",
+		IsForum:  true,
+		IsAdmin:  true,
+	})
+	res, err := b.SetupOpsGroupTopics(chatID, false)
+	if err != nil {
+		b.sendKB(token, u.ID, "✕ "+esc(err.Error())+"\n\n<i>گروه در لیست ذخیره شد؛ پس از روشن کردن Topics و ادمین کردن ربات، از دکمه زیر بزنید:</i>", [][]map[string]string{
+			{btn("↻ تلاش مجدد اتصال این گروه", fmt.Sprintf("ab:grp:use:%d", chatID))},
+			{btn("‹ مدیریت گروه چندبخشی", "ab:grp")},
+		})
+		return
+	}
+	b.sendKB(token, u.ID, fmt.Sprintf(
+		"✓ <b>گروه «%s» متصل و ۳ بخش خودکار ساخته شد!</b>\n────────────────────\n▪ 💬 پشتیبانی: <code>#%d</code>\n▪ 🧾 رسیدهای ارسال شده: <code>#%d</code>\n▪ 💾 بکاپ‌ها: <code>#%d</code>",
+		esc(res.Title), res.SupportTopicID, res.ReceiptsTopicID, res.BackupTopicID,
+	), [][]map[string]string{{btn("‹ مدیریت گروه چندبخشی", "ab:grp")}})
+}
 
 type OpsGroupResult struct {
 	ChatID          int64  `json:"chat_id"`
@@ -254,11 +480,23 @@ func (b *Bot) handleGroupMessage(token string, st db.Settings, msg map[string]an
 		threadID = int64(f)
 	}
 
-	// Command: /setup_group (or /setgroup)
-	if strings.HasPrefix(lower, "/setup_group") || strings.HasPrefix(lower, "/setgroup") {
-		admOp, isOp := b.resolveAdminOperator(uid, st)
-		admObj, isAdm := b.resolveAdmin(uid, st)
-		isSuper := (isOp && admOp.SuperAdmin) || (isAdm && admObj.SuperAdmin)
+	// Always remember any group where a SuperAdmin interacts so it shows up in 1-click picker!
+	isSuper := b.isSuperAdminUser(uid, st)
+	if isSuper {
+		title, _ := chat["title"].(string)
+		chatType, _ := chat["type"].(string)
+		isForum, _ := chat["is_forum"].(bool)
+		b.recordDetectedGroup(DetectedOpsGroup{
+			ChatID:   chatID,
+			Title:    title,
+			ChatType: chatType,
+			IsForum:  isForum,
+		})
+	}
+
+	// Command: /setup_group, /setgroup, or /start@bot mbot_ops (sent automatically by 1-click ?startgroup=mbot_ops link!)
+	isStartOps := strings.HasPrefix(lower, "/start") && strings.Contains(lower, "mbot_ops")
+	if strings.HasPrefix(lower, "/setup_group") || strings.HasPrefix(lower, "/setgroup") || isStartOps {
 		if !isSuper {
 			return
 		}
@@ -338,18 +576,55 @@ func (b *Bot) handleAdminOpsGroupCallback(token string, u *db.User, msgID int64,
 		b.render(token, uid, msgID, "✕ تنظیم گروه چندبخشی فقط برای مدیر کل (SuperAdmin) مجاز است.", [][]map[string]string{{btn("‹ منوی ربات ادمین", "ab:home")}})
 		return true
 	}
-	switch data {
-	case "ab:grp":
+	switch {
+	case data == "ab:grp":
 		b.showAdminOpsGroupMenu(token, uid, msgID, st)
-	case "ab:grp:setid":
+	case data == "ab:grp:pick":
+		// Native Telegram Reply Keyboard with request_chat (opens built-in Supergroup+Topics picker!)
+		kb := map[string]any{
+			"keyboard": [][]map[string]any{
+				{{
+					"text": "📂 انتخاب سوپرگروه (با Topics فعال)",
+					"request_chat": map[string]any{
+						"request_id":      7701,
+						"chat_is_channel": false,
+						"chat_is_forum":   true,
+						"user_administrator_rights": map[string]any{
+							"can_manage_chat": true,
+						},
+						"bot_administrator_rights": map[string]any{
+							"can_manage_chat":     true,
+							"can_manage_topics":   true,
+							"can_delete_messages": true,
+						},
+					},
+				}},
+			},
+			"resize_keyboard":   true,
+			"one_time_keyboard": true,
+		}
+		_, _, _ = b.tgAPI(token, "sendMessage", map[string]any{
+			"chat_id":      uid,
+			"text":         "<b>📂 انتخاب مستقیم گروه از تلگرام</b>\n────────────────────\nروی دکمه پایین صفحه بزنید و سوپرگروهی که گزینه <b>Topics</b> آن روشن است را انتخاب کنید تا ۳ بخش خودکار ساخته شوند (بدون نیاز به آیدی عددی!):",
+			"parse_mode":   "HTML",
+			"reply_markup": kb,
+		}, 12*time.Second)
+	case strings.HasPrefix(data, "ab:grp:use:"):
+		cid, _ := strconv.ParseInt(strings.TrimPrefix(data, "ab:grp:use:"), 10, 64)
+		res, err := b.SetupOpsGroupTopics(cid, false)
+		if err != nil {
+			b.render(token, uid, msgID, "✕ "+esc(err.Error()), [][]map[string]string{{btn("‹ بازگشت", "ab:grp")}})
+			return true
+		}
+		b.render(token, uid, msgID,
+			fmt.Sprintf("✓ <b>گروه «%s» متصل و ۳ بخش ساخته شد!</b>\n▪ 💬 پشتیبانی: <code>#%d</code>\n▪ 🧾 رسیدها: <code>#%d</code>\n▪ 💾 بکاپ‌ها: <code>#%d</code>", esc(res.Title), res.SupportTopicID, res.ReceiptsTopicID, res.BackupTopicID),
+			[][]map[string]string{{btn("‹ مدیریت گروه", "ab:grp")}})
+	case data == "ab:grp:setid":
 		b.setAdminWiz(uid, &adminWizard{Step: "adm_grp_id", MenuMsgID: msgID})
 		b.render(token, uid, msgID,
-			"<b>🗂 اتصال گروه چندبخشی</b>\n────────────────────\n"+
-				"آیدی عددی سوپرگروه (مثلاً <code>-1001234567890</code>) را بفرستید.\n\n"+
-				"<i>راهنما: یک سوپرگروه بسازید ← Topics (موضوعات) را روشن کنید ← این ربات را ادمین با دسترسی Manage Topics کنید.\n"+
-				"یا ساده‌تر: داخل خود گروه دستور <code>/setup_group</code> را بزنید!</i>",
+			"<b>🗂 ورود دستی آیدی گروه</b>\n────────────────────\nآیدی عددی سوپرگروه (مثلاً <code>-1001234567890</code>) را بفرستید:",
 			[][]map[string]string{{btn("× انصراف", "ab:grp")}})
-	case "ab:grp:recreate":
+	case data == "ab:grp:recreate":
 		if st.OpsGroupChatID == 0 {
 			b.showAdminOpsGroupMenu(token, uid, msgID, st)
 			return true
@@ -362,17 +637,17 @@ func (b *Bot) handleAdminOpsGroupCallback(token string, u *db.User, msgID int64,
 		b.render(token, uid, msgID,
 			fmt.Sprintf("✓ ۳ بخش جدید ساخته شد:\n▪ 💬 پشتیبانی: <code>#%d</code>\n▪ 🧾 رسیدها: <code>#%d</code>\n▪ 💾 بکاپ‌ها: <code>#%d</code>", res.SupportTopicID, res.ReceiptsTopicID, res.BackupTopicID),
 			[][]map[string]string{{btn("‹ مدیریت گروه", "ab:grp")}})
-	case "ab:grp:test":
+	case data == "ab:grp:test":
 		if err := b.TestOpsGroupTopics(); err != nil {
 			b.render(token, uid, msgID, "✕ خطای تست: <code>"+esc(err.Error())+"</code>", [][]map[string]string{{btn("‹ بازگشت", "ab:grp")}})
 			return true
 		}
 		b.render(token, uid, msgID, "✓ پیام تست به هر ۳ بخش گروه ارسال شد.", [][]map[string]string{{btn("‹ مدیریت گروه", "ab:grp")}})
-	case "ab:grp:dm":
+	case data == "ab:grp:dm":
 		st.OpsGroupSendDM = db.BoolPtr(!db.BoolVal(st.OpsGroupSendDM, true))
 		_ = b.saveBotSettingsAndRefresh(st)
 		b.showAdminOpsGroupMenu(token, uid, msgID, st)
-	case "ab:grp:clear":
+	case data == "ab:grp:clear":
 		st.OpsGroupChatID = 0
 		st.TopicSupportID = 0
 		st.TopicReceiptsID = 0
@@ -393,12 +668,26 @@ func (b *Bot) showAdminOpsGroupMenu(token string, uid, msgID int64, st db.Settin
 		"▪ وضعیت گروه: <b>" + statusLine + "</b>",
 		fmt.Sprintf("▪ 💬 پشتیبانی: <code>#%d</code> | 🧾 رسیدها: <code>#%d</code> | 💾 بکاپ‌ها: <code>#%d</code>", st.TopicSupportID, st.TopicReceiptsID, st.TopicBackupID),
 		fmt.Sprintf("▪ ارسال رونوشت رسید به پی‌وی ادمین مالی: <b>%s</b>", boolBadge(db.BoolVal(st.OpsGroupSendDM, true))),
-		"<i>نکته: تلگرام اجازه ساخت خودکار گروه جدید توسط ربات را نمی‌دهد؛ یک سوپرگروه بسازید، Topics را فعال کنید، ربات را ادمین کنید و داخلش <code>/setup_group</code> بزنید تا ۳ بخش خودکار ساخته شوند.</i>",
+		"<i>نیازی به پیدا کردن آیدی عددی نیست! روی دکمه اول بزنید تا مستقیم از داخل تلگرام گروه را انتخاب کنید و ۳ بخش خودکار ساخته شوند.</i>",
 	}
-	kb := [][]map[string]string{
-		{btnS("➕ اتصال گروه با آیدی (-100...)", "ab:grp:setid", "primary", colOn)},
-		{btn("ارسال رونوشت پی‌وی: "+boolBadge(db.BoolVal(st.OpsGroupSendDM, true)), "ab:grp:dm")},
+	var kb [][]map[string]string
+	if addURL := b.opsGroupAddURL(); addURL != "" {
+		kb = append(kb, []map[string]string{ubtnS("➕ افزودن ربات به گروه (اتصال خودکار)", addURL, "primary", colOn)})
 	}
+	kb = append(kb, []map[string]string{btnS("📂 انتخاب مستقیم گروه از لیست تلگرام", "ab:grp:pick", "success", colOn)})
+	for _, g := range b.ListDetectedGroups(false) {
+		if g.ChatID == st.OpsGroupChatID {
+			continue
+		}
+		tag := ""
+		if g.IsForum {
+			tag = " ✓"
+		}
+		kb = append(kb, []map[string]string{
+			btn(fmt.Sprintf("📁 اتصال به «%s»%s", truncateRunes(g.Title, 26), tag), fmt.Sprintf("ab:grp:use:%d", g.ChatID)),
+		})
+	}
+	kb = append(kb, []map[string]string{btn("ارسال رونوشت پی‌وی: "+boolBadge(db.BoolVal(st.OpsGroupSendDM, true)), "ab:grp:dm")})
 	if st.OpsGroupChatID != 0 {
 		kb = append(kb,
 			[]map[string]string{
@@ -408,7 +697,10 @@ func (b *Bot) showAdminOpsGroupMenu(token string, uid, msgID int64, st db.Settin
 			[]map[string]string{btnS("🗑 قطع اتصال گروه", "ab:grp:clear", "danger", colOn)},
 		)
 	}
-	kb = append(kb, []map[string]string{btn("‹ تنظیمات ربات‌ها", "ab:set"), btn("‹ منوی ربات ادمین", "ab:home")})
+	kb = append(kb,
+		[]map[string]string{btn("✏️ ورود دستی آیدی (اختیاری)", "ab:grp:setid")},
+		[]map[string]string{btn("‹ تنظیمات ربات‌ها", "ab:set"), btn("‹ منوی ربات ادمین", "ab:home")},
+	)
 	b.render(token, uid, msgID, b.formatCard(st, "گروه چندبخشی (پشتیبانی · رسیدها · بکاپ‌ها)", lines), kb)
 }
 

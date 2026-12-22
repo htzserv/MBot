@@ -178,3 +178,25 @@ func (m *Manager) NotifyTicketReply(botID int64, tk *db.Ticket, reply string) {
 		b.NotifyTicketReply(tk, reply)
 	}
 }
+
+func (m *Manager) ListDetectedGroups(botID int64, refresh bool) []DetectedOpsGroup {
+	if botID <= 0 {
+		botID = m.store.GetDefaultBotID()
+	}
+	b := m.getOrCreate(botID)
+	if b == nil {
+		return nil
+	}
+	return b.ListDetectedGroups(refresh)
+}
+
+func (m *Manager) OpsGroupAddURL(botID int64) string {
+	if botID <= 0 {
+		botID = m.store.GetDefaultBotID()
+	}
+	b := m.getOrCreate(botID)
+	if b == nil {
+		return ""
+	}
+	return b.opsGroupAddURL()
+}

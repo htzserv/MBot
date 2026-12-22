@@ -1261,7 +1261,7 @@ func (b *Bot) Start() {
 			res, viaPx, err := b.tgAPI(st.BotToken, "getUpdates", map[string]any{
 				"offset":          offset,
 				"timeout":         25,
-				"allowed_updates": []string{"message", "callback_query", "inline_query"},
+				"allowed_updates": []string{"message", "callback_query", "inline_query", "my_chat_member"},
 			}, 35*time.Second)
 			if err != nil {
 				log.Printf("[bot#%d] getUpdates failed (via_proxy=%v): %v", b.botID, viaPx, err)
@@ -1730,6 +1730,11 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 	}()
 	st := b.settings()
 
+	if mcm, ok := upd["my_chat_member"].(map[string]any); ok {
+		b.handleMyChatMember(token, st, mcm)
+		return
+	}
+
 	if iq, ok := upd["inline_query"].(map[string]any); ok {
 		b.handleInlineQuery(token, st, iq)
 		return
@@ -1929,6 +1934,10 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 	u, isNewUser, err := b.store.UpsertUserTracked(b.botID, uid, uname, fname, st.Language)
 	if err != nil {
 		log.Printf("[bot#%d] UpsertUser(%d) failed: %v", b.botID, uid, err)
+		return
+	}
+	if shared, sok := msg["chat_shared"].(map[string]any); sok {
+		b.handleChatShared(token, u, st, shared)
 		return
 	}
 	admObj, isAdm := b.resolveAdmin(uid, st)

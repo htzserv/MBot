@@ -12,10 +12,13 @@ func (s *Server) handleGetOpsGroup(w http.ResponseWriter, r *http.Request) {
 	botID := s.resolveBotID(r)
 	st := s.store.GetBotSettings(botID)
 	bStat := s.bots.Status(botID)
+	refresh := r.URL.Query().Get("refresh") == "1"
 	writeJSON(w, 200, map[string]any{
 		"ok":                true,
 		"bot_id":            botID,
 		"bot_username":      bStat.BotUsername,
+		"add_to_group_url":  s.bots.OpsGroupAddURL(botID),
+		"detected_groups":   s.bots.ListDetectedGroups(botID, refresh),
 		"ops_group_chat_id": st.OpsGroupChatID,
 		"topic_support_id":  st.TopicSupportID,
 		"topic_receipts_id": st.TopicReceiptsID,
