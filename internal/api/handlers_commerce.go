@@ -103,6 +103,11 @@ func (s *Server) handleAdjustBalance(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.store.AddAuditLog(botID, r.Header.Get("X-MB-User"), "user.balance", fmt.Sprintf("User %d set -> %d T", id, bal), r.RemoteAddr)
+		if bal == 0 {
+			s.bots.SendMessage(botID, id, "ℹ️ <b>ریست اعتبار کیف پول</b>\n────────────────────\n▪ موجودی کیف پول شما توسط مدیریت ریست شد.\n▪ موجودی فعلی: <b>0 تومان</b>")
+		} else {
+			s.bots.SendMessage(botID, id, fmt.Sprintf("ℹ️ <b>تغییر اعتبار کیف پول</b>\n────────────────────\n▪ موجودی کیف پول شما توسط مدیریت تنظیم شد.\n▪ موجودی فعلی: <b>%d تومان</b>", bal))
+		}
 		writeJSON(w, 200, map[string]any{"ok": true, "balance_irr": bal})
 		return
 	}
@@ -116,6 +121,11 @@ func (s *Server) handleAdjustBalance(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.store.AddAuditLog(botID, r.Header.Get("X-MB-User"), "user.balance", fmt.Sprintf("User %d delta %+d T -> %d T", id, req.Delta, bal), r.RemoteAddr)
+	if req.Delta > 0 {
+		s.bots.SendMessage(botID, id, fmt.Sprintf("💰 <b>اعتبار کیف پول شما افزایش یافت</b>\n────────────────────\n▪ مبلغ شارژ: <b>+%d تومان</b>\n▪ موجودی فعلی: <b>%d تومان</b>", req.Delta, bal))
+	} else {
+		s.bots.SendMessage(botID, id, fmt.Sprintf("💸 <b>از اعتبار کیف پول شما کسر شد</b>\n────────────────────\n▪ مبلغ کسرشده: <b>%d تومان</b>\n▪ موجودی فعلی: <b>%d تومان</b>", -req.Delta, bal))
+	}
 	writeJSON(w, 200, map[string]any{"ok": true, "balance_irr": bal})
 }
 

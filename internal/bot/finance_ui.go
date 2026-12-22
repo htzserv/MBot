@@ -490,7 +490,7 @@ func (b *Bot) execAdminAdjustCustomerCredit(token string, uid, msgID int64, op *
 	if delta > 0 {
 		b.SendMessage(targetID, fmt.Sprintf("💰 <b>اعتبار کیف پول شما افزایش یافت</b>\n────────────────────\n▪ مبلغ شارژ: <b>+%d تومان</b>\n▪ موجودی فعلی: <b>%d تومان</b>", delta, newBal))
 	} else {
-		b.SendMessage(targetID, fmt.Sprintf("ℹ️ <b>تغییر موجودی کیف پول</b>\n────────────────────\n▪ مبلغ کسر: <b>%d تومان</b>\n▪ موجودی فعلی: <b>%d تومان</b>", delta, newBal))
+		b.SendMessage(targetID, fmt.Sprintf("💸 <b>از اعتبار کیف پول شما کسر شد</b>\n────────────────────\n▪ مبلغ کسرشده: <b>%d تومان</b>\n▪ موجودی فعلی: <b>%d تومان</b>", -delta, newBal))
 	}
 	b.render(token, uid, msgID,
 		fmt.Sprintf("✓ موجودی کاربر <code>%d</code> با موفقیت بروزرسانی شد.\n▪ تغییر: <b>%+d تومان</b>\n▪ موجودی جدید: <b>%d تومان</b>", targetID, delta, newBal),

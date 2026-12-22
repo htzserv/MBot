@@ -529,6 +529,8 @@ func (s *Store) migrate() error {
 		"ALTER TABLE payments ADD COLUMN admin_msg_refs TEXT NOT NULL DEFAULT ''",
 		"ALTER TABLE tickets ADD COLUMN group_chat_id INTEGER NOT NULL DEFAULT 0",
 		"ALTER TABLE tickets ADD COLUMN group_msg_id INTEGER NOT NULL DEFAULT 0",
+		"ALTER TABLE orders ADD COLUMN expiry_notified_day INTEGER NOT NULL DEFAULT 0",
+		"ALTER TABLE orders ADD COLUMN traffic_notified INTEGER NOT NULL DEFAULT 0",
 	}
 	for _, q := range alters {
 		_, _ = s.db.Exec(q)

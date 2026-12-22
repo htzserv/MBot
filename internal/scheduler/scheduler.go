@@ -5,6 +5,7 @@ import (
 	"html"
 	"log"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/htzserv/MBot/internal/bot"
@@ -66,11 +67,13 @@ func (r *Runner) tick() {
 			st := r.store.GetBotSettings(srv.BotID)
 			prev := srv.Status
 			cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
+			activeCli := cli
 			_, perr := cli.ListInbounds()
 			if perr != nil && st.SocksProxy != "" && netutil.IsProxyReachable(st.SocksProxy) {
 				cliPx := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, st.SocksProxy)
 				if _, errPx := cliPx.ListInbounds(); errPx == nil {
 					perr = nil
+					activeCli = cliPx
 				}
 			}
 			if perr != nil {
@@ -89,26 +92,56 @@ func (r *Runner) tick() {
 						html.EscapeString(srv.Name), html.EscapeString(srv.PanelURL),
 					))
 				}
+				if st.AlertExpiry24h {
+					r.checkLowTrafficAlerts(srv, activeCli)
+				}
 			}
 		}
 	}
 
-	// 2. 24-Hour Service Expiry Reminders (routed via each order's own bot)
-	if ords, err := r.store.ListOrdersExpiringSoon(24 * 3600); err == nil {
+	// 2. Daily 3-Day Expiry Countdown (1 message per day: 3 days, 2 days, 1 day left)
+	now := time.Now().Unix()
+	if ords, err := r.store.ListOrdersExpiringSoon(3 * 86400); err == nil {
 		for _, o := range ords {
 			st := r.store.GetBotSettings(o.BotID)
-			if !st.AlertExpiry24h {
+			if !st.AlertExpiry24h || o.UserID <= 0 {
 				continue
 			}
-			hrsLeft := int(time.Until(time.Unix(o.ExpiresAt, 0)).Hours())
-			if hrsLeft < 1 {
-				hrsLeft = 1
+			remSec := o.ExpiresAt - now
+			if remSec <= 0 {
+				continue
+			}
+			daysLeft := int((remSec + 86399) / 86400) // 3 (48-72h), 2 (24-48h), 1 (0-24h)
+			if daysLeft < 1 {
+				daysLeft = 1
+			}
+			if daysLeft > 3 {
+				continue
+			}
+			if o.ExpiryNotifiedDay > 0 && daysLeft >= o.ExpiryNotifiedDay {
+				continue
+			}
+			remLine := fmt.Sprintf("<b>%d روز</b>", daysLeft)
+			if daysLeft == 1 {
+				hrsLeft := int(remSec / 3600)
+				if hrsLeft < 1 {
+					hrsLeft = 1
+				}
+				remLine = fmt.Sprintf("کمتر از <b>۱ روز (%d ساعت)</b>", hrsLeft)
+			}
+			acct := o.ClientEmail
+			if acct == "" {
+				acct = o.OrderCode
 			}
 			r.bots.SendMessage(o.BotID, o.UserID, fmt.Sprintf(
-				"! <b>یادآوری تمدید سرویس</b>\n────────────────────\n▪ سرویس <b>%s</b> (کد <code>%s</code>) حدود <b>%d ساعت</b> دیگر منقضی می‌شود.\nبرای تمدید فوری، از منوی «سرویس‌های من» روی سفارش بزنید.",
-				html.EscapeString(o.ProductName), html.EscapeString(o.OrderCode), hrsLeft,
+				"⏳ <b>یادآوری اعتبار سرویس</b>\n"+
+					"────────────────────\n"+
+					"▪ سرویس: <b>%s</b> (<code>%s</code>)\n"+
+					"▪ زمان باقی‌مانده: %s\n\n"+
+					"برای جلوگیری از قطعی، از بخش <b>«سرویس‌های من»</b> اقدام به تمدید یا افزودن زمان کنید.",
+				html.EscapeString(o.ProductName), html.EscapeString(acct), remLine,
 			))
-			_ = r.store.MarkOrderExpiryNotified(o.ID)
+			_ = r.store.MarkOrderExpiryDayNotified(o.ID, daysLeft)
 		}
 	}
 
@@ -140,6 +173,84 @@ func (r *Runner) tick() {
 					_ = r.store.SetSettingRaw(key, strconv.FormatInt(time.Now().Unix(), 10))
 				}
 			}
+		}
+	}
+}
+
+func (r *Runner) checkLowTrafficAlerts(srv db.Server3XUI, cli *xui.Client) {
+	ords, err := r.store.ListActiveVPNOrdersByServer(srv.ID)
+	if err != nil || len(ords) == 0 {
+		return
+	}
+	live, err := cli.ListAllClientsLive()
+	if err != nil || len(live) == 0 {
+		return
+	}
+	byEmail := make(map[string]xui.LiveClientRecord, len(live))
+	bySub := make(map[string]xui.LiveClientRecord, len(live))
+	byUUID := make(map[string]xui.LiveClientRecord, len(live))
+	for _, c := range live {
+		if em := strings.ToLower(strings.TrimSpace(c.Email)); em != "" {
+			byEmail[em] = c
+		}
+		if sid := strings.ToLower(strings.TrimSpace(c.SubID)); sid != "" {
+			bySub[sid] = c
+		}
+		if uid := strings.ToLower(strings.TrimSpace(c.UUID)); uid != "" {
+			byUUID[uid] = c
+		}
+	}
+	const oneGB = int64(1024 * 1024 * 1024)
+	for _, o := range ords {
+		var rec xui.LiveClientRecord
+		var found bool
+		if em := strings.ToLower(strings.TrimSpace(o.ClientEmail)); em != "" {
+			rec, found = byEmail[em]
+		}
+		if !found && strings.TrimSpace(o.SubID) != "" {
+			rec, found = bySub[strings.ToLower(strings.TrimSpace(o.SubID))]
+		}
+		if !found && strings.TrimSpace(o.ClientUUID) != "" {
+			rec, found = byUUID[strings.ToLower(strings.TrimSpace(o.ClientUUID))]
+		}
+		if !found || rec.Total <= 0 {
+			continue
+		}
+		used := rec.Up + rec.Down
+		rem := rec.Total - used
+		remPct := float64(rem) / float64(rec.Total) * 100
+		totalGB := float64(rec.Total) / float64(oneGB)
+
+		// Auto-reset alert flag if admin/client recharged volume directly on 3X-UI
+		if o.TrafficNotified > 0 && remPct > 22 && rem > (oneGB*3/2) {
+			_ = r.store.SetOrderTrafficNotified(o.ID, 0)
+			continue
+		}
+		acct := o.ClientEmail
+		if acct == "" {
+			acct = o.OrderCode
+		}
+		if rem <= 0 && o.TrafficNotified < 2 {
+			r.bots.SendMessage(o.BotID, o.UserID, fmt.Sprintf(
+				"⚠️ <b>حجم سرویس شما به پایان رسید!</b>\n"+
+					"────────────────────\n"+
+					"▪ سرویس: <b>%s</b> (<code>%s</code>)\n"+
+					"▪ حجم کل مصرف‌شده: <b>%.1f GB</b>\n\n"+
+					"برای ادامه استفاده، از بخش <b>«سرویس‌های من»</b> حجم اضافه بخرید یا سرویس را تمدید کنید.",
+				html.EscapeString(o.ProductName), html.EscapeString(acct), totalGB,
+			))
+			_ = r.store.SetOrderTrafficNotified(o.ID, 2)
+		} else if rem > 0 && (remPct <= 15 || rem <= oneGB) && o.TrafficNotified < 1 {
+			remGB := float64(rem) / float64(oneGB)
+			r.bots.SendMessage(o.BotID, o.UserID, fmt.Sprintf(
+				"⚠️ <b>حجم سرویس شما رو به اتمام است!</b>\n"+
+					"────────────────────\n"+
+					"▪ سرویس: <b>%s</b> (<code>%s</code>)\n"+
+					"▪ حجم باقی‌مانده: <b>%.2f GB</b> از <b>%.1f GB</b> (%.0f%%)\n\n"+
+					"برای جلوگیری از قطعی، از بخش <b>«سرویس‌های من»</b> حجم اضافه تهیه یا سرویس را تمدید کنید.",
+				html.EscapeString(o.ProductName), html.EscapeString(acct), remGB, totalGB, remPct,
+			))
+			_ = r.store.SetOrderTrafficNotified(o.ID, 1)
 		}
 	}
 }

@@ -207,8 +207,8 @@ func (s *Store) ReplyTicket(id int64, reply, status string) error {
 func (s *Store) ListOrdersExpiringSoon(withinSec int64) ([]Order, error) {
 	now := time.Now().Unix()
 	until := now + withinSec
-	rows, err := s.db.Query(`SELECT id, bot_id, order_code, user_id, product_id, product_name, product_kind, server_id, amount_irr, status, client_email, client_uuid, sub_id, sub_url, expires_at
-		FROM orders WHERE status='active' AND product_kind='vpn_3xui' AND expires_at > ? AND expires_at <= ? AND expiry_notified = 0 LIMIT 50`, now, until)
+	rows, err := s.db.Query(`SELECT id, bot_id, order_code, user_id, product_id, product_name, product_kind, server_id, amount_irr, status, client_email, client_uuid, sub_id, sub_url, expires_at, COALESCE(expiry_notified_day,0), COALESCE(traffic_notified,0)
+		FROM orders WHERE status='active' AND product_kind IN ('vpn_3xui','mlicense') AND expires_at > ? AND expires_at <= ? LIMIT 200`, now, until)
 	if err != nil {
 		return nil, err
 	}
@@ -216,7 +216,24 @@ func (s *Store) ListOrdersExpiringSoon(withinSec int64) ([]Order, error) {
 	out := []Order{}
 	for rows.Next() {
 		var o Order
-		if rows.Scan(&o.ID, &o.BotID, &o.OrderCode, &o.UserID, &o.ProductID, &o.ProductName, &o.ProductKind, &o.ServerID, &o.AmountIRR, &o.Status, &o.ClientEmail, &o.ClientUUID, &o.SubID, &o.SubURL, &o.ExpiresAt) == nil {
+		if rows.Scan(&o.ID, &o.BotID, &o.OrderCode, &o.UserID, &o.ProductID, &o.ProductName, &o.ProductKind, &o.ServerID, &o.AmountIRR, &o.Status, &o.ClientEmail, &o.ClientUUID, &o.SubID, &o.SubURL, &o.ExpiresAt, &o.ExpiryNotifiedDay, &o.TrafficNotified) == nil {
+			out = append(out, o)
+		}
+	}
+	return out, nil
+}
+
+func (s *Store) ListActiveVPNOrdersByServer(serverID int64) ([]Order, error) {
+	rows, err := s.db.Query(`SELECT id, bot_id, order_code, user_id, product_id, product_name, product_kind, server_id, amount_irr, status, client_email, client_uuid, sub_id, sub_url, expires_at, COALESCE(expiry_notified_day,0), COALESCE(traffic_notified,0)
+		FROM orders WHERE status='active' AND product_kind='vpn_3xui' AND server_id=? AND user_id > 0 LIMIT 500`, serverID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Order{}
+	for rows.Next() {
+		var o Order
+		if rows.Scan(&o.ID, &o.BotID, &o.OrderCode, &o.UserID, &o.ProductID, &o.ProductName, &o.ProductKind, &o.ServerID, &o.AmountIRR, &o.Status, &o.ClientEmail, &o.ClientUUID, &o.SubID, &o.SubURL, &o.ExpiresAt, &o.ExpiryNotifiedDay, &o.TrafficNotified) == nil {
 			out = append(out, o)
 		}
 	}
@@ -228,7 +245,21 @@ func (s *Store) MarkOrderExpiryNotified(id int64) error {
 	return err
 }
 
+func (s *Store) MarkOrderExpiryDayNotified(id int64, day int) error {
+	done := 0
+	if day <= 1 {
+		done = 1
+	}
+	_, err := s.db.Exec("UPDATE orders SET expiry_notified_day=?, expiry_notified=? WHERE id=?", day, done, id)
+	return err
+}
+
+func (s *Store) SetOrderTrafficNotified(id int64, level int) error {
+	_, err := s.db.Exec("UPDATE orders SET traffic_notified=? WHERE id=?", level, id)
+	return err
+}
+
 func (s *Store) UpdateOrderExpiry(id int64, newExpiresAt int64) error {
-	_, err := s.db.Exec("UPDATE orders SET expires_at=?, expiry_notified=0, status='active' WHERE id=?", newExpiresAt, id)
+	_, err := s.db.Exec("UPDATE orders SET expires_at=?, expiry_notified=0, expiry_notified_day=0, traffic_notified=0, status='active' WHERE id=?", newExpiresAt, id)
 	return err
 }

@@ -497,6 +497,7 @@ func (s *Service) AddOrderVolume(orderID int64, addGB int) (*db.Order, error) {
 	if err := cli.ModifyClientParams(inbIDs, ord.ClientUUID, ord.ClientEmail, ord.SubID, newTotal, curExpMs, 0, xui.ResetDaysFromPolicy(st.TrafficResetPolicy), false, "MBot +"+strconv.Itoa(addGB)+"GB"); err != nil {
 		return nil, err
 	}
+	_ = s.Store.SetOrderTrafficNotified(ord.ID, 0)
 	return s.Store.GetOrder(ord.ID)
 }
 

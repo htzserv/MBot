@@ -165,9 +165,11 @@ type Order struct {
 	SubID          string `json:"sub_id"`
 	SubURL         string `json:"sub_url"`
 	DeliveredData  string `json:"delivered_data"`
-	ExpiresAt        int64  `json:"expires_at"`
-	ExpiryNotified   bool   `json:"expiry_notified"`
-	CreatedByAdminID int64  `json:"created_by_admin_id"`
+	ExpiresAt         int64  `json:"expires_at"`
+	ExpiryNotified    bool   `json:"expiry_notified"`
+	ExpiryNotifiedDay int    `json:"expiry_notified_day,omitempty"`
+	TrafficNotified   int    `json:"traffic_notified,omitempty"`
+	CreatedByAdminID  int64  `json:"created_by_admin_id"`
 	CreatedAt        int64  `json:"created_at"`
 }
 
