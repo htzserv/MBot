@@ -3416,10 +3416,10 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
         <!-- 5.20 Unified Ops Forum Group (Topics) + Per-Bot Isolated Backup/Restore + Master Full Backup/Restore -->
         <div id="st-pane-backup" class="st-pane">
           <div class="page-wrap">
-            <!-- Card 0: Unified Telegram Supergroup with 3 Forum Topics -->
+            <!-- Card 0: Unified Telegram Supergroup with 13 Forum Topics -->
             <div class="card" style="border-color:var(--ac);">
               <div class="card-h">
-                <div class="card-t">🗂 گروه یکپارچه مدیریت تلگرام (پشتیبانی · رسیدها · بکاپ‌ها)</div>
+                <div class="card-t">🗂 گروه یکپارچه مدیریت و گزارشات تلگرام (۱۳ بخش خودکار)</div>
                 <div style="display:flex;align-items:center;gap:6px;">
                   <span class="pill" id="og-status-pill">بررسی نشده</span>
                   <button type="button" class="btn sm" onclick="loadOpsGroupUI(true)" title="شناسایی مجدد گروه‌ها">↻</button>
@@ -3427,22 +3427,19 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
               </div>
               <div class="card-b">
                 <p style="font-size:12px;color:var(--mut);margin:0 0 11px;line-height:1.7;">
-                  نیازی به پیدا کردن آیدی عددی نیست! یک گروه بسازید، در تنظیماتش <b>Topics (موضوعات)</b> را روشن کنید و روی دکمه زیر بزنید تا ربات با دسترسی کامل به گروه اضافه شود و هر <b>۳ بخش خودکار ساخته شوند</b>:
+                  نیازی به پیدا کردن آیدی عددی نیست! یک گروه بسازید، در تنظیماتش <b>Topics (موضوعات)</b> را روشن کنید و روی دکمه زیر بزنید تا ربات اضافه شود و بخش‌های <b>📢 اطلاع‌رسانی (تایپ مستقیم برای ارسال همگانی به همه کاربران)</b>، <b>🧾 رسیدها</b>، <b>🤖/🖥 بکاپ‌ها</b> و گزارشات خودکار ساخته شوند. (پشتیبانی مستقیم به آیدی پشتیبان متصل است.)
                 </p>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px;">
                   <a id="og-add-tg-btn" class="btn pri" href="#" target="_blank" rel="noopener" style="text-decoration:none;">➕ افزودن ربات به گروه تلگرام (اتصال خودکار)</a>
                   <button type="button" class="btn sm" onclick="loadOpsGroupUI(true)">↻ شناسایی گروه‌های اضافه شده</button>
                 </div>
                 <div id="og-detected-list" style="display:flex;flex-direction:column;gap:7px;margin-bottom:12px;"></div>
-                <div class="grid3" style="margin-bottom:10px;">
-                  <div class="upd-kv" style="margin:0;"><span>💬 پشتیبانی (Reply دوطرفه)</span><b id="og-tid-sup" class="mono">0</b></div>
-                  <div class="upd-kv" style="margin:0;"><span>🧾 رسیدهای ارسال شده</span><b id="og-tid-rec" class="mono">0</b></div>
-                  <div class="upd-kv" style="margin:0;"><span>💾 بکاپ‌ها (.zip)</span><b id="og-tid-bak" class="mono">0</b></div>
-                </div>
+                <div id="og-topics-grid" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:11px;"></div>
                 <label class="chk" style="margin-bottom:10px;"><span>ارسال همزمان رونوشت رسید به پی‌وی ادمین مالی</span><input type="checkbox" id="og-send-dm" checked onchange="saveOpsGroup()"></label>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-                  <button type="button" class="btn ok sm" onclick="testOpsGroup()">تست ارسال به هر ۳ بخش</button>
-                  <button type="button" class="btn sm" onclick="setupOpsGroup(true)">ساخت مجدد ۳ بخش</button>
+                  <button type="button" class="btn ok sm" onclick="testOpsGroup()">تست ارسال به بخش‌ها</button>
+                  <button type="button" class="btn pri sm" onclick="setupOpsGroup(false)">تکمیل بخش‌های جدید (۱۳ تاپیک)</button>
+                  <button type="button" class="btn sm" onclick="setupOpsGroup(true)">ساخت مجدد همه</button>
                   <details style="margin-right:auto;">
                     <summary style="cursor:pointer;font-size:11.5px;color:var(--mut);user-select:none;">ورود دستی آیدی گروه (اختیاری)</summary>
                     <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;align-items:center;">
@@ -7852,9 +7849,20 @@ async function loadOpsGroupUI(refresh) {
   if (!r || !r.ok) return;
   if ($('og-chat-id')) $('og-chat-id').value = r.ops_group_chat_id ? String(r.ops_group_chat_id) : '';
   if ($('og-send-dm')) $('og-send-dm').checked = r.ops_group_send_dm !== false;
-  if ($('og-tid-sup')) $('og-tid-sup').textContent = r.topic_support_id ? ('#' + r.topic_support_id) : '0';
-  if ($('og-tid-rec')) $('og-tid-rec').textContent = r.topic_receipts_id ? ('#' + r.topic_receipts_id) : '0';
-  if ($('og-tid-bak')) $('og-tid-bak').textContent = r.topic_backup_id ? ('#' + r.topic_backup_id) : '0';
+  const topicsMap = r.ops_topics || {};
+  const defs = r.topic_defs || [];
+  let activeCnt = 0;
+  const tGrid = $('og-topics-grid');
+  if (tGrid) {
+    tGrid.innerHTML = defs.map(d => {
+      let tid = topicsMap[d.key] || 0;
+      if (!tid && d.key === 'support') tid = r.topic_support_id || 0;
+      if (!tid && d.key === 'receipts') tid = r.topic_receipts_id || 0;
+      if (!tid && (d.key === 'backup_bot' || d.key === 'backup_panel')) tid = r.topic_backup_id || 0;
+      if (tid > 0) activeCnt++;
+      return `<span class="pill ${tid > 0 ? 'ok' : ''}" style="font-size:11px;padding:4px 9px;">${esc(d.name)}${tid > 0 ? ' <b class="mono" style="opacity:.8;">#' + tid + '</b>' : ''}</span>`;
+    }).join('');
+  }
   const addBtn = $('og-add-tg-btn');
   if (addBtn) {
     if (r.add_to_group_url) {
@@ -7866,8 +7874,8 @@ async function loadOpsGroupUI(refresh) {
   }
   const pill = $('og-status-pill');
   if (pill) {
-    const ok = !!r.ops_group_chat_id && (r.topic_support_id > 0 || r.topic_receipts_id > 0 || r.topic_backup_id > 0);
-    pill.textContent = ok ? 'متصل ✓' : 'متصل نشده';
+    const ok = !!r.ops_group_chat_id && activeCnt > 0;
+    pill.textContent = ok ? `متصل (${activeCnt}/${defs.length || 13}) ✓` : 'متصل نشده';
     pill.className = 'pill ' + (ok ? 'ok' : '');
   }
   const box = $('og-detected-list');
@@ -7885,7 +7893,7 @@ async function loadOpsGroupUI(refresh) {
             <span class="pill ${g.is_forum ? 'ok' : 'warn'}" style="margin-right:6px;">${g.is_forum ? 'Topics فعال ✓' : 'Topics خاموش'}</span>
             ${isCur ? '<span class="pill ok">گروه فعال</span>' : ''}
           </div>
-          <button type="button" class="btn sm ${isCur ? '' : 'pri'}" onclick="setupOpsGroup(false, ${g.chat_id})">${isCur ? 'بررسی / اتصال مجدد' : 'اتصال و ساخت ۳ بخش'}</button>
+          <button type="button" class="btn sm ${isCur ? '' : 'pri'}" onclick="setupOpsGroup(false, ${g.chat_id})">${isCur ? 'همگام‌سازی ۱۳ بخش' : 'اتصال و ساخت ۱۳ بخش'}</button>
         </div>`;
       }).join('');
     }
@@ -7895,7 +7903,7 @@ async function setupOpsGroup(force, explicitChatId) {
   const raw = ($('og-chat-id')?.value || '').trim();
   const chatId = explicitChatId ? explicitChatId : (parseInt(raw, 10) || 0);
   if (!chatId) return toast('ابتدا روی «افزودن ربات به گروه تلگرام» بزنید یا یک گروه شناسایی‌شده انتخاب کنید', 'bad');
-  toast(force ? 'در حال ساخت مجدد ۳ بخش...' : 'در حال ساخت ۳ بخش و اتصال گروه...');
+  toast(force ? 'در حال ساخت مجدد ۱۳ بخش (چند ثانیه صبر کنید)...' : 'در حال اتصال و ساخت بخش‌های گروه...');
   const r = await api('/api/ops-group/setup', 'POST', {
     chat_id: chatId,
     force_recreate: !!force,

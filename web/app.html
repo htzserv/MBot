@@ -600,17 +600,21 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
         </div>
         <div class="card">
           <div class="card-h">
-            <div class="card-t">🗂 گروه چندبخشی (پشتیبانی · رسید · بکاپ)</div>
+            <div class="card-t">🗂 گروه چندبخشی مدیریت و گزارشات (۱۳ تاپیک)</div>
             <button type="button" class="btn sm" onclick="loadMaOpsGroup(true)">↻</button>
           </div>
-          <div style="font-size:11px;color:var(--mut);margin-bottom:8px;line-height:1.6;">گروهی که <b>Topics</b> آن روشن است را با دکمه زیر مستقیم در تلگرام انتخاب کنید تا ۳ بخش خودکار ساخته شوند (بدون نیاز به آیدی عددی):</div>
+          <div style="font-size:11px;color:var(--mut);margin-bottom:8px;line-height:1.6;">گروه با <b>Topics</b> روشن را انتخاب کنید تا بخش‌های <b>📢 اطلاع‌رسانی (تایپ مستقیم = ارسال به همه)</b>، <b>🧾 رسیدها</b>، <b>بکاپ‌ها</b> و گزارشات خودکار ساخته شوند (پشتیبانی مستقیم به آیدی پشتیبان می‌رود):</div>
           <a id="ma-og-add" class="btn pri full hidden" href="#" target="_blank" rel="noopener" style="text-decoration:none;margin-bottom:8px;">➕ افزودن ربات به گروه تلگرام (اتصال خودکار)</a>
           <div id="ma-og-list" style="margin-bottom:8px;"></div>
           <label class="chk" style="margin-bottom:8px;"><span>ارسال رونوشت رسید به پی‌وی ادمین مالی</span><input type="checkbox" id="ma-og-dm" checked></label>
           <div id="ma-og-meta" style="font-size:11px;color:var(--mut);margin-bottom:8px;">—</div>
+          <details id="ma-og-topics-wrap" style="margin-bottom:8px;">
+            <summary style="font-size:11px;color:var(--mut);cursor:pointer;">مشاهده وضعیت ۱۳ بخش (تاپیک‌ها)</summary>
+            <div id="ma-og-topics" style="display:flex;flex-wrap:wrap;gap:5px;margin-top:6px;"></div>
+          </details>
           <div class="g2">
-            <button type="button" class="btn ok sm" onclick="testMaOpsGroup()">تست ۳ بخش</button>
-            <button type="button" class="btn sm" onclick="loadMaOpsGroup(true)">↻ شناسایی گروه‌ها</button>
+            <button type="button" class="btn ok sm" onclick="testMaOpsGroup()">تست بخش‌ها</button>
+            <button type="button" class="btn pri sm" onclick="setupMaOpsGroup()">تکمیل ۱۳ بخش</button>
           </div>
           <details style="margin-top:8px;">
             <summary style="font-size:11px;color:var(--mut);cursor:pointer;">ورود دستی آیدی (اختیاری)</summary>
@@ -1658,7 +1662,21 @@ async function loadMaOpsGroup(refresh) {
   if (!r || !r.ok) return;
   if ($('ma-og-id')) $('ma-og-id').value = r.ops_group_chat_id ? String(r.ops_group_chat_id) : '';
   if ($('ma-og-dm')) $('ma-og-dm').checked = r.ops_group_send_dm !== false;
-  $('ma-og-meta').textContent = r.ops_group_chat_id ? `● متصل · 💬 #${r.topic_support_id || 0} · 🧾 #${r.topic_receipts_id || 0} · 💾 #${r.topic_backup_id || 0}` : 'هنوز متصل نشده است';
+  const tMap = r.ops_topics || {};
+  const defs = r.topic_defs || [];
+  let cnt = 0;
+  const tBox = $('ma-og-topics');
+  if (tBox) {
+    tBox.innerHTML = defs.map(d => {
+      let tid = tMap[d.key] || 0;
+      if (!tid && d.key === 'support') tid = r.topic_support_id || 0;
+      if (!tid && d.key === 'receipts') tid = r.topic_receipts_id || 0;
+      if (!tid && (d.key === 'backup_bot' || d.key === 'backup_panel')) tid = r.topic_backup_id || 0;
+      if (tid > 0) cnt++;
+      return `<span class="badge ${tid > 0 ? 'ok' : ''}">${esc(d.name)}${tid > 0 ? ' #' + tid : ''}</span>`;
+    }).join('');
+  }
+  $('ma-og-meta').textContent = r.ops_group_chat_id ? `● متصل · ${cnt} از ${defs.length || 13} بخش فعال` : 'هنوز متصل نشده است';
   const addA = $('ma-og-add');
   if (addA) {
     if (r.add_to_group_url) { addA.href = r.add_to_group_url; addA.classList.remove('hidden'); }
@@ -1673,7 +1691,7 @@ async function loadMaOpsGroup(refresh) {
       <div class="row" style="margin-bottom:6px;">
         <div class="between">
           <div><b style="font-size:12px;">📁 ${esc(g.title || ('گروه ' + g.chat_id))}</b> <span class="badge ${g.is_forum ? 'ok' : ''}">${g.is_forum ? 'Topics ✓' : 'Topics خاموش'}</span></div>
-          <button type="button" class="btn sm ${isCur ? '' : 'pri'}" onclick="setupMaOpsGroup(${g.chat_id})">${isCur ? 'متصل ✓' : 'اتصال'}</button>
+          <button type="button" class="btn sm ${isCur ? '' : 'pri'}" onclick="setupMaOpsGroup(${g.chat_id})">${isCur ? 'همگام‌سازی' : 'اتصال'}</button>
         </div>
       </div>`;
     }).join('');
@@ -1682,13 +1700,13 @@ async function loadMaOpsGroup(refresh) {
 async function setupMaOpsGroup(explicitChatId) {
   const cid = explicitChatId ? explicitChatId : (parseInt(($('ma-og-id')?.value || '0').trim(), 10) || 0);
   if (!cid) return toast('ابتدا روی «افزودن ربات به گروه تلگرام» بزنید', 'err');
-  toast('در حال ساخت ۳ بخش...');
+  toast('در حال اتصال و ساخت ۱۳ بخش...');
   const r = await api('/api/ops-group/setup', 'POST', {
     chat_id: cid,
     force_recreate: false,
     ops_group_send_dm: $('ma-og-dm') ? $('ma-og-dm').checked : true
   });
-  toast(r.ok ? 'گروه و ۳ بخش متصل شد ✓' : (r.error || 'خطا'), r.ok ? 'ok' : 'err');
+  toast(r.ok ? (r.message || 'گروه و بخش‌ها متصل شد ✓') : (r.error || 'خطا'), r.ok ? 'ok' : 'err');
   loadMaOpsGroup(true);
 }
 async function sendMaBackupTG() {

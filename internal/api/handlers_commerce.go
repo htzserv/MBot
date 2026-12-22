@@ -108,6 +108,10 @@ func (s *Server) handleAdjustBalance(w http.ResponseWriter, r *http.Request) {
 		} else {
 			s.bots.SendMessage(botID, id, fmt.Sprintf("ℹ️ <b>تغییر اعتبار کیف پول</b>\n────────────────────\n▪ موجودی کیف پول شما توسط مدیریت تنظیم شد.\n▪ موجودی فعلی: <b>%d تومان</b>", bal))
 		}
+		s.bots.LogOpsTopic(botID, "finance", fmt.Sprintf(
+			"💰 <b>تنظیم/ریست موجودی کیف پول</b>\n────────────────────\n▪ کاربر: <code>%d</code>\n▪ موجودی جدید: <b>%d تومان</b>\n▪ توسط: <b>%s</b> (پنل وب)",
+			id, bal, escapeHTML(r.Header.Get("X-MB-User")),
+		))
 		writeJSON(w, 200, map[string]any{"ok": true, "balance_irr": bal})
 		return
 	}
@@ -126,6 +130,10 @@ func (s *Server) handleAdjustBalance(w http.ResponseWriter, r *http.Request) {
 	} else {
 		s.bots.SendMessage(botID, id, fmt.Sprintf("💸 <b>از اعتبار کیف پول شما کسر شد</b>\n────────────────────\n▪ مبلغ کسرشده: <b>%d تومان</b>\n▪ موجودی فعلی: <b>%d تومان</b>", -req.Delta, bal))
 	}
+	s.bots.LogOpsTopic(botID, "finance", fmt.Sprintf(
+		"💰 <b>تغییر اعتبار کیف پول مشتری</b>\n────────────────────\n▪ کاربر: <code>%d</code>\n▪ تغییر: <b>%+d تومان</b> | موجودی جدید: <b>%d تومان</b>\n▪ توسط: <b>%s</b> (پنل وب)",
+		id, req.Delta, bal, escapeHTML(r.Header.Get("X-MB-User")),
+	))
 	writeJSON(w, 200, map[string]any{"ok": true, "balance_irr": bal})
 }
 
@@ -240,6 +248,10 @@ func (s *Server) handleRejectPayment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.bots.SendMessage(pay.BotID, pay.UserID, fmt.Sprintf("× پرداخت شما با کد <code>%s</code> توسط مدیریت رد شد.", escapeHTML(pay.RefCode)))
+	s.bots.LogOpsTopic(pay.BotID, "finance", fmt.Sprintf(
+		"💰 <b>پرداخت رد شد</b>\n────────────────────\n▪ کاربر: <code>%d</code> | مبلغ: <b>%d تومان</b>\n▪ کد: <code>%s</code> | توسط: <b>%s</b> (پنل وب)",
+		pay.UserID, pay.AmountIRR, escapeHTML(pay.RefCode), escapeHTML(r.Header.Get("X-MB-User")),
+	))
 	writeJSON(w, 200, map[string]any{"ok": true})
 }
 

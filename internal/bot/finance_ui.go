@@ -93,9 +93,10 @@ func (b *Bot) notifyFinanceAdminsReceipt(token string, st db.Settings, pay *db.P
 		threadID int64
 	}
 	var targets []rcptTarget
-	hasGroupTopic := st.OpsGroupChatID != 0 && st.TopicReceiptsID > 0
+	rcptTid := b.TopicID(st, "receipts")
+	hasGroupTopic := st.OpsGroupChatID != 0 && rcptTid > 0
 	if hasGroupTopic {
-		targets = append(targets, rcptTarget{chatID: st.OpsGroupChatID, threadID: st.TopicReceiptsID})
+		targets = append(targets, rcptTarget{chatID: st.OpsGroupChatID, threadID: rcptTid})
 	}
 	if !hasGroupTopic || db.BoolVal(st.OpsGroupSendDM, true) {
 		for _, cid := range b.resolveFinanceRecipientIDs(st) {
@@ -376,6 +377,10 @@ func (b *Bot) handleAdminCreditCallback(token string, u *db.User, msgID int64, d
 			}
 			b.store.AddAuditLog(b.botID, actor, "user.balance", fmt.Sprintf("AdminBot %d reset -> %d T", targetID, newBal), "telegram")
 			b.SendMessage(targetID, "ℹ️ موجودی کیف پول شما توسط مدیریت ریست (۰ تومان) شد.")
+			b.LogOpsTopic("finance", fmt.Sprintf(
+				"💰 <b>ریست موجودی کیف پول</b>\n────────────────────\n▪ کاربر: <code>%d</code>\n▪ موجودی جدید: <b>0 تومان</b>\n▪ توسط ادمین: <b>%s</b> (ربات ادمین)",
+				targetID, esc(actor),
+			))
 			b.showAdminCreditUserDetail(token, uid, msgID, targetID, st)
 		}
 	case strings.HasPrefix(data, "ab:credit:add:"):
@@ -492,6 +497,10 @@ func (b *Bot) execAdminAdjustCustomerCredit(token string, uid, msgID int64, op *
 	} else {
 		b.SendMessage(targetID, fmt.Sprintf("💸 <b>از اعتبار کیف پول شما کسر شد</b>\n────────────────────\n▪ مبلغ کسرشده: <b>%d تومان</b>\n▪ موجودی فعلی: <b>%d تومان</b>", -delta, newBal))
 	}
+	b.LogOpsTopic("finance", fmt.Sprintf(
+		"💰 <b>تغییر دستی اعتبار مشتری</b>\n────────────────────\n▪ کاربر: <code>%d</code>\n▪ تغییر: <b>%+d تومان</b> | موجودی جدید: <b>%d تومان</b>\n▪ توسط ادمین: <b>%s</b> (ربات ادمین)",
+		targetID, delta, newBal, esc(actor),
+	))
 	b.render(token, uid, msgID,
 		fmt.Sprintf("✓ موجودی کاربر <code>%d</code> با موفقیت بروزرسانی شد.\n▪ تغییر: <b>%+d تومان</b>\n▪ موجودی جدید: <b>%d تومان</b>", targetID, delta, newBal),
 		[][]map[string]string{

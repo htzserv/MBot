@@ -200,3 +200,12 @@ func (m *Manager) OpsGroupAddURL(botID int64) string {
 	}
 	return b.opsGroupAddURL()
 }
+
+func (m *Manager) LogOpsTopic(botID int64, topicKey, html string) {
+	if botID <= 0 {
+		botID = m.store.GetDefaultBotID()
+	}
+	if b := m.getOrCreate(botID); b != nil {
+		b.LogOpsTopic(topicKey, html)
+	}
+}

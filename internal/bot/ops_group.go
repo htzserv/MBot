@@ -190,15 +190,15 @@ func (b *Bot) handleMyChatMember(token string, st db.Settings, mcm map[string]an
 		res, err := b.SetupOpsGroupTopics(chatID, false)
 		if err == nil {
 			b.SendMessage(fromID, fmt.Sprintf(
-				"✓ <b>گروه «%s» به‌صورت خودکار متصل شد!</b>\n────────────────────\n▪ 💬 پشتیبانی: <code>#%d</code>\n▪ 🧾 رسیدهای ارسال شده: <code>#%d</code>\n▪ 💾 بکاپ‌ها: <code>#%d</code>",
-				esc(title), res.SupportTopicID, res.ReceiptsTopicID, res.BackupTopicID,
+				"✓ <b>گروه «%s» به‌صورت خودکار متصل و %d بخش (تاپیک) ساخته شد!</b>\n────────────────────\n▪ 📢 اطلاع‌رسانی (ارسال همگانی): <code>#%d</code>\n▪ 🧾 رسیدها: <code>#%d</code>\n▪ 🤖 بکاپ ربات: <code>#%d</code> | 🖥 بکاپ پنل: <code>#%d</code>\n<i>بخش‌های گزارش خرید، خدمات، تست، مالی، پورسانت‌ها، خطاها، شبانه، هشدارها و سایر نیز فعال شدند. هر پیامی در بخش «اطلاع‌رسانی» بفرستید برای همه کاربران ارسال می‌شود.</i>",
+				esc(title), len(res.Topics), res.Topics["announcements"], res.ReceiptsTopicID, res.Topics["backup_bot"], res.Topics["backup_panel"],
 			))
 		}
 		return
 	}
 	if isAdmin && !isForum {
 		b.SendMessage(fromID, fmt.Sprintf(
-			"ℹ️ گروه <b>«%s»</b> شناسایی شد!\nبرای ساخت ۳ بخش (پشتیبانی/رسیدها/بکاپ‌ها)، در تنظیمات همین گروه گزینه <b>Topics (موضوعات)</b> را روشن کنید و سپس در پنل یا ربات ادمین روی دکمه <b>«اتصال و ساخت ۳ بخش»</b> بزنید.",
+			"ℹ️ گروه <b>«%s»</b> شناسایی شد!\nبرای ساخت خودکار ۱۳ بخش گزارش و مدیریت، در تنظیمات همین گروه گزینه <b>Topics (موضوعات)</b> را روشن کنید و سپس روی دکمه اتصال بزنید.",
 			esc(title),
 		))
 	}
@@ -231,20 +231,78 @@ func (b *Bot) handleChatShared(token string, u *db.User, st db.Settings, shared 
 		return
 	}
 	b.sendKB(token, u.ID, fmt.Sprintf(
-		"✓ <b>گروه «%s» متصل و ۳ بخش خودکار ساخته شد!</b>\n────────────────────\n▪ 💬 پشتیبانی: <code>#%d</code>\n▪ 🧾 رسیدهای ارسال شده: <code>#%d</code>\n▪ 💾 بکاپ‌ها: <code>#%d</code>",
-		esc(res.Title), res.SupportTopicID, res.ReceiptsTopicID, res.BackupTopicID,
+		"✓ <b>گروه «%s» متصل و %d بخش خودکار ساخته شد!</b>\n────────────────────\n▪ 📢 اطلاع‌رسانی (ارسال همگانی): <code>#%d</code>\n▪ 🧾 رسیدها: <code>#%d</code> | 🤖 بکاپ ربات: <code>#%d</code> | 🖥 بکاپ پنل: <code>#%d</code>\n<i>هر پیامی که در بخش «📢 اطلاع‌رسانی» تایپ یا ارسال کنید، مستقیم برای تمام کاربران ربات فرستاده می‌شود.</i>",
+		esc(res.Title), len(res.Topics), res.Topics["announcements"], res.ReceiptsTopicID, res.Topics["backup_bot"], res.Topics["backup_panel"],
 	), [][]map[string]string{{btn("‹ مدیریت گروه چندبخشی", "ab:grp")}})
 }
 
+type OpsTopicDef struct {
+	Key   string `json:"key"`
+	Name  string `json:"name"`
+	Color int    `json:"color"`
+}
+
+// OpsTopicDefs defines all dedicated Forum Topics in the unified Telegram management group.
+// Support goes directly to the support username PV (not into the group).
+// Typing inside the "announcements" topic broadcasts directly to all bot users!
+var OpsTopicDefs = []OpsTopicDef{
+	{Key: "announcements", Name: "📢 اطلاع‌رسانی (ارسال همگانی)", Color: 0xFF93B2},
+	{Key: "receipts", Name: "🧾 رسیدهای ارسال شده", Color: 0xFFD67E},
+	{Key: "backup_bot", Name: "🤖 بکاپ ربات", Color: 0x8EEE98},
+	{Key: "backup_panel", Name: "🖥 بکاپ پنل", Color: 0x6FB9F0},
+	{Key: "purchases", Name: "🛍️ گزارش‌های خرید", Color: 0x8EEE98},
+	{Key: "services", Name: "📌 گزارش خرید خدمات", Color: 0xCB86DB},
+	{Key: "trials", Name: "🔑 گزارش اکانت تست", Color: 0xFFD67E},
+	{Key: "finance", Name: "💰 گزارش مالی", Color: 0x8EEE98},
+	{Key: "referrals", Name: "🎁 گزارش پورسانت‌ها", Color: 0xFB6F5F},
+	{Key: "errors", Name: "❌ گزارش خطاها", Color: 0xFB6F5F},
+	{Key: "nightly", Name: "🌙 گزارش شبانه", Color: 0xFF93B2},
+	{Key: "notices", Name: "🔔 گزارش هشدارها", Color: 0x6FB9F0},
+	{Key: "other", Name: "⚙️ سایر گزارشات", Color: 0xCB86DB},
+}
+
+func (b *Bot) TopicID(st db.Settings, key string) int64 {
+	if st.OpsTopics != nil {
+		if tid := st.OpsTopics[key]; tid > 0 {
+			return tid
+		}
+	}
+	switch key {
+	case "support":
+		return st.TopicSupportID
+	case "receipts":
+		return st.TopicReceiptsID
+	case "backup_bot", "backup_panel", "backup":
+		return st.TopicBackupID
+	}
+	return 0
+}
+
+// LogOpsTopic asynchronously posts a formatted HTML log message into the given Ops Group Forum Topic.
+func (b *Bot) LogOpsTopic(key, html string) {
+	st := b.settings()
+	if !st.BotEnabled || strings.TrimSpace(st.BotToken) == "" || st.OpsGroupChatID == 0 {
+		return
+	}
+	tid := b.TopicID(st, key)
+	if tid <= 0 {
+		return
+	}
+	tok := st.BotToken
+	cid := st.OpsGroupChatID
+	go func() {
+		_, _ = b.sendTopicMessage(tok, cid, tid, html, nil)
+	}()
+}
+
 type OpsGroupResult struct {
-	ChatID          int64  `json:"chat_id"`
-	Title           string `json:"title"`
-	SupportTopicID  int64  `json:"support_topic_id"`
-	ReceiptsTopicID int64  `json:"receipts_topic_id"`
-	BackupTopicID   int64  `json:"backup_topic_id"`
-	CreatedSupport  bool   `json:"created_support"`
-	CreatedReceipts bool   `json:"created_receipts"`
-	CreatedBackup   bool   `json:"created_backup"`
+	ChatID          int64            `json:"chat_id"`
+	Title           string           `json:"title"`
+	SupportTopicID  int64            `json:"support_topic_id"`
+	ReceiptsTopicID int64            `json:"receipts_topic_id"`
+	BackupTopicID   int64            `json:"backup_topic_id"`
+	Topics          map[string]int64 `json:"topics"`
+	CreatedCount    int              `json:"created_count"`
 }
 
 func (b *Bot) createForumTopic(token string, chatID int64, name string, iconColor int) (int64, error) {
@@ -313,54 +371,61 @@ func (b *Bot) SetupOpsGroupTopics(chatID int64, forceRecreate bool) (*OpsGroupRe
 		return nil, fmt.Errorf("این گروه هنوز «حالت موضوعات / Topics» را فعال ندارد. وارد تنظیمات گروه شوید ← Topics (موضوعات) را روشن کنید، ربات را ادمین با دسترسی Manage Topics کنید و دوباره بزنید.")
 	}
 
-	out := &OpsGroupResult{
-		ChatID:          chatID,
-		Title:           title,
-		SupportTopicID:  st.TopicSupportID,
-		ReceiptsTopicID: st.TopicReceiptsID,
-		BackupTopicID:   st.TopicBackupID,
-	}
-	if st.OpsGroupChatID != chatID {
-		out.SupportTopicID = 0
-		out.ReceiptsTopicID = 0
-		out.BackupTopicID = 0
+	topics := map[string]int64{}
+	if st.OpsGroupChatID == chatID {
+		for k, v := range st.OpsTopics {
+			if v > 0 {
+				topics[k] = v
+			}
+		}
+		if topics["receipts"] <= 0 && st.TopicReceiptsID > 0 {
+			topics["receipts"] = st.TopicReceiptsID
+		}
+		if topics["backup_bot"] <= 0 && st.TopicBackupID > 0 {
+			topics["backup_bot"] = st.TopicBackupID
+		}
 	}
 
-	if forceRecreate || out.SupportTopicID <= 0 {
-		tid, cerr := b.createForumTopic(token, chatID, "💬 پشتیبانی", 0x6FB9F0)
-		if cerr != nil {
-			return nil, fmt.Errorf("ساخت تاپیک پشتیبانی ناموفق بود (دسترسی Manage Topics را چک کنید): %w", cerr)
-		}
-		out.SupportTopicID = tid
-		out.CreatedSupport = true
-		_, _ = b.sendTopicMessage(token, chatID, tid,
-			"✓ <b>بخش پشتیبانی متصل شد</b>\nتیکت‌های جدید کاربران اینجا ارسال می‌شوند.\n<i>برای پاسخ به هر مشتری، کافیست روی پیام تیکت او در همین بخش <b>Reply</b> کنید تا پاسخ مستقیم به پی‌وی مشتری برود!</i>", nil)
+	out := &OpsGroupResult{
+		ChatID: chatID,
+		Title:  title,
+		Topics: topics,
 	}
-	if forceRecreate || out.ReceiptsTopicID <= 0 {
-		tid, cerr := b.createForumTopic(token, chatID, "🧾 رسیدهای ارسال شده", 0xFFD67E)
-		if cerr != nil {
-			return nil, fmt.Errorf("ساخت تاپیک رسیدها ناموفق بود: %w", cerr)
+
+	for _, def := range OpsTopicDefs {
+		if !forceRecreate && topics[def.Key] > 0 {
+			continue
 		}
-		out.ReceiptsTopicID = tid
-		out.CreatedReceipts = true
-		_, _ = b.sendTopicMessage(token, chatID, tid,
-			"✓ <b>بخش رسیدهای ارسال شده متصل شد</b>\nاسکرین‌شات فیش‌ها + آیدی + آیدی عددی مشتری در یک پیام همراه دکمه‌های تایید/رد در این بخش ارسال می‌شوند.", nil)
+		tid, cerr := b.createForumTopic(token, chatID, def.Name, def.Color)
+		if cerr != nil {
+			if out.CreatedCount == 0 {
+				return nil, fmt.Errorf("ساخت تاپیک %s ناموفق بود (دسترسی Manage Topics را چک کنید): %w", def.Name, cerr)
+			}
+			log.Printf("[bot#%d] createForumTopic(%s) failed: %v", b.botID, def.Key, cerr)
+			continue
+		}
+		topics[def.Key] = tid
+		out.CreatedCount++
+		if def.Key == "announcements" {
+			_, _ = b.sendTopicMessage(token, chatID, tid,
+				"✓ <b>بخش اطلاع‌رسانی همگانی (Announcement) متصل شد</b>\n<i>هر پیام (متن، عکس، ویدیو یا فایل) که ادمین در این بخش ارسال کند، بلافاصله برای تمام کاربران ربات فرستاده می‌شود.\n(پیام‌های شروع‌شده با / یا Reply به پیام‌های قبلی ارسال همگانی نمی‌شوند.)</i>", nil)
+		}
+		time.Sleep(260 * time.Millisecond)
 	}
-	if forceRecreate || out.BackupTopicID <= 0 {
-		tid, cerr := b.createForumTopic(token, chatID, "💾 بکاپ‌ها", 0x8EEE98)
-		if cerr != nil {
-			return nil, fmt.Errorf("ساخت تاپیک بکاپ‌ها ناموفق بود: %w", cerr)
-		}
-		out.BackupTopicID = tid
-		out.CreatedBackup = true
-		_, _ = b.sendTopicMessage(token, chatID, tid,
-			"✓ <b>بخش بکاپ‌ها متصل شد</b>\nبکاپ‌های دستی و دوره‌ای ربات (فایل ZIP) از این به بعد در همین بخش ذخیره می‌شوند.", nil)
+
+	out.SupportTopicID = 0
+	out.ReceiptsTopicID = topics["receipts"]
+	out.BackupTopicID = topics["backup_bot"]
+	if out.BackupTopicID <= 0 {
+		out.BackupTopicID = topics["backup_panel"]
 	}
 
 	st.OpsGroupChatID = out.ChatID
-	st.TopicSupportID = out.SupportTopicID
+	st.TopicSupportID = 0
 	st.TopicReceiptsID = out.ReceiptsTopicID
 	st.TopicBackupID = out.BackupTopicID
+	delete(topics, "support")
+	st.OpsTopics = topics
 	if st.OpsGroupSendDM == nil {
 		st.OpsGroupSendDM = db.BoolPtr(true)
 	}
@@ -382,18 +447,21 @@ func (b *Bot) TestOpsGroupTopics() error {
 	var lastErr error
 	sent := 0
 	checks := []struct {
-		tid  int64
+		key  string
 		name string
 	}{
-		{st.TopicSupportID, "💬 تست اتصال بخش پشتیبانی — وضعیت: OK"},
-		{st.TopicReceiptsID, "🧾 تست اتصال بخش رسیدهای ارسال شده — وضعیت: OK"},
-		{st.TopicBackupID, "💾 تست اتصال بخش بکاپ‌ها — وضعیت: OK"},
+		{"announcements", "📢 تست اتصال بخش اطلاع‌رسانی همگانی — آماده ارسال (هر پیام ادمین اینجا برای همه کاربران می‌رود)"},
+		{"receipts", "🧾 تست اتصال بخش رسیدها — OK"},
+		{"backup_bot", "🤖 تست اتصال بخش بکاپ ربات — OK"},
+		{"backup_panel", "🖥 تست اتصال بخش بکاپ پنل — OK"},
+		{"other", "⚙️ تست اتصال گروه گزارشات — همه بخش‌ها آماده هستند ✓"},
 	}
 	for _, c := range checks {
-		if c.tid <= 0 {
+		tid := b.TopicID(st, c.key)
+		if tid <= 0 {
 			continue
 		}
-		if _, err := b.sendTopicMessage(token, st.OpsGroupChatID, c.tid, c.name, nil); err != nil {
+		if _, err := b.sendTopicMessage(token, st.OpsGroupChatID, tid, c.name, nil); err != nil {
 			lastErr = err
 		} else {
 			sent++
@@ -409,7 +477,8 @@ func (b *Bot) TestOpsGroupTopics() error {
 }
 
 func (b *Bot) notifyOpsGroupSupportTicket(token string, st db.Settings, tid int64, u *db.User, text string) {
-	if st.OpsGroupChatID == 0 || st.TopicSupportID <= 0 || tid <= 0 || u == nil {
+	supTid := b.TopicID(st, "support")
+	if st.OpsGroupChatID == 0 || supTid <= 0 || tid <= 0 || u == nil {
 		return
 	}
 	handle := "ندارد"
@@ -425,7 +494,7 @@ func (b *Bot) notifyOpsGroupSupportTicket(token string, st db.Settings, tid int6
 			"<i>↩ برای پاسخ، روی همین پیام Reply بزنید.</i>",
 		tid, esc(u.FullName), esc(handle), u.ID, esc(truncateRunes(text, 2500)),
 	)
-	mid, err := b.sendTopicMessage(token, st.OpsGroupChatID, st.TopicSupportID, card, nil)
+	mid, err := b.sendTopicMessage(token, st.OpsGroupChatID, supTid, card, nil)
 	if err != nil {
 		log.Printf("[bot#%d] send support ticket #%d to ops group failed: %v", b.botID, tid, err)
 		return
@@ -436,20 +505,7 @@ func (b *Bot) notifyOpsGroupSupportTicket(token string, st db.Settings, tid int6
 }
 
 func (b *Bot) NotifyTicketReply(tk *db.Ticket, reply string) {
-	st := b.settings()
-	if strings.TrimSpace(st.BotToken) == "" || st.OpsGroupChatID == 0 || st.TopicSupportID <= 0 || tk == nil {
-		return
-	}
-	payload := map[string]any{
-		"chat_id":           st.OpsGroupChatID,
-		"message_thread_id": st.TopicSupportID,
-		"text":              fmt.Sprintf("✓ <b>پاسخ از پنل وب به تیکت #%d ارسال شد:</b>\n%s", tk.ID, esc(truncateRunes(reply, 1200))),
-		"parse_mode":        "HTML",
-	}
-	if tk.GroupChatID == st.OpsGroupChatID && tk.GroupMsgID > 0 {
-		payload["reply_to_message_id"] = tk.GroupMsgID
-	}
-	_, _, _ = b.tgAPI(st.BotToken, "sendMessage", payload, 10*time.Second)
+	// Support is handled directly via support PV (not posted to Ops Group).
 }
 
 // handleGroupMessage processes messages arriving in Telegram groups/supergroups.
@@ -514,54 +570,78 @@ func (b *Bot) handleGroupMessage(token string, st db.Settings, msg map[string]an
 			reply["text"] = "✕ " + esc(err.Error())
 		} else {
 			reply["text"] = fmt.Sprintf(
-				"✓ <b>گروه چندبخشی با موفقیت راه‌اندازی شد!</b>\n"+
+				"✓ <b>گروه چندبخشی با موفقیت راه‌اندازی شد! (%d بخش فعال)</b>\n"+
 					"────────────────────\n"+
 					"▪ شناسه گروه: <code>%d</code>\n"+
-					"▪ 💬 پشتیبانی: <code>#%d</code>\n"+
-					"▪ 🧾 رسیدهای ارسال شده: <code>#%d</code>\n"+
-					"▪ 💾 بکاپ‌ها: <code>#%d</code>\n\n"+
-					"<i>از این لحظه تیکت‌ها، رسیدها و بکاپ‌ها به بخش اختصاصی خودشان ارسال می‌شوند.</i>",
-				res.ChatID, res.SupportTopicID, res.ReceiptsTopicID, res.BackupTopicID,
+					"▪ 📢 اطلاع‌رسانی (ارسال همگانی): <code>#%d</code>\n"+
+					"▪ 🧾 رسیدها: <code>#%d</code> | 🤖 بکاپ ربات: <code>#%d</code> | 🖥 بکاپ پنل: <code>#%d</code>\n\n"+
+					"<i>همه بخش‌های گزارشات متصل شدند. هر پیامی که ادمین در بخش «📢 اطلاع‌رسانی» بفرستد مستقیم به تمام کاربران ارسال می‌شود.</i>",
+				len(res.Topics), res.ChatID, res.Topics["announcements"], res.ReceiptsTopicID, res.Topics["backup_bot"], res.Topics["backup_panel"],
 			)
 		}
 		_, _, _ = b.tgAPI(token, "sendMessage", reply, 15*time.Second)
 		return
 	}
 
-	// Support topic two-way reply bridge: Admin replies to a ticket card -> customer gets the answer!
-	if st.OpsGroupChatID == 0 || chatID != st.OpsGroupChatID || st.TopicSupportID <= 0 || threadID != st.TopicSupportID {
+	// Announcement topic direct broadcast: any text/media posted by an authorized admin here goes to ALL bot users!
+	annTid := b.TopicID(st, "announcements")
+	if st.OpsGroupChatID == 0 || chatID != st.OpsGroupChatID || annTid <= 0 || threadID != annTid || msgID <= 0 {
 		return
 	}
-	if text == "" {
+	if isBot, _ := from["is_bot"].(bool); isBot {
+		return
+	}
+	if strings.HasPrefix(text, "/") {
+		return
+	}
+	// In Telegram Forum Topics, normal messages carry reply_to_message pointing to the topic root (message_id == threadID).
+	// Skip ONLY genuine replies to another message inside the topic so admins can chat/reply without triggering broadcast.
+	if rpl, ok := msg["reply_to_message"].(map[string]any); ok {
+		rplIDF, _ := rpl["message_id"].(float64)
+		rplID := int64(rplIDF)
+		if rplID > 0 && rplID != threadID && rpl["forum_topic_created"] == nil {
+			return
+		}
+	}
+	hasContent := text != "" || msg["caption"] != nil || msg["photo"] != nil || msg["video"] != nil ||
+		msg["document"] != nil || msg["audio"] != nil || msg["voice"] != nil || msg["animation"] != nil ||
+		msg["sticker"] != nil || msg["poll"] != nil
+	if !hasContent {
 		return
 	}
 	admOp, isOp := b.resolveAdminOperator(uid, st)
 	admObj, isAdm := b.resolveAdmin(uid, st)
-	if !isOp && !isAdm {
+	canBcast := isSuper ||
+		(isOp && admOp != nil && (admOp.SuperAdmin || admOp.CanBroadcast)) ||
+		(isAdm && admObj != nil && (admObj.SuperAdmin || admObj.CanBroadcast))
+	if !canBcast {
 		return
 	}
-	_ = admOp
-	_ = admObj
-	rpl, ok := msg["reply_to_message"].(map[string]any)
-	if !ok {
-		return
+	actorName := ""
+	if admOp != nil && strings.TrimSpace(admOp.Name) != "" {
+		actorName = admOp.Name
+	} else if admObj != nil && strings.TrimSpace(admObj.Name) != "" {
+		actorName = admObj.Name
+	} else if fn, _ := from["first_name"].(string); strings.TrimSpace(fn) != "" {
+		actorName = strings.TrimSpace(fn)
+	} else {
+		actorName = strconv.FormatInt(uid, 10)
 	}
-	replyToIDF, _ := rpl["message_id"].(float64)
-	replyToID := int64(replyToIDF)
-	if replyToID <= 0 {
-		return
+	cnt, berr := b.BroadcastCopyToTopic(chatID, threadID, msgID, actorName)
+	var statusTxt string
+	if berr != nil {
+		statusTxt = "✕ خطا در شروع ارسال همگانی: <code>" + esc(berr.Error()) + "</code>"
+	} else if cnt == 0 {
+		statusTxt = "ℹ️ هنوز هیچ کاربری در ربات ثبت نشده است."
+	} else {
+		statusTxt = fmt.Sprintf("📢 <b>اطلاع‌رسانی در صف ارسال همگانی قرار گرفت...</b>\n▪ تعداد گیرندگان: <b>%d کاربر</b>\n▪ توسط: <b>%s</b>", cnt, esc(actorName))
 	}
-	tk, err := b.store.GetTicketByGroupMsg(b.botID, chatID, replyToID)
-	if err != nil || tk == nil {
-		return
-	}
-	_ = b.store.ReplyTicket(tk.ID, text, "answered")
-	b.SendMessage(tk.UserID, fmt.Sprintf("≡ <b>پاسخ پشتیبانی به تیکت #%d</b>\n────────────────────\n%s", tk.ID, esc(text)))
 	_, _, _ = b.tgAPI(token, "sendMessage", map[string]any{
 		"chat_id":             chatID,
 		"message_thread_id":   threadID,
 		"reply_to_message_id": msgID,
-		"text":                fmt.Sprintf("✓ پاسخ شما برای تیکت #%d به مشتری ارسال شد.", tk.ID),
+		"parse_mode":          "HTML",
+		"text":                statusTxt,
 	}, 10*time.Second)
 }
 
@@ -605,7 +685,7 @@ func (b *Bot) handleAdminOpsGroupCallback(token string, u *db.User, msgID int64,
 		}
 		_, _, _ = b.tgAPI(token, "sendMessage", map[string]any{
 			"chat_id":      uid,
-			"text":         "<b>📂 انتخاب مستقیم گروه از تلگرام</b>\n────────────────────\nروی دکمه پایین صفحه بزنید و سوپرگروهی که گزینه <b>Topics</b> آن روشن است را انتخاب کنید تا ۳ بخش خودکار ساخته شوند (بدون نیاز به آیدی عددی!):",
+			"text":         "<b>📂 انتخاب مستقیم گروه از تلگرام</b>\n────────────────────\nروی دکمه پایین صفحه بزنید و سوپرگروهی که گزینه <b>Topics</b> آن روشن است را انتخاب کنید تا ۱۳ بخش مدیریت و گزارشات خودکار ساخته شوند (بدون نیاز به آیدی عددی!):",
 			"parse_mode":   "HTML",
 			"reply_markup": kb,
 		}, 12*time.Second)
@@ -617,7 +697,8 @@ func (b *Bot) handleAdminOpsGroupCallback(token string, u *db.User, msgID int64,
 			return true
 		}
 		b.render(token, uid, msgID,
-			fmt.Sprintf("✓ <b>گروه «%s» متصل و ۳ بخش ساخته شد!</b>\n▪ 💬 پشتیبانی: <code>#%d</code>\n▪ 🧾 رسیدها: <code>#%d</code>\n▪ 💾 بکاپ‌ها: <code>#%d</code>", esc(res.Title), res.SupportTopicID, res.ReceiptsTopicID, res.BackupTopicID),
+			fmt.Sprintf("✓ <b>گروه «%s» متصل و %d بخش فعال شد!</b>\n▪ 📢 اطلاع‌رسانی (ارسال همگانی): <code>#%d</code>\n▪ 🧾 رسیدها: <code>#%d</code> | 🤖 بکاپ ربات: <code>#%d</code> | 🖥 بکاپ پنل: <code>#%d</code>",
+				esc(res.Title), len(res.Topics), res.Topics["announcements"], res.ReceiptsTopicID, res.Topics["backup_bot"], res.Topics["backup_panel"]),
 			[][]map[string]string{{btn("‹ مدیریت گروه", "ab:grp")}})
 	case data == "ab:grp:setid":
 		b.setAdminWiz(uid, &adminWizard{Step: "adm_grp_id", MenuMsgID: msgID})
@@ -629,20 +710,20 @@ func (b *Bot) handleAdminOpsGroupCallback(token string, u *db.User, msgID int64,
 			b.showAdminOpsGroupMenu(token, uid, msgID, st)
 			return true
 		}
-		res, err := b.SetupOpsGroupTopics(st.OpsGroupChatID, true)
+		res, err := b.SetupOpsGroupTopics(st.OpsGroupChatID, false)
 		if err != nil {
 			b.render(token, uid, msgID, "✕ "+esc(err.Error()), [][]map[string]string{{btn("‹ بازگشت", "ab:grp")}})
 			return true
 		}
 		b.render(token, uid, msgID,
-			fmt.Sprintf("✓ ۳ بخش جدید ساخته شد:\n▪ 💬 پشتیبانی: <code>#%d</code>\n▪ 🧾 رسیدها: <code>#%d</code>\n▪ 💾 بکاپ‌ها: <code>#%d</code>", res.SupportTopicID, res.ReceiptsTopicID, res.BackupTopicID),
+			fmt.Sprintf("✓ همگام‌سازی کامل شد! (%d بخش جدید ساخته شد، جمعاً %d بخش فعال).", res.CreatedCount, len(res.Topics)),
 			[][]map[string]string{{btn("‹ مدیریت گروه", "ab:grp")}})
 	case data == "ab:grp:test":
 		if err := b.TestOpsGroupTopics(); err != nil {
 			b.render(token, uid, msgID, "✕ خطای تست: <code>"+esc(err.Error())+"</code>", [][]map[string]string{{btn("‹ بازگشت", "ab:grp")}})
 			return true
 		}
-		b.render(token, uid, msgID, "✓ پیام تست به هر ۳ بخش گروه ارسال شد.", [][]map[string]string{{btn("‹ مدیریت گروه", "ab:grp")}})
+		b.render(token, uid, msgID, "✓ پیام تست به بخش‌های گروه ارسال شد.", [][]map[string]string{{btn("‹ مدیریت گروه", "ab:grp")}})
 	case data == "ab:grp:dm":
 		st.OpsGroupSendDM = db.BoolPtr(!db.BoolVal(st.OpsGroupSendDM, true))
 		_ = b.saveBotSettingsAndRefresh(st)
@@ -652,6 +733,7 @@ func (b *Bot) handleAdminOpsGroupCallback(token string, u *db.User, msgID int64,
 		st.TopicSupportID = 0
 		st.TopicReceiptsID = 0
 		st.TopicBackupID = 0
+		st.OpsTopics = nil
 		_ = b.saveBotSettingsAndRefresh(st)
 		b.showAdminOpsGroupMenu(token, uid, msgID, st)
 	}
@@ -664,11 +746,17 @@ func (b *Bot) showAdminOpsGroupMenu(token string, uid, msgID int64, st db.Settin
 	if st.OpsGroupChatID != 0 {
 		statusLine = fmt.Sprintf("● متصل (<code>%d</code>)", st.OpsGroupChatID)
 	}
+	activeTopics := 0
+	for _, def := range OpsTopicDefs {
+		if b.TopicID(st, def.Key) > 0 {
+			activeTopics++
+		}
+	}
 	lines := []string{
 		"▪ وضعیت گروه: <b>" + statusLine + "</b>",
-		fmt.Sprintf("▪ 💬 پشتیبانی: <code>#%d</code> | 🧾 رسیدها: <code>#%d</code> | 💾 بکاپ‌ها: <code>#%d</code>", st.TopicSupportID, st.TopicReceiptsID, st.TopicBackupID),
+		fmt.Sprintf("▪ بخش‌های فعال: <b>%d از %d تاپیک</b> (اطلاع‌رسانی همگانی، رسیدها، بکاپ ربات/پنل، خرید، خدمات، تست، مالی، پورسانت، خطاها، شبانه، هشدارها، سایر)", activeTopics, len(OpsTopicDefs)),
 		fmt.Sprintf("▪ ارسال رونوشت رسید به پی‌وی ادمین مالی: <b>%s</b>", boolBadge(db.BoolVal(st.OpsGroupSendDM, true))),
-		"<i>نیازی به پیدا کردن آیدی عددی نیست! روی دکمه اول بزنید تا مستقیم از داخل تلگرام گروه را انتخاب کنید و ۳ بخش خودکار ساخته شوند.</i>",
+		"<i>هر پیامی در بخش «📢 اطلاع‌رسانی» تایپ کنید مستقیم برای همه کاربران ارسال می‌شود. پشتیبانی نیز مستقیم به پی‌وی پشتیبان وصل است.</i>",
 	}
 	var kb [][]map[string]string
 	if addURL := b.opsGroupAddURL(); addURL != "" {
@@ -691,8 +779,8 @@ func (b *Bot) showAdminOpsGroupMenu(token string, uid, msgID int64, st db.Settin
 	if st.OpsGroupChatID != 0 {
 		kb = append(kb,
 			[]map[string]string{
-				btnS("🔔 تست هر ۳ بخش", "ab:grp:test", "success", colOn),
-				btn("↻ ساخت مجدد ۳ بخش", "ab:grp:recreate"),
+				btnS("🔔 تست بخش‌ها", "ab:grp:test", "success", colOn),
+				btn("↻ تکمیل/ساخت ۱۳ بخش", "ab:grp:recreate"),
 			},
 			[]map[string]string{btnS("🗑 قطع اتصال گروه", "ab:grp:clear", "danger", colOn)},
 		)
@@ -701,7 +789,7 @@ func (b *Bot) showAdminOpsGroupMenu(token string, uid, msgID int64, st db.Settin
 		[]map[string]string{btn("✏️ ورود دستی آیدی (اختیاری)", "ab:grp:setid")},
 		[]map[string]string{btn("‹ تنظیمات ربات‌ها", "ab:set"), btn("‹ منوی ربات ادمین", "ab:home")},
 	)
-	b.render(token, uid, msgID, b.formatCard(st, "گروه چندبخشی (پشتیبانی · رسیدها · بکاپ‌ها)", lines), kb)
+	b.render(token, uid, msgID, b.formatCard(st, "گروه چندبخشی گزارشات و مدیریت", lines), kb)
 }
 
 func (b *Bot) handleAdminOpsGroupWizardInput(token string, u *db.User, w *adminWizard, text string, st db.Settings) {
@@ -719,7 +807,7 @@ func (b *Bot) handleAdminOpsGroupWizardInput(token string, u *db.User, w *adminW
 		return
 	}
 	b.render(token, uid, w.MenuMsgID,
-		fmt.Sprintf("✓ <b>گروه چندبخشی متصل و ۳ بخش ساخته شد!</b>\n▪ 💬 پشتیبانی: <code>#%d</code>\n▪ 🧾 رسیدها: <code>#%d</code>\n▪ 💾 بکاپ‌ها: <code>#%d</code>",
-			res.SupportTopicID, res.ReceiptsTopicID, res.BackupTopicID),
+		fmt.Sprintf("✓ <b>گروه چندبخشی متصل و %d بخش فعال شد!</b>\n▪ 📢 اطلاع‌رسانی (ارسال همگانی): <code>#%d</code>\n▪ 🧾 رسیدها: <code>#%d</code> | 🤖 بکاپ ربات: <code>#%d</code> | 🖥 بکاپ پنل: <code>#%d</code>",
+			len(res.Topics), res.Topics["announcements"], res.ReceiptsTopicID, res.Topics["backup_bot"], res.Topics["backup_panel"]),
 		[][]map[string]string{{btn("‹ مدیریت گروه", "ab:grp")}})
 }

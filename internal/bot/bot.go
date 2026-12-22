@@ -340,8 +340,8 @@ func (b *Bot) SendDatabaseBackup(reason string) error {
 		threadID int64
 	}
 	var targets []bakTarget
-	if st.OpsGroupChatID != 0 && st.TopicBackupID > 0 {
-		targets = append(targets, bakTarget{chatID: st.OpsGroupChatID, threadID: st.TopicBackupID})
+	if tid := b.TopicID(st, "backup_panel"); st.OpsGroupChatID != 0 && tid > 0 {
+		targets = append(targets, bakTarget{chatID: st.OpsGroupChatID, threadID: tid})
 	}
 	if st.BackupChatID != 0 && st.BackupChatID != st.OpsGroupChatID {
 		targets = append(targets, bakTarget{chatID: st.BackupChatID, threadID: 0})
@@ -425,8 +425,8 @@ func (b *Bot) SendBotJSONBackup(reason string) error {
 		threadID int64
 	}
 	var targets []jbakTarget
-	if st.OpsGroupChatID != 0 && st.TopicBackupID > 0 {
-		targets = append(targets, jbakTarget{chatID: st.OpsGroupChatID, threadID: st.TopicBackupID})
+	if tid := b.TopicID(st, "backup_bot"); st.OpsGroupChatID != 0 && tid > 0 {
+		targets = append(targets, jbakTarget{chatID: st.OpsGroupChatID, threadID: tid})
 	}
 	if st.BackupChatID != 0 && st.BackupChatID != st.OpsGroupChatID {
 		targets = append(targets, jbakTarget{chatID: st.BackupChatID, threadID: 0})
@@ -1185,6 +1185,10 @@ func (b *Bot) Broadcast(htmlText string) (int, error) {
 		return 0, fmt.Errorf("telegram bot is disabled or token is empty")
 	}
 	ids := b.store.ListAllUserIDs(b.botID)
+	b.LogOpsTopic("notices", fmt.Sprintf(
+		"📝 <b>ارسال پیام همگانی آغاز شد</b>\n────────────────────\n▪ تعداد گیرندگان: <b>%d</b> کاربر\n▪ متن پیام:\n%s",
+		len(ids), truncateRunes(htmlText, 800),
+	))
 	go func(tok, msg string, targets []int64) {
 		for _, uid := range targets {
 			b.sendKB(tok, uid, msg, nil)
@@ -1192,6 +1196,63 @@ func (b *Bot) Broadcast(htmlText string) (int, error) {
 		}
 	}(st.BotToken, htmlText, ids)
 	return len(ids), nil
+}
+
+// BroadcastCopyToTopic copies an admin's message (text, photo, video, file, formatted post, etc.)
+// sent inside the Ops Group Announcement topic directly to every user of this bot using Telegram copyMessage.
+func (b *Bot) BroadcastCopyToTopic(fromChatID, threadID, messageID int64, actor string) (int, error) {
+	st := b.settings()
+	if !st.BotEnabled || strings.TrimSpace(st.BotToken) == "" {
+		return 0, fmt.Errorf("telegram bot is disabled or token is empty")
+	}
+	ids := b.store.ListAllUserIDs(b.botID)
+	if len(ids) == 0 {
+		return 0, nil
+	}
+	b.store.AddAuditLog(b.botID, actor, "broadcast.topic", fmt.Sprintf("Announcement copy msg=%d -> %d users", messageID, len(ids)), "telegram")
+	go func(tok string, srcChat, srcThread, srcMsg int64, targets []int64) {
+		okCnt, failCnt := 0, 0
+		for _, uid := range targets {
+			_, _, err := b.tgAPI(tok, "copyMessage", map[string]any{
+				"chat_id":      uid,
+				"from_chat_id": srcChat,
+				"message_id":   srcMsg,
+			}, 12*time.Second)
+			if err != nil {
+				failCnt++
+			} else {
+				okCnt++
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		_, _, _ = b.tgAPI(tok, "sendMessage", map[string]any{
+			"chat_id":             srcChat,
+			"message_thread_id":   srcThread,
+			"reply_to_message_id": srcMsg,
+			"parse_mode":          "HTML",
+			"text": fmt.Sprintf(
+				"✓ <b>ارسال همگانی تکمیل شد</b>\n▪ ارسال موفق: <b>%d</b> | ناموفق: <b>%d</b>",
+				okCnt, failCnt,
+			),
+		}, 12*time.Second)
+	}(st.BotToken, fromChatID, threadID, messageID, ids)
+	return len(ids), nil
+}
+
+func supportDirectURL(sup string) string {
+	s := strings.TrimSpace(sup)
+	if s == "" {
+		return ""
+	}
+	low := strings.ToLower(s)
+	if strings.HasPrefix(low, "https://") || strings.HasPrefix(low, "http://") || strings.HasPrefix(low, "tg://") {
+		return s
+	}
+	s = strings.TrimPrefix(s, "@")
+	if strings.ContainsAny(s, " \t\r\n/") {
+		return ""
+	}
+	return "https://t.me/" + s
 }
 
 func (b *Bot) Start() {
@@ -1467,6 +1528,10 @@ func (b *Bot) mainMenu(u *db.User, st db.Settings, isAdmin bool) (string, [][]ma
 		}
 		if mb.Action == "custom_url" && strings.TrimSpace(mb.Payload) != "" {
 			it.url = strings.TrimSpace(mb.Payload)
+		} else if mb.Action == "support" {
+			if supURL := supportDirectURL(st.SupportUser); supURL != "" {
+				it.url = supURL
+			}
 		}
 		items = append(items, it)
 	}
@@ -1808,6 +1873,10 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 			}
 			b.updateFinanceAdminCopies(token, pay, fmt.Sprintf("× رد شده توسط %s", esc(actorName)))
 			b.SendMessage(pay.UserID, fmt.Sprintf("× پرداخت شما با کد <code>%s</code> توسط مدیریت رد شد.", esc(pay.RefCode)))
+			b.LogOpsTopic("finance", fmt.Sprintf(
+				"💰 <b>پرداخت رد شد</b>\n────────────────────\n▪ کاربر: <code>%d</code> | مبلغ: <b>%d تومان</b>\n▪ کد: <code>%s</code> | توسط: <b>%s</b>",
+				pay.UserID, pay.AmountIRR, esc(pay.RefCode), esc(actorName),
+			))
 			b.answerCB(token, cbID, "× تراکنش رد شد.")
 			return
 		}
@@ -1936,6 +2005,16 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 		log.Printf("[bot#%d] UpsertUser(%d) failed: %v", b.botID, uid, err)
 		return
 	}
+	if isNewUser {
+		uHandle := "ندارد"
+		if strings.TrimSpace(uname) != "" {
+			uHandle = "@" + strings.TrimPrefix(strings.TrimSpace(uname), "@")
+		}
+		b.LogOpsTopic("other", fmt.Sprintf(
+			"🎉 <b>یک کاربر جدید ربات را استارت کرد</b>\n────────────────────\n▪ نام: <b>%s</b>\n▪ یوزرنیم: <code>%s</code>\n▪ آیدی عددی: <code>%d</code>",
+			esc(fname), esc(uHandle), uid,
+		))
+	}
 	if shared, sok := msg["chat_shared"].(map[string]any); sok {
 		b.handleChatShared(token, u, st, shared)
 		return
@@ -1977,8 +2056,16 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 					if st.ReferralBonusIRR > 0 {
 						_, _ = b.store.CreditReferralCommission(b.botID, refID, st.ReferralBonusIRR)
 						b.SendMessage(refID, fmt.Sprintf("◎ کاربر جدید با لینک دعوت شما عضو شد و <b>%d تومان</b> پاداش به کیف پول شما اضافه گردید.", st.ReferralBonusIRR))
+						b.LogOpsTopic("referrals", fmt.Sprintf(
+							"🎁 <b>پاداش عضویت زیرمجموعه جدید</b>\n────────────────────\n▪ معرف: <code>%d</code>\n▪ کاربر جدید: <b>%s</b> (<code>%d</code>)\n▪ پاداش: <b>+%d تومان</b>",
+							refID, esc(fname), uid, st.ReferralBonusIRR,
+						))
 					} else {
 						b.SendMessage(refID, "◎ یک کاربر جدید با لینک دعوت شما وارد ربات شد! از هر خرید او پورسانت دریافت می‌کنید.")
+						b.LogOpsTopic("referrals", fmt.Sprintf(
+							"🎁 <b>زیرمجموعه جدید ثبت شد</b>\n────────────────────\n▪ معرف: <code>%d</code>\n▪ کاربر جدید: <b>%s</b> (<code>%d</code>)",
+							refID, esc(fname), uid,
+						))
 					}
 				}
 			}
@@ -2045,6 +2132,7 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 				return
 			}
 			b.store.AddAuditLog(b.botID, op.Name, "adminbot.activate", fmt.Sprintf("TG %d activated via %s", uid, arg), "telegram")
+			b.LogOpsTopic("other", fmt.Sprintf("⚙️ <b>اپراتور ربات ادمین فعال شد</b>\n▪ نام: <b>%s</b> | آیدی: <code>%d</code>", esc(op.Name), uid))
 			b.showAdminBotHome(token, u, 0, op, st)
 		case "/admin":
 			arg := strings.TrimSpace(strings.TrimPrefix(text, strings.Fields(text)[0]))
@@ -2623,6 +2711,10 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 		}
 		if win.Amt > 0 {
 			newBal, _ := b.store.AdjustUserBalance(b.botID, uid, win.Amt)
+			b.LogOpsTopic("referrals", fmt.Sprintf(
+				"🎁 <b>جایزه گردونه شانس واریز شد</b>\n────────────────────\n▪ کاربر: <b>%s</b> (<code>%d</code>)\n▪ جایزه: <b>%s</b> (+%d تومان)\n▪ موجودی جدید: <b>%d تومان</b>",
+				esc(u.FullName), uid, esc(win.Label), win.Amt, newBal,
+			))
 			winTxt := b.formatCard(st, "تبریک! برنده گردونه شدید", []string{
 				fmt.Sprintf("▪ جایزه شما: <b>%s</b>", esc(win.Label)),
 				fmt.Sprintf("▪ موجودی فعلی کیف پول: <b>%d تومان</b>", newBal),
@@ -2900,15 +2992,25 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 		})
 
 	case data == "mb:support":
-		sup := st.SupportUser
-		if sup == "" {
-			sup = "ثبت تیکت مستقیم در ربات"
+		sup := strings.TrimSpace(st.SupportUser)
+		supURL := supportDirectURL(sup)
+		var kb [][]map[string]string
+		if supURL != "" {
+			disp := sup
+			if !strings.HasPrefix(disp, "@") && !strings.HasPrefix(strings.ToLower(disp), "http") {
+				disp = "@" + disp
+			}
+			kb = append(kb, []map[string]string{ubtnS("💬 پیام مستقیم به پشتیبانی ("+disp+")", supURL, "primary", colOn)})
+			kb = append(kb, []map[string]string{btn("▸ ارسال پیام به پی‌وی پشتیبان از داخل ربات", "mb:ticket:new")})
+			kb = append(kb, []map[string]string{btn("‹ منوی اصلی", "mb:home")})
+			b.render(token, uid, msgID, fmt.Sprintf("<b>💬 پشتیبانی مستقیم</b>\n────────────────────\n▪ آیدی پشتیبانی: <b>%s</b>\nروی دکمه زیر بزنید تا مستقیم وارد چت با پشتیبان شوید:", esc(disp)), kb)
+		} else {
+			kb = [][]map[string]string{
+				{btnS("▸ ارسال پیام مستقیم به پشتیبانی", "mb:ticket:new", "primary", colOn)},
+				{btn("‹ منوی اصلی", "mb:home")},
+			}
+			b.render(token, uid, msgID, "<b>💬 پشتیبانی مستقیم</b>\n────────────────────\nپیام خود را ارسال کنید تا مستقیم به پی‌وی پشتیبان برسد:", kb)
 		}
-		kb := [][]map[string]string{
-			{btnS("▸ ارسال تیکت مستقیم به پشتیبانی", "mb:ticket:new", "primary", colOn)},
-			{btn("‹ منوی اصلی", "mb:home")},
-		}
-		b.render(token, uid, msgID, fmt.Sprintf("<b>≡ پشتیبانی و تیکت</b>\n────────────────────\n▪ آیدی پشتیبانی: <b>%s</b>\nمی‌توانید مستقیم تیکت ثبت کنید تا پاسخ آن در همین چت برایتان ارسال شود:", esc(sup)), kb)
 
 	case data == "mb:ticket:new":
 		b.setState(uid, &tgState{Step: "ticket_msg", MenuMsgID: msgID})
@@ -3028,6 +3130,10 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 		}
 		b.updateFinanceAdminCopies(token, pay, fmt.Sprintf("× رد شده توسط %s", esc(u.FullName)))
 		b.SendMessage(pay.UserID, fmt.Sprintf("× پرداخت شما با کد <code>%s</code> توسط مدیریت رد شد.", esc(pay.RefCode)))
+		b.LogOpsTopic("finance", fmt.Sprintf(
+			"💰 <b>پرداخت رد شد</b>\n────────────────────\n▪ کاربر: <code>%d</code> | مبلغ: <b>%d تومان</b>\n▪ کد: <code>%s</code> | توسط: <b>%s</b>",
+			pay.UserID, pay.AmountIRR, esc(pay.RefCode), esc(u.FullName),
+		))
 		b.render(token, uid, msgID, "✓ تراکنش رد شد.", [][]map[string]string{{btn("‹ لیست انتظار", "mb:adm:pays")}})
 	}
 }
@@ -3491,6 +3597,10 @@ func (b *Bot) handleWizardInput(token string, u *db.User, userMsgID int64, activ
 			return
 		}
 		b.setState(u.ID, nil)
+		b.LogOpsTopic("referrals", fmt.Sprintf(
+			"🎁 <b>کارت هدیه استفاده شد</b>\n────────────────────\n▪ کاربر: <b>%s</b> (<code>%d</code>)\n▪ کد: <code>%s</code> | مبلغ: <b>+%d تومان</b>\n▪ موجودی جدید: <b>%d تومان</b>",
+			esc(u.FullName), u.ID, esc(text), amt, newBal,
+		))
 		b.render(token, u.ID, active.MenuMsgID, fmt.Sprintf("✓ <b>کارت هدیه با موفقیت اعمال شد!</b>\n────────────────────\n▪ مبلغ هدیه: <b>%d تومان</b>\n▪ موجودی فعلی کیف پول: <b>%d تومان</b>", amt, newBal), [][]map[string]string{
 			{btnS("◆ رفتن به فروشگاه", "mb:shop", "primary", colOn)},
 			{btn("‹ منوی اصلی", "mb:home")},
@@ -3626,12 +3736,15 @@ func (b *Bot) handleWizardInput(token string, u *db.User, userMsgID int64, activ
 			b.render(token, u.ID, active.MenuMsgID, "✕ خطا در ثبت تیکت.", [][]map[string]string{{btn("‹ منوی اصلی", "mb:home")}})
 			return
 		}
-		b.render(token, u.ID, active.MenuMsgID, fmt.Sprintf("✓ <b>تیکت #%d ثبت شد</b>\nپشتیبانی به زودی پاسخ شما را در همین چت ارسال می‌کند.", tid), [][]map[string]string{{btn("‹ منوی اصلی", "mb:home")}})
-		if st.OpsGroupChatID != 0 && st.TopicSupportID > 0 {
-			b.notifyOpsGroupSupportTicket(token, st, tid, u, text)
-		} else {
-			b.NotifySuperAdmins(fmt.Sprintf("≡ <b>تیکت پشتیبانی جدید #%d (Bot #%d)</b>\n▪ کاربر: <b>%s</b> (<code>%d</code>)\n▪ پیام:\n<pre>%s</pre>", tid, b.botID, esc(u.FullName), u.ID, esc(text)))
+		b.render(token, u.ID, active.MenuMsgID, fmt.Sprintf("✓ <b>پیام پشتیبانی #%d ثبت و مستقیم به پشتیبان ارسال شد</b>\nپاسخ شما در همین چت ارسال خواهد شد.", tid), [][]map[string]string{{btn("‹ منوی اصلی", "mb:home")}})
+		uHandle := "ندارد"
+		if strings.TrimSpace(u.Username) != "" {
+			uHandle = "@" + strings.TrimPrefix(strings.TrimSpace(u.Username), "@")
 		}
+		b.NotifySuperAdmins(fmt.Sprintf(
+			"💬 <b>پیام پشتیبانی جدید #%d (Bot #%d)</b>\n────────────────────\n▪ نام: <b>%s</b>\n▪ آیدی: <code>%s</code> | عددی: <code>%d</code>\n▪ پیام:\n<pre>%s</pre>",
+			tid, b.botID, esc(u.FullName), esc(uHandle), u.ID, esc(text),
+		))
 
 	case "card_receipt":
 		note := text

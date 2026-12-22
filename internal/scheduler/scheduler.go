@@ -92,18 +92,22 @@ func (r *Runner) tick(tickIdx int) {
 				if perr != nil {
 					_ = r.store.UpdateServerStatus(srv.ID, "offline", perr.Error())
 					if st.AlertServerHealth && prev == "online" {
-						r.bots.NotifySuperAdmins(srv.BotID, fmt.Sprintf(
+						alertMsg := fmt.Sprintf(
 							"○ <b>هشدار قطع سرور 3X-UI:</b> %s\n▪ آدرس: <code>%s</code>\n▪ خطا: <code>%s</code>",
 							html.EscapeString(srv.Name), html.EscapeString(srv.PanelURL), html.EscapeString(perr.Error()),
-						))
+						)
+						r.bots.NotifySuperAdmins(srv.BotID, alertMsg)
+						r.bots.LogOpsTopic(srv.BotID, "errors", "❌ "+alertMsg)
 					}
 				} else {
 					_ = r.store.UpdateServerStatus(srv.ID, "online", "")
 					if st.AlertServerHealth && prev == "offline" {
-						r.bots.NotifySuperAdmins(srv.BotID, fmt.Sprintf(
+						recMsg := fmt.Sprintf(
 							"● <b>سرور 3X-UI مجدداً آنلاین شد:</b> %s\n▪ آدرس: <code>%s</code>",
 							html.EscapeString(srv.Name), html.EscapeString(srv.PanelURL),
-						))
+						)
+						r.bots.NotifySuperAdmins(srv.BotID, recMsg)
+						r.bots.LogOpsTopic(srv.BotID, "errors", "✓ "+recMsg)
 					}
 					if st.AlertExpiry24h {
 						r.checkLowTrafficAlerts(srv, activeCli)
@@ -156,6 +160,10 @@ func (r *Runner) tick(tickIdx int) {
 				html.EscapeString(o.ProductName), html.EscapeString(acct), remLine,
 			))
 			_ = r.store.MarkOrderExpiryDayNotified(o.ID, daysLeft)
+			r.bots.LogOpsTopic(o.BotID, "notices", fmt.Sprintf(
+				"📝 <b>هشدار انقضا ارسال شد</b>\n────────────────────\n▪ کاربر: <code>%d</code> | کانفیگ: <code>%s</code>\n▪ زمان باقی‌مانده: %s",
+				o.UserID, html.EscapeString(acct), remLine,
+			))
 		}
 	}
 
@@ -200,8 +208,46 @@ func (r *Runner) tick(tickIdx int) {
 					}
 				}
 			}
+
+			// 4. Automated Nightly Report to Ops Group ("nightly" topic) once per calendar day (at 23:00+)
+			r.maybeSendNightlyReport(bi, st)
 		}
 	}
+}
+
+func (r *Runner) maybeSendNightlyReport(bi db.BotInstance, st db.Settings) {
+	if st.OpsGroupChatID == 0 {
+		return
+	}
+	now := time.Now()
+	if now.Hour() < 23 {
+		return
+	}
+	today := now.Format("2006-01-02")
+	nKey := fmt.Sprintf("last_nightly_report_bot_%d", bi.ID)
+	if r.store.GetSettingRaw(nKey) == today {
+		return
+	}
+	_ = r.store.SetSettingRaw(nKey, today)
+	ds := r.store.GetDashboardStats(bi.ID)
+	srvs, _ := r.store.ListServers(bi.ID, false)
+	var sb strings.Builder
+	sb.WriteString(fmt.Sprintf("🌙 <b>گزارش شبانه ربات «%s»</b> (%s)\n────────────────────\n", html.EscapeString(bi.Name), today))
+	sb.WriteString(fmt.Sprintf("▪ کل کاربران: <b>%d</b> نفر\n", ds.UsersTotal))
+	sb.WriteString(fmt.Sprintf("▪ سفارش‌های فعال: <b>%d</b>\n", ds.OrdersActive))
+	sb.WriteString(fmt.Sprintf("▪ رسیدهای در انتظار تایید: <b>%d</b> | تیکت باز: <b>%d</b>\n", ds.PaymentsWait, ds.TicketsOpen))
+	sb.WriteString(fmt.Sprintf("▪ مجموع فروش ثبت‌شده: <b>%d تومان</b>\n", ds.RevenueIRR))
+	sb.WriteString(fmt.Sprintf("▪ وضعیت پنل‌ها/سرورها: <b>%d</b> آنلاین از <b>%d</b>\n", ds.ServersOnline, ds.ServersTotal))
+	for _, sv := range srvs {
+		icon := "🟢 آنلاین"
+		if !sv.Enabled {
+			icon = "⚪ غیرفعال"
+		} else if sv.Status != "online" {
+			icon = "🔴 آفلاین"
+		}
+		sb.WriteString(fmt.Sprintf("  • <b>%s</b>: %s\n", html.EscapeString(sv.Name), icon))
+	}
+	r.bots.LogOpsTopic(bi.ID, "nightly", sb.String())
 }
 
 func (r *Runner) checkLowTrafficAlerts(srv db.Server3XUI, cli *xui.Client) {
@@ -267,6 +313,10 @@ func (r *Runner) checkLowTrafficAlerts(srv db.Server3XUI, cli *xui.Client) {
 				html.EscapeString(o.ProductName), html.EscapeString(acct), totalGB,
 			))
 			_ = r.store.SetOrderTrafficNotified(o.ID, 2)
+			r.bots.LogOpsTopic(o.BotID, "notices", fmt.Sprintf(
+				"📝 <b>هشدار اتمام کامل حجم ارسال شد</b>\n────────────────────\n▪ کاربر: <code>%d</code> | کانفیگ: <code>%s</code>\n▪ حجم کل: <b>%.1f GB</b>",
+				o.UserID, html.EscapeString(acct), totalGB,
+			))
 		} else if rem > 0 && (remPct <= 15 || rem <= oneGB) && o.TrafficNotified < 1 {
 			remGB := float64(rem) / float64(oneGB)
 			r.bots.SendMessage(o.BotID, o.UserID, fmt.Sprintf(
@@ -278,6 +328,10 @@ func (r *Runner) checkLowTrafficAlerts(srv db.Server3XUI, cli *xui.Client) {
 				html.EscapeString(o.ProductName), html.EscapeString(acct), remGB, totalGB, remPct,
 			))
 			_ = r.store.SetOrderTrafficNotified(o.ID, 1)
+			r.bots.LogOpsTopic(o.BotID, "notices", fmt.Sprintf(
+				"📝 <b>هشدار کاهش حجم ارسال شد</b>\n────────────────────\n▪ کاربر: <code>%d</code> | کانفیگ: <code>%s</code>\n▪ باقی‌مانده: <b>%.2f GB</b> از <b>%.1f GB</b> (%.0f%%)",
+				o.UserID, html.EscapeString(acct), remGB, totalGB, remPct,
+			))
 		}
 	}
 }

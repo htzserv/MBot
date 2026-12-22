@@ -23,6 +23,7 @@ type Service struct {
 	Store      *db.Store
 	Notify     Notifier
 	DeliverVPN func(botID, orderID int64)
+	LogTopic   func(botID int64, topicKey, htmlText string)
 }
 
 var cleanNameRe = regexp.MustCompile(`[^a-zA-Z0-9_-]+`)
@@ -117,6 +118,29 @@ func (s *Service) notifyUser(botID, uid int64, msg string) {
 	if s.Notify != nil && uid != 0 && msg != "" {
 		s.Notify(botID, uid, msg)
 	}
+}
+
+func (s *Service) logTopic(botID int64, key, msg string) {
+	if s.LogTopic != nil && key != "" && msg != "" {
+		s.LogTopic(botID, key, msg)
+	}
+}
+
+func (s *Service) userLabel(botID, uid int64) string {
+	if uid <= 0 {
+		return "سیستم"
+	}
+	if u, err := s.Store.GetUser(botID, uid); err == nil && u != nil {
+		name := strings.TrimSpace(u.FullName)
+		if name == "" {
+			name = fmt.Sprintf("کاربر %d", uid)
+		}
+		if strings.TrimSpace(u.Username) != "" {
+			return fmt.Sprintf("%s (@%s · <code>%d</code>)", html.EscapeString(name), html.EscapeString(strings.TrimPrefix(u.Username, "@")), uid)
+		}
+		return fmt.Sprintf("%s (<code>%d</code>)", html.EscapeString(name), uid)
+	}
+	return fmt.Sprintf("<code>%d</code>", uid)
 }
 
 func ParseInboundIDs(csv string, serverInboundsJSON string) []int {
@@ -295,6 +319,10 @@ func (s *Service) RewardReferrer(botID, buyerID, amountIRR int64) {
 			"◎ <b>پورسانت دعوت از دوستان واریز شد</b>\n────────────────────\n▪ مبلغ پورسانت: <b>%d تومان</b> (%d%%)\n▪ موجودی فعلی کیف پول: <b>%d تومان</b>",
 			comm, st.ReferralPercent, newBal,
 		))
+		s.logTopic(botID, "referrals", fmt.Sprintf(
+			"🎁 <b>پورسانت دعوت واریز شد</b>\n────────────────────\n▪ معرف: %s\n▪ خریدار: %s\n▪ مبلغ خرید: <b>%d تومان</b>\n▪ پورسانت (%d%%): <b>+%d تومان</b>\n▪ موجودی جدید معرف: <b>%d تومان</b>",
+			s.userLabel(botID, u.ReferredBy), s.userLabel(botID, buyerID), amountIRR, st.ReferralPercent, comm, newBal,
+		))
 	}
 }
 
@@ -317,6 +345,10 @@ func (s *Service) ProvisionTrial(botID, userID int64) (*db.Order, error) {
 		return nil, fmt.Errorf("هیچ سرور فعالی برای اکانت تست تنظیم نشده است")
 	}
 	if err := s.Store.IncrementTrialUsed(botID, userID, st.TrialMaxPerUsr); err != nil {
+		s.logTopic(botID, "errors", fmt.Sprintf(
+			"⭕ <b>تلاش ناموفق دریافت اکانت تست</b>\n────────────────────\n▪ کاربر: %s\n▪ علت: سهمیه اکانت تست قبلاً مصرف شده است",
+			s.userLabel(botID, userID),
+		))
 		return nil, fmt.Errorf("شما قبلاً از سهمیه اکانت تست رایگان خود استفاده کرده‌اید")
 	}
 	srv, err := s.Store.GetServer(srvID, true)
@@ -336,6 +368,10 @@ func (s *Service) ProvisionTrial(botID, userID int64) (*db.Order, error) {
 	created, err := cli.AddClientToInboundsFull(inbIDs, email, totalBytes, dur, 0, 0, "MBot Free Trial")
 	if err != nil {
 		s.Store.DecrementTrialUsed(botID, userID)
+		s.logTopic(botID, "errors", fmt.Sprintf(
+			"❌ <b>خطا در ساخت اکانت تست روی 3X-UI</b>\n────────────────────\n▪ کاربر: %s\n▪ سرور: <b>%s</b>\n▪ خطا: <code>%s</code>",
+			s.userLabel(botID, userID), html.EscapeString(srv.Name), html.EscapeString(err.Error()),
+		))
 		return nil, err
 	}
 	subBase := strings.TrimRight(srv.SubBaseURL, "/")
@@ -367,6 +403,10 @@ func (s *Service) ProvisionTrial(botID, userID int64) (*db.Order, error) {
 		_ = cli.DeleteClient(inbIDs, created.UUID, created.Email)
 		return nil, err
 	}
+	s.logTopic(botID, "trials", fmt.Sprintf(
+		"🔑 <b>جزئیات ساخت اکانت تست جدید</b>\n────────────────────\n▪ کاربر: %s\n▪ سرور: <b>%s</b>\n▪ نام کانفیگ: <code>%s</code>\n▪ حجم: <b>%d MB</b> | مدت: <b>%d ساعت</b>\n▪ کد سفارش: <code>%s</code>",
+		s.userLabel(botID, userID), html.EscapeString(srv.Name), html.EscapeString(created.Email), st.TrialTrafficMB, st.TrialHours, html.EscapeString(ord.OrderCode),
+	))
 	return s.Store.GetOrder(oid)
 }
 
@@ -424,6 +464,10 @@ func (s *Service) ProvisionCustomPlan(botID, userID int64, gb, days int, customN
 	created, err := cli.AddClientToInboundsFull(inbIDs, email, totalBytes, dur, 0, resetDays, "MBot Custom #"+ord.OrderCode)
 	if err != nil {
 		_ = s.Store.UpdateOrderDelivery(oid, "failed", email, "", "", "", err.Error(), 0)
+		s.logTopic(botID, "errors", fmt.Sprintf(
+			"❌ <b>خطا در ساخت سرویس دلخواه</b>\n────────────────────\n▪ کاربر: %s\n▪ سرور: <b>%s</b> | کد: <code>%s</code>\n▪ خطا: <code>%s</code>",
+			s.userLabel(botID, userID), html.EscapeString(srv.Name), html.EscapeString(ord.OrderCode), html.EscapeString(err.Error()),
+		))
 		return nil, err
 	}
 	subBase := strings.TrimRight(srv.SubBaseURL, "/")
@@ -433,6 +477,10 @@ func (s *Service) ProvisionCustomPlan(botID, userID int64, gb, days int, customN
 	subURL := subBase + "/" + created.SubID
 	summary := fmt.Sprintf("Subscription: %s\nUUID: %s\nServer: %s", subURL, created.UUID, srv.Name)
 	_ = s.Store.UpdateOrderDelivery(oid, "active", created.Email, created.UUID, created.SubID, subURL, summary, created.ExpiresAt)
+	s.logTopic(botID, "purchases", fmt.Sprintf(
+		"🛍️ <b>جزئیات ساخت اکانت دلخواه جدید</b>\n────────────────────\n▪ کاربر: %s\n▪ سرویس: <b>%s</b>\n▪ سرور: <b>%s</b> | کانفیگ: <code>%s</code>\n▪ مبلغ: <b>%d تومان</b> | کد: <code>%s</code>",
+		s.userLabel(botID, userID), html.EscapeString(ord.ProductName), html.EscapeString(srv.Name), html.EscapeString(created.Email), priceIRR, html.EscapeString(ord.OrderCode),
+	))
 	return s.Store.GetOrder(oid)
 }
 
@@ -459,6 +507,10 @@ func (s *Service) RenewOrder(orderID int64) (*db.Order, error) {
 		return nil, err
 	}
 	_ = s.Store.UpdateOrderExpiry(ord.ID, newExp)
+	s.logTopic(ord.BotID, "services", fmt.Sprintf(
+		"📌 <b>تمدید سرویس ثبت شد</b>\n────────────────────\n▪ کاربر: %s\n▪ سرویس: <b>%s</b> (<code>%s</code>)\n▪ سرور: <b>%s</b> | پلن: <b>%dGB · %d روز</b>",
+		s.userLabel(ord.BotID, ord.UserID), html.EscapeString(ord.ProductName), html.EscapeString(ord.ClientEmail), html.EscapeString(srv.Name), prod.TrafficGB, prod.DurationDays,
+	))
 	return s.Store.GetOrder(ord.ID)
 }
 
@@ -498,6 +550,10 @@ func (s *Service) AddOrderVolume(orderID int64, addGB int) (*db.Order, error) {
 		return nil, err
 	}
 	_ = s.Store.SetOrderTrafficNotified(ord.ID, 0)
+	s.logTopic(ord.BotID, "services", fmt.Sprintf(
+		"📌 <b>افزایش حجم سرویس ثبت شد</b>\n────────────────────\n▪ کاربر: %s\n▪ کانفیگ: <code>%s</code> | سرور: <b>%s</b>\n▪ حجم اضافه‌شده: <b>+%d GB</b>",
+		s.userLabel(ord.BotID, ord.UserID), html.EscapeString(ord.ClientEmail), html.EscapeString(srv.Name), addGB,
+	))
 	return s.Store.GetOrder(ord.ID)
 }
 
@@ -532,6 +588,10 @@ func (s *Service) AddOrderDays(orderID int64, addDays int) (*db.Order, error) {
 		return nil, err
 	}
 	_ = s.Store.UpdateOrderExpiry(ord.ID, newExp)
+	s.logTopic(ord.BotID, "services", fmt.Sprintf(
+		"📌 <b>افزایش زمان سرویس ثبت شد</b>\n────────────────────\n▪ کاربر: %s\n▪ کانفیگ: <code>%s</code> | سرور: <b>%s</b>\n▪ زمان اضافه‌شده: <b>+%d روز</b>",
+		s.userLabel(ord.BotID, ord.UserID), html.EscapeString(ord.ClientEmail), html.EscapeString(srv.Name), addDays,
+	))
 	return s.Store.GetOrder(ord.ID)
 }
 
@@ -569,6 +629,10 @@ func (s *Service) RevokeOrderSub(orderID int64) (*db.Order, error) {
 		subBase = strings.TrimRight(srv.PanelURL, "/") + "/sub"
 	}
 	_ = s.Store.UpdateOrderSubLink(ord.ID, newSubID, subBase+"/"+newSubID)
+	s.logTopic(ord.BotID, "services", fmt.Sprintf(
+		"📌 <b>جزئیات تغییر لینک اشتراک ثبت شد</b>\n────────────────────\n▪ کاربر: %s\n▪ کانفیگ: <code>%s</code> | سرور: <b>%s</b>\n▪ کد سفارش: <code>%s</code>",
+		s.userLabel(ord.BotID, ord.UserID), html.EscapeString(ord.ClientEmail), html.EscapeString(srv.Name), html.EscapeString(ord.OrderCode),
+	))
 	return s.Store.GetOrder(ord.ID)
 }
 
@@ -592,6 +656,10 @@ func (s *Service) ResetOrderTraffic(orderID int64) (*db.Order, error) {
 	if err := cli.ModifyClientParams(inbIDs, ord.ClientUUID, ord.ClientEmail, "", -1, -1, 0, -1, true, "MBot ResetTraffic"); err != nil {
 		return nil, err
 	}
+	s.logTopic(ord.BotID, "services", fmt.Sprintf(
+		"📌 <b>ریست ترافیک سرویس انجام شد</b>\n────────────────────\n▪ کاربر: %s\n▪ کانفیگ: <code>%s</code> | سرور: <b>%s</b>",
+		s.userLabel(ord.BotID, ord.UserID), html.EscapeString(ord.ClientEmail), html.EscapeString(srv.Name),
+	))
 	return s.Store.GetOrder(ord.ID)
 }
 
@@ -650,6 +718,10 @@ func (s *Service) FulfillOrderOpts(orderID int64, sendNotify bool, customName st
 		created, err := cli.AddClientToInboundsFull(inbIDs, email, totalBytes, dur, ipLim, resetDays, note)
 		if err != nil {
 			_ = s.Store.UpdateOrderDelivery(ord.ID, "failed", email, "", "", "", err.Error(), 0)
+			s.logTopic(ord.BotID, "errors", fmt.Sprintf(
+				"❌ <b>خطا در تحویل سفارش VPN</b>\n────────────────────\n▪ کاربر: %s\n▪ محصول: <b>%s</b> | سرور: <b>%s</b>\n▪ کد سفارش: <code>%s</code>\n▪ خطا: <code>%s</code>",
+				s.userLabel(ord.BotID, ord.UserID), html.EscapeString(prod.Name), html.EscapeString(srv.Name), html.EscapeString(ord.OrderCode), html.EscapeString(err.Error()),
+			))
 			return nil, err
 		}
 		subBase := strings.TrimRight(srv.SubBaseURL, "/")
@@ -660,6 +732,10 @@ func (s *Service) FulfillOrderOpts(orderID int64, sendNotify bool, customName st
 		summary := fmt.Sprintf("Subscription: %s\nUUID: %s\nServer: %s", subURL, created.UUID, srv.Name)
 		_ = s.Store.UpdateOrderDelivery(ord.ID, "active", created.Email, created.UUID, created.SubID, subURL, summary, created.ExpiresAt)
 		updated, _ := s.Store.GetOrder(ord.ID)
+		s.logTopic(ord.BotID, "purchases", fmt.Sprintf(
+			"🛍️ <b>جزئیات ساخت اکانت جدید</b>\n────────────────────\n▪ کاربر: %s\n▪ محصول: <b>%s</b>\n▪ سرور: <b>%s</b> | کانفیگ: <code>%s</code>\n▪ مبلغ: <b>%d تومان</b> | کد: <code>%s</code>",
+			s.userLabel(ord.BotID, ord.UserID), html.EscapeString(prod.Name), html.EscapeString(srv.Name), html.EscapeString(created.Email), ord.AmountIRR, html.EscapeString(ord.OrderCode),
+		))
 		if sendNotify {
 			if s.DeliverVPN != nil {
 				s.DeliverVPN(ord.BotID, ord.ID)
@@ -699,6 +775,10 @@ func (s *Service) FulfillOrderOpts(orderID int64, sendNotify bool, customName st
 		lic, lerr := mlc.CreateLicense(custName, contact, plan)
 		if lerr != nil {
 			_ = s.Store.UpdateOrderDelivery(ord.ID, "failed", "", "", "", "", lerr.Error(), 0)
+			s.logTopic(ord.BotID, "errors", fmt.Sprintf(
+				"❌ <b>خطا در صدور لایسنس MLicense</b>\n────────────────────\n▪ کاربر: %s\n▪ محصول: <b>%s</b> | کد: <code>%s</code>\n▪ خطا: <code>%s</code>",
+				s.userLabel(ord.BotID, ord.UserID), html.EscapeString(prod.Name), html.EscapeString(ord.OrderCode), html.EscapeString(lerr.Error()),
+			))
 			return nil, lerr
 		}
 		sealed, serr := mlc.GetSealedToken(lic.ID)
@@ -708,6 +788,10 @@ func (s *Service) FulfillOrderOpts(orderID int64, sendNotify bool, customName st
 		licIDStr := strconv.FormatInt(lic.ID, 10)
 		_ = s.Store.UpdateOrderDelivery(ord.ID, "active", lic.PlanName, lic.Token, licIDStr, "", sealed, lic.ExpiresAt)
 		updated, _ := s.Store.GetOrder(ord.ID)
+		s.logTopic(ord.BotID, "purchases", fmt.Sprintf(
+			"🛍️ <b>صدور لایسنس MLicense جدید</b>\n────────────────────\n▪ کاربر: %s\n▪ محصول: <b>%s</b> | پلن: <code>%s</code>\n▪ مبلغ: <b>%d تومان</b> | کد: <code>%s</code>",
+			s.userLabel(ord.BotID, ord.UserID), html.EscapeString(prod.Name), html.EscapeString(lic.PlanName), ord.AmountIRR, html.EscapeString(ord.OrderCode),
+		))
 		if sendNotify {
 			expTxt := "دائمی"
 			if lic.ExpiresAt > 0 {
@@ -728,10 +812,18 @@ func (s *Service) FulfillOrderOpts(orderID int64, sendNotify bool, customName st
 		payload, err := s.Store.ClaimOneStockItem(prod.ID, ord.ID, ord.UserID)
 		if err != nil {
 			_ = s.Store.UpdateOrderDelivery(ord.ID, "failed", "", "", "", "", "out of stock", 0)
+			s.logTopic(ord.BotID, "errors", fmt.Sprintf(
+				"❌ <b>خطای اتمام موجودی محصول دیجیتال</b>\n────────────────────\n▪ کاربر: %s\n▪ محصول: <b>%s</b> | کد: <code>%s</code>",
+				s.userLabel(ord.BotID, ord.UserID), html.EscapeString(prod.Name), html.EscapeString(ord.OrderCode),
+			))
 			return nil, err
 		}
 		_ = s.Store.UpdateOrderDelivery(ord.ID, "delivered", "", "", "", "", payload, 0)
 		updated, _ := s.Store.GetOrder(ord.ID)
+		s.logTopic(ord.BotID, "purchases", fmt.Sprintf(
+			"🛍️ <b>تحویل محصول دیجیتال جدید</b>\n────────────────────\n▪ کاربر: %s\n▪ محصول: <b>%s</b>\n▪ مبلغ: <b>%d تومان</b> | کد: <code>%s</code>",
+			s.userLabel(ord.BotID, ord.UserID), html.EscapeString(prod.Name), ord.AmountIRR, html.EscapeString(ord.OrderCode),
+		))
 		if sendNotify {
 			s.notifyUser(ord.BotID, ord.UserID, fmt.Sprintf(
 				"✓ <b>سفارش دیجیتال شما تحویل داده شد</b>\n────────────────────\n▪ کد سفارش: <code>%s</code>\n▪ محصول: <b>%s</b>\n\n<pre>%s</pre>",
@@ -774,8 +866,16 @@ func (s *Service) SettlePayment(payID int64, note string) (*db.Payment, error) {
 				"! <b>پرداخت تایید شد اما تحویل خودکار با خطا مواجه شد</b>\nمبلغ به کیف پول شما برگشت داده شد. خطا: <code>%s</code>",
 				html.EscapeString(ferr.Error()),
 			))
+			s.logTopic(pay.BotID, "errors", fmt.Sprintf(
+				"❌ <b>خطا در تحویل سفارش پس از تایید پرداخت</b>\n────────────────────\n▪ کاربر: %s\n▪ کد پرداخت: <code>%s</code> | مبلغ: <b>%d تومان</b> (به کیف پول برگشت خورد)\n▪ خطا: <code>%s</code>",
+				s.userLabel(pay.BotID, pay.UserID), html.EscapeString(pay.RefCode), pay.AmountIRR, html.EscapeString(ferr.Error()),
+			))
 			return pay, ferr
 		}
+		s.logTopic(pay.BotID, "finance", fmt.Sprintf(
+			"💰 <b>پرداخت سفارش تایید شد</b>\n────────────────────\n▪ کاربر: %s\n▪ مبلغ: <b>%d تومان</b> | روش: <code>%s</code>\n▪ کد پیگیری: <code>%s</code>\n▪ شرح: <i>%s</i>",
+			s.userLabel(pay.BotID, pay.UserID), pay.AmountIRR, html.EscapeString(pay.Method), html.EscapeString(pay.RefCode), html.EscapeString(note),
+		))
 		if pay.AmountIRR > 0 {
 			s.RewardReferrer(pay.BotID, pay.UserID, pay.AmountIRR)
 		}
@@ -787,6 +887,10 @@ func (s *Service) SettlePayment(payID int64, note string) (*db.Payment, error) {
 		s.notifyUser(pay.BotID, pay.UserID, fmt.Sprintf(
 			"✓ <b>کیف پول شما شارژ شد</b>\n────────────────────\n▪ مبلغ: <b>%d تومان</b>\n▪ موجودی فعلی: <b>%d تومان</b>\n▪ کد پیگیری: <code>%s</code>",
 			pay.AmountIRR, newBal, html.EscapeString(pay.RefCode),
+		))
+		s.logTopic(pay.BotID, "finance", fmt.Sprintf(
+			"💰 <b>افزایش اعتبار کیف پول تایید شد</b>\n────────────────────\n▪ کاربر: %s\n▪ مبلغ: <b>+%d تومان</b> | موجودی جدید: <b>%d تومان</b>\n▪ روش: <code>%s</code> | کد: <code>%s</code>\n▪ شرح: <i>%s</i>",
+			s.userLabel(pay.BotID, pay.UserID), pay.AmountIRR, newBal, html.EscapeString(pay.Method), html.EscapeString(pay.RefCode), html.EscapeString(note),
 		))
 	}
 	return pay, nil
@@ -844,6 +948,10 @@ func (s *Service) ExtendOrderLicense(orderID int64, days int) (*db.Order, error)
 		newExp = lic.ExpiresAt
 	}
 	_ = s.Store.UpdateOrderExpiry(ord.ID, newExp)
+	s.logTopic(ord.BotID, "services", fmt.Sprintf(
+		"📌 <b>تمدید لایسنس MLicense ثبت شد</b>\n────────────────────\n▪ کاربر: %s\n▪ سفارش: <code>%s</code> | مدت اضافه‌شده: <b>+%d روز</b>",
+		s.userLabel(ord.BotID, ord.UserID), html.EscapeString(ord.OrderCode), days,
+	))
 	return s.Store.GetOrder(ord.ID)
 }
 
@@ -856,7 +964,14 @@ func (s *Service) ResetOrderLicenseHWID(orderID int64) error {
 	if err != nil || licID <= 0 {
 		return fmt.Errorf("شناسه لایسنس معتبر نیست")
 	}
-	return s.mlClientForBot(ord.BotID).ResetHWID(licID)
+	if err := s.mlClientForBot(ord.BotID).ResetHWID(licID); err != nil {
+		return err
+	}
+	s.logTopic(ord.BotID, "services", fmt.Sprintf(
+		"📌 <b>ریست سخت‌افزار (HWID) لایسنس انجام شد</b>\n────────────────────\n▪ کاربر: %s\n▪ سفارش: <code>%s</code>",
+		s.userLabel(ord.BotID, ord.UserID), html.EscapeString(ord.OrderCode),
+	))
+	return nil
 }
 
 func (s *Service) RotateOrderLicenseToken(orderID int64) (*db.Order, error) {
@@ -878,6 +993,10 @@ func (s *Service) RotateOrderLicenseToken(orderID int64) (*db.Order, error) {
 		sealed = lic.Token
 	}
 	_ = s.Store.UpdateOrderDelivery(ord.ID, "active", ord.ClientEmail, lic.Token, ord.SubID, "", sealed, ord.ExpiresAt)
+	s.logTopic(ord.BotID, "services", fmt.Sprintf(
+		"📌 <b>چرخش توکن لایسنس انجام شد</b>\n────────────────────\n▪ کاربر: %s\n▪ سفارش: <code>%s</code>",
+		s.userLabel(ord.BotID, ord.UserID), html.EscapeString(ord.OrderCode),
+	))
 	return s.Store.GetOrder(ord.ID)
 }
 

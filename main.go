@@ -77,6 +77,7 @@ func main() {
 	botMgr := bot.NewManager(store, fulfiller)
 	fulfiller.Notify = botMgr.SendMessage
 	fulfiller.DeliverVPN = botMgr.DeliverOrderCard
+	fulfiller.LogTopic = botMgr.LogOpsTopic
 	botMgr.StartAll()
 	sched := scheduler.New(store, botMgr)
 	sched.Start()

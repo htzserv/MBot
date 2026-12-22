@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/htzserv/MBot/internal/bot"
 	"github.com/htzserv/MBot/internal/db"
 )
 
@@ -23,6 +24,8 @@ func (s *Server) handleGetOpsGroup(w http.ResponseWriter, r *http.Request) {
 		"topic_support_id":  st.TopicSupportID,
 		"topic_receipts_id": st.TopicReceiptsID,
 		"topic_backup_id":   st.TopicBackupID,
+		"ops_topics":        st.OpsTopics,
+		"topic_defs":        bot.OpsTopicDefs,
 		"ops_group_send_dm": db.BoolVal(st.OpsGroupSendDM, true),
 	})
 }
@@ -64,7 +67,9 @@ func (s *Server) handleSetupOpsGroup(w http.ResponseWriter, r *http.Request) {
 		"topic_support_id":  res.SupportTopicID,
 		"topic_receipts_id": res.ReceiptsTopicID,
 		"topic_backup_id":   res.BackupTopicID,
-		"message":           "گروه چندبخشی و ۳ بخش (پشتیبانی / رسیدها / بکاپ‌ها) با موفقیت متصل شد.",
+		"ops_topics":        res.Topics,
+		"topic_defs":        bot.OpsTopicDefs,
+		"message":           fmt.Sprintf("گروه چندبخشی با موفقیت متصل شد (%d بخش فعال).", len(res.Topics)),
 	})
 }
 
@@ -118,5 +123,5 @@ func (s *Server) handleTestOpsGroup(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadGateway, err.Error())
 		return
 	}
-	writeJSON(w, 200, map[string]any{"ok": true, "message": "پیام تست به هر ۳ بخش گروه ارسال شد."})
+	writeJSON(w, 200, map[string]any{"ok": true, "message": "پیام تست به بخش‌های گروه ارسال شد."})
 }

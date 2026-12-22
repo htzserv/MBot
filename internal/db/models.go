@@ -400,11 +400,12 @@ type Settings struct {
 	AutoBackupMinutes      int   `json:"auto_backup_minutes"`
 	AutoPanelBackupMinutes int   `json:"auto_panel_backup_minutes"`
 	BackupChatID           int64 `json:"backup_chat_id"`
-	OpsGroupChatID    int64 `json:"ops_group_chat_id"`
-	TopicSupportID    int64 `json:"topic_support_id"`
-	TopicReceiptsID   int64 `json:"topic_receipts_id"`
-	TopicBackupID     int64 `json:"topic_backup_id"`
-	OpsGroupSendDM    *bool `json:"ops_group_send_dm"` // ارسال همزمان رونوشت رسید به پی‌وی ادمین‌های مالی
+	OpsGroupChatID    int64            `json:"ops_group_chat_id"`
+	TopicSupportID    int64            `json:"topic_support_id"`
+	TopicReceiptsID   int64            `json:"topic_receipts_id"`
+	TopicBackupID     int64            `json:"topic_backup_id"`
+	OpsTopics         map[string]int64 `json:"ops_topics,omitempty"`
+	OpsGroupSendDM    *bool            `json:"ops_group_send_dm"` // ارسال همزمان رونوشت رسید به پی‌وی ادمین‌های مالی
 	AlertServerHealth bool  `json:"alert_server_health"`
 	AlertExpiry24h    bool  `json:"alert_expiry_24h"`
 
