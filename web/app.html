@@ -529,6 +529,8 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
           <div class="g2">
             <button type="button" class="btn pri" onclick="setOpsSub('users')">+ ساخت یوزر سریع</button>
             <button type="button" class="btn ok" onclick="setOpsSub('fin')">💰 افزایش اعتبار</button>
+            <button type="button" class="btn" onclick="setOpsSub('tut')">📚 آموزش‌ها</button>
+            <button type="button" class="btn" id="ma-qbak-btn" onclick="sendMaBackupTG()">💾 بکاپ تلگرام</button>
             <button type="button" class="btn" onclick="goTab('btns')">🎨 ویرایش دکمه‌ها</button>
             <button type="button" class="btn" onclick="goTab('cfg')">🔧 ساخت کانفیگ</button>
           </div>
@@ -602,6 +604,7 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
           </div>
           <div style="font-size:11px;color:var(--mut);margin-bottom:8px;line-height:1.6;">آیدی سوپرگروهی که Topics آن روشن و ربات در آن ادمین است را وارد کنید (یا داخل گروه <code>/setup_group</code> بزنید):</div>
           <div class="fld" style="margin-bottom:8px;"><input id="ma-og-id" class="inp mono" placeholder="-1001234567890"></div>
+          <label class="chk" style="margin-bottom:8px;"><span>ارسال رونوشت رسید به پی‌وی ادمین مالی</span><input type="checkbox" id="ma-og-dm" checked></label>
           <div id="ma-og-meta" style="font-size:11px;color:var(--mut);margin-bottom:8px;">—</div>
           <div class="g2">
             <button type="button" class="btn pri sm" onclick="setupMaOpsGroup()">ساخت خودکار ۳ بخش</button>
@@ -1109,6 +1112,7 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
           <option value="vpn_3xui">سرویس VPN خودکار</option>
           <option value="digital_stock">کالای دیجیتال (انبار)</option>
           <option value="manual_service">سفارش دستی</option>
+          <option value="mlicense">لایسنس MLicense</option>
         </select>
       </div>
       <div class="fld"><label>دسته‌بندی</label><select id="ps-cat" class="sel"></select></div>
@@ -1606,14 +1610,31 @@ async function loadMaOpsGroup() {
   const r = await api('/api/ops-group');
   if (!r || !r.ok) return;
   $('ma-og-id').value = r.ops_group_chat_id ? String(r.ops_group_chat_id) : '';
+  if ($('ma-og-dm')) $('ma-og-dm').checked = r.ops_group_send_dm !== false;
   $('ma-og-meta').textContent = r.ops_group_chat_id ? `💬 #${r.topic_support_id || 0} · 🧾 #${r.topic_receipts_id || 0} · 💾 #${r.topic_backup_id || 0}` : 'هنوز متصل نشده است';
 }
 async function setupMaOpsGroup() {
   const cid = parseInt(($('ma-og-id')?.value || '0').trim(), 10) || 0;
   toast('در حال ساخت ۳ بخش...');
-  const r = await api('/api/ops-group/setup', 'POST', { chat_id: cid, force_recreate: false });
+  const r = await api('/api/ops-group/setup', 'POST', {
+    chat_id: cid,
+    force_recreate: false,
+    ops_group_send_dm: $('ma-og-dm') ? $('ma-og-dm').checked : true
+  });
   toast(r.ok ? 'گروه و ۳ بخش متصل شد ✓' : (r.error || 'خطا'), r.ok ? 'ok' : 'err');
   loadMaOpsGroup();
+}
+async function sendMaBackupTG() {
+  const btn = $('ma-qbak-btn');
+  if (btn) btn.disabled = true;
+  toast('در حال ارسال بکاپ کامل به تلگرام...');
+  try {
+    const ep = IS_SUPER ? '/api/backup/telegram' : '/api/backup/bot/telegram';
+    const r = await api(ep, 'POST', {});
+    toast(r.ok ? (r.message || 'بکاپ به تلگرام ارسال شد ✓') : (r.error || 'خطا در ارسال بکاپ'), r.ok ? 'ok' : 'err');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
 }
 async function testMaOpsGroup() {
   const r = await api('/api/ops-group/test', 'POST', {});
@@ -1930,7 +1951,7 @@ function renderCategories() {
 function renderProducts() {
   renderCategories();
   const box = $('pr-prods-list');
-  const kindLbl = { vpn_3xui: 'VPN', digital_stock: 'کالای دیجیتال', manual_service: 'سفارش دستی' };
+  const kindLbl = { vpn_3xui: 'VPN', digital_stock: 'کالای دیجیتال', manual_service: 'سفارش دستی', mlicense: 'لایسنس' };
   const list = PRODUCTS.filter(p => {
     if (APP_PROD_FILTER === 'all') return true;
     if (APP_PROD_FILTER === 'vpn_3xui') return p.kind === 'vpn_3xui';
@@ -2049,6 +2070,7 @@ async function saveProdSheet() {
     price_usd: $('ps-usd').value.trim() || '0',
     custom_emoji_id: $('ps-cemo').value.trim(),
     description: $('ps-desc').value.trim(),
+    mlicense_plan_json: old ? (old.mlicense_plan_json || '') : '',
     enabled: $('ps-en').checked,
     sort_order: old ? (old.sort_order || 0) : 0
   };
@@ -2304,6 +2326,7 @@ async function loadBootstrap(showMsg) {
   STATS = r.stats || {};
   ORDERS = r.recent_orders || [];
   WAIT_PAYS = r.waiting_payments || [];
+  MA_TUTS = r.tutorials || [];
   BOT_ONLINE = !!r.bot_online;
   BOT_UNAME = r.bot_username || '';
   BOT_ERR = r.bot_error || '';
@@ -2390,7 +2413,7 @@ async function boot() {
 }
 function replayMBLogo(svg) {
   if (!svg) return;
-  svg.querySelectorAll('.mb-pen-stroke').forEach(p => {
+  svg.querySelectorAll('.mb-rib-draw, .mb-pen-stroke').forEach(p => {
     p.style.animation = 'none';
     void p.getBoundingClientRect();
     p.style.animation = '';

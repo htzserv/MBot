@@ -7348,6 +7348,8 @@ function defaultAdminBotBtnsList() {
     { id: 'ab_create',   label: 'ساخت یوزر سریع',               icon: '➕', custom_emoji_id: '', action: 'ab_create',   color: 'success', full_width: false, enabled: true, admin_only: false, payload: '' },
     { id: 'ab_clone',    label: 'ساخت / کلون از لینک',          icon: '🔗', custom_emoji_id: '', action: 'ab_clone',    color: 'primary', full_width: false, enabled: true, admin_only: false, payload: '' },
     { id: 'ab_list',     label: 'همه کاربران پنل 3X-UI',        icon: '📋', custom_emoji_id: '', action: 'ab_list',     color: '',        full_width: false, enabled: true, admin_only: false, payload: '' },
+    { id: 'ab_tutorials',label: 'مدیریت آموزش‌ها',              icon: '📚', custom_emoji_id: '', action: 'ab_tutorials',color: 'primary', full_width: false, enabled: true, admin_only: false, payload: '' },
+    { id: 'ab_credit',   label: 'افزایش اعتبار مشتریان',        icon: '💰', custom_emoji_id: '', action: 'ab_credit',   color: 'success', full_width: false, enabled: true, admin_only: false, payload: '' },
     { id: 'ab_payments', label: 'تراکنش‌ها و فیش‌ها',           icon: '💳', custom_emoji_id: '', action: 'ab_payments', color: '',        full_width: false, enabled: true, admin_only: false, payload: '' },
     { id: 'ab_mystats',  label: 'عملکرد ۷ روزه من',             icon: '📈', custom_emoji_id: '', action: 'ab_mystats',  color: '',        full_width: false, enabled: true, admin_only: false, payload: '' },
     { id: 'ab_stats',    label: 'وضعیت سرورها',                 icon: '📊', custom_emoji_id: '', action: 'ab_stats',    color: '',        full_width: false, enabled: true, admin_only: false, payload: '' },
@@ -7363,6 +7365,8 @@ const AB_ACTIONS = [
   ['ab_create',   'ساخت یوزر سریع'],
   ['ab_clone',    'ساخت / کلون از لینک'],
   ['ab_list',     'لیست همه کاربران 3X-UI'],
+  ['ab_tutorials','مدیریت آموزش‌ها'],
+  ['ab_credit',   'افزایش اعتبار مشتریان'],
   ['ab_payments', 'تراکنش‌ها و تایید فیش'],
   ['ab_mystats',  'عملکرد ۷ روزه فروشنده'],
   ['ab_stats',    'وضعیت زنده سرورها و نودها'],
@@ -7373,7 +7377,7 @@ const AB_ACTIONS = [
   ['custom_url',  'دکمه لینک خارجی (URL)']
 ];
 
-const AB_QUICK_ICONS = ['🔍','➕','🔗','📋','💳','📈','📊','💾','🌐','⚙️','🛡','⚡','👤','📦','🔔','✨'];
+const AB_QUICK_ICONS = ['🔍','➕','🔗','📋','📚','💰','💳','📈','📊','💾','🌐','⚙️','🛡','⚡','👤','📦','🔔','✨'];
 
 function initAdminBotBtnControls() {
   const sel = $('abi-action');
@@ -7538,7 +7542,7 @@ function updateClientCreatePreview() {
 
 function replayMBLogo(svg) {
   if (!svg) return;
-  svg.querySelectorAll('.mb-pen-stroke').forEach(p => {
+  svg.querySelectorAll('.mb-rib-draw, .mb-pen-stroke').forEach(p => {
     p.style.animation = 'none';
     void p.getBoundingClientRect();
     p.style.animation = '';
