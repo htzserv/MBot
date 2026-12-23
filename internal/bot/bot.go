@@ -3567,6 +3567,7 @@ func (b *Bot) buyWithWallet(token string, u *db.User, msgID, pid int64, customNa
 		_ = b.store.ConsumeCoupon(ac.CouponID, u.ID, oid)
 		b.setCoupon(u.ID, nil)
 	}
+	st := b.settings()
 	b.render(token, u.ID, msgID, b.bt(st, u, "order_creating"), nil)
 	delivered, ferr := b.fulfiller.FulfillOrderOpts(oid, false, customName)
 	if ferr != nil {
