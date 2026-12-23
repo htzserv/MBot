@@ -299,6 +299,10 @@ func (b *Bot) setAdminChatMiniAppButton(token string, chatID int64, miniURL stri
 }
 
 func (b *Bot) showAdminBotHome(token string, u *db.User, msgID int64, op *db.AdminBotOperator, st db.Settings) {
+	b.showAdminBotHomeOpts(token, u, msgID, op, st, false)
+}
+
+func (b *Bot) showAdminBotHomeOpts(token string, u *db.User, msgID int64, op *db.AdminBotOperator, st db.Settings, isWelcome bool) {
 	b.setCustomerView(u.ID, false)
 	b.setAdminWiz(u.ID, nil)
 	b.setState(u.ID, nil)
@@ -306,12 +310,18 @@ func (b *Bot) showAdminBotHome(token string, u *db.User, msgID int64, op *db.Adm
 	colOn := db.BoolVal(st.ColoredButtons, true)
 	en := b.isEn(u)
 	ds := b.store.GetDashboardStats(b.botID)
-	tpl := strings.TrimSpace(st.AdminBotWelcome)
-	if en || tpl == "" {
-		if en {
+	var tpl string
+	if en {
+		if isWelcome {
 			tpl = "<b>⚙️ {brand} — Admin Control Bot</b>\n────────────────────\n▪ Admin: <b>{name}</b>\n▪ Choose an action from your management menu:"
 		} else {
-			tpl = "<b>⚙️ ربات مدیریت {brand}</b>\n────────────────────\n▪ ادمین: <b>{name}</b>\n▪ بخش مورد نظر را از منوی مدیریت انتخاب کنید:"
+			tpl = "<b>⚙️ {brand} — Admin Menu</b>\n────────────────────\n▪ Admin: <b>{name}</b>"
+		}
+	} else {
+		if isWelcome {
+			tpl = db.ResolveBotText(st, "admin_welcome")
+		} else {
+			tpl = db.ResolveBotText(st, "admin_main_menu")
 		}
 	}
 	hdr := b.expandVars(tpl, u, st)

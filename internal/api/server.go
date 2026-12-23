@@ -151,6 +151,11 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/tutorials/{id}/toggle", s.authBotAdmin(s.handleToggleTutorial))
 	mux.HandleFunc("DELETE /api/tutorials/{id}", s.authBotAdmin(s.handleDeleteTutorial))
 
+	// Bot Texts CMS (Categorized Editable Texts for Panel & Mini App)
+	mux.HandleFunc("GET /api/texts", s.auth(s.handleListBotTexts))
+	mux.HandleFunc("POST /api/texts", s.authBotAdmin(s.handleSaveBotText))
+	mux.HandleFunc("POST /api/texts/reset", s.authBotAdmin(s.handleResetBotTexts))
+
 	// Bot Operations, Welcome Photo & Branded QR Background (scoped to active bot)
 	mux.HandleFunc("POST /api/bot/test", s.auth(s.handleBotTest))
 	mux.HandleFunc("POST /api/bot/broadcast", s.authBotAdmin(s.handleBotBroadcast))

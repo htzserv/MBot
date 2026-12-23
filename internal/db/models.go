@@ -373,11 +373,13 @@ type Settings struct {
 	ShowShop         *bool          `json:"show_shop"`
 	ShowOrders       *bool          `json:"show_orders"`
 	ShowWallet       *bool          `json:"show_wallet"`
-	ShowSupport      *bool          `json:"show_support"`
-	ShowHelp         *bool          `json:"show_help"`
-	ShowCoupons      *bool          `json:"show_coupons"`
-	CustomButtons    []CustomButton `json:"custom_buttons"`
-	MenuButtons      []MenuButton   `json:"menu_buttons"`
+	ShowSupport      *bool             `json:"show_support"`
+	ShowHelp         *bool             `json:"show_help"`
+	ShowCoupons      *bool             `json:"show_coupons"`
+	ShowLang         *bool             `json:"show_lang"`
+	BotTexts         map[string]string `json:"bot_texts,omitempty"`
+	CustomButtons    []CustomButton    `json:"custom_buttons"`
+	MenuButtons      []MenuButton      `json:"menu_buttons"`
 
 	// Force-Join Channel
 	ForceJoinEnabled bool   `json:"force_join_enabled"`
@@ -606,6 +608,27 @@ type AdminOperatorReport struct {
 	Daily           []AdminDailyStat `json:"daily"`
 	Activities      []AdminActivity  `json:"activities"`
 	Orders          []Order          `json:"orders"`
+}
+
+type ServiceBindToken struct {
+	ID               int64  `json:"id"`
+	BotID            int64  `json:"bot_id"`
+	Token            string `json:"token"`
+	OrderID          int64  `json:"order_id"`
+	ServerID         int64  `json:"server_id"`
+	ClientEmail      string `json:"client_email"`
+	ClientUUID       string `json:"client_uuid"`
+	SubID            string `json:"sub_id"`
+	SubURL           string `json:"sub_url"`
+	ExpiresAtService int64  `json:"expires_at_service"`
+	ProductName      string `json:"product_name"`
+	CreatedByTGID    int64  `json:"created_by_tg_id"`
+	CreatedByAdminID int64  `json:"created_by_admin_id"`
+	ClaimedByTGID    int64  `json:"claimed_by_tg_id"`
+	ClaimedOrderID   int64  `json:"claimed_order_id"`
+	ClaimedAt        int64  `json:"claimed_at"`
+	TokenExpiresAt   int64  `json:"token_expires_at"`
+	CreatedAt        int64  `json:"created_at"`
 }
 
 type AuditLog struct {

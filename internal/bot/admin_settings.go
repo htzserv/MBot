@@ -155,6 +155,10 @@ func (b *Bot) handleAdminSettingsCallback(token string, u *db.User, msgID int64,
 		st.AdminBotAutoOpen = db.BoolPtr(!db.BoolVal(st.AdminBotAutoOpen, true))
 		_ = b.saveBotSettingsAndRefresh(st)
 		b.showAdminBehavMenu(token, uid, msgID, st)
+	case data == "ab:set:bh:lang":
+		st.ShowLang = db.BoolPtr(!db.BoolVal(st.ShowLang, false))
+		_ = b.saveBotSettingsAndRefresh(st)
+		b.showAdminBehavMenu(token, uid, msgID, st)
 
 	// ── Config Creation (Admin & Client) ──
 	case data == "ab:set:cfg:admin":
@@ -422,7 +426,7 @@ func (b *Bot) execAdminBtnAction(token string, uid, msgID int64, scope string, i
 	case "action":
 		acts := []string{"ab_miniapp", "ab_search", "ab_create", "ab_clone", "ab_list", "ab_tutorials", "ab_credit", "ab_payments", "ab_mystats", "ab_stats", "ab_settings", "ab_backup", "ab_lang", "custom_text", "custom_url"}
 		if scope == "client" {
-			acts = []string{"shop", "orders", "wallet", "profile", "topup_card", "custom_plan", "trial", "quick_app", "help", "invite", "referral", "wheel", "gift_redeem", "coupons", "welcome", "rules", "support", "custom_text", "custom_url"}
+			acts = []string{"shop", "orders", "wallet", "profile", "topup_card", "custom_plan", "trial", "quick_app", "help", "invite", "referral", "wheel", "gift_redeem", "coupons", "welcome", "rules", "support", "lang", "custom_text", "custom_url"}
 		}
 		btns[idx].Action = cycleStr(btns[idx].Action, acts)
 		st = b.saveBtnsByScope(scope, btns, st)
@@ -479,13 +483,14 @@ func (b *Bot) showAdminBehavMenu(token string, uid, msgID int64, st db.Settings)
 		fmt.Sprintf("▪ حالت تعمیرات: <b>%s</b> | خودکار ادمین: <b>%s</b>", boolBadge(st.MaintenanceMode), boolBadge(db.BoolVal(st.AdminBotAutoOpen, true))),
 		fmt.Sprintf("▪ عضویت اجباری: <b>%s</b> (<code>%s</code>)", boolBadge(st.ForceJoinEnabled), esc(st.ForceJoinChannel)),
 		fmt.Sprintf("▪ اکانت تست: <b>%s</b> | رفرال: <b>%s</b> | گردونه: <b>%s</b>", boolBadge(st.TrialEnabled), boolBadge(st.ReferralEnabled), boolBadge(st.WheelEnabled)),
-		fmt.Sprintf("▪ افزودن سریع به اپ: <b>%s</b> | قوانین اجباری: <b>%s</b>", boolBadge(db.BoolVal(st.QuickAppEnabled, true)), boolBadge(st.RulesEnabled)),
+		fmt.Sprintf("▪ افزودن سریع به اپ: <b>%s</b> | قوانین اجباری: <b>%s</b> | دکمه زبان: <b>%s</b>", boolBadge(db.BoolVal(st.QuickAppEnabled, true)), boolBadge(st.RulesEnabled), boolBadge(db.BoolVal(st.ShowLang, false))),
 	}
 	kb := [][]map[string]string{
 		{btn("🛠 تعمیرات: "+boolBadge(st.MaintenanceMode), "ab:set:bh:maint"), btn("⚡ خودکار ادمین: "+boolBadge(db.BoolVal(st.AdminBotAutoOpen, true)), "ab:set:bh:abauto")},
 		{btn("📢 عضویت اجباری: "+boolBadge(st.ForceJoinEnabled), "ab:set:bh:fj"), btn("⚡ اکانت تست: "+boolBadge(st.TrialEnabled), "ab:set:bh:trial")},
 		{btn("👥 رفرال: "+boolBadge(st.ReferralEnabled), "ab:set:bh:ref"), btn("🎡 گردونه: "+boolBadge(st.WheelEnabled), "ab:set:bh:wheel")},
 		{btn("📲 افزودن به اپ: "+boolBadge(db.BoolVal(st.QuickAppEnabled, true)), "ab:set:bh:qa"), btn("📜 قوانین: "+boolBadge(st.RulesEnabled), "ab:set:bh:rules")},
+		{btn("🌐 دکمه تغییر زبان: "+boolBadge(db.BoolVal(st.ShowLang, false)), "ab:set:bh:lang")},
 		{btn("✏️ خوش‌آمد کلاینت", "ab:set:edit:welcome"), btn("✏️ خوش‌آمد ادمین", "ab:set:edit:ab_welcome")},
 		{btn("📉 متن اطلاعات کاربر", "ab:set:edit:profile_text"), btn("✏️ کانال عضویت اجباری", "ab:set:edit:fj_chan")},
 		{btn("✏️ آدرس مینی‌اپ HTTPS", "ab:set:edit:miniapp_url"), btn("✏️ متن راهنما", "ab:set:edit:help")},

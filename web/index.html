@@ -1060,7 +1060,7 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
     <!-- 2. تنظیمات ربات‌ها (اتصال + زیرشاخه ربات ادمین + زیرشاخه ربات کلاینت) -->
     <div class="rail-grp open" data-grp="bots">
       <button type="button" class="rail-h-btn" onclick="toggleRailGroup('bots')">
-        <span class="rail-h-l"><span>تنظیمات ربات‌ها</span><span class="rail-h-cnt">10</span></span>
+        <span class="rail-h-l"><span>تنظیمات ربات‌ها</span><span class="rail-h-cnt">11</span></span>
         <svg class="rail-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
       </button>
       <div class="rail-items"><div class="rail-items-in">
@@ -1109,6 +1109,10 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
             <button class="nav-btn" data-t="set:bot_profile" onclick="goSettingsTab('bot_profile')">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/><path d="M18 4l2 2-2 2"/></svg>
               <span>پروفایل و محتوا</span>
+            </button>
+            <button class="nav-btn" data-t="set:texts" onclick="goSettingsTab('texts')">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+              <span>تکست‌ها</span>
             </button>
             <button class="nav-btn" data-t="set:provisioning" onclick="goSettingsTab('provisioning')">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
@@ -2441,6 +2445,35 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
           </div>
         </div>
 
+        <!-- 5.3B2 Categorized Bot Texts CMS (Dedicated Page + Edit Modal) -->
+        <div id="st-pane-texts" class="st-pane">
+          <div class="page-wrap">
+            <div class="card" style="margin-bottom:14px;">
+              <div class="card-h">
+                <div>
+                  <div class="card-t">مدیریت تکست‌ها و پیام‌های ربات</div>
+                  <div style="font-size:11.5px;color:var(--mut);margin-top:2px;">تمام متن‌های ربات به تفکیک دسته‌بندی — روی هر مورد بزنید تا در مدال ویرایش شود.</div>
+                </div>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <span class="pill ok mono" id="txt-summary">0 / 0 ویرایش‌شده</span>
+                  <button type="button" class="btn bad sm" id="txt-reset-cat-btn" onclick="resetBotTextsCategory()">بازنشانی این دسته</button>
+                </div>
+              </div>
+              <div class="card-b">
+                <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px;">
+                  <input id="txt-search" class="inp" style="flex:1;min-width:220px;" placeholder="جستجو در عنوان، کلید یا متن پیام..." oninput="renderBotTextsList()">
+                  <label class="chk" style="margin:0;white-space:nowrap;">
+                    <span>فقط ویرایش‌شده‌ها</span>
+                    <input type="checkbox" id="txt-only-custom" onchange="renderBotTextsList()">
+                  </label>
+                </div>
+                <div id="txt-cats-bar" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+              </div>
+            </div>
+            <div id="txt-list"></div>
+          </div>
+        </div>
+
         <!-- 5.3C Bot Rules (Dedicated Page) -->
         <div id="st-pane-rules" class="st-pane">
           <div class="page-narrow">
@@ -2634,7 +2667,7 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
 
                   <div class="perm-grid" style="margin-top:8px;">
                     <label class="chk" style="margin:0;"><span>دکمه فعال باشد</span><input type="checkbox" id="mbi-en" onchange="updateSelectedBtn('enabled', this.checked)"></label>
-                    <label class="chk" style="margin:0;"><span>نمایش دکمه تغییر زبان در ربات کلاینت</span><input type="checkbox" id="st-show-lang" checked onchange="renderBotPreview()"></label>
+                    <label class="chk" style="margin:0;"><span>نمایش دکمه تغییر زبان در ربات کلاینت</span><input type="checkbox" id="st-show-lang" onchange="renderBotPreview()"></label>
                     <label class="chk" style="margin:0;"><span>تمام‌عرض (یک سطر کامل)</span><input type="checkbox" id="mbi-fw" onchange="updateSelectedBtn('full_width', this.checked)"></label>
                   </div>
 
@@ -3924,6 +3957,53 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
   </div>
 </div>
 
+<!-- Bot Text Edit Modal -->
+<div class="veil" id="text-edit-veil" onclick="if(event.target===this)closeTextModal()">
+  <div class="modal" style="width:min(680px,100%);">
+    <div class="modal-h">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <b id="txm-title">ویرایش متن ربات</b>
+        <span class="pill" id="txm-cat">دسته</span>
+      </div>
+      <button type="button" class="btn ic sm" onclick="closeTextModal()">×</button>
+    </div>
+    <div class="modal-b">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+        <div id="txm-desc" style="font-size:12px;color:var(--tx2);"></div>
+        <span class="pill mono" id="txm-key" style="font-size:10.5px;"></span>
+      </div>
+      <div id="txm-vars-wrap" style="margin-bottom:8px;">
+        <div style="font-size:11px;color:var(--mut);margin-bottom:4px;">متغیرهای قابل استفاده (برای درج کلیک کنید):</div>
+        <div id="txm-vars" style="display:flex;gap:5px;flex-wrap:wrap;"></div>
+      </div>
+      <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px;">
+        <button type="button" class="btn sm" onclick="wrapTextModalTag('b')"><b>B</b></button>
+        <button type="button" class="btn sm" onclick="wrapTextModalTag('i')"><i>I</i></button>
+        <button type="button" class="btn sm mono" onclick="wrapTextModalTag('code')">&lt;code&gt;</button>
+        <button type="button" class="btn sm" onclick="wrapTextModalTag('blockquote')">نقل‌قول</button>
+      </div>
+      <div class="field">
+        <textarea id="txm-val" class="ta" style="min-height:170px;" oninput="updateTextModalPreview()"></textarea>
+        <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--mut);margin-top:4px;">
+          <span id="txm-status-hint"></span>
+          <span id="txm-cnt" class="mono">0 کاراکتر</span>
+        </div>
+      </div>
+      <div style="background:var(--sf2);border:1px solid var(--bd);border-radius:12px;padding:12px;">
+        <div style="font-size:11px;color:var(--mut);margin-bottom:6px;font-weight:700;">پیش‌نمایش تقریبی در تلگرام</div>
+        <div id="txm-preview" style="font-size:12.5px;line-height:1.75;white-space:pre-wrap;word-break:break-word;"></div>
+      </div>
+    </div>
+    <div class="modal-f">
+      <button type="button" class="btn bad sm" onclick="resetTextModal()">بازگشت به پیش‌فرض</button>
+      <div style="display:flex;gap:8px;">
+        <button type="button" class="btn" onclick="closeTextModal()">انصراف</button>
+        <button type="button" class="btn pri" id="txm-save-btn" onclick="saveTextModal()">ذخیره متن</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- Digital Stock Manager Modal -->
 <div class="veil" id="stock-veil">
   <div class="modal">
@@ -4381,6 +4461,7 @@ function goSettingsTab(sub) {
     admin_bot: 'ربات ادمین (مدیریت تلگرامی فروشگاه)',
     broadcast: 'پیام همگانی (Broadcast)',
     bot_profile: 'پروفایل کامل ربات (نام، بیو، توضیحات و دستورات)',
+    texts: 'مدیریت تکست‌ها و پیام‌های ربات',
     welcome: 'خوش‌آمدگویی و بنر (/start)',
     tutorial: 'آموزش اتصال (اندروید / آیفون / ویندوز / مک)',
     rules: 'قوانین و شرایط استفاده',
@@ -4417,6 +4498,7 @@ function goSettingsTab(sub) {
   if (sub === 'presets' || sub === 'groups') loadPresetsAndGroups();
   if (sub === 'bots') loadBotsList();
   if (sub === 'bot_profile') { renderBotCommandsEditor(); renderBotProfilePreview(); pullBotProfileFromTG(true); }
+  if (sub === 'texts') { loadBotTexts(); }
   if (sub === 'backup' && $('bak-bot-lbl')) $('bak-bot-lbl').textContent = 'Bot #' + ACTIVE_BOT_ID;
   if (sub === 'qr_studio') setTimeout(refreshQRPreview, 150);
   if (sub === 'msg_style') setTimeout(() => renderMsgStylePreview(false), 80);
@@ -4914,6 +4996,7 @@ async function loadSettings() {
   if ($('st-menu-layout')) $('st-menu-layout').value = s.menu_layout || 'hero3';
   if ($('st-in-ph')) $('st-in-ph').value = s.input_placeholder || '';
   if ($('st-btn-color-en')) $('st-btn-color-en').checked = s.colored_buttons !== false;
+  if ($('st-show-lang')) $('st-show-lang').checked = !!s.show_lang;
   if ($('st-wp-en')) $('st-wp-en').checked = !!s.welcome_photo_enabled;
   if ($('st-first-welcome')) $('st-first-welcome').value = s.first_welcome_text || '';
   if ($('st-footer')) $('st-footer').value = s.message_footer || '';
@@ -5072,6 +5155,7 @@ async function saveSettings() {
     menu_layout: $('st-menu-layout')?.value || 'hero3',
     input_placeholder: $('st-in-ph')?.value.trim() || '',
     colored_buttons: $('st-btn-color-en') ? $('st-btn-color-en').checked : true,
+    show_lang: !!$('st-show-lang')?.checked,
     welcome_photo_enabled: !!$('st-wp-en')?.checked,
     first_welcome_text: $('st-first-welcome')?.value || '',
     message_footer: $('st-footer')?.value.trim() || '',
@@ -5607,6 +5691,8 @@ const BOT_OPERATORS = [
   { k: 'help',        t: 'آموزش و راهنمای اتصال',        d: 'منوی آموزش اتصال برای اندروید، آیفون، ویندوز و مک‌او‌اس را نمایش می‌دهد.' },
   { k: 'rules',       t: 'قوانین و شرایط استفاده',       d: 'متن قوانین و شرایط استفاده تنظیم‌شده در بخش «قوانین ربات» را به کاربر نشان می‌دهد.' },
   { k: 'custom_text', t: 'نمایش متن دلخواه (HTML)',      d: 'هر متن یا تعرفه دلخواهی که زیر این گزینه بنویسید (با متغیرهای {brand}، {name}، {balance}، {id}) نمایش داده می‌شود.' },
+  { k: 'rules',       t: 'قوانین ربات',                 d: 'متن قوانین و شرایط استفاده را نمایش می‌دهد.' },
+  { k: 'lang',        t: 'انتخاب زبان (FA/EN)',         d: 'منوی انتخاب زبان فارسی یا انگلیسی را به کاربر نمایش می‌دهد.' },
   { k: 'custom_url',  t: 'باز کردن لینک خارجی (URL)',    d: 'کاربر را به یک لینک دلخواه مثل کانال تلگرام، وب‌سایت یا وب‌اپ هدایت می‌کند.' }
 ];
 const QUICK_ICONS = ['🛒','📦','💳','📉','🧾','⚡','🎁','🎡','🏷️','💬','📘','📜','🔗','⚙️','💎','🚀','🛡️','🔥','⭐','👤','📊','🎯'];
@@ -5801,7 +5887,9 @@ function renderBotPreview() {
       b.full_width ? 'full-row' : ''
     ].filter(Boolean).join(' ');
     return `<div class="${cls}" onclick="selectMenuButton(${i})">${esc(disp)}</div>`;
-  }).join('');
+  }).join('') + (($('st-show-lang')?.checked && !(MENU_BTNS || []).some(b => b.action === 'lang' && b.enabled !== false))
+    ? `<div class="tg-sim-btn mb-btn-chip full-row">🌐 تغییر زبان / Language</div>`
+    : '');
 
   const kbInl = $('pv-kb-inline');
   const kbRep = $('pv-kb');
@@ -6609,6 +6697,7 @@ const CMDK_ITEMS = [
   { t: 'کدهای تخفیف', g: 'مالی', fn: () => goTab('coupons') },
   { t: 'اتصال و توکن ربات', g: 'ربات', fn: () => goSettingsTab('bot') },
   { t: 'پروفایل کامل ربات (نام، بیو، توضیحات، آواتار)', g: 'ربات', fn: () => goSettingsTab('bot_profile') },
+  { t: 'تکست‌ها و پیام‌های ربات (مدال ویرایش)', g: 'ربات', fn: () => goSettingsTab('texts') },
   { t: 'ربات ادمین (مدیریت تلگرامی)', g: 'ربات', fn: () => goSettingsTab('admin_bot') },
   { t: 'کیبورد، دکمه‌ها و رنگ ربات', g: 'ربات', fn: () => goSettingsTab('keyboard') },
   { t: 'شکل، قاب و انیمیشن پیام‌های ربات', g: 'ربات', fn: () => goSettingsTab('msg_style') },
@@ -8017,6 +8106,234 @@ async function editProductEmoji(id, curEmo) {
   if (!r.ok) return toast(r.error || 'خطا در ذخیره ایموجی', 'bad');
   toast('ایموجی پریمیوم محصول ذخیره شد ✓', 'ok');
   loadCatalog();
+}
+
+/* ── Categorized Bot Texts CMS & Edit Modal ── */
+let BOT_TEXTS_CATS = [];
+let BOT_TEXTS_ITEMS = [];
+let BOT_TEXTS_CUR_CAT = 'all';
+let BOT_TEXTS_EDIT_KEY = '';
+
+async function loadBotTexts() {
+  const r = await api('/api/texts');
+  if (!r.ok) return toast(r.error || 'خطا در دریافت تکست‌های ربات', 'bad');
+  BOT_TEXTS_CATS = Array.isArray(r.categories) ? r.categories : [];
+  BOT_TEXTS_ITEMS = Array.isArray(r.items) ? r.items : [];
+  updateBotTextsSummary(r.customized_count || 0);
+  renderBotTextsCatBar();
+  renderBotTextsList();
+}
+
+function updateBotTextsSummary(customCnt) {
+  const el = $('txt-summary');
+  if (el) el.textContent = `${customCnt} / ${BOT_TEXTS_ITEMS.length} ویرایش‌شده`;
+  const rb = $('txt-reset-cat-btn');
+  if (rb) rb.textContent = BOT_TEXTS_CUR_CAT === 'all' ? 'بازنشانی همه متن‌ها' : 'بازنشانی این دسته';
+}
+
+function selectBotTextCat(catId) {
+  BOT_TEXTS_CUR_CAT = catId || 'all';
+  renderBotTextsCatBar();
+  updateBotTextsSummary(BOT_TEXTS_ITEMS.filter(x => x.is_custom).length);
+  renderBotTextsList();
+}
+
+function renderBotTextsCatBar() {
+  const bar = $('txt-cats-bar');
+  if (!bar) return;
+  const counts = {};
+  BOT_TEXTS_ITEMS.forEach(it => { counts[it.category] = (counts[it.category] || 0) + 1; });
+  const chips = [
+    `<button type="button" class="btn sm ${BOT_TEXTS_CUR_CAT === 'all' ? 'pri' : ''}" onclick="selectBotTextCat('all')">همه دسته‌ها (${BOT_TEXTS_ITEMS.length})</button>`
+  ];
+  BOT_TEXTS_CATS.forEach(c => {
+    const cnt = counts[c.id] || 0;
+    const act = BOT_TEXTS_CUR_CAT === c.id ? 'pri' : '';
+    chips.push(`<button type="button" class="btn sm ${act}" onclick="selectBotTextCat('${esc(c.id)}')">${esc(c.icon || '')} ${esc(c.title)} (${cnt})</button>`);
+  });
+  bar.innerHTML = chips.join('');
+}
+
+function renderBotTextsList() {
+  const box = $('txt-list');
+  if (!box) return;
+  const q = ($('txt-search')?.value || '').trim().toLowerCase();
+  const onlyCustom = !!$('txt-only-custom')?.checked;
+  const filtered = BOT_TEXTS_ITEMS.filter(it => {
+    if (BOT_TEXTS_CUR_CAT !== 'all' && it.category !== BOT_TEXTS_CUR_CAT) return false;
+    if (onlyCustom && !it.is_custom) return false;
+    if (q) {
+      const hay = `${it.title} ${it.description} ${it.key} ${it.value} ${it.category_title}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+  if (!filtered.length) {
+    box.innerHTML = `<div class="card"><div class="card-b" style="text-align:center;color:var(--mut);padding:32px;">متنی با این فیلتر پیدا نشد.</div></div>`;
+    return;
+  }
+  const byCat = {};
+  filtered.forEach(it => {
+    if (!byCat[it.category]) byCat[it.category] = [];
+    byCat[it.category].push(it);
+  });
+  const orderedCats = BOT_TEXTS_CATS.filter(c => byCat[c.id] && byCat[c.id].length);
+  box.innerHTML = orderedCats.map(c => {
+    const rows = byCat[c.id].map(it => {
+      const prev = String(it.value || '').replace(/\n/g, ' ').slice(0, 120);
+      const badge = it.is_custom
+        ? `<span class="pill ok" style="font-size:10.5px;">ویرایش‌شده</span>`
+        : `<span class="pill" style="font-size:10.5px;">پیش‌فرض</span>`;
+      const emptyNote = (!it.value && it.allow_empty) ? '<i style="color:var(--mut);">(خالی — غیرفعال)</i>' : esc(prev) + (String(it.value || '').length > 120 ? '…' : '');
+      return `
+        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:12px 14px;border-top:1px solid var(--bd);">
+          <div style="min-width:0;flex:1;">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:3px;">
+              <b style="font-size:13px;">${esc(it.title)}</b>
+              ${badge}
+              <span class="mono" style="font-size:10.5px;color:var(--mut);">${esc(it.key)}</span>
+            </div>
+            <div style="font-size:11.5px;color:var(--mut);margin-bottom:5px;">${esc(it.description)}</div>
+            <div style="font-size:12px;color:var(--tx2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:var(--sf2);padding:5px 9px;border-radius:8px;border:1px solid var(--bd);">${emptyNote}</div>
+          </div>
+          <button type="button" class="btn sm pri" style="flex-shrink:0;" onclick="openTextModal('${esc(it.key)}')">✏️ ویرایش</button>
+        </div>`;
+    }).join('');
+    return `
+      <div class="card" style="margin-bottom:14px;overflow:hidden;">
+        <div class="card-h">
+          <div>
+            <div class="card-t">${esc(c.icon || '')} ${esc(c.title)}</div>
+            <div style="font-size:11.5px;color:var(--mut);margin-top:2px;">${esc(c.description || '')}</div>
+          </div>
+          <span class="pill mono">${byCat[c.id].length}</span>
+        </div>
+        <div>${rows}</div>
+      </div>`;
+  }).join('');
+}
+
+function openTextModal(key) {
+  const it = BOT_TEXTS_ITEMS.find(x => x.key === key);
+  if (!it) return;
+  BOT_TEXTS_EDIT_KEY = it.key;
+  $('txm-title').textContent = it.title;
+  $('txm-cat').textContent = it.category_title || it.category;
+  $('txm-desc').textContent = it.description || '';
+  $('txm-key').textContent = it.key;
+  $('txm-val').value = it.value ?? '';
+  $('txm-status-hint').textContent = it.is_custom ? 'این متن سفارشی‌سازی شده است.' : 'در حال نمایش متن پیش‌فرض.';
+  const vars = Array.isArray(it.vars) ? it.vars : [];
+  $('txm-vars-wrap').classList.toggle('hidden', vars.length === 0);
+  $('txm-vars').innerHTML = vars.map(v => `<button type="button" class="btn sm mono" onclick="insertTextModalSnippet('${esc(v)}')">${esc(v)}</button>`).join('');
+  updateTextModalPreview();
+  $('text-edit-veil').classList.add('open');
+  requestAnimationFrame(() => $('txm-val').focus());
+}
+
+function closeTextModal() {
+  $('text-edit-veil').classList.remove('open');
+  BOT_TEXTS_EDIT_KEY = '';
+}
+
+function insertTextModalSnippet(sn) {
+  const ta = $('txm-val');
+  if (!ta) return;
+  const start = ta.selectionStart ?? ta.value.length;
+  const end = ta.selectionEnd ?? ta.value.length;
+  ta.value = ta.value.slice(0, start) + sn + ta.value.slice(end);
+  ta.selectionStart = ta.selectionEnd = start + sn.length;
+  ta.focus();
+  updateTextModalPreview();
+}
+
+function wrapTextModalTag(tag) {
+  const ta = $('txm-val');
+  if (!ta) return;
+  const start = ta.selectionStart ?? ta.value.length;
+  const end = ta.selectionEnd ?? ta.value.length;
+  const sel = ta.value.slice(start, end) || 'متن';
+  const rep = `<${tag}>${sel}</${tag}>`;
+  ta.value = ta.value.slice(0, start) + rep + ta.value.slice(end);
+  ta.selectionStart = start + tag.length + 2;
+  ta.selectionEnd = ta.selectionStart + sel.length;
+  ta.focus();
+  updateTextModalPreview();
+}
+
+function updateTextModalPreview() {
+  const val = $('txm-val')?.value || '';
+  if ($('txm-cnt')) $('txm-cnt').textContent = `${val.length} کاراکتر`;
+  const brand = ($('st-brand')?.value || '').trim() || 'MBot Store';
+  const sample = val
+    .replace(/\{brand\}/g, brand)
+    .replace(/\{name\}/g, 'علی')
+    .replace(/\{username\}/g, '@ali')
+    .replace(/\{id\}/g, '123456789')
+    .replace(/\{balance\}/g, '250,000')
+    .replace(/\{orders\}/g, '3')
+    .replace(/\{referrals\}/g, '5')
+    .replace(/\{active_services\}/g, '2')
+    .replace(/\{group\}/g, 'VIP')
+    .replace(/\{support\}/g, '@support')
+    .replace(/\{service\}/g, 'ali_vip')
+    .replace(/\{status\}/g, 'فعال ●')
+    .replace(/\{server\}/g, 'DE-1')
+    .replace(/\{usage\}/g, '12.4 / 50 GB')
+    .replace(/\{expiry\}/g, '2027-01-20')
+    .replace(/<[^>]+>/g, '');
+  if ($('txm-preview')) $('txm-preview').textContent = sample || '(خالی)';
+}
+
+async function saveTextModal() {
+  if (!BOT_TEXTS_EDIT_KEY) return;
+  const btn = $('txm-save-btn');
+  if (btn) btn.disabled = true;
+  try {
+    const r = await api('/api/texts', 'POST', {
+      key: BOT_TEXTS_EDIT_KEY,
+      value: $('txm-val').value,
+      reset: false
+    });
+    if (!r.ok) return toast(r.error || 'خطا در ذخیره متن', 'bad');
+    BOT_TEXTS_CATS = Array.isArray(r.categories) ? r.categories : BOT_TEXTS_CATS;
+    BOT_TEXTS_ITEMS = Array.isArray(r.items) ? r.items : BOT_TEXTS_ITEMS;
+    updateBotTextsSummary(r.customized_count || 0);
+    renderBotTextsList();
+    closeTextModal();
+    loadSettings();
+    toast('متن با موفقیت ذخیره و در ربات اعمال شد ✓', 'ok');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function resetTextModal() {
+  if (!BOT_TEXTS_EDIT_KEY) return;
+  if (!confirm('این متن به مقدار پیش‌فرض بازنشانی شود؟')) return;
+  const r = await api('/api/texts', 'POST', { key: BOT_TEXTS_EDIT_KEY, reset: true });
+  if (!r.ok) return toast(r.error || 'خطا در بازنشانی', 'bad');
+  BOT_TEXTS_CATS = Array.isArray(r.categories) ? r.categories : BOT_TEXTS_CATS;
+  BOT_TEXTS_ITEMS = Array.isArray(r.items) ? r.items : BOT_TEXTS_ITEMS;
+  updateBotTextsSummary(r.customized_count || 0);
+  renderBotTextsList();
+  closeTextModal();
+  loadSettings();
+  toast('متن به پیش‌فرض بازنشانی شد', 'ok');
+}
+
+async function resetBotTextsCategory() {
+  const cat = BOT_TEXTS_CUR_CAT === 'all' ? '' : BOT_TEXTS_CUR_CAT;
+  const label = cat ? (BOT_TEXTS_CATS.find(c => c.id === cat)?.title || cat) : 'همه دسته‌ها';
+  if (!confirm(`تمام متن‌های «${label}» به مقدار پیش‌فرض بازنشانی شوند؟`)) return;
+  const r = await api('/api/texts/reset', 'POST', { category: cat });
+  if (!r.ok) return toast(r.error || 'خطا در بازنشانی دسته‌ای', 'bad');
+  BOT_TEXTS_CATS = Array.isArray(r.categories) ? r.categories : BOT_TEXTS_CATS;
+  BOT_TEXTS_ITEMS = Array.isArray(r.items) ? r.items : BOT_TEXTS_ITEMS;
+  updateBotTextsSummary(r.customized_count || 0);
+  renderBotTextsList();
+  loadSettings();
+  toast(r.message || 'بازنشانی انجام شد', 'ok');
 }
 
 applyUIPrefs();

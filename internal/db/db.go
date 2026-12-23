@@ -473,6 +473,28 @@ func (s *Store) migrate() error {
 			created_at INTEGER NOT NULL,
 			updated_at INTEGER NOT NULL
 		);`,
+		`CREATE TABLE IF NOT EXISTS service_bind_tokens (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			bot_id INTEGER NOT NULL DEFAULT 1,
+			token TEXT NOT NULL UNIQUE,
+			order_id INTEGER NOT NULL DEFAULT 0,
+			server_id INTEGER NOT NULL DEFAULT 0,
+			client_email TEXT NOT NULL DEFAULT '',
+			client_uuid TEXT NOT NULL DEFAULT '',
+			sub_id TEXT NOT NULL DEFAULT '',
+			sub_url TEXT NOT NULL DEFAULT '',
+			expires_at_service INTEGER NOT NULL DEFAULT 0,
+			product_name TEXT NOT NULL DEFAULT '',
+			created_by_tg_id INTEGER NOT NULL DEFAULT 0,
+			created_by_admin_id INTEGER NOT NULL DEFAULT 0,
+			claimed_by_tg_id INTEGER NOT NULL DEFAULT 0,
+			claimed_order_id INTEGER NOT NULL DEFAULT 0,
+			claimed_at INTEGER NOT NULL DEFAULT 0,
+			token_expires_at INTEGER NOT NULL DEFAULT 0,
+			created_at INTEGER NOT NULL
+		);`,
+		`CREATE INDEX IF NOT EXISTS idx_sbt_bot_token ON service_bind_tokens(bot_id, token);`,
+		`CREATE INDEX IF NOT EXISTS idx_sbt_lookup ON service_bind_tokens(bot_id, order_id, server_id, client_email);`,
 	}
 	for _, q := range stmts {
 		if _, err := s.db.Exec(q); err != nil {
@@ -1096,6 +1118,7 @@ func defaultSettings() Settings {
 		ShowSupport:           BoolPtr(true),
 		ShowHelp:              BoolPtr(true),
 		ShowCoupons:           BoolPtr(true),
+		ShowLang:              BoolPtr(false),
 		TrialTrafficMB:        500,
 		TrialHours:            24,
 		TrialMaxPerUsr:        1,
@@ -1289,6 +1312,9 @@ func normalizeSettings(st *Settings) {
 	}
 	if st.ShowCoupons == nil {
 		st.ShowCoupons = BoolPtr(true)
+	}
+	if st.ShowLang == nil {
+		st.ShowLang = BoolPtr(false)
 	}
 	if strings.TrimSpace(st.ProfileText) == "" {
 		st.ProfileText = "📉 <b>اطلاعات حساب شما</b>\n\n🧾 شناسه کاربری: <code>{id}</code>\n💰 موجودی: <b>{balance} تومان</b>\n👥 زیرمجموعه‌ها: <b>{referrals}</b>\n📦 سرویس‌های فعال: <b>{active_services}</b>"
