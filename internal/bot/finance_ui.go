@@ -319,10 +319,30 @@ func (b *Bot) handleActiveSMSMatchCheck(token string, u *db.User, msgID, payID i
 			})
 		return
 	}
+	dedupKey := ""
+	if msg != nil && msg.ID > 0 {
+		dedupKey = fmt.Sprintf("mlid:%d:%d", b.botID, msg.ID)
+		if !b.store.RecordSMSDedup(dedupKey, b.botID, pay.ID) {
+			b.render(token, u.ID, msgID, "✕ این پیامک بانکی قبلاً برای تراکنش دیگری استفاده شده است. در صورت نیاز با پشتیبانی تماس بگیرید.", [][]map[string]string{
+				{btn("‹ منوی اصلی", "mb:home")},
+			})
+			return
+		}
+	}
 	note := fmt.Sprintf("MLicense SMS Bridge #%d (ref:%s)", msg.ID, msg.RefCode)
 	settled, serr := b.fulfiller.SettlePayment(pay.ID, note)
 	if serr != nil {
-		b.render(token, u.ID, msgID, "✓ واریز شناسایی شد ولی تحویل با خطا مواجه شد و مبلغ به کیف پول برگشت خورد.", [][]map[string]string{{btn("◈ کیف پول", "mb:wallet")}})
+		if dedupKey != "" && (settled == nil || settled.Status != "paid") {
+			b.store.DeleteSMSDedup(dedupKey)
+		}
+		if settled != nil && settled.Status == "paid" {
+			b.render(token, u.ID, msgID, "✓ واریز شناسایی شد ولی تحویل با خطا مواجه شد و مبلغ به کیف پول برگشت خورد.", [][]map[string]string{{btn("◈ کیف پول", "mb:wallet")}})
+		} else {
+			b.render(token, u.ID, msgID, "✕ خطای موقت در ثبت شارژ؛ لطفاً چند ثانیه بعد مجدداً «بررسی مجدد» را بزنید.", [][]map[string]string{
+				{btn("↻ بررسی مجدد", fmt.Sprintf("mb:pay:check:%d", pay.ID))},
+				{btn("‹ منوی اصلی", "mb:home")},
+			})
+		}
 		return
 	}
 	b.updateFinanceAdminCopies(token, settled, "⚡ تایید اتوماتیک با پیامک بانکی")

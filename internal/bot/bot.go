@@ -1816,6 +1816,31 @@ func (b *Bot) sendMainMenu(token string, u *db.User, msgID int64, st db.Settings
 	b.sendMainMenuOpts(token, u, msgID, st, isAdmin, false)
 }
 
+func (b *Bot) continueOnboarding(token string, u *db.User, msgID int64, st db.Settings, isAdm bool) {
+	uid := u.ID
+	if !isAdm && !b.checkForceJoin(token, uid, st) {
+		b.sendForceJoinGate(token, uid, msgID, st)
+		return
+	}
+	if !isAdm && st.RulesEnabled && !u.RulesAccepted {
+		b.render(token, uid, msgID, b.bt(st, u, "rules"), [][]map[string]string{{btn(b.btRaw(st, "rules_accept_btn"), "mb:rules:accept")}})
+		return
+	}
+	if !isAdm && db.BoolVal(st.ShowLang, false) && !u.LangChosen {
+		b.sendLanguagePicker(token, uid, msgID)
+		return
+	}
+	if tok := b.popPendingBind(uid); tok != "" {
+		b.completeServiceBind(token, u, msgID, tok, st, isAdm)
+		return
+	}
+	if admOp, ok := b.resolveAdminOperator(uid, st); ok && db.BoolVal(st.AdminBotEnabled, true) {
+		b.showAdminBotHome(token, u, msgID, admOp, st)
+		return
+	}
+	b.sendWelcomeMenu(token, u, msgID, st, isAdm)
+}
+
 func (b *Bot) sendWelcomeMenu(token string, u *db.User, msgID int64, st db.Settings, isAdmin bool) {
 	b.sendMainMenuOpts(token, u, msgID, st, isAdmin, true)
 }
@@ -2071,11 +2096,7 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 				return
 			}
 			u = savedUser
-			if admOp, ok := b.resolveAdminOperator(uid, st); ok && db.BoolVal(st.AdminBotEnabled, true) {
-				b.showAdminBotHome(token, u, msgID, admOp, st)
-				return
-			}
-			b.sendMainMenu(token, u, msgID, st, isAdm)
+			b.continueOnboarding(token, u, msgID, st, isAdm)
 			return
 		}
 		if data == "mb:fj:check" {
@@ -2083,21 +2104,13 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 				b.sendForceJoinGate(token, uid, msgID, st)
 				return
 			}
-			if tok := b.popPendingBind(uid); tok != "" {
-				b.completeServiceBind(token, u, msgID, tok, st, isAdm)
-				return
-			}
-			b.sendWelcomeMenu(token, u, msgID, st, isAdm)
+			b.continueOnboarding(token, u, msgID, st, isAdm)
 			return
 		}
 		if data == "mb:rules:accept" {
 			_ = b.store.AcceptUserRules(b.botID, uid)
 			u.RulesAccepted = true
-			if tok := b.popPendingBind(uid); tok != "" {
-				b.completeServiceBind(token, u, msgID, tok, st, isAdm)
-				return
-			}
-			b.sendWelcomeMenu(token, u, msgID, st, isAdm)
+			b.continueOnboarding(token, u, msgID, st, isAdm)
 			return
 		}
 		if !isAdm && !b.checkForceJoin(token, uid, st) {
@@ -2501,21 +2514,13 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 				b.sendForceJoinGate(token, uid, 0, st)
 				return
 			}
-			if tok := b.popPendingBind(uid); tok != "" {
-				b.completeServiceBind(token, u, 0, tok, st, isAdm)
-				return
-			}
-			b.sendWelcomeMenu(token, u, 0, st, isAdm)
+			b.continueOnboarding(token, u, 0, st, isAdm)
 			return
 		}
 		if cbData == "mb:rules:accept" {
 			_ = b.store.AcceptUserRules(b.botID, uid)
 			u.RulesAccepted = true
-			if tok := b.popPendingBind(uid); tok != "" {
-				b.completeServiceBind(token, u, 0, tok, st, isAdm)
-				return
-			}
-			b.sendWelcomeMenu(token, u, 0, st, isAdm)
+			b.continueOnboarding(token, u, 0, st, isAdm)
 			return
 		}
 		b.handleCallback(token, u, 0, cbData, admObj, st)
@@ -3786,7 +3791,9 @@ func (b *Bot) startCardPaymentMode(token string, u *db.User, msgID, pid, customA
 	if ref == "" {
 		ref = randCode("PAY-")
 	}
-	payID, err := b.store.CreatePayment(&db.Payment{
+	autoMode := mode == "card_auto" || (mode == "" && st.SMSAutoApprove)
+	supMode := mode == "card_support" || (mode == "" && db.BoolVal(st.CardSupportApprove, true))
+	payID, uniqueAmount, err := b.store.CreateCardPaymentUnique(&db.Payment{
 		BotID:     b.botID,
 		RefCode:   ref,
 		UserID:    u.ID,
@@ -3794,12 +3801,11 @@ func (b *Bot) startCardPaymentMode(token string, u *db.User, msgID, pid, customA
 		Method:    "card_to_card",
 		AmountIRR: amount,
 		Status:    "pending",
-	})
+	}, autoMode, 45*60)
 	if err != nil {
 		return
 	}
-	autoMode := mode == "card_auto" || (mode == "" && st.SMSAutoApprove)
-	supMode := mode == "card_support" || (mode == "" && db.BoolVal(st.CardSupportApprove, true))
+	amount = uniqueAmount
 	if supMode {
 		b.setState(u.ID, &tgState{Step: "card_receipt", PaymentID: payID, MenuMsgID: msgID})
 	} else {
@@ -3807,9 +3813,9 @@ func (b *Bot) startCardPaymentMode(token string, u *db.User, msgID, pid, customA
 	}
 	modeHint := "پس از واریز، <b>تصویر اسکرین‌شات فیش یا شماره پیگیری</b> را همین‌جا ارسال کنید:"
 	if autoMode && !supMode {
-		modeHint = "پس از واریز دقیقاً همین مبلغ، روی دکمه <b>بررسی و تایید اتوماتیک</b> بزنید (یا صبر کنید پیامک بانکی دریافت شود):"
+		modeHint = fmt.Sprintf("لطفاً <b>دقیقاً مبلغ %d تومان</b> (با رقم یکتا) را واریز کرده و روی دکمه <b>بررسی و تایید اتوماتیک</b> بزنید:", amount)
 	} else if autoMode && supMode {
-		modeHint = "پس از واریز، واریز شما با پیامک بانکی <b>اتوماتیک</b> تایید می‌شود یا می‌توانید <b>تصویر فیش</b> را همین‌جا بفرستید:"
+		modeHint = fmt.Sprintf("برای تایید اتوماتیک، <b>دقیقاً مبلغ %d تومان</b> را واریز کنید (یا <b>تصویر فیش</b> را همین‌جا بفرستید):", amount)
 	}
 	txt := b.bt(st, u, "card_payment_info",
 		"{desc}", esc(desc),

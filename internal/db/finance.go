@@ -3,6 +3,8 @@ package db
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
+	"math/big"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -216,4 +218,139 @@ func (s *Store) ListFinanceAdminCandidates(botID int64, st Settings) []FinanceAd
 		}
 	}
 	return out
+}
+
+// HasSMSDedup checks whether a webhook deduplication key has already been recorded.
+func (s *Store) HasSMSDedup(dedupKey string) bool {
+	dedupKey = strings.TrimSpace(dedupKey)
+	if dedupKey == "" {
+		return false
+	}
+	var c int
+	_ = s.db.QueryRow("SELECT COUNT(*) FROM sms_webhook_dedup WHERE dedup_key=?", dedupKey).Scan(&c)
+	return c > 0
+}
+
+// DeleteSMSDedup removes a deduplication key (e.g. if settlement failed so a retry can succeed).
+func (s *Store) DeleteSMSDedup(dedupKey string) {
+	dedupKey = strings.TrimSpace(dedupKey)
+	if dedupKey == "" {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, _ = s.db.Exec("DELETE FROM sms_webhook_dedup WHERE dedup_key=?", dedupKey)
+}
+
+// CreateCardPaymentUnique atomically reserves a unique payable amount (by adding a small random 1..999 Toman offset
+// when uniqueOffset is true) across open card-to-card invoices within maxAgeSec and inserts the payment record.
+func (s *Store) CreateCardPaymentUnique(p *Payment, uniqueOffset bool, maxAgeSec int64) (int64, int64, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := time.Now().Unix()
+	p.BotID = normBotID(p.BotID)
+	if maxAgeSec <= 0 {
+		maxAgeSec = 45 * 60
+	}
+	if uniqueOffset && p.AmountIRR > 0 {
+		cutoff := now - maxAgeSec
+		used := map[int64]bool{}
+		if rows, err := s.db.Query("SELECT amount_irr FROM payments WHERE bot_id=? AND method='card_to_card' AND status IN ('pending','waiting') AND created_at>=?", p.BotID, cutoff); err == nil {
+			for rows.Next() {
+				var amt int64
+				if rows.Scan(&amt) == nil {
+					used[amt] = true
+				}
+			}
+			rows.Close()
+		}
+		baseAmt := p.AmountIRR
+		chosen := int64(0)
+		for i := 0; i < 64; i++ {
+			n, rerr := rand.Int(rand.Reader, big.NewInt(999))
+			if rerr != nil {
+				continue
+			}
+			cand := baseAmt + n.Int64() + 1
+			if !used[cand] {
+				chosen = cand
+				break
+			}
+		}
+		if chosen == 0 {
+			for off := int64(1); off <= 4999; off++ {
+				if !used[baseAmt+off] {
+					chosen = baseAmt + off
+					break
+				}
+			}
+		}
+		if chosen > 0 {
+			p.AmountIRR = chosen
+		}
+	}
+	res, err := s.db.Exec(`INSERT INTO payments(bot_id, ref_code, user_id, order_id, method, amount_irr, amount_usd, status, external_id, pay_url, receipt_note, receipt_file_id, receipt_type, admin_msg_refs, admin_note, created_at, updated_at)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		p.BotID, p.RefCode, p.UserID, p.OrderID, p.Method, p.AmountIRR, p.AmountUSD, p.Status, p.ExternalID, p.PayURL, p.ReceiptNote, p.ReceiptFileID, p.ReceiptType, p.AdminMsgRefs, p.AdminNote, now, now)
+	if err != nil {
+		return 0, p.AmountIRR, err
+	}
+	id, _ := res.LastInsertId()
+	return id, p.AmountIRR, nil
+}
+
+// ClaimWalletTopupPaid atomically marks a wallet top-up payment (order_id=0) as paid and credits the user's balance
+// within a single SQLite transaction so payment status and wallet balance can never diverge.
+func (s *Store) ClaimWalletTopupPaid(payID int64, adminNote string) (bool, int64, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	tx, err := s.db.Begin()
+	if err != nil {
+		return false, 0, err
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			_ = tx.Rollback()
+		}
+	}()
+	var botID, userID, orderID, amountIRR int64
+	var status string
+	if err := tx.QueryRow("SELECT bot_id, user_id, order_id, amount_irr, status FROM payments WHERE id=?", payID).
+		Scan(&botID, &userID, &orderID, &amountIRR, &status); err != nil {
+		return false, 0, err
+	}
+	if status != "pending" && status != "waiting" {
+		return false, 0, nil
+	}
+	if orderID > 0 {
+		return false, 0, errors.New("payment is tied to an order, not a wallet top-up")
+	}
+	res, err := tx.Exec("UPDATE payments SET status='paid', admin_note=?, updated_at=? WHERE id=? AND status IN ('pending','waiting')",
+		adminNote, time.Now().Unix(), payID)
+	if err != nil {
+		return false, 0, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return false, 0, nil
+	}
+	var nextBal int64
+	if amountIRR > 0 {
+		var curBal int64
+		if err := tx.QueryRow("SELECT balance_irr FROM users WHERE bot_id=? AND id=?", normBotID(botID), userID).Scan(&curBal); err != nil {
+			return false, 0, err
+		}
+		nextBal = curBal + amountIRR
+		if nextBal < 0 {
+			nextBal = 0
+		}
+		if _, err := tx.Exec("UPDATE users SET balance_irr=? WHERE bot_id=? AND id=?", nextBal, normBotID(botID), userID); err != nil {
+			return false, 0, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return false, 0, err
+	}
+	committed = true
+	return true, nextBal, nil
 }

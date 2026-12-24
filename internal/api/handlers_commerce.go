@@ -286,9 +286,11 @@ func (s *Server) handleNOWPaymentsIPN(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "unexpected currency")
 		return
 	}
-	if expectedUSD, perr := strconv.ParseFloat(strings.TrimSpace(pay.AmountUSD), 64); perr == nil && expectedUSD > 0 && payload.PriceAmount > 0 && payload.PriceAmount < expectedUSD*0.97 {
-		fail(w, 400, "underpaid amount")
-		return
+	if expectedUSD, perr := strconv.ParseFloat(strings.TrimSpace(pay.AmountUSD), 64); perr == nil && expectedUSD > 0 {
+		if payload.PriceAmount <= 0 || payload.PriceAmount < expectedUSD*0.97 {
+			fail(w, 400, "underpaid amount")
+			return
+		}
 	}
 	if payload.PaymentStatus == "finished" || payload.PaymentStatus == "confirmed" {
 		if _, serr := s.fulfiller.SettlePayment(pay.ID, "NOWPayments IPN: "+payload.PaymentStatus); serr != nil {
@@ -419,25 +421,38 @@ func (s *Server) handleBankSMSWebhook(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]any{"ok": true, "matched": false, "parsed_amount_irr": amt, "reason": "auto-approve disabled"})
 		return
 	}
-	// Deduplicate webhook replays
+	// Build stable deduplication key (15-minute window when sender supplies no msg ID / dedup hash)
 	dedupKey := ""
 	if msgDedup != "" {
 		dedupKey = fmt.Sprintf("ml:%d:%s", botID, msgDedup)
 	} else if msgID > 0 {
 		dedupKey = fmt.Sprintf("mlid:%d:%d", botID, msgID)
 	} else {
-		h := sha256.Sum256([]byte(fmt.Sprintf("%d|%s|%s|%d|%d", botID, sender, smsText, amt, time.Now().Unix()/30)))
+		h := sha256.Sum256([]byte(fmt.Sprintf("%d|%s|%s|%d|%d", botID, sender, smsText, amt, time.Now().Unix()/900)))
 		dedupKey = "smsh:" + hex.EncodeToString(h[:16])
 	}
-	if !s.store.RecordSMSDedup(dedupKey, botID, 0) {
+	if s.store.HasSMSDedup(dedupKey) {
 		writeJSON(w, 200, map[string]any{"ok": true, "matched": false, "duplicate": true})
 		return
 	}
+	// Match open invoice BEFORE recording dedup so unmatched/early SMS is not permanently lost
 	pay, err := s.store.FindMatchingWaitingCardPayment(botID, amt, 45*60)
 	if err != nil {
 		writeJSON(w, 200, map[string]any{"ok": true, "matched": false, "parsed_amount_irr": amt})
 		return
 	}
-	_, serr := s.fulfiller.SettlePayment(pay.ID, "Auto-approved via Bank SMS")
-	writeJSON(w, 200, map[string]any{"ok": serr == nil, "matched": true, "bot_id": botID, "ref_code": pay.RefCode, "amount_irr": amt})
+	if !s.store.RecordSMSDedup(dedupKey, botID, pay.ID) {
+		writeJSON(w, 200, map[string]any{"ok": true, "matched": false, "duplicate": true})
+		return
+	}
+	settled, serr := s.fulfiller.SettlePayment(pay.ID, "Auto-approved via Bank SMS")
+	if serr != nil {
+		// Release dedup key only if the payment was NOT marked paid (allows safe retry on DB error)
+		if settled == nil || settled.Status != "paid" {
+			s.store.DeleteSMSDedup(dedupKey)
+		}
+		writeJSON(w, 200, map[string]any{"ok": false, "matched": true, "bot_id": botID, "ref_code": pay.RefCode, "amount_irr": amt, "error": serr.Error()})
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "matched": true, "bot_id": botID, "ref_code": pay.RefCode, "amount_irr": amt})
 }

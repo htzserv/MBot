@@ -127,31 +127,7 @@ func (c *Client) candidateBases() []string {
 }
 
 func (c *Client) doPanelJSONPost(apiPath string, jsonBody []byte, useBearer bool) ([]byte, int, error) {
-	var lastBody []byte
-	var lastCode int
-	var lastErr error
-	for _, base := range c.candidateBases() {
-		req, err := http.NewRequest("POST", base+apiPath, bytes.NewReader(jsonBody))
-		if err != nil {
-			lastErr = err
-			continue
-		}
-		c.applyHeaders(req, useBearer)
-		resp, err := c.HTTP.Do(req)
-		if err != nil {
-			lastErr = err
-			continue
-		}
-		body, rerr := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
-		resp.Body.Close()
-		lastBody = body
-		lastCode = resp.StatusCode
-		lastErr = rerr
-		if resp.StatusCode != 404 {
-			return body, resp.StatusCode, rerr
-		}
-	}
-	return lastBody, lastCode, lastErr
+	return c.doPanelJSONPostWithClient(c.HTTP, apiPath, jsonBody, useBearer)
 }
 
 func isTimeoutErr(err error) bool {
@@ -273,26 +249,38 @@ func (c *Client) doPanelJSONPostWithClient(hc *http.Client, apiPath string, json
 	var lastBody []byte
 	var lastCode int
 	var lastErr error
+	var firstConnErr error
 	for _, base := range c.candidateBases() {
 		req, err := http.NewRequest("POST", base+apiPath, bytes.NewReader(jsonBody))
 		if err != nil {
+			if firstConnErr == nil {
+				firstConnErr = err
+			}
 			lastErr = err
 			continue
 		}
 		c.applyHeaders(req, useBearer)
 		resp, err := hc.Do(req)
 		if err != nil {
+			if firstConnErr == nil {
+				firstConnErr = err
+			}
 			lastErr = err
 			continue
 		}
 		body, rerr := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
 		resp.Body.Close()
-		lastBody = body
-		lastCode = resp.StatusCode
-		lastErr = rerr
 		if resp.StatusCode != 404 {
 			return body, resp.StatusCode, rerr
 		}
+		lastBody = body
+		lastCode = resp.StatusCode
+		if rerr != nil {
+			lastErr = rerr
+		}
+	}
+	if lastCode == 404 && firstConnErr != nil {
+		return lastBody, lastCode, firstConnErr
 	}
 	return lastBody, lastCode, lastErr
 }

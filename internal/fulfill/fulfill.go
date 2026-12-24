@@ -886,52 +886,82 @@ func (s *Service) fulfillOrderOpts(orderID int64, sendNotify bool, customName st
 }
 
 func (s *Service) SettlePayment(payID int64, note string) (*db.Payment, error) {
-	claimed, err := s.Store.ClaimPaymentPaid(payID, note)
-	if err != nil {
-		return nil, err
-	}
 	pay, err := s.Store.GetPayment(payID)
 	if err != nil {
 		return nil, err
 	}
+	if pay.Status == "paid" {
+		return pay, nil
+	}
+
+	// Wallet top-up (order_id == 0): atomically mark payment paid and credit balance in one transaction.
+	// Referral commission is awarded once on actual purchases (direct order payments or wallet purchases),
+	// never twice (top-up + spend).
+	if pay.OrderID == 0 {
+		claimed, newBal, err := s.Store.ClaimWalletTopupPaid(payID, note)
+		if err != nil {
+			s.logTopic(pay.BotID, "errors", fmt.Sprintf(
+				"❌ <b>خطا در ثبت شارژ کیف پول</b>\n────────────────────\n▪ کاربر: %s\n▪ کد پرداخت: <code>%s</code> | مبلغ: <b>%d تومان</b>\n▪ خطا: <code>%s</code>",
+				s.userLabel(pay.BotID, pay.UserID), html.EscapeString(pay.RefCode), pay.AmountIRR, html.EscapeString(err.Error()),
+			))
+			return pay, err
+		}
+		if fresh, gerr := s.Store.GetPayment(payID); gerr == nil && fresh != nil {
+			pay = fresh
+		}
+		if !claimed {
+			return pay, nil
+		}
+		if pay.AmountIRR > 0 {
+			s.notifyUser(pay.BotID, pay.UserID, fmt.Sprintf(
+				"✓ <b>کیف پول شما شارژ شد</b>\n────────────────────\n▪ مبلغ: <b>%d تومان</b>\n▪ موجودی فعلی: <b>%d تومان</b>\n▪ کد پیگیری: <code>%s</code>",
+				pay.AmountIRR, newBal, html.EscapeString(pay.RefCode),
+			))
+			s.logTopic(pay.BotID, "finance", fmt.Sprintf(
+				"💰 <b>افزایش اعتبار کیف پول تایید شد</b>\n────────────────────\n▪ کاربر: %s\n▪ مبلغ: <b>+%d تومان</b> | موجودی جدید: <b>%d تومان</b>\n▪ روش: <code>%s</code> | کد: <code>%s</code>\n▪ شرح: <i>%s</i>",
+				s.userLabel(pay.BotID, pay.UserID), pay.AmountIRR, newBal, html.EscapeString(pay.Method), html.EscapeString(pay.RefCode), html.EscapeString(note),
+			))
+		}
+		return pay, nil
+	}
+
+	claimed, err := s.Store.ClaimPaymentPaid(payID, note)
+	if err != nil {
+		return nil, err
+	}
+	if fresh, gerr := s.Store.GetPayment(payID); gerr == nil && fresh != nil {
+		pay = fresh
+	}
 	if !claimed {
 		return pay, nil
 	}
-	if pay.OrderID > 0 {
-		if _, ferr := s.FulfillOrder(pay.OrderID); ferr != nil {
-			if pay.AmountIRR > 0 {
-				_, _ = s.Store.AdjustUserBalance(pay.BotID, pay.UserID, pay.AmountIRR)
-			}
-			s.notifyUser(pay.BotID, pay.UserID, fmt.Sprintf(
-				"! <b>پرداخت تایید شد اما تحویل خودکار با خطا مواجه شد</b>\nمبلغ به کیف پول شما برگشت داده شد. خطا: <code>%s</code>",
-				html.EscapeString(ferr.Error()),
-			))
-			s.logTopic(pay.BotID, "errors", fmt.Sprintf(
-				"❌ <b>خطا در تحویل سفارش پس از تایید پرداخت</b>\n────────────────────\n▪ کاربر: %s\n▪ کد پرداخت: <code>%s</code> | مبلغ: <b>%d تومان</b> (به کیف پول برگشت خورد)\n▪ خطا: <code>%s</code>",
-				s.userLabel(pay.BotID, pay.UserID), html.EscapeString(pay.RefCode), pay.AmountIRR, html.EscapeString(ferr.Error()),
-			))
-			return pay, ferr
-		}
-		s.logTopic(pay.BotID, "finance", fmt.Sprintf(
-			"💰 <b>پرداخت سفارش تایید شد</b>\n────────────────────\n▪ کاربر: %s\n▪ مبلغ: <b>%d تومان</b> | روش: <code>%s</code>\n▪ کد پیگیری: <code>%s</code>\n▪ شرح: <i>%s</i>",
-			s.userLabel(pay.BotID, pay.UserID), pay.AmountIRR, html.EscapeString(pay.Method), html.EscapeString(pay.RefCode), html.EscapeString(note),
-		))
+	if _, ferr := s.FulfillOrder(pay.OrderID); ferr != nil {
+		refundNote := "مبلغ به کیف پول شما برگشت داده شد."
 		if pay.AmountIRR > 0 {
-			s.RewardReferrer(pay.BotID, pay.UserID, pay.AmountIRR)
+			if _, rerr := s.Store.AdjustUserBalance(pay.BotID, pay.UserID, pay.AmountIRR); rerr != nil {
+				refundNote = "لطفاً برای بازگشت وجه با پشتیبانی تماس بگیرید."
+				s.logTopic(pay.BotID, "errors", fmt.Sprintf(
+					"🚨 <b>خطای بحرانی بازگشت وجه به کیف پول</b>\n▪ کاربر: %s | کد: <code>%s</code> | مبلغ: <b>%d تومان</b>\n▪ خطا: <code>%s</code>",
+					s.userLabel(pay.BotID, pay.UserID), html.EscapeString(pay.RefCode), pay.AmountIRR, html.EscapeString(rerr.Error()),
+				))
+			}
 		}
-		return pay, nil
+		s.notifyUser(pay.BotID, pay.UserID, fmt.Sprintf(
+			"! <b>پرداخت تایید شد اما تحویل خودکار با خطا مواجه شد</b>\n%s خطا: <code>%s</code>",
+			refundNote, html.EscapeString(ferr.Error()),
+		))
+		s.logTopic(pay.BotID, "errors", fmt.Sprintf(
+			"❌ <b>خطا در تحویل سفارش پس از تایید پرداخت</b>\n────────────────────\n▪ کاربر: %s\n▪ کد پرداخت: <code>%s</code> | مبلغ: <b>%d تومان</b>\n▪ خطا: <code>%s</code>",
+			s.userLabel(pay.BotID, pay.UserID), html.EscapeString(pay.RefCode), pay.AmountIRR, html.EscapeString(ferr.Error()),
+		))
+		return pay, ferr
 	}
+	s.logTopic(pay.BotID, "finance", fmt.Sprintf(
+		"💰 <b>پرداخت سفارش تایید شد</b>\n────────────────────\n▪ کاربر: %s\n▪ مبلغ: <b>%d تومان</b> | روش: <code>%s</code>\n▪ کد پیگیری: <code>%s</code>\n▪ شرح: <i>%s</i>",
+		s.userLabel(pay.BotID, pay.UserID), pay.AmountIRR, html.EscapeString(pay.Method), html.EscapeString(pay.RefCode), html.EscapeString(note),
+	))
 	if pay.AmountIRR > 0 {
 		s.RewardReferrer(pay.BotID, pay.UserID, pay.AmountIRR)
-		newBal, _ := s.Store.AdjustUserBalance(pay.BotID, pay.UserID, pay.AmountIRR)
-		s.notifyUser(pay.BotID, pay.UserID, fmt.Sprintf(
-			"✓ <b>کیف پول شما شارژ شد</b>\n────────────────────\n▪ مبلغ: <b>%d تومان</b>\n▪ موجودی فعلی: <b>%d تومان</b>\n▪ کد پیگیری: <code>%s</code>",
-			pay.AmountIRR, newBal, html.EscapeString(pay.RefCode),
-		))
-		s.logTopic(pay.BotID, "finance", fmt.Sprintf(
-			"💰 <b>افزایش اعتبار کیف پول تایید شد</b>\n────────────────────\n▪ کاربر: %s\n▪ مبلغ: <b>+%d تومان</b> | موجودی جدید: <b>%d تومان</b>\n▪ روش: <code>%s</code> | کد: <code>%s</code>\n▪ شرح: <i>%s</i>",
-			s.userLabel(pay.BotID, pay.UserID), pay.AmountIRR, newBal, html.EscapeString(pay.Method), html.EscapeString(pay.RefCode), html.EscapeString(note),
-		))
 	}
 	return pay, nil
 }

@@ -291,11 +291,14 @@ func (s *Store) migrate() error {
 			balance_irr INTEGER NOT NULL DEFAULT 0,
 			blocked INTEGER NOT NULL DEFAULT 0,
 			lang TEXT NOT NULL DEFAULT 'fa',
+			lang_chosen INTEGER NOT NULL DEFAULT 0,
 			group_id INTEGER NOT NULL DEFAULT 0,
 			rules_accepted INTEGER NOT NULL DEFAULT 0,
 			trial_used INTEGER NOT NULL DEFAULT 0,
 			referred_by INTEGER NOT NULL DEFAULT 0,
 			referral_earnings_irr INTEGER NOT NULL DEFAULT 0,
+			last_wheel_at INTEGER NOT NULL DEFAULT 0,
+			wheel_spins_used INTEGER NOT NULL DEFAULT 0,
 			created_at INTEGER NOT NULL,
 			last_seen_at INTEGER NOT NULL,
 			UNIQUE(bot_id, id)
@@ -578,7 +581,41 @@ func (s *Store) migrate() error {
 
 	// Upgrade legacy `users` table (where `id` was single PRIMARY KEY without `bot_id`) to composite UNIQUE(bot_id, id)
 	if !s.hasColumn("users", "bot_id") {
-		_, _ = s.db.Exec(`CREATE TABLE IF NOT EXISTS users_v3 (
+		hasGroupID := s.hasColumn("users", "group_id")
+		hasLangChosen := s.hasColumn("users", "lang_chosen")
+		hasLastWheel := s.hasColumn("users", "last_wheel_at")
+		hasWheelSpins := s.hasColumn("users", "wheel_spins_used")
+		selGroup := "0"
+		if hasGroupID {
+			selGroup = "COALESCE(group_id,0)"
+		}
+		selLangChosen := "0"
+		if hasLangChosen {
+			selLangChosen = "COALESCE(lang_chosen,0)"
+		}
+		selLastWheel := "0"
+		if hasLastWheel {
+			selLastWheel = "COALESCE(last_wheel_at,0)"
+		}
+		selWheelSpins := "0"
+		if hasWheelSpins {
+			selWheelSpins = "COALESCE(wheel_spins_used,0)"
+		}
+
+		tx, terr := s.db.Begin()
+		if terr != nil {
+			return fmt.Errorf("begin users migration: %w", terr)
+		}
+		migOK := false
+		defer func() {
+			if !migOK {
+				_ = tx.Rollback()
+			}
+		}()
+		if _, err := tx.Exec("DROP TABLE IF EXISTS users_v3"); err != nil {
+			return fmt.Errorf("drop stale users_v3: %w", err)
+		}
+		if _, err := tx.Exec(`CREATE TABLE users_v3 (
 			uid INTEGER PRIMARY KEY AUTOINCREMENT,
 			bot_id INTEGER NOT NULL DEFAULT 1,
 			id INTEGER NOT NULL,
@@ -587,20 +624,37 @@ func (s *Store) migrate() error {
 			balance_irr INTEGER NOT NULL DEFAULT 0,
 			blocked INTEGER NOT NULL DEFAULT 0,
 			lang TEXT NOT NULL DEFAULT 'fa',
+			lang_chosen INTEGER NOT NULL DEFAULT 0,
 			group_id INTEGER NOT NULL DEFAULT 0,
 			rules_accepted INTEGER NOT NULL DEFAULT 0,
 			trial_used INTEGER NOT NULL DEFAULT 0,
 			referred_by INTEGER NOT NULL DEFAULT 0,
 			referral_earnings_irr INTEGER NOT NULL DEFAULT 0,
+			last_wheel_at INTEGER NOT NULL DEFAULT 0,
+			wheel_spins_used INTEGER NOT NULL DEFAULT 0,
 			created_at INTEGER NOT NULL,
 			last_seen_at INTEGER NOT NULL,
 			UNIQUE(bot_id, id)
-		)`)
-		_, _ = s.db.Exec(`INSERT OR IGNORE INTO users_v3(bot_id, id, username, full_name, balance_irr, blocked, lang, group_id, rules_accepted, trial_used, referred_by, referral_earnings_irr, created_at, last_seen_at)
-			SELECT 1, id, username, full_name, balance_irr, blocked, lang, 0,
-			COALESCE(rules_accepted,0), COALESCE(trial_used,0), COALESCE(referred_by,0), COALESCE(referral_earnings_irr,0), created_at, last_seen_at FROM users`)
-		_, _ = s.db.Exec("DROP TABLE users")
-		_, _ = s.db.Exec("ALTER TABLE users_v3 RENAME TO users")
+		)`); err != nil {
+			return fmt.Errorf("create users_v3: %w", err)
+		}
+		copySQL := fmt.Sprintf(`INSERT OR IGNORE INTO users_v3(bot_id, id, username, full_name, balance_irr, blocked, lang, lang_chosen, group_id, rules_accepted, trial_used, referred_by, referral_earnings_irr, last_wheel_at, wheel_spins_used, created_at, last_seen_at)
+			SELECT 1, id, username, full_name, balance_irr, blocked, lang, %s, %s,
+			COALESCE(rules_accepted,0), COALESCE(trial_used,0), COALESCE(referred_by,0), COALESCE(referral_earnings_irr,0), %s, %s, created_at, last_seen_at FROM users`,
+			selLangChosen, selGroup, selLastWheel, selWheelSpins)
+		if _, err := tx.Exec(copySQL); err != nil {
+			return fmt.Errorf("copy users to users_v3: %w", err)
+		}
+		if _, err := tx.Exec("DROP TABLE users"); err != nil {
+			return fmt.Errorf("drop legacy users: %w", err)
+		}
+		if _, err := tx.Exec("ALTER TABLE users_v3 RENAME TO users"); err != nil {
+			return fmt.Errorf("rename users_v3 to users: %w", err)
+		}
+		if err := tx.Commit(); err != nil {
+			return fmt.Errorf("commit users migration: %w", err)
+		}
+		migOK = true
 	} else if !s.hasColumn("users", "group_id") {
 		_, _ = s.db.Exec("ALTER TABLE users ADD COLUMN group_id INTEGER NOT NULL DEFAULT 0")
 	}

@@ -25,13 +25,15 @@ func DialSOCKS5(ctx context.Context, proxyAddr, network, addr string) (net.Conn,
 	if err != nil || port < 1 || port > 65535 {
 		return nil, fmt.Errorf("invalid port: %s", portStr)
 	}
-	var d net.Dialer
+	d := net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
 	conn, err := d.DialContext(ctx, "tcp", proxyAddr)
 	if err != nil {
 		return nil, err
 	}
 	if dl, ok := ctx.Deadline(); ok {
 		_ = conn.SetDeadline(dl)
+	} else {
+		_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
 	}
 	if _, err := conn.Write([]byte{0x05, 0x01, 0x00}); err != nil {
 		conn.Close()

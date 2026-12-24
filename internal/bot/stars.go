@@ -133,5 +133,9 @@ func (b *Bot) handleStarsPaid(token string, msg, sp map[string]any) {
 	chargeID, _ := sp["telegram_payment_charge_id"].(string)
 	if _, err := b.fulfiller.SettlePayment(pay.ID, "Telegram Stars charge "+chargeID); err != nil {
 		log.Printf("[bot#%d] stars settle failed ref=%s: %v", b.botID, payload, err)
+		if pay.UserID > 0 {
+			b.sendKB(token, pay.UserID, fmt.Sprintf("! <b>پرداخت استارز دریافت شد اما تحویل با خطا مواجه شد</b>\nکد فاکتور: <code>%s</code>\nدر صورت کسر وجه، با پشتیبانی در ارتباط باشید.", esc(payload)), nil)
+		}
+		b.LogOpsTopic("errors", fmt.Sprintf("❌ <b>خطا در تسویه پرداخت استارز</b>\n▪ کاربر: <code>%d</code> | فاکتور: <code>%s</code>\n▪ خطا: <code>%s</code>", pay.UserID, esc(payload), esc(err.Error())))
 	}
 }

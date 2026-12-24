@@ -259,6 +259,20 @@ func (s *Server) handleRestoreFullBackup(w http.ResponseWriter, r *http.Request)
 			return
 		}
 	}
+	if s.bots != nil {
+		s.bots.StopAll()
+	}
+	_ = s.store.Close()
+	_ = os.Remove(dbPath + "-wal")
+	_ = os.Remove(dbPath + "-shm")
+	if err := os.Rename(tmpDB, dbPath); err != nil {
+		_ = os.Remove(tmpKey)
+		fail(w, 500, "جایگزینی فایل دیتابیس ناموفق بود: "+err.Error())
+		return
+	}
+	if len(keyData) >= 32 {
+		_ = os.Rename(tmpKey, filepath.Join(dataDir, ".secret.key"))
+	}
 	for nm, ab := range assets {
 		_ = os.WriteFile(filepath.Join(dataDir, filepath.Base(nm)), ab, 0640)
 	}
@@ -284,18 +298,6 @@ func (s *Server) handleRestoreFullBackup(w http.ResponseWriter, r *http.Request)
 	}
 	if len(mlv2Data) > 0 {
 		_ = os.WriteFile(filepath.Join(dataDir, ".mlv2_lease.json"), mlv2Data, 0600)
-	}
-
-	_ = s.store.Close()
-	_ = os.Remove(dbPath + "-wal")
-	_ = os.Remove(dbPath + "-shm")
-	if err := os.Rename(tmpDB, dbPath); err != nil {
-		_ = os.Remove(tmpKey)
-		fail(w, 500, "جایگزینی فایل دیتابیس ناموفق بود: "+err.Error())
-		return
-	}
-	if len(keyData) >= 32 {
-		_ = os.Rename(tmpKey, filepath.Join(dataDir, ".secret.key"))
 	}
 
 	parts := []string{"دیتابیس"}
