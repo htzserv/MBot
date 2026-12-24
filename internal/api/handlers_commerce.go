@@ -46,10 +46,14 @@ func (s *Server) handleUpdateUser(w http.ResponseWriter, r *http.Request) {
 		GroupID    int64  `json:"group_id"`
 		TrialUsed  int    `json:"trial_used"`
 		Blocked    bool   `json:"blocked"`
+		LiteMode   *bool  `json:"lite_mode"`
 	}
 	if !readJSON(w, r, &req) { return }
 	if err := s.store.UpdateUser(botID, id, req.FullName, req.Username, req.BalanceIRR, req.GroupID, req.TrialUsed, req.Blocked); err != nil {
 		fail(w, 500, err.Error()); return
+	}
+	if req.LiteMode != nil {
+		_ = s.store.SetUserLiteMode(botID, id, *req.LiteMode)
 	}
 	s.store.AddAuditLog(botID, r.Header.Get("X-MB-User"), "user.update", fmt.Sprintf("User %d (bal=%d T, grp=%d)", id, req.BalanceIRR, req.GroupID), r.RemoteAddr)
 	writeJSON(w, 200, map[string]any{"ok": true, "message": "اطلاعات کاربر بروزرسانی شد."})
@@ -151,6 +155,22 @@ func (s *Server) handleToggleBlock(w http.ResponseWriter, r *http.Request) {
 	next := !u.Blocked
 	_ = s.store.SetUserBlocked(botID, id, next)
 	writeJSON(w, 200, map[string]any{"ok": true, "blocked": next})
+}
+
+func (s *Server) handleToggleUserLite(w http.ResponseWriter, r *http.Request) {
+	botID := s.resolveBotID(r)
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	u, err := s.store.GetUser(botID, id)
+	if err != nil {
+		fail(w, 404, "user not found")
+		return
+	}
+	next := !u.LiteMode
+	_ = s.store.SetUserLiteMode(botID, id, next)
+	writeJSON(w, 200, map[string]any{"ok": true, "lite_mode": next})
 }
 
 func (s *Server) handleListOrders(w http.ResponseWriter, r *http.Request) {

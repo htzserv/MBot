@@ -133,6 +133,7 @@ type User struct {
 	FullName            string `json:"full_name"`
 	BalanceIRR          int64  `json:"balance_irr"`
 	Blocked             bool   `json:"blocked"`
+	LiteMode            bool   `json:"lite_mode"`
 	Lang                string `json:"lang"`
 	LangChosen          bool   `json:"lang_chosen"`
 	GroupID             int64  `json:"group_id"`
@@ -245,7 +246,9 @@ type Settings struct {
 	Language  string `json:"language"`
 
 	// Telegram Bot Core
-	BotEnabled  bool   `json:"bot_enabled"`
+	BotEnabled   bool     `json:"bot_enabled"`
+	LiteMode     bool     `json:"lite_mode"`
+	LiteFeatures []string `json:"lite_features,omitempty"`
 	BotToken    string `json:"bot_token"`
 	AdminIDs    string `json:"admin_ids"`
 	SupportUser string `json:"support_user"`
@@ -565,6 +568,7 @@ type AdminBotOperator struct {
 	CanUsers          bool   `json:"can_users"`
 	CanBroadcast      bool   `json:"can_broadcast"`
 	Enabled           bool   `json:"enabled"`
+	LiteMode          bool   `json:"lite_mode"`
 	// Summary fields for list view (last 7 days)
 	UsersCreated7d    int    `json:"users_created_7d,omitempty"`
 	Renewals7d        int    `json:"renewals_7d,omitempty"`

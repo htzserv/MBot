@@ -1608,8 +1608,12 @@ func (b *Bot) buildMainMenu(u *db.User, st db.Settings, isAdmin, isWelcome bool)
 	var items []item
 	hasAdminBtn := false
 	hasLangBtn := false
+	liteActive := st.LiteMode || (u != nil && u.LiteMode)
 	for idx, mb := range st.MenuButtons {
 		if !mb.Enabled {
+			continue
+		}
+		if liteActive && !isAdmin && !liteActionAllowed(mb.Action, st) {
 			continue
 		}
 		if (mb.AdminOnly || mb.Action == "admin") && !isAdmin {
@@ -4775,4 +4779,21 @@ func (b *Bot) handleInlineQuery(token string, st db.Settings, iq map[string]any)
 	}
 
 	b.answerInlineQuery(token, iqID, results, 5, "⚙️ پنل مدیریت", "admin")
+}
+
+func liteActionAllowed(action string, st db.Settings) bool {
+	if len(st.LiteFeatures) > 0 {
+		for _, f := range st.LiteFeatures {
+			if strings.EqualFold(strings.TrimSpace(f), strings.TrimSpace(action)) {
+				return true
+			}
+		}
+		return false
+	}
+	switch action {
+	case "shop", "orders", "wallet", "support", "help":
+		return true
+	default:
+		return false
+	}
 }

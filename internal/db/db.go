@@ -574,6 +574,8 @@ func (s *Store) migrate() error {
 		"ALTER TABLE tickets ADD COLUMN group_msg_id INTEGER NOT NULL DEFAULT 0",
 		"ALTER TABLE orders ADD COLUMN expiry_notified_day INTEGER NOT NULL DEFAULT 0",
 		"ALTER TABLE orders ADD COLUMN traffic_notified INTEGER NOT NULL DEFAULT 0",
+		"ALTER TABLE users ADD COLUMN lite_mode INTEGER NOT NULL DEFAULT 0",
+		"ALTER TABLE admin_bot_users ADD COLUMN lite_mode INTEGER NOT NULL DEFAULT 0",
 	}
 	for _, q := range alters {
 		_, _ = s.db.Exec(q)
@@ -1888,16 +1890,17 @@ func (s *Store) UpsertUserTracked(botID, id int64, username, fullName, defaultLa
 func (s *Store) GetUser(botID, id int64) (*User, error) {
 	botID = normBotID(botID)
 	var u User
-	var blk, ra, lc int
-	err := s.db.QueryRow(`SELECT u.id, u.bot_id, u.username, u.full_name, u.balance_irr, u.blocked, u.lang, COALESCE(u.lang_chosen,0), u.group_id, COALESCE(g.name,''), u.rules_accepted, u.trial_used, u.referred_by, u.referral_earnings_irr, u.created_at, u.last_seen_at,
+	var blk, lm, ra, lc int
+	err := s.db.QueryRow(`SELECT u.id, u.bot_id, u.username, u.full_name, u.balance_irr, u.blocked, COALESCE(u.lite_mode,0), u.lang, COALESCE(u.lang_chosen,0), u.group_id, COALESCE(g.name,''), u.rules_accepted, u.trial_used, u.referred_by, u.referral_earnings_irr, u.created_at, u.last_seen_at,
 		(SELECT COUNT(*) FROM orders o WHERE o.bot_id = u.bot_id AND o.user_id = u.id),
 		(SELECT COUNT(*) FROM users r WHERE r.bot_id = u.bot_id AND r.referred_by = u.id)
 		FROM users u LEFT JOIN user_groups g ON g.id = u.group_id WHERE u.bot_id = ? AND u.id = ?`, botID, id).
-		Scan(&u.ID, &u.BotID, &u.Username, &u.FullName, &u.BalanceIRR, &blk, &u.Lang, &lc, &u.GroupID, &u.GroupName, &ra, &u.TrialUsed, &u.ReferredBy, &u.ReferralEarningsIRR, &u.CreatedAt, &u.LastSeenAt, &u.OrderCount, &u.ReferralCount)
+		Scan(&u.ID, &u.BotID, &u.Username, &u.FullName, &u.BalanceIRR, &blk, &lm, &u.Lang, &lc, &u.GroupID, &u.GroupName, &ra, &u.TrialUsed, &u.ReferredBy, &u.ReferralEarningsIRR, &u.CreatedAt, &u.LastSeenAt, &u.OrderCount, &u.ReferralCount)
 	if err != nil {
 		return nil, err
 	}
 	u.Blocked = blk == 1
+	u.LiteMode = lm == 1
 	u.RulesAccepted = ra == 1
 	u.LangChosen = lc == 1
 	return &u, nil
@@ -1928,7 +1931,7 @@ func (s *Store) ListUsers(botID int64, query string, limit, offset int) ([]User,
 	var total int
 	_ = s.db.QueryRow("SELECT COUNT(*) FROM users u"+where, args...).Scan(&total)
 	qArgs := append(append([]any{}, args...), limit, offset)
-	rows, err := s.db.Query(`SELECT u.id, u.bot_id, u.username, u.full_name, u.balance_irr, u.blocked, u.lang, COALESCE(u.lang_chosen,0), u.group_id, COALESCE(g.name,''), COALESCE(u.rules_accepted,0), COALESCE(u.trial_used,0), COALESCE(u.referred_by,0), COALESCE(u.referral_earnings_irr,0), u.created_at, u.last_seen_at,
+	rows, err := s.db.Query(`SELECT u.id, u.bot_id, u.username, u.full_name, u.balance_irr, u.blocked, COALESCE(u.lite_mode,0), u.lang, COALESCE(u.lang_chosen,0), u.group_id, COALESCE(g.name,''), COALESCE(u.rules_accepted,0), COALESCE(u.trial_used,0), COALESCE(u.referred_by,0), COALESCE(u.referral_earnings_irr,0), u.created_at, u.last_seen_at,
 		(SELECT COUNT(*) FROM orders o WHERE o.bot_id = u.bot_id AND o.user_id = u.id)
 		FROM users u LEFT JOIN user_groups g ON g.id = u.group_id`+where+` ORDER BY u.created_at DESC LIMIT ? OFFSET ?`, qArgs...)
 	if err != nil {
@@ -1938,9 +1941,10 @@ func (s *Store) ListUsers(botID int64, query string, limit, offset int) ([]User,
 	out := []User{}
 	for rows.Next() {
 		var u User
-		var blk, lc, ra int
-		if rows.Scan(&u.ID, &u.BotID, &u.Username, &u.FullName, &u.BalanceIRR, &blk, &u.Lang, &lc, &u.GroupID, &u.GroupName, &ra, &u.TrialUsed, &u.ReferredBy, &u.ReferralEarningsIRR, &u.CreatedAt, &u.LastSeenAt, &u.OrderCount) == nil {
+		var blk, lm, lc, ra int
+		if rows.Scan(&u.ID, &u.BotID, &u.Username, &u.FullName, &u.BalanceIRR, &blk, &lm, &u.Lang, &lc, &u.GroupID, &u.GroupName, &ra, &u.TrialUsed, &u.ReferredBy, &u.ReferralEarningsIRR, &u.CreatedAt, &u.LastSeenAt, &u.OrderCount) == nil {
 			u.Blocked = blk == 1
+			u.LiteMode = lm == 1
 			u.LangChosen = lc == 1
 			u.RulesAccepted = ra == 1
 			out = append(out, u)
@@ -2109,6 +2113,11 @@ func (s *Store) DeductUserBalanceAtomic(botID, id, cost int64) (int64, error) {
 
 func (s *Store) SetUserBlocked(botID, id int64, blocked bool) error {
 	_, err := s.db.Exec("UPDATE users SET blocked=? WHERE bot_id=? AND id=?", b2i(blocked), normBotID(botID), id)
+	return err
+}
+
+func (s *Store) SetUserLiteMode(botID, id int64, lite bool) error {
+	_, err := s.db.Exec("UPDATE users SET lite_mode=? WHERE bot_id=? AND id=?", b2i(lite), normBotID(botID), id)
 	return err
 }
 

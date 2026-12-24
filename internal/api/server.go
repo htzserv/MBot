@@ -124,6 +124,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("DELETE /api/users/{id}", s.authBotAdmin(s.handleDeleteUser))
 	mux.HandleFunc("POST /api/users/{id}/balance", s.authBotAdmin(s.handleAdjustBalance))
 	mux.HandleFunc("POST /api/users/{id}/block", s.authBotAdmin(s.handleToggleBlock))
+	mux.HandleFunc("POST /api/users/{id}/lite", s.authBotAdmin(s.handleToggleUserLite))
 	mux.HandleFunc("POST /api/users/{id}/group", s.authBotAdmin(s.handleSetUserGroup))
 	mux.HandleFunc("GET /api/orders", s.auth(s.handleListOrders))
 	mux.HandleFunc("DELETE /api/orders/{id}", s.authBotAdmin(s.handleDeleteOrder))
@@ -249,6 +250,16 @@ func (s *Server) Routes() http.Handler {
 	}
 	mux.HandleFunc("GET /app", func(w http.ResponseWriter, r *http.Request) {
 		b, err := fs.ReadFile(subFS, "app.html")
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		setNoCache(w)
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = w.Write(b)
+	})
+	mux.HandleFunc("GET /ui2", func(w http.ResponseWriter, r *http.Request) {
+		b, err := fs.ReadFile(subFS, "ui2.html")
 		if err != nil {
 			http.NotFound(w, r)
 			return
