@@ -1849,6 +1849,22 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
                   <label class="chk"><span>حالت نگهداری فنی (بستن موقت دسترسی کاربران غیر ادمین)</span><input type="checkbox" id="st-maint-en"></label>
                   <div class="field"><label>پیام حالت نگهداری فنی</label><input id="st-maint-txt" class="inp"></div>
                 </div>
+                <div style="border-top:1px solid var(--bd);margin:14px 0 12px;padding-top:12px;">
+                  <label class="chk"><span>حالت بات لایت (فعال‌سازی نسخه سبک برای کل این ربات)</span><input type="checkbox" id="st-lite-en"></label>
+                  <div style="font-size:11.5px;color:var(--mut);margin:6px 0 8px;">امکانات مجاز در حالت بات لایت (خالی = مجموعه پیش‌فرض سبک):</div>
+                  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:6px;">
+                    <label class="chk" style="margin:0;"><span>فروشگاه</span><input type="checkbox" class="st-lite-feat" value="shop"></label>
+                    <label class="chk" style="margin:0;"><span>سرویس‌های من</span><input type="checkbox" class="st-lite-feat" value="orders"></label>
+                    <label class="chk" style="margin:0;"><span>کیف پول</span><input type="checkbox" class="st-lite-feat" value="wallet"></label>
+                    <label class="chk" style="margin:0;"><span>تست رایگان</span><input type="checkbox" class="st-lite-feat" value="trial"></label>
+                    <label class="chk" style="margin:0;"><span>پلن دلخواه</span><input type="checkbox" class="st-lite-feat" value="custom_plan"></label>
+                    <label class="chk" style="margin:0;"><span>پشتیبانی</span><input type="checkbox" class="st-lite-feat" value="support"></label>
+                    <label class="chk" style="margin:0;"><span>راهنما</span><input type="checkbox" class="st-lite-feat" value="help"></label>
+                    <label class="chk" style="margin:0;"><span>قوانین</span><input type="checkbox" class="st-lite-feat" value="rules"></label>
+                    <label class="chk" style="margin:0;"><span>دعوت و پورسانت</span><input type="checkbox" class="st-lite-feat" value="referral"></label>
+                    <label class="chk" style="margin:0;"><span>کد تخفیف</span><input type="checkbox" class="st-lite-feat" value="coupons"></label>
+                  </div>
+                </div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;">
                   <button type="button" class="btn pri" onclick="saveSettings()">ذخیره و اتصال ربات</button>
                   <button type="button" class="btn ok" id="btn-bot-test" onclick="testBotConnection()">تست اتصال و پیام به ادمین</button>
@@ -4012,6 +4028,7 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
         <div class="field"><label>تعداد تست مصرف‌شده</label><input id="eu-trl" type="number" min="0" class="inp mono" value="0"></div>
       </div>
       <label class="chk"><span>مسدود بودن حساب کاربر (Blocked)</span><input type="checkbox" id="eu-blk"></label>
+      <label class="chk"><span>حالت بات لایت برای این کاربر</span><input type="checkbox" id="eu-lite"></label>
 
       <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--bd);">
         <div style="font-weight:800;font-size:13px;margin-bottom:8px;">سرویس‌ها و سفارش‌های این کاربر</div>
@@ -4913,7 +4930,7 @@ async function loadUsers() {
       <td class="mono">${fmt(u.balance_irr)}</td>
       <td class="mono">${u.order_count || 0}</td>
       <td><span class="pill ${u.blocked ? 'bad' : 'ok'}">${u.blocked ? 'مسدود' : 'فعال'}</span></td>
-      <td style="white-space:nowrap;"><button class="btn pri sm" onclick="openEditUser(${u.id})">ویرایش</button> <button class="btn ok sm" onclick="adjBal(${u.id})">+/- موجودی</button> <button class="btn ${u.blocked ? 'ok' : 'bad'} sm" onclick="togBlk(${u.id})">${u.blocked ? 'آزاد' : 'مسدود'}</button> <button class="btn bad sm" onclick="deleteUserRow(${u.id})">حذف</button></td>
+      <td style="white-space:nowrap;"><button class="btn pri sm" onclick="openEditUser(${u.id})">ویرایش</button> <button class="btn ${u.lite_mode ? 'pri' : ''} sm" onclick="togUserLite(${u.id})">${u.lite_mode ? 'لایت: روشن' : 'بات لایت'}</button> <button class="btn ok sm" onclick="adjBal(${u.id})">+/- موجودی</button> <button class="btn ${u.blocked ? 'ok' : 'bad'} sm" onclick="togBlk(${u.id})">${u.blocked ? 'آزاد' : 'مسدود'}</button> <button class="btn bad sm" onclick="deleteUserRow(${u.id})">حذف</button></td>
     </tr>`).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--mut);padding:24px;">کاربری یافت نشد</td></tr>';
 }
 async function loadCommerce() {
@@ -4947,6 +4964,7 @@ async function adjBal(uid) {
   loadCommerce();
 }
 async function togBlk(uid) { await api('/api/users/' + uid + '/block', 'POST'); loadCommerce(); }
+async function togUserLite(uid) { const r = await api('/api/users/' + uid + '/lite', 'POST'); if (r && r.ok) toast(r.lite_mode ? 'حالت بات لایت کاربر فعال شد' : 'حالت بات لایت کاربر غیرفعال شد', 'ok'); loadCommerce(); }
 
 /* ── Admins Management (Telegram + Web) ── */
 function toggleTgaSuper(cb) {
@@ -5139,6 +5157,8 @@ async function loadSettings() {
   if ($('st-rules-txt')) $('st-rules-txt').value = s.rules_text || '';
   if ($('st-maint-en')) $('st-maint-en').checked = !!s.maintenance_mode;
   if ($('st-maint-txt')) $('st-maint-txt').value = s.maintenance_text || '';
+  if ($('st-lite-en')) $('st-lite-en').checked = !!s.lite_mode;
+  document.querySelectorAll('.st-lite-feat').forEach(el => { el.checked = (s.lite_features || []).includes(el.value); });
   if ($('st-sh-cp')) $('st-sh-cp').checked = s.show_coupons !== false;
   if ($('st-msg-frame')) $('st-msg-frame').value = s.msg_frame_style || 'minimal';
   if ($('st-msg-bul')) $('st-msg-bul').value = s.msg_bullet || '▪';
@@ -5349,6 +5369,8 @@ async function saveSettings() {
     rules_text: $('st-rules-txt')?.value || '',
     maintenance_mode: !!$('st-maint-en')?.checked,
     maintenance_text: $('st-maint-txt')?.value || '',
+    lite_mode: !!$('st-lite-en')?.checked,
+    lite_features: [...document.querySelectorAll('.st-lite-feat:checked')].map(el => el.value),
     show_coupons: $('st-sh-cp') ? $('st-sh-cp').checked : true,
     force_join_enabled: !!$('st-fj-en')?.checked,
     force_join_channel: $('st-fj-ch')?.value.trim() || '',
@@ -6924,6 +6946,7 @@ async function openEditUser(uid) {
   $('eu-bal').value = u.balance_irr || 0;
   $('eu-trl').value = u.trial_used || 0;
   $('eu-blk').checked = !!u.blocked;
+  if ($('eu-lite')) $('eu-lite').checked = !!u.lite_mode;
   const grps = (gr && gr.groups) || [];
   $('eu-grp').innerHTML = '<option value="0">بدون گروه</option>' + grps.map(g => `<option value="${g.id}">${esc(g.name)} (${g.discount_percent}%)</option>`).join('');
   $('eu-grp').value = String(u.group_id || 0);
@@ -6950,7 +6973,8 @@ async function saveEditUser() {
       balance_irr: parseInt($('eu-bal').value || '0', 10) || 0,
       group_id: parseInt($('eu-grp').value || '0', 10) || 0,
       trial_used: parseInt($('eu-trl').value || '0', 10) || 0,
-      blocked: $('eu-blk').checked
+      blocked: $('eu-blk').checked,
+      lite_mode: !!$('eu-lite')?.checked
     });
     toast(r.message || r.error || 'Done', r.ok ? 'ok' : 'bad');
     if (r.ok) { closeEditUser(); loadUsers(); }

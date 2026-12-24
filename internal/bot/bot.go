@@ -2580,8 +2580,14 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 	case strings.HasPrefix(data, "mb:op:"):
 		idx, _ := strconv.Atoi(strings.TrimPrefix(data, "mb:op:"))
 		if idx >= 0 && idx < len(st.MenuButtons) {
+			mb := st.MenuButtons[idx]
+			liteActive := st.LiteMode || (u != nil && u.LiteMode)
+			if !mb.Enabled || ((mb.AdminOnly || mb.Action == "admin") && !isAdmin) || (liteActive && !isAdmin && !liteActionAllowed(mb.Action, st)) {
+				b.sendMainMenu(token, u, msgID, st, isAdmin)
+				return
+			}
 			b.setState(uid, nil)
-			b.execMenuButton(token, u, msgID, st.MenuButtons[idx], adm, st)
+			b.execMenuButton(token, u, msgID, mb, adm, st)
 			return
 		}
 		b.sendMainMenu(token, u, msgID, st, isAdmin)

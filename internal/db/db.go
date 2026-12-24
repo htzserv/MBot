@@ -290,6 +290,7 @@ func (s *Store) migrate() error {
 			full_name TEXT NOT NULL DEFAULT '',
 			balance_irr INTEGER NOT NULL DEFAULT 0,
 			blocked INTEGER NOT NULL DEFAULT 0,
+			lite_mode INTEGER NOT NULL DEFAULT 0,
 			lang TEXT NOT NULL DEFAULT 'fa',
 			lang_chosen INTEGER NOT NULL DEFAULT 0,
 			group_id INTEGER NOT NULL DEFAULT 0,
@@ -449,6 +450,7 @@ func (s *Store) migrate() error {
 			can_users INTEGER NOT NULL DEFAULT 1,
 			can_broadcast INTEGER NOT NULL DEFAULT 0,
 			enabled INTEGER NOT NULL DEFAULT 1,
+			lite_mode INTEGER NOT NULL DEFAULT 0,
 			created_at INTEGER NOT NULL
 		);`,
 		`CREATE TABLE IF NOT EXISTS bot_web_admins (
@@ -587,6 +589,7 @@ func (s *Store) migrate() error {
 		hasLangChosen := s.hasColumn("users", "lang_chosen")
 		hasLastWheel := s.hasColumn("users", "last_wheel_at")
 		hasWheelSpins := s.hasColumn("users", "wheel_spins_used")
+		hasLiteMode := s.hasColumn("users", "lite_mode")
 		selGroup := "0"
 		if hasGroupID {
 			selGroup = "COALESCE(group_id,0)"
@@ -602,6 +605,10 @@ func (s *Store) migrate() error {
 		selWheelSpins := "0"
 		if hasWheelSpins {
 			selWheelSpins = "COALESCE(wheel_spins_used,0)"
+		}
+		selLiteMode := "0"
+		if hasLiteMode {
+			selLiteMode = "COALESCE(lite_mode,0)"
 		}
 
 		tx, terr := s.db.Begin()
@@ -625,6 +632,7 @@ func (s *Store) migrate() error {
 			full_name TEXT NOT NULL DEFAULT '',
 			balance_irr INTEGER NOT NULL DEFAULT 0,
 			blocked INTEGER NOT NULL DEFAULT 0,
+			lite_mode INTEGER NOT NULL DEFAULT 0,
 			lang TEXT NOT NULL DEFAULT 'fa',
 			lang_chosen INTEGER NOT NULL DEFAULT 0,
 			group_id INTEGER NOT NULL DEFAULT 0,
@@ -640,10 +648,10 @@ func (s *Store) migrate() error {
 		)`); err != nil {
 			return fmt.Errorf("create users_v3: %w", err)
 		}
-		copySQL := fmt.Sprintf(`INSERT OR IGNORE INTO users_v3(bot_id, id, username, full_name, balance_irr, blocked, lang, lang_chosen, group_id, rules_accepted, trial_used, referred_by, referral_earnings_irr, last_wheel_at, wheel_spins_used, created_at, last_seen_at)
-			SELECT 1, id, username, full_name, balance_irr, blocked, lang, %s, %s,
+		copySQL := fmt.Sprintf(`INSERT OR IGNORE INTO users_v3(bot_id, id, username, full_name, balance_irr, blocked, lite_mode, lang, lang_chosen, group_id, rules_accepted, trial_used, referred_by, referral_earnings_irr, last_wheel_at, wheel_spins_used, created_at, last_seen_at)
+			SELECT 1, id, username, full_name, balance_irr, blocked, %s, lang, %s, %s,
 			COALESCE(rules_accepted,0), COALESCE(trial_used,0), COALESCE(referred_by,0), COALESCE(referral_earnings_irr,0), %s, %s, created_at, last_seen_at FROM users`,
-			selLangChosen, selGroup, selLastWheel, selWheelSpins)
+			selLiteMode, selLangChosen, selGroup, selLastWheel, selWheelSpins)
 		if _, err := tx.Exec(copySQL); err != nil {
 			return fmt.Errorf("copy users to users_v3: %w", err)
 		}

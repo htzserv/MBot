@@ -215,9 +215,9 @@ func (s *Store) RestoreBotBackupJSON(botID int64, raw []byte) (map[string]int, e
 	}
 
 	for _, u := range pkg.Users {
-		_, err := tx.Exec(`INSERT OR REPLACE INTO users(bot_id, id, username, full_name, balance_irr, blocked, lang, lang_chosen, group_id, rules_accepted, trial_used, referred_by, referral_earnings_irr, created_at, last_seen_at)
-			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			botID, u.ID, u.Username, u.FullName, u.BalanceIRR, b2i(u.Blocked), u.Lang, b2i(u.LangChosen), grpMap[u.GroupID],
+		_, err := tx.Exec(`INSERT OR REPLACE INTO users(bot_id, id, username, full_name, balance_irr, blocked, lite_mode, lang, lang_chosen, group_id, rules_accepted, trial_used, referred_by, referral_earnings_irr, created_at, last_seen_at)
+			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			botID, u.ID, u.Username, u.FullName, u.BalanceIRR, b2i(u.Blocked), b2i(u.LiteMode), u.Lang, b2i(u.LangChosen), grpMap[u.GroupID],
 			b2i(u.RulesAccepted), u.TrialUsed, u.ReferredBy, u.ReferralEarningsIRR, u.CreatedAt, u.LastSeenAt)
 		if err == nil {
 			counts["users"]++
@@ -298,13 +298,13 @@ func (s *Store) RestoreBotBackupJSON(botID int64, raw []byte) (map[string]int, e
 			billing_mode, balance_irr, price_per_gb_irr, price_per_day_irr, base_create_fee_irr,
 			super_admin, can_create_users, can_manage_clients,
 			can_add_volume, can_add_days, can_reset_traffic, can_rotate_creds, can_delete_clients,
-			can_payments, can_orders, can_users, can_broadcast, enabled, created_at)
-			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			can_payments, can_orders, can_users, can_broadcast, enabled, lite_mode, created_at)
+			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 			botID, op.Name, op.PanelName, op.PanelURL, srvMap[op.AssignedServerID], op.TelegramID, op.Email, op.WebAdminID, code, b2i(op.AutoOpen),
 			normBillingMode(op.BillingMode), op.BalanceIRR, op.PricePerGBIRR, op.PricePerDayIRR, op.BaseCreateFeeIRR,
 			b2i(op.SuperAdmin), b2i(op.CanCreateUsers), b2i(op.CanManageClients),
 			b2i(op.CanAddVolume), b2i(op.CanAddDays), b2i(op.CanResetTraffic), b2i(op.CanRotateCreds), b2i(op.CanDeleteClients),
-			b2i(op.CanPayments), b2i(op.CanOrders), b2i(op.CanUsers), b2i(op.CanBroadcast), b2i(op.Enabled), op.CreatedAt)
+			b2i(op.CanPayments), b2i(op.CanOrders), b2i(op.CanUsers), b2i(op.CanBroadcast), b2i(op.Enabled), b2i(op.LiteMode), op.CreatedAt)
 		if err == nil {
 			counts["admin_ops"]++
 		}

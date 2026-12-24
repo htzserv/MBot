@@ -29,7 +29,7 @@ const adminOpSelectCols = `id, bot_id, name, COALESCE(panel_name,''), COALESCE(p
 	COALESCE(price_per_gb_irr,5000), COALESCE(price_per_day_irr,2000), COALESCE(base_create_fee_irr,0),
 	super_admin, can_create_users, can_manage_clients,
 	COALESCE(can_add_volume,1), COALESCE(can_add_days,1), COALESCE(can_reset_traffic,1), COALESCE(can_rotate_creds,1), COALESCE(can_delete_clients,1),
-	can_payments, can_orders, can_users, can_broadcast, enabled, created_at`
+	can_payments, can_orders, can_users, can_broadcast, enabled, COALESCE(lite_mode,0), created_at`
 
 type rowScanner interface {
 	Scan(dest ...any) error
@@ -37,13 +37,13 @@ type rowScanner interface {
 
 func scanAdminOp(rs rowScanner) (AdminBotOperator, error) {
 	var op AdminBotOperator
-	var ao, sa, cc, cm, cav, cad, crt, crc, cdc, cp, co, cu, cb, en int
+	var ao, sa, cc, cm, cav, cad, crt, crc, cdc, cp, co, cu, cb, en, lm int
 	err := rs.Scan(
 		&op.ID, &op.BotID, &op.Name, &op.PanelName, &op.PanelURL, &op.AssignedServerID,
 		&op.TelegramID, &op.Email, &op.WebAdminID, &op.ActivationCode, &ao, &op.BillingMode, &op.BalanceIRR,
 		&op.PricePerGBIRR, &op.PricePerDayIRR, &op.BaseCreateFeeIRR,
 		&sa, &cc, &cm, &cav, &cad, &crt, &crc, &cdc,
-		&cp, &co, &cu, &cb, &en, &op.CreatedAt,
+		&cp, &co, &cu, &cb, &en, &lm, &op.CreatedAt,
 	)
 	if err != nil {
 		return op, err
@@ -63,6 +63,7 @@ func scanAdminOp(rs rowScanner) (AdminBotOperator, error) {
 	op.CanUsers = cu == 1
 	op.CanBroadcast = cb == 1
 	op.Enabled = en == 1
+	op.LiteMode = lm == 1
 	return op, nil
 }
 
@@ -175,13 +176,13 @@ func (s *Store) CreateAdminBotOperator(op *AdminBotOperator) (int64, string, err
 		billing_mode, balance_irr, price_per_gb_irr, price_per_day_irr, base_create_fee_irr,
 		super_admin, can_create_users, can_manage_clients,
 		can_add_volume, can_add_days, can_reset_traffic, can_rotate_creds, can_delete_clients,
-		can_payments, can_orders, can_users, can_broadcast, enabled, created_at)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		can_payments, can_orders, can_users, can_broadcast, enabled, lite_mode, created_at)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		op.BotID, op.Name, op.PanelName, op.PanelURL, op.AssignedServerID, op.TelegramID, op.Email, op.WebAdminID, code, b2i(op.AutoOpen),
 		op.BillingMode, op.BalanceIRR, op.PricePerGBIRR, op.PricePerDayIRR, op.BaseCreateFeeIRR,
 		b2i(op.SuperAdmin), b2i(op.CanCreateUsers), b2i(op.CanManageClients),
 		b2i(op.CanAddVolume), b2i(op.CanAddDays), b2i(op.CanResetTraffic), b2i(op.CanRotateCreds), b2i(op.CanDeleteClients),
-		b2i(op.CanPayments), b2i(op.CanOrders), b2i(op.CanUsers), b2i(op.CanBroadcast), b2i(op.Enabled), time.Now().Unix())
+		b2i(op.CanPayments), b2i(op.CanOrders), b2i(op.CanUsers), b2i(op.CanBroadcast), b2i(op.Enabled), b2i(op.LiteMode), time.Now().Unix())
 	if err != nil {
 		return 0, "", err
 	}
@@ -212,13 +213,13 @@ func (s *Store) UpdateAdminBotOperator(op *AdminBotOperator) error {
 		billing_mode=?, price_per_gb_irr=?, price_per_day_irr=?, base_create_fee_irr=?,
 		super_admin=?, can_create_users=?, can_manage_clients=?,
 		can_add_volume=?, can_add_days=?, can_reset_traffic=?, can_rotate_creds=?, can_delete_clients=?,
-		can_payments=?, can_orders=?, can_users=?, can_broadcast=?, enabled=?
+		can_payments=?, can_orders=?, can_users=?, can_broadcast=?, enabled=?, lite_mode=?
 		WHERE id=?`,
 		op.BotID, op.Name, op.PanelName, op.PanelURL, op.AssignedServerID, op.TelegramID, op.Email, op.WebAdminID, b2i(op.AutoOpen),
 		op.BillingMode, op.PricePerGBIRR, op.PricePerDayIRR, op.BaseCreateFeeIRR,
 		b2i(op.SuperAdmin), b2i(op.CanCreateUsers), b2i(op.CanManageClients),
 		b2i(op.CanAddVolume), b2i(op.CanAddDays), b2i(op.CanResetTraffic), b2i(op.CanRotateCreds), b2i(op.CanDeleteClients),
-		b2i(op.CanPayments), b2i(op.CanOrders), b2i(op.CanUsers), b2i(op.CanBroadcast), b2i(op.Enabled),
+		b2i(op.CanPayments), b2i(op.CanOrders), b2i(op.CanUsers), b2i(op.CanBroadcast), b2i(op.Enabled), b2i(op.LiteMode),
 		op.ID)
 	return err
 }

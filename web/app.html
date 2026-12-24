@@ -598,7 +598,7 @@ body.light .wa-err-box { color: #be123c; background: rgba(225, 29, 72, 0.1); }
       </div>
       <div class="wa-brand-txt">
         <div class="wa-brand-name" id="wa-brand-name">MBot</div>
-        <div class="wa-brand-sub"><span class="wa-dot on pulse" id="wa-live-dot"></span><span class="mono" id="wa-ver-lbl">v0.7.2.21</span><span id="wa-role-lbl" class="mono" style="opacity:.8;"></span></div>
+        <div class="wa-brand-sub"><span class="wa-dot on pulse" id="wa-live-dot"></span><span class="mono" id="wa-ver-lbl">v0.7.2.22</span><span id="wa-role-lbl" class="mono" style="opacity:.8;"></span></div>
       </div>
     </div>
     <div class="wa-top-right">
@@ -623,7 +623,7 @@ body.light .wa-err-box { color: #be123c; background: rgba(225, 29, 72, 0.1); }
     <div class="wa-dr-head">
       <div class="wa-dr-title">
         <span data-i="dr_heading">امکانات و تنظیمات</span>
-        <span class="wa-dr-ver mono" id="wa-dr-ver">v0.7.2.21</span>
+        <span class="wa-dr-ver mono" id="wa-dr-ver">v0.7.2.22</span>
       </div>
       <button type="button" class="wa-ico-btn" style="width:32px;height:32px;" onclick="waCloseDrawer()">
         <span class="wa-vi" style="width:14px;height:14px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span>
@@ -794,6 +794,7 @@ body.light .wa-err-box { color: #be123c; background: rgba(225, 29, 72, 0.1); }
    ══════════════════════════════════════════════════════════════════════════════ */
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const escJS = s => String(s ?? '').replace(/[\\'"<>\r\n]/g, c => ({'\\':'\\\\',"'":"\\'",'"':'&quot;','<':'&lt;','>':'&gt;','\r':'','\n':'\\n'}[c]));
 const fmt = n => Number(n || 0).toLocaleString();
 const fmtDate = ts => ts ? new Date(Number(ts) * 1000).toLocaleDateString(WA.lang === 'en' ? 'en-US' : 'fa-IR') : '—';
 const fmtDT = ts => ts ? new Date(Number(ts) * 1000).toLocaleString(WA.lang === 'en' ? 'en-US' : 'fa-IR') : '—';
@@ -1174,8 +1175,8 @@ async function fgInit() {
   const r = await api('/api/auth/forgot/init', 'POST', { username: u });
   if (!r.ok) { toast(r.error || 'یافت نشد', 'err'); return; }
   let h = `<div class="wa-chips">`;
-  if (r.has_telegram) h += `<button type="button" class="wa-btn sm ok" onclick="fgSendOTP('${esc(r.username)}','telegram')">ارسال کد تلگرام</button>`;
-  if (r.has_email) h += `<button type="button" class="wa-btn sm" onclick="fgSendOTP('${esc(r.username)}','email')">ارسال کد ایمیل (${esc(r.masked_email)})</button>`;
+  if (r.has_telegram) h += `<button type="button" class="wa-btn sm ok" onclick="fgSendOTP('${escJS(r.username)}','telegram')">ارسال کد تلگرام</button>`;
+  if (r.has_email) h += `<button type="button" class="wa-btn sm" onclick="fgSendOTP('${escJS(r.username)}','email')">ارسال کد ایمیل (${esc(r.masked_email)})</button>`;
   h += `</div>`;
   h += `<div class="wa-field"><label>کد تایید ۶ رقمی (OTP)</label><input id="fg-otp" class="wa-inp mono" inputmode="numeric"></div>`;
   if (r.has_sec_q) {
@@ -1183,8 +1184,8 @@ async function fgInit() {
     h += `<div class="wa-field"><label>${esc(r.sec_q2)}</label><input id="fg-a2" class="wa-inp"></div>`;
   }
   h += `<div class="wa-field"><label>رمز عبور جدید (حداقل ۶ کاراکتر)</label><input id="fg-newp" type="password" class="wa-inp"></div>`;
-  h += `<div class="wa-row"><button type="button" class="wa-btn pri" style="flex:1;" onclick="fgReset('${esc(r.username)}','otp')">تغییر با OTP</button>`;
-  if (r.has_sec_q) h += `<button type="button" class="wa-btn ok" style="flex:1;" onclick="fgReset('${esc(r.username)}','questions')">تغییر با سوالات امنیتی</button>`;
+  h += `<div class="wa-row"><button type="button" class="wa-btn pri" style="flex:1;" onclick="fgReset('${escJS(r.username)}','otp')">تغییر با OTP</button>`;
+  if (r.has_sec_q) h += `<button type="button" class="wa-btn ok" style="flex:1;" onclick="fgReset('${escJS(r.username)}','questions')">تغییر با سوالات امنیتی</button>`;
   h += `</div>`;
   $('fg-step2').innerHTML = h;
   $('fg-step2').classList.remove('hidden');
@@ -1224,8 +1225,8 @@ async function waLoadBootstrap(showShell = false) {
   document.querySelectorAll('.super-only').forEach(el => el.classList.toggle('hidden', !WA.isSuper));
   const st = r.settings || {};
   $('wa-brand-name').textContent = st.brand_name || 'MBot';
-  $('wa-ver-lbl').textContent = 'v' + (r.version || '0.7.2.21');
-  $('wa-dr-ver').textContent = 'v' + (r.version || '0.7.2.21');
+  $('wa-ver-lbl').textContent = 'v' + (r.version || '0.7.2.22');
+  $('wa-dr-ver').textContent = 'v' + (r.version || '0.7.2.22');
   $('wa-role-lbl').textContent = '· ' + (WA.isSuper ? 'OWNER' : 'ADMIN');
   $('wa-live-dot').className = 'wa-dot ' + (r.bot_online ? 'on pulse' : 'off');
 
@@ -1267,6 +1268,9 @@ function renderBotSwitcher() {
 
 async function waSwitchBot(id) {
   WA.botID = id;
+  WA.textsData = null;
+  WA.opsData = null;
+  WA.liveClient = null;
   localStorage.setItem('mb_active_bot', String(id));
   await waLoadBootstrap(false);
   toast('ربات فعال تغییر کرد', 'ok');
@@ -1672,8 +1676,8 @@ async function waQuickCreate() {
       <div class="wa-between"><strong>${esc(r.email)}</strong><span class="wa-pill ok">${esc(r.server_name)}</span></div>
       <div class="mono" style="font-size:.73rem;color:var(--muted);margin-top:6px;word-break:break-all;">${esc(r.sub_url)}</div>
       <div class="wa-tools">
-        <button type="button" class="wa-btn xs pri" onclick="copyText('${esc(r.sub_url)}')">${waIcon('copy', 13)}<span>کپی لینک ساب</span></button>
-        <button type="button" class="wa-btn xs" onclick="copyText('${esc(r.uuid)}')">کپی UUID</button>
+        <button type="button" class="wa-btn xs pri" onclick="copyText('${escJS(r.sub_url)}')">${waIcon('copy', 13)}<span>کپی لینک ساب</span></button>
+        <button type="button" class="wa-btn xs" onclick="copyText('${escJS(r.uuid)}')">کپی UUID</button>
       </div>
     </div>`;
 }
@@ -1711,7 +1715,7 @@ function renderLiveClientCard() {
       <div class="wa-bar-track"><div class="wa-bar-fill ${pct > 85 ? 'bad' : (pct > 65 ? 'warn' : 'ok')}" style="width:${pct}%"></div></div>
       ${c.sub_url ? `<div class="mono" style="font-size:.71rem;color:var(--accent);margin-top:6px;word-break:break-all;">${esc(c.sub_url)}</div>` : ''}
       <div class="wa-tools">
-        ${c.sub_url ? `<button type="button" class="wa-btn xs pri" onclick="copyText('${esc(c.sub_url)}')">${waIcon('copy', 13)}<span>لینک ساب</span></button>` : ''}
+        ${c.sub_url ? `<button type="button" class="wa-btn xs pri" onclick="copyText('${escJS(c.sub_url)}')">${waIcon('copy', 13)}<span>لینک ساب</span></button>` : ''}
         <button type="button" class="wa-btn xs ok" onclick="waClientActPrompt('add_gb')">+ حجم</button>
         <button type="button" class="wa-btn xs ok" onclick="waClientActPrompt('add_days')">+ روز</button>
         <button type="button" class="wa-btn xs warn" onclick="waClientAct('reset',0)">ریست مصرف</button>
@@ -1819,7 +1823,7 @@ async function renderComOrders() {
         <div style="font-size:.72rem;color:var(--muted);margin-top:3px;" class="mono">${esc(o.order_code)} · ${esc(o.client_email || ('#'+o.user_id))} · ${fmt(o.amount_irr)} T</div>
         ${o.sub_url ? `<div class="mono" style="font-size:.7rem;color:var(--accent);margin-top:4px;word-break:break-all;">${esc(o.sub_url)}</div>` : ''}
         <div class="wa-tools">
-          ${o.sub_url ? `<button type="button" class="wa-btn xs" onclick="copyText('${esc(o.sub_url)}')">${waIcon('copy', 13)}<span>ساب</span></button>` : ''}
+          ${o.sub_url ? `<button type="button" class="wa-btn xs" onclick="copyText('${escJS(o.sub_url)}')">${waIcon('copy', 13)}<span>ساب</span></button>` : ''}
           <button type="button" class="wa-btn xs ok" onclick="waManualDeliver(${o.id})">تحویل دستی</button>
           <button type="button" class="wa-btn xs bad" onclick="waDelOrder(${o.id})">${waIcon('trash', 13)}</button>
         </div>
@@ -1876,7 +1880,7 @@ async function renderComCatalog() {
           <div style="font-size:.71rem;color:var(--muted);margin-top:3px;" class="mono">${esc(p.kind)} · ${p.traffic_gb}GB · ${p.duration_days}d · $${esc(p.price_usd || '0')}</div>
           <div class="wa-tools">
             <button type="button" class="wa-btn xs" onclick="openProdModal(${p.id})">${waIcon('edit', 13)}<span>ویرایش</span></button>
-            ${p.kind === 'digital_stock' ? `<button type="button" class="wa-btn xs ok" onclick="openStockModal(${p.id},'${esc(p.name)}')">موجودی (${p.stock_avail || 0})</button>` : ''}
+            ${p.kind === 'digital_stock' ? `<button type="button" class="wa-btn xs ok" onclick="openStockModal(${p.id},'${escJS(p.name)}')">موجودی (${p.stock_avail || 0})</button>` : ''}
             <button type="button" class="wa-btn xs bad" onclick="waDelProd(${p.id})">${waIcon('trash', 13)}</button>
           </div>
         </div>`).join('') : '<div class="wa-empty">محصولی تعریف نشده</div>'}
@@ -1970,12 +1974,12 @@ async function openStockModal(pid, pname) {
   waOpenModal('استوک دیجیتال: ' + pname, `
     <div class="wa-field"><label>افزودن کدها (هر خط یک مورد)</label><textarea id="st-lines" class="wa-ta mono" placeholder="KEY-1&#10;KEY-2"></textarea></div>
     <div class="wa-field"><label>یادداشت (اختیاری)</label><input id="st-note" class="wa-inp"></div>
-    <button type="button" class="wa-btn pri" style="width:100%;margin-bottom:12px;" onclick="addStockBulk(${pid},'${esc(pname)}')">افزودن به استوک</button>
+    <button type="button" class="wa-btn pri" style="width:100%;margin-bottom:12px;" onclick="addStockBulk(${pid},'${escJS(pname)}')">افزودن به استوک</button>
     <div style="font-size:.76rem;font-weight:800;margin-bottom:6px;">آیتم‌های ثبت‌شده (${items.length})</div>
     ${items.map(it => `
       <div class="wa-ov-row">
         <div class="mono" style="font-size:.73rem;overflow:hidden;text-overflow:ellipsis;">${esc(it.payload || '***')} ${it.sold ? '<span class="wa-pill bad">فروخته‌شده</span>' : '<span class="wa-pill ok">موجود</span>'}</div>
-        ${!it.sold ? `<button type="button" class="wa-btn xs bad" onclick="delStock(${it.id},${pid},'${esc(pname)}')">${waIcon('trash', 12)}</button>` : ''}
+        ${!it.sold ? `<button type="button" class="wa-btn xs bad" onclick="delStock(${it.id},${pid},'${escJS(pname)}')">${waIcon('trash', 12)}</button>` : ''}
       </div>`).join('') || '<div class="wa-empty">خالی</div>'}
   `);
 }
@@ -2111,6 +2115,7 @@ function openEditUser(uid) {
     </div>
     <div class="wa-field"><label>گروه کاربری</label><select id="eu-grp" class="wa-sel"><option value="0">عادی</option>${grps.map(g => `<option value="${g.id}" ${u.group_id===g.id?'selected':''}>${esc(g.name)}</option>`).join('')}</select></div>
     <label class="wa-check-row"><span>مسدود</span><input type="checkbox" id="eu-blk" ${u.blocked ? 'checked' : ''}></label>
+    <label class="wa-check-row"><span>حالت بات لایت (سبک)</span><input type="checkbox" id="eu-lite" ${u.lite_mode ? 'checked' : ''}></label>
     <button type="button" class="wa-btn pri" style="width:100%;" onclick="saveEditUser(${uid})">ذخیره</button>
   `);
 }
@@ -2118,7 +2123,7 @@ async function saveEditUser(uid) {
   const r = await api('/api/users/' + uid, 'PUT', {
     full_name: $('eu-name').value.trim(), username: $('eu-user').value.trim(),
     balance_irr: Number($('eu-bal').value || 0), trial_used: Number($('eu-trl').value || 0),
-    group_id: Number($('eu-grp').value || 0), blocked: $('eu-blk').checked
+    group_id: Number($('eu-grp').value || 0), blocked: $('eu-blk').checked, lite_mode: !!$('eu-lite')?.checked
   });
   toast(r.ok ? 'ذخیره شد' : (r.error || 'خطا'), r.ok ? 'ok' : 'err');
   if (r.ok) { waCloseModal(); renderUsers($('usr-q')?.value || ''); }
@@ -2141,7 +2146,7 @@ async function renderCoupons() {
         </div>
         <div style="font-size:.71rem;color:var(--muted);margin-top:3px;" class="mono">مصرف: ${c.used_count}/${c.max_uses || '∞'} · انقضا: ${c.expires_at ? fmtDate(c.expires_at) : 'نامحدود'}</div>
         <div class="wa-tools">
-          <button type="button" class="wa-btn xs" onclick="copyText('${esc(c.code)}')">${waIcon('copy', 13)}</button>
+          <button type="button" class="wa-btn xs" onclick="copyText('${escJS(c.code)}')">${waIcon('copy', 13)}</button>
           <button type="button" class="wa-btn xs warn" onclick="waToggleCoupon(${c.id})">${c.enabled ? 'غیرفعال' : 'فعال'}</button>
           <button type="button" class="wa-btn xs bad" onclick="waDelCoupon(${c.id})">${waIcon('trash', 13)}</button>
         </div>
@@ -2189,7 +2194,7 @@ async function renderGiftCards() {
         </div>
         <div style="font-size:.71rem;color:var(--muted);margin-top:3px;">${esc(g.note || '')} · ${g.used ? ('مصرف‌شده توسط #' + g.used_by) : 'آماده استفاده'}</div>
         <div class="wa-tools">
-          <button type="button" class="wa-btn xs" onclick="copyText('${esc(g.code)}')">${waIcon('copy', 13)}<span>کپی</span></button>
+          <button type="button" class="wa-btn xs" onclick="copyText('${escJS(g.code)}')">${waIcon('copy', 13)}<span>کپی</span></button>
           ${!g.used ? `<button type="button" class="wa-btn xs bad" onclick="waDelGift(${g.id})">${waIcon('trash', 13)}</button>` : ''}
         </div>
       </div>`).join('') : '<div class="wa-card"><div class="wa-empty">کارت هدیه‌ای وجود ندارد</div></div>'}
@@ -2229,7 +2234,7 @@ async function renderAgents() {
         </div>
         <div style="font-size:.71rem;color:var(--muted);margin-top:3px;" class="mono">TG: ${a.telegram_id || '—'} · تخفیف: ${a.discount_percent || 0}% · پورسانت: ${a.commission_percent || 0}%</div>
         <div class="wa-tools">
-          <button type="button" class="wa-btn xs" onclick="copyText('${esc(a.code)}')">${waIcon('copy', 13)}<span>کد</span></button>
+          <button type="button" class="wa-btn xs" onclick="copyText('${escJS(a.code)}')">${waIcon('copy', 13)}<span>کد</span></button>
           <button type="button" class="wa-btn xs" onclick="openAgentModal(${a.id})">${waIcon('edit', 13)}<span>ویرایش</span></button>
           <button type="button" class="wa-btn xs bad" onclick="waDelAgent(${a.id})">${waIcon('trash', 13)}</button>
         </div>
@@ -2475,14 +2480,14 @@ async function renderTexts(cat = '', q = '') {
   $('view-texts').innerHTML = `
     <div class="wa-sec-bar">
       <div class="wa-sec-title">${waIcon('filetext', 18)}<span>متون ربات</span><span class="wa-pill sky mono">${d.customized_count || 0}</span></div>
-      <button type="button" class="wa-btn xs bad" onclick="resetTextsCat('${esc(cat)}')">بازنشانی ${cat || 'همه'}</button>
+      <button type="button" class="wa-btn xs bad" onclick="resetTextsCat('${escJS(cat)}')">بازنشانی ${cat || 'همه'}</button>
     </div>
     <div class="wa-row" style="margin-bottom:8px;">
-      <input class="wa-inp" style="flex:1;" value="${esc(q)}" placeholder="جستجو در کلید یا متن..." oninput="renderTexts('${esc(cat)}', this.value)">
+      <input class="wa-inp" style="flex:1;" value="${esc(q)}" placeholder="جستجو در کلید یا متن..." oninput="renderTexts('${escJS(cat)}', this.value)">
     </div>
     <div class="wa-chips">
       <button type="button" class="wa-chip ${cat===''?'active':''}" onclick="renderTexts('')">همه</button>
-      ${cats.map(c => `<button type="button" class="wa-chip ${cat===c.id?'active':''}" onclick="renderTexts('${esc(c.id)}')">${esc(c.title || c.id)}</button>`).join('')}
+      ${cats.map(c => `<button type="button" class="wa-chip ${cat===c.id?'active':''}" onclick="renderTexts('${escJS(c.id)}')">${esc(c.title || c.id)}</button>`).join('')}
     </div>
     ${items.slice(0, 50).map(it => `
       <div class="wa-item-card">
@@ -2493,8 +2498,8 @@ async function renderTexts(cat = '', q = '') {
         <div class="mono" style="font-size:.69rem;color:var(--muted);margin:3px 0;">${esc(it.key)}</div>
         <div style="font-size:.76rem;color:var(--muted);max-height:54px;overflow:hidden;white-space:pre-wrap;">${esc(it.value || '')}</div>
         <div class="wa-tools">
-          <button type="button" class="wa-btn xs pri" onclick="openEditText('${esc(it.key)}')">${waIcon('edit', 13)}<span>ویرایش</span></button>
-          ${it.customized ? `<button type="button" class="wa-btn xs warn" onclick="resetSingleText('${esc(it.key)}')">بازنشانی</button>` : ''}
+          <button type="button" class="wa-btn xs pri" onclick="openEditText('${escJS(it.key)}')">${waIcon('edit', 13)}<span>ویرایش</span></button>
+          ${it.customized ? `<button type="button" class="wa-btn xs warn" onclick="resetSingleText('${escJS(it.key)}')">بازنشانی</button>` : ''}
         </div>
       </div>`).join('') || '<div class="wa-card"><div class="wa-empty">موردی یافت نشد</div></div>'}
   `;
@@ -2506,8 +2511,8 @@ function openEditText(key) {
     <div class="mono" style="font-size:.72rem;color:var(--muted);margin-bottom:6px;">${esc(key)}</div>
     <div class="wa-field"><textarea id="tx-val" class="wa-ta" style="min-height:150px;">${esc(it.value || '')}</textarea></div>
     <div class="wa-row">
-      <button type="button" class="wa-btn pri" style="flex:1;" onclick="saveBotText('${esc(key)}',false)">ذخیره متن</button>
-      <button type="button" class="wa-btn warn" onclick="saveBotText('${esc(key)}',true)">پیش‌فرض</button>
+      <button type="button" class="wa-btn pri" style="flex:1;" onclick="saveBotText('${escJS(key)}',false)">ذخیره متن</button>
+      <button type="button" class="wa-btn warn" onclick="saveBotText('${escJS(key)}',true)">پیش‌فرض</button>
     </div>
   `);
 }
@@ -2711,6 +2716,7 @@ function openOpModal(id = 0) {
       <div class="wa-field"><label>کارمزد ساخت</label><input id="op-fee" type="number" class="wa-inp mono" value="${o.base_create_fee_irr || 0}"></div>
     </div>
     <label class="wa-check-row"><span>ادمین کل (دسترسی مینی‌اپ و همه بخش‌ها)</span><input type="checkbox" id="op-sup" ${o.super_admin ? 'checked' : ''}></label>
+    <label class="wa-check-row"><span>حالت بات لایت برای این اپراتور</span><input type="checkbox" id="op-lite" ${o.lite_mode ? 'checked' : ''}></label>
     <div class="wa-grid2">
       <label class="wa-check-row"><span>ساخت کاربر</span><input type="checkbox" id="op-cu" ${o.can_create_users!==false?'checked':''}></label>
       <label class="wa-check-row"><span>مدیریت کلاینت</span><input type="checkbox" id="op-mc" ${o.can_manage_clients!==false?'checked':''}></label>
@@ -2730,7 +2736,7 @@ async function saveOp(id) {
     super_admin: $('op-sup').checked, can_create_users: $('op-cu').checked, can_manage_clients: $('op-mc').checked,
     can_add_volume: $('op-av').checked, can_add_days: $('op-ad').checked, can_reset_traffic: true,
     can_rotate_creds: true, can_delete_clients: $('op-dc').checked, can_payments: $('op-py').checked,
-    can_orders: true, can_users: true, enabled: true
+    can_orders: true, can_users: true, enabled: true, lite_mode: !!$('op-lite')?.checked
   };
   const r = await api(id ? '/api/adminbot/operators/' + id : '/api/adminbot/operators', id ? 'PUT' : 'POST', body);
   toast(r.ok ? (r.message || 'ذخیره شد') : (r.error || 'خطا'), r.ok ? 'ok' : 'err');
@@ -3297,7 +3303,7 @@ async function renderUpdates() {
       <span class="wa-pill ${rel.available ? 'warn' : 'ok'}">${rel.available ? 'آپدیت موجود' : 'به‌روز'}</span>
     </div>
     ${rel.error ? `<div style="font-size:.74rem;color:var(--red);margin-bottom:8px;" class="mono">${esc(rel.error)}</div>` : ''}
-    ${rel.download_url ? `<button type="button" class="wa-btn pri" style="width:100%;" onclick="waInstallGH('${esc(rel.download_url)}','${esc(rel.sha256_url || '')}')">دانلود و نصب خودکار ${esc(rel.latest_tag)}</button>` : ''}
+    ${rel.download_url ? `<button type="button" class="wa-btn pri" style="width:100%;" onclick="waInstallGH('${escJS(rel.download_url)}','${escJS(rel.sha256_url || '')}')">دانلود و نصب خودکار ${esc(rel.latest_tag)}</button>` : ''}
   `;
 }
 async function waSaveUpdCfg() {
