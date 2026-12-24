@@ -41,19 +41,30 @@ func (s *Server) handleUpdateCategory(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var c db.Category
-	if !readJSON(w, r, &c) {
+	var req struct {
+		Name          string `json:"name"`
+		Description   string `json:"description"`
+		CustomEmojiID string `json:"custom_emoji_id"`
+		SortOrder     int    `json:"sort_order"`
+		Enabled       *bool  `json:"enabled"`
+	}
+	if !readJSON(w, r, &req) {
 		return
 	}
-	c.ID = id
-	c.BotID = s.resolveBotID(r)
-	c.Name = strings.TrimSpace(c.Name)
-	if c.Name == "" {
+	name := strings.TrimSpace(req.Name)
+	if name == "" {
 		fail(w, 400, "category name is required")
 		return
 	}
-	c.CustomEmojiID = strings.TrimSpace(c.CustomEmojiID)
-	c.Enabled = true
+	c := db.Category{
+		ID:            id,
+		BotID:         s.resolveBotID(r),
+		Name:          name,
+		Description:   req.Description,
+		CustomEmojiID: strings.TrimSpace(req.CustomEmojiID),
+		SortOrder:     req.SortOrder,
+		Enabled:       db.BoolVal(req.Enabled, true),
+	}
 	if err := s.store.UpdateCategory(&c); err != nil {
 		fail(w, 500, err.Error())
 		return

@@ -318,6 +318,51 @@ tr:last-child td { border-bottom: 0; }
   --bad: #f43f5e; --bad-s: rgba(244,63,94,.13);
   --sh: 0 14px 36px -16px rgba(0,0,0,.78);
 }
+/* MControl AMOLED Control Theme (Second Panel Theme) */
+[data-theme="control"] {
+  --bg: #000000; --bg-elev: #07090f; --sf: #0b0e16; --sf2: #131826; --sf3: #07090f;
+  --bd: color-mix(in srgb, var(--ac) 16%, rgba(255,255,255,.11));
+  --bd-hi: color-mix(in srgb, var(--ac) 52%, rgba(255,255,255,.18));
+  --tx: #f1f5f9; --tx2: #cbd5e1; --mut: #8b9bb4;
+  --ac: #38bdf8; --ac2: #818cf8; --ac-s: color-mix(in srgb, var(--ac) 14%, transparent);
+  --ok: #10b981; --ok-s: rgba(16,185,129,.15);
+  --warn: #f59e0b; --warn-s: rgba(245,158,11,.16);
+  --bad: #f43f5e; --bad-s: rgba(244,63,94,.14);
+  --sh: 0 12px 34px -12px rgba(0,0,0,.92);
+  --r: 18px; --r-sm: 12px;
+}
+[data-theme="control"] .topbar {
+  background: rgba(0, 0, 0, 0.88);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border-bottom: 1px solid var(--bd);
+}
+[data-theme="control"] .rail {
+  background: linear-gradient(180deg, #0b0e16 0%, #05070c 100%);
+  border-inline-end: 1px solid color-mix(in srgb, var(--ac) 22%, rgba(255,255,255,.08));
+}
+[data-theme="control"] .card,
+[data-theme="control"] .kpi {
+  background: #0b0e16;
+  border-color: var(--bd);
+  box-shadow: 0 12px 34px -12px rgba(0,0,0,.92);
+}
+[data-theme="control"] .nav-btn.active {
+  background: color-mix(in srgb, var(--ac) 16%, #131826);
+  border-color: color-mix(in srgb, var(--ac) 44%, transparent);
+  color: var(--ac);
+}
+[data-theme="control"] .btn.pri {
+  background: linear-gradient(135deg, var(--ac), var(--ac2));
+  border-color: transparent;
+  color: #ffffff;
+}
+[data-theme="control"] input,
+[data-theme="control"] select,
+[data-theme="control"] textarea {
+  background: #07090f;
+  border-color: var(--bd);
+}
 [data-density="compact"] .content { padding: 14px; }
 [data-density="compact"] .card-b { padding: 13px; }
 [data-density="compact"] .card-h { padding: 10px 14px; }
@@ -1265,7 +1310,8 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
         </button>
         <button type="button" class="btn sm search-trig" onclick="openCmdK()" title="جستجوی سریع (Ctrl+K)" aria-label="جستجوی سریع"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><span class="search-kbd mono">⌘K</span></button>
         <button class="btn pri sm super-only mob-hide" onclick="openWizard()">+ افزودن سرور 3X-UI</button>
-        <a class="btn sm" href="/?mobile=1">وب‌اپ</a>
+        <a class="btn sm" href="/?mobile=1" style="display:inline-flex;align-items:center;gap:5px;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg><span>وب‌اپ</span></a>
+        <button type="button" class="btn sm" id="btn-control-theme" onclick="toggleControlTheme()" title="تم کنترل (AMOLED)" style="display:inline-flex;align-items:center;gap:5px;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg><span>تم کنترل</span></button>
         <button class="btn ic" onclick="toggleTheme()" title="تغییر تم">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
         </button>
@@ -3216,6 +3262,11 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
                         <b style="font-size:12.5px;">روشن (Light)</b>
                         <div style="font-size:11px;color:var(--mut);">تمیز و روزانه</div>
                       </button>
+                      <button type="button" class="ui-theme-card" data-ut="control" onclick="setUIPref('theme','control')">
+                        <div class="ui-theme-prev" style="background:#000000;border-color:rgba(56,189,248,.35);"><span style="width:18px;height:8px;border-radius:4px;background:#38bdf8;"></span><span style="width:28px;height:6px;border-radius:4px;background:#131826;"></span></div>
+                        <b style="font-size:12.5px;">کنترل (AMOLED)</b>
+                        <div style="font-size:11px;color:var(--mut);">طراحی وب‌اپ کنترل</div>
+                      </button>
                     </div>
                   </div>
                   <div class="field">
@@ -4156,10 +4207,18 @@ function copyText(v) { navigator.clipboard?.writeText(v || '').then(() => toast(
 
 function toggleTheme() {
   const cur = getUIPrefs().theme;
-  const next = cur === 'auto' ? 'dark' : (cur === 'dark' ? 'light' : 'auto');
+  const order = ['auto', 'control', 'dark', 'midnight', 'light'];
+  const idx = order.indexOf(cur);
+  const next = order[(idx + 1) % order.length];
   setUIPref('theme', next);
-  const lbls = { auto: 'تم: خودکار (هماهنگ با سیستم)', dark: 'تم: تاریک', light: 'تم: روشن' };
+  const lbls = { auto: 'تم: خودکار', control: 'تم: کنترل AMOLED', dark: 'تم: تاریک', midnight: 'تم: نیمه‌شب', light: 'تم: روشن' };
   toast(lbls[next] || next, 'ok');
+}
+function toggleControlTheme() {
+  const cur = getUIPrefs().theme;
+  const next = cur === 'control' ? 'dark' : 'control';
+  setUIPref('theme', next);
+  toast(next === 'control' ? 'تم کنترل فعال شد' : 'تم استاندارد فعال شد', 'ok');
 }
 function toggleRail(open) {
   $('rail').classList.toggle('open', open);
@@ -6164,19 +6223,19 @@ function resolveEffectiveTheme(pref) {
   if (pref === 'auto') {
     return (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
   }
-  return ['dark', 'light', 'midnight'].includes(pref) ? pref : 'dark';
+  return ['dark', 'light', 'midnight', 'control'].includes(pref) ? pref : 'dark';
 }
 
 function applyUIPrefs() {
   const p = getUIPrefs();
-  const prefTheme = ['auto', 'dark', 'light', 'midnight'].includes(p.theme) ? p.theme : 'auto';
+  const prefTheme = ['auto', 'dark', 'light', 'midnight', 'control'].includes(p.theme) ? p.theme : 'auto';
   const th = resolveEffectiveTheme(prefTheme);
   document.documentElement.setAttribute('data-theme', th);
   document.documentElement.setAttribute('data-density', p.density === 'compact' ? 'compact' : 'normal');
   const navAl = p.nav_align === 'center' ? 'center' : 'start';
   document.documentElement.setAttribute('data-nav-align', navAl);
   if ($('ui-nav-align')) $('ui-nav-align').value = navAl;
-  const tc = th === 'light' ? '#f4f7fb' : (th === 'midnight' ? '#050810' : '#0b1020');
+  const tc = th === 'light' ? '#f4f7fb' : (th === 'control' ? '#000000' : (th === 'midnight' ? '#050810' : '#0b1020'));
   if ($('meta-tc')) $('meta-tc').content = tc;
 
   const pal = UI_ACCENTS[p.accent] || UI_ACCENTS.sky;
@@ -6192,6 +6251,7 @@ function applyUIPrefs() {
 
   // Highlight active theme card (including 'auto')
   document.querySelectorAll('.ui-theme-card[data-ut]').forEach(el => el.classList.toggle('active', el.dataset.ut === prefTheme));
+  const cBtn = $('btn-control-theme'); if (cBtn) cBtn.classList.toggle('pri', prefTheme === 'control');
   document.querySelectorAll('.ui-swatch[data-ua]').forEach(el => el.classList.toggle('active', el.dataset.ua === (p.accent || 'sky')));
   if ($('ui-density')) $('ui-density').value = p.density === 'compact' ? 'compact' : 'normal';
   if ($('ui-radius')) $('ui-radius').value = String(rad);

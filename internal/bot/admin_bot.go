@@ -261,6 +261,22 @@ func (b *Bot) matchAdminBotButton(text string, u *db.User, op *db.AdminBotOperat
 
 // resolveMiniAppURL returns the HTTPS URL for the Admin Telegram Mini App (/miniapp),
 // using st.MiniAppURL if explicitly configured or automatically deriving from ssl_domain + listen_port.
+func (b *Bot) isMiniAppAuthorized(uid int64, op *db.AdminBotOperator, st db.Settings) bool {
+	if uid <= 0 {
+		return false
+	}
+	if parseAdmins(st.AdminIDs)[uid] {
+		return true
+	}
+	if a, ok := b.store.GetTGAdmin(b.botID, uid); ok && a != nil && a.Enabled {
+		return true
+	}
+	if op != nil && op.Enabled && op.SuperAdmin {
+		return true
+	}
+	return false
+}
+
 func (b *Bot) resolveMiniAppURL(st db.Settings) string {
 	custom := strings.TrimRight(strings.TrimSpace(st.MiniAppURL), "/")
 	if strings.HasPrefix(strings.ToLower(custom), "https://") {
@@ -355,9 +371,13 @@ func (b *Bot) showAdminBotHomeOpts(token string, u *db.User, msgID int64, op *db
 		btns = db.DefaultAdminBotButtons()
 	}
 
-	miniAppURL := b.resolveMiniAppURL(st)
-	if miniAppURL != "" {
-		b.setAdminChatMiniAppButton(token, u.ID, miniAppURL)
+	canMiniApp := b.isMiniAppAuthorized(u.ID, op, st)
+	miniAppURL := ""
+	if canMiniApp {
+		miniAppURL = b.resolveMiniAppURL(st)
+		if miniAppURL != "" {
+			b.setAdminChatMiniAppButton(token, u.ID, miniAppURL)
+		}
 	}
 	enLabels := map[string]string{
 		"ab_miniapp":  "Admin Mini App",
@@ -397,6 +417,9 @@ func (b *Bot) showAdminBotHomeOpts(token string, u *db.User, msgID int64, op *db
 		btnWebApp := ""
 		switch mb.Action {
 		case "ab_miniapp":
+			if !canMiniApp {
+				continue
+			}
 			if miniAppURL != "" {
 				btnWebApp = miniAppURL
 			} else {
@@ -532,6 +555,10 @@ func (b *Bot) handleAdminBotCallback(token string, u *db.User, msgID int64, data
 		b.handleAdminSettingsCallback(token, u, msgID, data, op, st)
 
 	case data == "ab:miniapp":
+		if !b.isMiniAppAuthorized(uid, op, st) {
+			b.render(token, uid, msgID, "دسترسی مینی‌اپ فقط مخصوص مالک و ادمین‌های ربات است.", [][]map[string]string{{btn("‹ بازگشت", "ab:home")}})
+			return
+		}
 		mu := b.resolveMiniAppURL(st)
 		if mu != "" {
 			b.setAdminChatMiniAppButton(token, uid, mu)

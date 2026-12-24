@@ -39,12 +39,17 @@ func verifyTelegramInitData(rawInitData, botToken string) (*tgMiniAppUser, bool)
 	if gotHash == "" {
 		return nil, false
 	}
-	if adStr := strings.TrimSpace(vals.Get("auth_date")); adStr != "" {
-		if ad, aerr := strconv.ParseInt(adStr, 10, 64); aerr == nil {
-			if time.Since(time.Unix(ad, 0)) > 24*time.Hour {
-				return nil, false
-			}
-		}
+	adStr := strings.TrimSpace(vals.Get("auth_date"))
+	if adStr == "" {
+		return nil, false
+	}
+	ad, aerr := strconv.ParseInt(adStr, 10, 64)
+	if aerr != nil || ad <= 0 {
+		return nil, false
+	}
+	age := time.Since(time.Unix(ad, 0))
+	if age > 24*time.Hour || age < -5*time.Minute {
+		return nil, false
 	}
 
 	keys := make([]string, 0, len(vals))
@@ -95,17 +100,16 @@ func parseAdminIDCSV(raw string) map[int64]bool {
 	return out
 }
 
-// resolveTelegramMiniAppAdmin checks whether tgID is an active Admin/Operator for botID.
+// resolveTelegramMiniAppAdmin strictly authorizes ONLY Owners (Master Admins) and enabled Bot Admins
+// for the Telegram Mini App. Non-admin reseller operators and regular customers are denied.
 // Returns (displayName, isSuperAdmin, allowed).
 func (s *Server) resolveTelegramMiniAppAdmin(botID, tgID int64) (string, bool, bool) {
 	if botID <= 0 || tgID <= 0 {
 		return "", false, false
 	}
-	if op, ok := s.store.GetAdminBotOperatorByTG(botID, tgID); ok {
-		if !op.Enabled {
-			return "", false, false
-		}
-		return op.Name, op.SuperAdmin, true
+	st := s.store.GetBotSettings(botID)
+	if parseAdminIDCSV(st.AdminIDs)[tgID] {
+		return "Owner", true, true
 	}
 	if a, ok := s.store.GetTGAdmin(botID, tgID); ok {
 		if !a.Enabled {
@@ -113,14 +117,16 @@ func (s *Server) resolveTelegramMiniAppAdmin(botID, tgID int64) (string, bool, b
 		}
 		return a.Name, a.SuperAdmin, true
 	}
-	st := s.store.GetBotSettings(botID)
-	if parseAdminIDCSV(st.AdminIDs)[tgID] {
-		return "Master Admin", true, true
+	if op, ok := s.store.GetAdminBotOperatorByTG(botID, tgID); ok {
+		if !op.Enabled || !op.SuperAdmin {
+			return "", false, false
+		}
+		return op.Name, true, true
 	}
 	return "", false, false
 }
 
-// handleMiniAppAuth verifies Telegram WebApp initData and issues a scoped Admin-Only session token.
+// handleMiniAppAuth verifies Telegram WebApp initData and issues a scoped Admin/Owner-Only session token.
 func (s *Server) handleMiniAppAuth(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		InitData string `json:"init_data"`
@@ -131,7 +137,7 @@ func (s *Server) handleMiniAppAuth(w http.ResponseWriter, r *http.Request) {
 	}
 	initData := strings.TrimSpace(req.InitData)
 	if initData == "" {
-		fail(w, http.StatusUnauthorized, "اطلاعات احراز هویت تلگرام (initData) ارسال نشده است؛ لطفاً مینی‌اپ را از داخل ربات تلگرام باز کنید.")
+		fail(w, http.StatusUnauthorized, "اطلاعات احراز هویت تلگرام ارسال نشده است؛ لطفاً مینی‌اپ را از داخل ربات تلگرام باز کنید.")
 		return
 	}
 
@@ -184,8 +190,8 @@ func (s *Server) handleMiniAppAuth(w http.ResponseWriter, r *http.Request) {
 	}
 
 	admName, isSuper, allowed := s.resolveTelegramMiniAppAdmin(matchedBot.ID, tgUser.ID)
-	if !allowed || !isSuper {
-		fail(w, http.StatusForbidden, "دسترسی غیرمجاز — این مینی‌اپ فقط مخصوص ادمین اصلی ربات است.")
+	if !allowed {
+		fail(w, http.StatusForbidden, "دسترسی غیرمجاز — این مینی‌اپ فقط مخصوص مالک و ادمین‌های ربات است.")
 		return
 	}
 
@@ -217,7 +223,7 @@ func (s *Server) handleMiniAppAuth(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// handleMiniAppBootstrap returns settings, products, categories, servers, and admin operators in one fast call.
+// handleMiniAppBootstrap returns full dashboard state in one fast call for the unified Web App / Mini App.
 func (s *Server) handleMiniAppBootstrap(w http.ResponseWriter, r *http.Request) {
 	botID := s.resolveBotID(r)
 	role := r.Header.Get("X-MB-Role")
@@ -227,19 +233,27 @@ func (s *Server) handleMiniAppBootstrap(w http.ResponseWriter, r *http.Request) 
 	srvs, _ := s.store.ListServers(botID, false)
 	ops, _ := s.store.ListAdminBotOperators(botID)
 	stats := s.store.GetDashboardStats(botID)
-	ords, _ := s.store.ListOrders(botID, 0, 12)
-	pays, _ := s.store.ListPayments(botID, "waiting", 15)
+	ords, _ := s.store.ListOrders(botID, 0, 40)
+	pays, _ := s.store.ListPayments(botID, "", 40)
 	tuts, _ := s.store.ListTutorials(botID, "", false)
+	coupons, _ := s.store.ListCoupons(botID)
+	agents, _ := s.store.ListAgents(botID)
+	groups, _ := s.store.ListUserGroups(botID)
+	presets, _ := s.store.ListPresets(botID)
+	tickets, _ := s.store.ListTickets(botID, "", 40)
 	bStat := s.bots.Status(botID)
 
 	isSuper := role == "superadmin"
 	var botsList []db.BotInstance
 	if isSuper {
 		botsList, _ = s.store.ListBots(false)
+	} else if bi, berr := s.store.GetBot(botID, false); berr == nil && bi != nil {
+		botsList = []db.BotInstance{*bi}
 	}
 	writeJSON(w, 200, map[string]any{
 		"ok":               true,
 		"version":          version.Current,
+		"commit":           version.ShortCommit(),
 		"bot_id":           botID,
 		"role":             role,
 		"is_super":         isSuper,
@@ -257,5 +271,10 @@ func (s *Server) handleMiniAppBootstrap(w http.ResponseWriter, r *http.Request) 
 		"servers":          srvs,
 		"operators":        ops,
 		"tutorials":        tuts,
+		"coupons":          coupons,
+		"agents":           agents,
+		"groups":           groups,
+		"presets":          presets,
+		"tickets":          tickets,
 	})
 }
