@@ -46,13 +46,6 @@ func scanAgent(sc interface{ Scan(...any) error }) (*Agent, error) {
 	return &a, nil
 }
 
-func b2i(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
-}
-
 func normAgent(a *Agent) error {
 	a.Name = strings.TrimSpace(a.Name)
 	a.Code = strings.ToUpper(strings.TrimSpace(a.Code))
