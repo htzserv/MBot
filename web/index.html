@@ -2694,6 +2694,14 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
                 <div class="card-t">سازنده دکمه‌ها و منوی ربات کلاینت / خریدار (روی هر دکمه کلیک کنید تا ویرایش شود)</div>
                 <div style="display:flex;gap:7px;flex-wrap:wrap;">
                   <button type="button" class="btn ok sm" onclick="ensureSevenBotSections()">+ افزودن ۷ بخش اصلی به منو</button>
+                  <select class="sel" style="width:auto;padding:4px 8px;font-size:12px;" onchange="if(this.value){idxApplyBtnPreset(this.value);this.value='';}">
+                    <option value="">پریست آماده دکمه‌ها...</option>
+                    <option value="dark_sleek">دارک شیک (Black + Azure1)</option>
+                    <option value="rose_royal">رز سلطنتی (Bulgarian Rose + VioletRed2)</option>
+                    <option value="blue_neon">آبی نئونی (Blue1 + Sky)</option>
+                    <option value="barn_earth">گرم و کلاسیک (Barn Red + Beaver)</option>
+                    <option value="lite_clean">پریست پایه لایت (خرید + استعلام)</option>
+                  </select>
                   <button type="button" class="btn sm" onclick="resetDefaultMenuButtons()">چیدمان پیش‌فرض</button>
                   <button type="button" class="btn pri sm" onclick="saveSettings()">ذخیره کل منوی ربات</button>
                 </div>
@@ -6377,6 +6385,8 @@ function applyUIPrefs() {
   if ($('idx-hex-pal') && !$('idx-hex-pal').children.length) idxRenderHexPalette('');
 }
 const COLOR_HEX_NAMES = [
+  ['VioletRed2','#EE3A8C'],['Bulgarian Rose','#480607'],['Blue1','#0000FF'],['Black','#000000'],
+  ['Beaver','#9F8170'],['Barn Red','#7C0A02'],['Azure1','#F0FFFF'],
   ['SkyBlue','#87CEEB'],['DeepSkyBlue','#00BFFF'],['DodgerBlue','#1E90FF'],['CornflowerBlue','#6495ED'],
   ['RoyalBlue','#4169E1'],['SteelBlue','#4682B4'],['Cyan','#00FFFF'],['Turquoise','#40E0D0'],
   ['MediumTurquoise','#48D1CC'],['DarkTurquoise','#00CED1'],['Teal','#008080'],['Aquamarine','#7FFFD4'],
@@ -6486,6 +6496,26 @@ function idxUpdateHexPreview() {
       <span class="btn sm" style="border-color:${fbd || acc};color:${ftx || 'var(--tx)'};">دکمه فرعی</span>
     </div>`;
 }
+
+function idxApplyBtnPreset(pid) {
+  const presets = {
+    dark_sleek: { mode: 'inline', layout: 'hero2', colors: ['#000000','#F0FFFF','#9F8170','#000000'] },
+    rose_royal: { mode: 'inline', layout: 'hero2', colors: ['#480607','#EE3A8C','#7C0A02','#480607'] },
+    blue_neon:  { mode: 'inline', layout: 'hero2', colors: ['#0000FF','primary','cyan','primary'] },
+    barn_earth: { mode: 'inline', layout: 'grid2', colors: ['#7C0A02','#9F8170','#480607','#9F8170'] },
+    lite_clean: { mode: 'inline', layout: 'hero2', liteOnly: true, colors: ['#0000FF','#EE3A8C'] }
+  };
+  const pr = presets[pid]; if (!pr) return;
+  if ($('st-menu-mode')) $('st-menu-mode').value = pr.mode;
+  if ($('st-menu-layout')) $('st-menu-layout').value = pr.layout;
+  (MENU_BTNS || []).forEach((b, idx) => {
+    if (pr.liteOnly) { b.enabled = (b.action === 'shop' || b.action === 'lookup'); b.full_width = true; }
+    b.color = pr.colors[idx % pr.colors.length];
+  });
+  if (typeof renderBotPreview === 'function') renderBotPreview();
+  toast('پریست دکمه‌ها اعمال شد — برای ثبت نهایی ذخیره را بزنید', 'ok');
+}
+
 async function idxSaveCustomColors() {
   const r = await api('/api/settings', 'POST', { ui_custom_colors: idxGetCustomColors() });
   toast(r.ok ? 'رنگ‌های هکس ذخیره و در همه پنل‌ها سینک شد' : (r.error || 'خطا'), r.ok ? 'ok' : 'bad');
