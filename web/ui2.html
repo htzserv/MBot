@@ -471,7 +471,7 @@ body.light .wa-sp-m {
   <div class="wa-sp-brand"><span id="wa-sp-typed"></span><span class="wa-sp-caret"></span></div>
   <div class="wa-sp-sub" id="wa-sp-sub"></div>
   <div class="wa-sp-bar"><div class="wa-sp-bar-fill"></div></div>
-  <div class="wa-sp-mode-pill mono" id="wa-sp-pill">MBot · v0.7.2.29</div>
+  <div class="wa-sp-mode-pill mono" id="wa-sp-pill">MBot · v0.7.2.30</div>
 </div>
 
 
@@ -538,7 +538,7 @@ body.light .wa-sp-m {
       <div style="font-weight:900;font-size:.86rem;line-height:1.15;" id="wa-brand-name">MBot</div>
       <div style="font-size:.63rem;color:var(--muted);display:flex;align-items:center;gap:4px;">
         <span class="wa-dot on pulse" id="wa-live-dot"></span>
-        <span class="mono" id="wa-ver-lbl">v0.7.2.29</span>
+        <span class="mono" id="wa-ver-lbl">v0.7.2.30</span>
         <span id="wa-role-lbl" class="mono"></span>
       </div>
     </div>
@@ -894,7 +894,7 @@ function waRunSplashTyping(brandText) {
   const pill = $('wa-sp-pill');
   if (!el) return;
   const isLight = document.body.classList.contains('light');
-  if (pill) pill.textContent = (isLight ? 'LIGHT' : 'AMOLED') + ' · v0.7.2.29';
+  if (pill) pill.textContent = (isLight ? 'LIGHT' : 'AMOLED') + ' · v0.7.2.30';
   const title = (brandText || 'MBot Control').trim();
   const sub = WA.lang === 'en' ? 'Initializing Admin Control Center...' : 'در حال آماده‌سازی مرکز مدیریت هوشمند...';
   el.textContent = '';

@@ -664,7 +664,7 @@ body.light .wa-sp-m {
   <div class="wa-sp-brand"><span id="wa-sp-typed"></span><span class="wa-sp-caret"></span></div>
   <div class="wa-sp-sub" id="wa-sp-sub"></div>
   <div class="wa-sp-bar"><div class="wa-sp-bar-fill"></div></div>
-  <div class="wa-sp-mode-pill mono" id="wa-sp-pill">MBot · v0.7.2.29</div>
+  <div class="wa-sp-mode-pill mono" id="wa-sp-pill">MBot · v0.7.2.30</div>
 </div>
 
 
@@ -737,7 +737,7 @@ body.light .wa-sp-m {
       </div>
       <div class="wa-brand-txt">
         <div class="wa-brand-name" id="wa-brand-name">MBot</div>
-        <div class="wa-brand-sub"><span class="wa-dot on pulse" id="wa-live-dot"></span><span class="mono" id="wa-ver-lbl">v0.7.2.29</span><span id="wa-role-lbl" class="mono" style="opacity:.8;"></span></div>
+        <div class="wa-brand-sub"><span class="wa-dot on pulse" id="wa-live-dot"></span><span class="mono" id="wa-ver-lbl">v0.7.2.30</span><span id="wa-role-lbl" class="mono" style="opacity:.8;"></span></div>
       </div>
     </div>
     <div class="wa-top-right">
@@ -762,7 +762,7 @@ body.light .wa-sp-m {
     <div class="wa-dr-head">
       <div class="wa-dr-title">
         <span data-i="dr_heading">امکانات و تنظیمات</span>
-        <span class="wa-dr-ver mono" id="wa-dr-ver">v0.7.2.29</span>
+        <span class="wa-dr-ver mono" id="wa-dr-ver">v0.7.2.30</span>
       </div>
       <button type="button" class="wa-ico-btn" style="width:32px;height:32px;" onclick="waCloseDrawer()">
         <span class="wa-vi" style="width:14px;height:14px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span>
@@ -1351,7 +1351,7 @@ function waRunSplashTyping(brandText) {
   const pill = $('wa-sp-pill');
   if (!el) return;
   const isLight = document.body.classList.contains('light');
-  if (pill) pill.textContent = (isLight ? 'LIGHT' : 'AMOLED') + ' · v0.7.2.29';
+  if (pill) pill.textContent = (isLight ? 'LIGHT' : 'AMOLED') + ' · v0.7.2.30';
   const title = (brandText || 'MBot Control').trim();
   const sub = WA.lang === 'en' ? 'Initializing Admin Control Center...' : 'در حال آماده‌سازی مرکز مدیریت هوشمند...';
   el.textContent = '';
@@ -1539,8 +1539,8 @@ async function waLoadBootstrap(showShell = false) {
   document.querySelectorAll('.super-only').forEach(el => el.classList.toggle('hidden', !WA.isSuper));
   const st = r.settings || {};
   $('wa-brand-name').textContent = st.brand_name || 'MBot';
-  $('wa-ver-lbl').textContent = 'v' + (r.version || '0.7.2.29');
-  $('wa-dr-ver').textContent = 'v' + (r.version || '0.7.2.29');
+  $('wa-ver-lbl').textContent = 'v' + (r.version || '0.7.2.30');
+  $('wa-dr-ver').textContent = 'v' + (r.version || '0.7.2.30');
   $('wa-role-lbl').textContent = '· ' + (WA.isSuper ? 'OWNER' : 'ADMIN');
   $('wa-live-dot').className = 'wa-dot ' + (r.bot_online ? 'on pulse' : 'off');
 
