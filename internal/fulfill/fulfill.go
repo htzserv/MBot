@@ -420,7 +420,9 @@ func (s *Service) ProvisionTrial(botID, userID int64) (*db.Order, error) {
 	oid, err := s.Store.CreateOrder(ord)
 	if err != nil {
 		s.Store.DecrementTrialUsed(botID, userID)
-		_ = cli.DeleteClient(inbIDs, created.UUID, created.Email)
+		_ = s.xuiCall(botID, srv, func(cli *xui.Client) error {
+			return cli.DeleteClient(inbIDs, created.UUID, created.Email)
+		})
 		return nil, err
 	}
 	s.logTopic(botID, "trials", fmt.Sprintf(
