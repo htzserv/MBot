@@ -127,18 +127,9 @@ func (b *Bot) splitInlineToReply(chatID int64, kb [][]map[string]string) (replyK
 				continue
 			}
 			if wa := cell["web_app_url"]; wa != "" {
-				txt := cell["text"]
-				if txt == "" {
-					continue
-				}
-				rBtn := map[string]string{"text": txt, "web_app_url": wa}
-				if st := cell["style"]; st != "" {
-					rBtn["style"] = st
-				}
-				if ce := cell["icon_custom_emoji_id"]; ce != "" {
-					rBtn["icon_custom_emoji_id"] = ce
-				}
-				rRow = append(rRow, rBtn)
+				// Telegram Bot API only sends signed initData for InlineKeyboardButton web_app
+				// (ReplyKeyboardMarkup web_app buttons ALWAYS send empty initData!).
+				uRow = append(uRow, cell)
 				continue
 			}
 			txt := cell["text"]
