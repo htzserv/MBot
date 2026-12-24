@@ -335,7 +335,7 @@ func (b *Bot) signMiniAppLaunchToken(tgID int64, isSuper bool) string {
 		R:  role,
 		B:  b.botID,
 		V:  1,
-		E:  time.Now().Add(7 * 24 * time.Hour).Unix(),
+		E:  time.Now().Add(365 * 24 * time.Hour).Unix(),
 		TG: tgID,
 	}
 	raw, err := json.Marshal(claims)

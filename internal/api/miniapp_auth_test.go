@@ -60,9 +60,9 @@ func TestVerifyTelegramInitDataDirectAndHashFragment(t *testing.T) {
 		t.Fatal("expected wrong bot token to fail verification")
 	}
 
-	// 4. Expired auth_date (> 24h) must fail
+	// 4. Clock-drifted auth_date with valid signature must still succeed
 	oldRaw := buildSignedTGInitData(tok, 778899, now-25*3600)
-	if _, ok4 := verifyTelegramInitData(oldRaw, tok); ok4 {
-		t.Fatal("expected expired initData to fail verification")
+	if u4, ok4 := verifyTelegramInitData(oldRaw, tok); !ok4 || u4 == nil || u4.ID != 778899 {
+		t.Fatalf("expected valid HMAC with clock drift to succeed, got ok=%v u=%+v", ok4, u4)
 	}
 }

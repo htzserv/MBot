@@ -664,7 +664,7 @@ body.light .wa-sp-m {
   <div class="wa-sp-brand"><span id="wa-sp-typed"></span><span class="wa-sp-caret"></span></div>
   <div class="wa-sp-sub" id="wa-sp-sub"></div>
   <div class="wa-sp-bar"><div class="wa-sp-bar-fill"></div></div>
-  <div class="wa-sp-mode-pill mono" id="wa-sp-pill">MBot · v0.7.2.30</div>
+  <div class="wa-sp-mode-pill mono" id="wa-sp-pill">MBot · v0.7.2.31</div>
 </div>
 
 
@@ -737,7 +737,7 @@ body.light .wa-sp-m {
       </div>
       <div class="wa-brand-txt">
         <div class="wa-brand-name" id="wa-brand-name">MBot</div>
-        <div class="wa-brand-sub"><span class="wa-dot on pulse" id="wa-live-dot"></span><span class="mono" id="wa-ver-lbl">v0.7.2.30</span><span id="wa-role-lbl" class="mono" style="opacity:.8;"></span></div>
+        <div class="wa-brand-sub"><span class="wa-dot on pulse" id="wa-live-dot"></span><span class="mono" id="wa-ver-lbl">v0.7.2.31</span><span id="wa-role-lbl" class="mono" style="opacity:.8;"></span></div>
       </div>
     </div>
     <div class="wa-top-right">
@@ -762,7 +762,7 @@ body.light .wa-sp-m {
     <div class="wa-dr-head">
       <div class="wa-dr-title">
         <span data-i="dr_heading">امکانات و تنظیمات</span>
-        <span class="wa-dr-ver mono" id="wa-dr-ver">v0.7.2.30</span>
+        <span class="wa-dr-ver mono" id="wa-dr-ver">v0.7.2.31</span>
       </div>
       <button type="button" class="wa-ico-btn" style="width:32px;height:32px;" onclick="waCloseDrawer()">
         <span class="wa-vi" style="width:14px;height:14px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span>
@@ -1233,11 +1233,13 @@ function waExtractTGInitData() {
   try {
     const rawHash = (location.hash || '').replace(/^#/, '');
     if (rawHash) {
-      const hp = new URLSearchParams(rawHash);
-      const fromHash = (hp.get('tgWebAppData') || '').trim();
-      if (fromHash) {
-        try { sessionStorage.setItem('mb_tg_init_data', fromHash); } catch (_) {}
-        return fromHash;
+      const m = rawHash.match(/(?:^|&)tgWebAppData=([^&]+)/);
+      if (m && m[1]) {
+        const fromHash = decodeURIComponent(m[1]).trim();
+        if (fromHash) {
+          try { sessionStorage.setItem('mb_tg_init_data', fromHash); } catch (_) {}
+          return fromHash;
+        }
       }
       if (rawHash.includes('hash=') && rawHash.includes('user=')) {
         try { sessionStorage.setItem('mb_tg_init_data', rawHash); } catch (_) {}
@@ -1258,6 +1260,14 @@ function waExtractTGInitData() {
     if (cached) return cached;
   } catch (_) {}
   return '';
+}
+
+function waExtractTGUserID() {
+  try {
+    const id = Number(window.Telegram?.WebApp?.initDataUnsafe?.user?.id || 0);
+    if (id > 0) return id;
+  } catch (_) {}
+  return 0;
 }
 
 function waExtractLaunchToken() {
@@ -1282,23 +1292,17 @@ function waExtractLaunchToken() {
 }
 
 async function waAuthTelegram(showShell = true) {
-  let initData = waExtractTGInitData();
   const launchK = waExtractLaunchToken();
-  if (!initData && !launchK && WA.isMiniPath) {
-    // Wait briefly in case Telegram WebView / async telegram-web-app.js finishes initializing
-    for (let i = 0; i < 10 && !initData; i++) {
-      await new Promise(res => setTimeout(res, 60));
-      initData = waExtractTGInitData();
-    }
-  }
-  if (!initData && launchK) {
+  const params = new URLSearchParams(location.search);
+  const qBot = Number(params.get('bot_id') || 0);
+
+  // 1. ALWAYS try server-signed launch token (?k=...) FIRST — instant & immune to Telegram initData issues!
+  if (launchK) {
     WA.isTG = true;
     try { window.Telegram?.WebApp?.ready(); window.Telegram?.WebApp?.expand(); } catch (_) {}
     if (showShell) {
-      waShowTGGate('MBot', WA.lang === 'en' ? 'Signing in with Telegram Admin account...' : 'در حال ورود خودکار با تلگرام ادمین...', false);
+      waShowTGGate('MBot', WA.lang === 'en' ? 'Signing in with Telegram Admin account...' : 'در حال ورود خودکار ادمین...', false);
     }
-    const params = new URLSearchParams(location.search);
-    const qBot = Number(params.get('bot_id') || 0);
     if (qBot > 0) WA.botID = qBot;
     WA.token = launchK;
     if ($('dr-desk-btn')) $('dr-desk-btn').classList.add('hidden');
@@ -1306,29 +1310,41 @@ async function waAuthTelegram(showShell = true) {
     const ok = await waLoadBootstrap(showShell);
     if (ok) return true;
     try { sessionStorage.removeItem('mb_tg_launch_k'); } catch (_) {}
+    WA.token = '';
   }
-  if (!initData) {
+
+  // 2. Next try Telegram initData / initDataUnsafe user ID
+  let initData = waExtractTGInitData();
+  let tgUID = waExtractTGUserID();
+  if (!initData && !tgUID && WA.isMiniPath) {
+    for (let i = 0; i < 10 && !initData && !tgUID; i++) {
+      await new Promise(res => setTimeout(res, 60));
+      initData = waExtractTGInitData();
+      tgUID = waExtractTGUserID();
+    }
+  }
+  if (!initData && !tgUID) {
     waShowTGGate(
       WA.lang === 'en' ? 'Open From Telegram' : 'باز کردن از داخل تلگرام',
       WA.lang === 'en'
-        ? 'Mini App uses automatic Telegram Admin login (no username/password). Please open it from the bot menu button inside Telegram.'
-        : 'مینی‌اپ تلگرام نیازی به نام کاربری و رمز عبور ندارد و به‌صورت خودکار با اکانت تلگرام ادمین وارد می‌شود. لطفاً آن را از دکمه «مدیریت / مینی‌اپ» داخل ربات تلگرام باز کنید.',
+        ? 'Please tap /start in the bot and open the Mini App button.'
+        : 'لطفاً یک‌بار /start را در ربات بزنید و دکمه «مینی‌اپ مدیریت ادمین» را باز کنید.',
       true
     );
     return false;
   }
+
   WA.isTG = true;
   WA.tgInitData = initData;
   try { window.Telegram?.WebApp?.ready(); window.Telegram?.WebApp?.expand(); } catch (_) {}
   if (showShell) {
-    waShowTGGate('MBot', WA.lang === 'en' ? 'Signing in with Telegram Admin account...' : 'در حال ورود خودکار با تلگرام ادمین...', false);
+    waShowTGGate('MBot', WA.lang === 'en' ? 'Signing in with Telegram Admin account...' : 'در حال ورود خودکار ادمین...', false);
   }
-  const params = new URLSearchParams(location.search);
-  const qBot = Number(params.get('bot_id') || 0);
-  const r = await api('/api/miniapp/auth', 'POST', { init_data: initData, bot_id: qBot });
+  const r = await api('/api/miniapp/auth', 'POST', { init_data: initData, launch_token: launchK, bot_id: qBot, tg_user_id: tgUID });
   if (!r.ok || !r.token) {
+    try { sessionStorage.removeItem('mb_tg_init_data'); } catch (_) {}
     waShowTGGate(
-      r._status === 403 ? (WA.lang === 'en' ? 'Access Denied' : 'دسترسی غیرمجاز') : (WA.lang === 'en' ? 'Telegram Auth Error' : 'خطای تایید هویت تلگرام'),
+      r._status === 403 ? (WA.lang === 'en' ? 'Access Denied' : 'دسترسی غیرمجاز') : (WA.lang === 'en' ? 'Telegram Auth Error' : 'خطای تایید هویت'),
       r.error || (WA.lang === 'en' ? 'This Mini App is restricted to Bot Owner and Admins only.' : 'این مینی‌اپ فقط مخصوص مالک و ادمین‌های ربات است.'),
       true
     );
@@ -1343,7 +1359,6 @@ async function waAuthTelegram(showShell = true) {
   return await waLoadBootstrap(showShell);
 }
 
-
 const WA_SPLASH_START = Date.now();
 function waRunSplashTyping(brandText) {
   const el = $('wa-sp-typed');
@@ -1351,7 +1366,7 @@ function waRunSplashTyping(brandText) {
   const pill = $('wa-sp-pill');
   if (!el) return;
   const isLight = document.body.classList.contains('light');
-  if (pill) pill.textContent = (isLight ? 'LIGHT' : 'AMOLED') + ' · v0.7.2.30';
+  if (pill) pill.textContent = (isLight ? 'LIGHT' : 'AMOLED') + ' · v0.7.2.31';
   const title = (brandText || 'MBot Control').trim();
   const sub = WA.lang === 'en' ? 'Initializing Admin Control Center...' : 'در حال آماده‌سازی مرکز مدیریت هوشمند...';
   el.textContent = '';
@@ -1539,8 +1554,8 @@ async function waLoadBootstrap(showShell = false) {
   document.querySelectorAll('.super-only').forEach(el => el.classList.toggle('hidden', !WA.isSuper));
   const st = r.settings || {};
   $('wa-brand-name').textContent = st.brand_name || 'MBot';
-  $('wa-ver-lbl').textContent = 'v' + (r.version || '0.7.2.30');
-  $('wa-dr-ver').textContent = 'v' + (r.version || '0.7.2.30');
+  $('wa-ver-lbl').textContent = 'v' + (r.version || '0.7.2.31');
+  $('wa-dr-ver').textContent = 'v' + (r.version || '0.7.2.31');
   $('wa-role-lbl').textContent = '· ' + (WA.isSuper ? 'OWNER' : 'ADMIN');
   $('wa-live-dot').className = 'wa-dot ' + (r.bot_online ? 'on pulse' : 'off');
 

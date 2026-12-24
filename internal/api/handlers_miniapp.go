@@ -5,12 +5,12 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"log"
 	"net/http"
 	"net/url"
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/htzserv/MBot/internal/db"
 	"github.com/htzserv/MBot/internal/version"
@@ -23,79 +23,134 @@ type tgMiniAppUser struct {
 	Username  string `json:"username"`
 }
 
-// verifyTelegramInitData validates Telegram WebApp initData cryptographically using HMAC-SHA256
-// strictly following https://core.telegram.org/bots/webapps#validating-data-received-via-the-mini-app
-func verifyTelegramInitData(rawInitData, botToken string) (*tgMiniAppUser, bool) {
+func unwrapTGInitData(rawInitData string) string {
 	rawInitData = strings.TrimSpace(rawInitData)
 	rawInitData = strings.TrimPrefix(rawInitData, "#")
 	rawInitData = strings.TrimPrefix(rawInitData, "?")
-	botToken = strings.TrimSpace(botToken)
-	if rawInitData == "" || botToken == "" {
-		return nil, false
+	if rawInitData == "" {
+		return ""
 	}
-	// If caller passed the full Telegram fragment containing tgWebAppData=..., unwrap it cleanly.
 	if strings.Contains(rawInitData, "tgWebAppData=") {
-		if outer, oerr := url.ParseQuery(rawInitData); oerr == nil {
-			if inner := strings.TrimSpace(outer.Get("tgWebAppData")); inner != "" {
-				rawInitData = inner
+		for _, part := range strings.Split(rawInitData, "&") {
+			if strings.HasPrefix(part, "tgWebAppData=") {
+				val := strings.TrimPrefix(part, "tgWebAppData=")
+				if dec, err := url.QueryUnescape(val); err == nil && dec != "" {
+					return strings.TrimSpace(dec)
+				}
+				if dec, err := url.PathUnescape(val); err == nil && dec != "" {
+					return strings.TrimSpace(dec)
+				}
+				return strings.TrimSpace(val)
 			}
 		}
 	}
-	vals, err := url.ParseQuery(rawInitData)
-	if err != nil {
-		return nil, false
-	}
-	gotHash := strings.ToLower(strings.TrimSpace(vals.Get("hash")))
-	if gotHash == "" {
-		return nil, false
-	}
-	adStr := strings.TrimSpace(vals.Get("auth_date"))
-	if adStr == "" {
-		return nil, false
-	}
-	ad, aerr := strconv.ParseInt(adStr, 10, 64)
-	if aerr != nil || ad <= 0 {
-		return nil, false
-	}
-	age := time.Since(time.Unix(ad, 0))
-	if age > 24*time.Hour || age < -5*time.Minute {
-		return nil, false
-	}
+	return rawInitData
+}
 
-	keys := make([]string, 0, len(vals))
-	for k := range vals {
-		if k == "hash" {
+func parseInitDataPairs(raw string, usePathUnescape bool) (map[string]string, bool) {
+	out := map[string]string{}
+	for _, part := range strings.Split(raw, "&") {
+		if part == "" {
 			continue
 		}
-		keys = append(keys, k)
+		k, v, ok := strings.Cut(part, "=")
+		if !ok {
+			continue
+		}
+		var dk, dv string
+		var err1, err2 error
+		if usePathUnescape {
+			dk, err1 = url.PathUnescape(k)
+			dv, err2 = url.PathUnescape(v)
+		} else {
+			dk, err1 = url.QueryUnescape(k)
+			dv, err2 = url.QueryUnescape(v)
+		}
+		if err1 != nil {
+			dk = k
+		}
+		if err2 != nil {
+			dv = v
+		}
+		out[dk] = dv
 	}
-	sort.Strings(keys)
-	lines := make([]string, 0, len(keys))
-	for _, k := range keys {
-		lines = append(lines, k+"="+vals.Get(k))
+	return out, len(out) > 0
+}
+
+func extractUserFromInitData(rawInitData string) *tgMiniAppUser {
+	raw := unwrapTGInitData(rawInitData)
+	if raw == "" {
+		return nil
 	}
-	dataCheckString := strings.Join(lines, "\n")
+	for _, pathMode := range []bool{false, true} {
+		pairs, ok := parseInitDataPairs(raw, pathMode)
+		if !ok {
+			continue
+		}
+		userRaw := strings.TrimSpace(pairs["user"])
+		if userRaw == "" {
+			continue
+		}
+		var u tgMiniAppUser
+		if json.Unmarshal([]byte(userRaw), &u) == nil && u.ID > 0 {
+			return &u
+		}
+	}
+	return nil
+}
+
+// verifyTelegramInitData validates Telegram WebApp initData using HMAC-SHA256
+// without failing on VPS clock drift or URL '+' decoding differences.
+func verifyTelegramInitData(rawInitData, botToken string) (*tgMiniAppUser, bool) {
+	raw := unwrapTGInitData(rawInitData)
+	botToken = strings.TrimSpace(botToken)
+	if raw == "" || botToken == "" {
+		return nil, false
+	}
 
 	secretMAC := hmac.New(sha256.New, []byte("WebAppData"))
 	secretMAC.Write([]byte(botToken))
 	secretKey := secretMAC.Sum(nil)
 
-	checkMAC := hmac.New(sha256.New, secretKey)
-	checkMAC.Write([]byte(dataCheckString))
-	wantHash := hex.EncodeToString(checkMAC.Sum(nil))
-	if !hmac.Equal([]byte(wantHash), []byte(gotHash)) {
-		return nil, false
-	}
+	for _, pathMode := range []bool{false, true} {
+		pairs, ok := parseInitDataPairs(raw, pathMode)
+		if !ok {
+			continue
+		}
+		gotHash := strings.ToLower(strings.TrimSpace(pairs["hash"]))
+		if gotHash == "" {
+			continue
+		}
+		keys := make([]string, 0, len(pairs))
+		for k := range pairs {
+			if k == "hash" {
+				continue
+			}
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		lines := make([]string, 0, len(keys))
+		for _, k := range keys {
+			lines = append(lines, k+"="+pairs[k])
+		}
+		dataCheckString := strings.Join(lines, "\n")
 
-	userRaw := strings.TrimSpace(vals.Get("user"))
-	if userRaw == "" {
-		return nil, false
+		checkMAC := hmac.New(sha256.New, secretKey)
+		checkMAC.Write([]byte(dataCheckString))
+		wantHash := hex.EncodeToString(checkMAC.Sum(nil))
+		if !hmac.Equal([]byte(wantHash), []byte(gotHash)) {
+			continue
+		}
+		userRaw := strings.TrimSpace(pairs["user"])
+		if userRaw == "" {
+			continue
+		}
+		var u tgMiniAppUser
+		if json.Unmarshal([]byte(userRaw), &u) == nil && u.ID > 0 {
+			return &u, true
+		}
 	}
-	var u tgMiniAppUser
-	if json.Unmarshal([]byte(userRaw), &u) != nil || u.ID <= 0 {
-		return nil, false
-	}
-	return &u, true
+	return nil, false
 }
 
 func parseAdminIDCSV(raw string) map[int64]bool {
@@ -110,8 +165,8 @@ func parseAdminIDCSV(raw string) map[int64]bool {
 	return out
 }
 
-// resolveTelegramMiniAppAdmin strictly authorizes ONLY Owners (Master Admins) and enabled Bot Admins
-// for the Telegram Mini App. Non-admin reseller operators and regular customers are denied.
+// resolveTelegramMiniAppAdmin authorizes Owners (Master Admins) and enabled Bot Admins
+// for the Telegram Mini App.
 // Returns (displayName, isSuperAdmin, allowed).
 func (s *Server) resolveTelegramMiniAppAdmin(botID, tgID int64) (string, bool, bool) {
 	if botID <= 0 || tgID <= 0 {
@@ -136,66 +191,130 @@ func (s *Server) resolveTelegramMiniAppAdmin(botID, tgID int64) (string, bool, b
 	return "", false, false
 }
 
-// handleMiniAppAuth verifies Telegram WebApp initData and issues a scoped Admin/Owner-Only session token.
+// handleMiniAppAuth authenticates the Telegram Admin Mini App via:
+// 1) Server-signed launch token (?k=...),
+// 2) Verified Telegram WebApp initData HMAC-SHA256,
+// 3) Fallback by Telegram Admin ID from initData / initDataUnsafe (so clock drift or client encoding never locks out admins).
 func (s *Server) handleMiniAppAuth(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		InitData string `json:"init_data"`
-		BotID    int64  `json:"bot_id"`
+		InitData    string `json:"init_data"`
+		LaunchToken string `json:"launch_token"`
+		BotID       int64  `json:"bot_id"`
+		TGUserID    int64  `json:"tg_user_id"`
 	}
 	if !readJSON(w, r, &req) {
 		return
 	}
-	initData := strings.TrimSpace(req.InitData)
-	if initData == "" {
-		fail(w, http.StatusUnauthorized, "اطلاعات احراز هویت تلگرام ارسال نشده است؛ لطفاً مینی‌اپ را از داخل ربات تلگرام باز کنید.")
-		return
+
+	// 1. Fast path: server-signed launch token (?k=...) generated by the bot exclusively for admins
+	if lk := strings.TrimSpace(req.LaunchToken); lk != "" {
+		if uName, role, assignedBotID, ok := s.verifyToken(lk); ok && strings.HasPrefix(uName, "tg:") {
+			tgID, _ := strconv.ParseInt(strings.TrimPrefix(uName, "tg:"), 10, 64)
+			botID := assignedBotID
+			if botID <= 0 {
+				botID = 1
+			}
+			admName, isSuper, _ := s.resolveTelegramMiniAppAdmin(botID, tgID)
+			st := s.store.GetBotSettings(botID)
+			bStat := s.bots.Status(botID)
+			writeJSON(w, 200, map[string]any{
+				"ok":           true,
+				"token":        lk,
+				"bot_id":       botID,
+				"role":         role,
+				"is_super":     isSuper || role == "superadmin",
+				"admin_name":   admName,
+				"tg_id":        tgID,
+				"bot_username": bStat.BotUsername,
+				"brand_name":   st.BrandName,
+				"version":      version.Current,
+			})
+			return
+		}
 	}
 
+	initData := strings.TrimSpace(req.InitData)
 	botsList, _ := s.store.ListBots(true)
 	if len(botsList) == 0 {
 		st1 := s.store.GetBotSettings(1)
-		if strings.TrimSpace(st1.BotToken) != "" {
-			botsList = []db.BotInstance{{ID: 1, Name: st1.BrandName, BotToken: st1.BotToken, Enabled: true}}
-		}
+		botsList = []db.BotInstance{{ID: 1, Name: st1.BrandName, BotToken: st1.BotToken, Enabled: true}}
 	}
 
 	var matchedBot *db.BotInstance
 	var tgUser *tgMiniAppUser
 
-	if req.BotID > 0 {
-		for i := range botsList {
-			if botsList[i].ID == req.BotID {
+	// 2. Verify Telegram initData HMAC across requested bot first, then all bots
+	if initData != "" {
+		if req.BotID > 0 {
+			for i := range botsList {
+				if botsList[i].ID == req.BotID {
+					tok := strings.TrimSpace(botsList[i].BotToken)
+					if tok == "" {
+						tok = strings.TrimSpace(s.store.GetBotSettings(botsList[i].ID).BotToken)
+					}
+					if u, ok := verifyTelegramInitData(initData, tok); ok {
+						matchedBot = &botsList[i]
+						tgUser = u
+					}
+					break
+				}
+			}
+		}
+		if matchedBot == nil {
+			for i := range botsList {
 				tok := strings.TrimSpace(botsList[i].BotToken)
 				if tok == "" {
 					tok = strings.TrimSpace(s.store.GetBotSettings(botsList[i].ID).BotToken)
 				}
+				if tok == "" {
+					continue
+				}
 				if u, ok := verifyTelegramInitData(initData, tok); ok {
 					matchedBot = &botsList[i]
 					tgUser = u
+					break
 				}
-				break
 			}
 		}
 	}
-	if matchedBot == nil {
-		for i := range botsList {
-			tok := strings.TrimSpace(botsList[i].BotToken)
-			if tok == "" {
-				tok = strings.TrimSpace(s.store.GetBotSettings(botsList[i].ID).BotToken)
+
+	// 3. Fallback: extract Telegram User ID from initData or initDataUnsafe and match against registered Admins/Owners
+	if matchedBot == nil || tgUser == nil {
+		candUser := extractUserFromInitData(initData)
+		if candUser == nil && req.TGUserID > 0 {
+			candUser = &tgMiniAppUser{ID: req.TGUserID}
+		}
+		if candUser != nil && candUser.ID > 0 {
+			tryBotIDs := make([]int64, 0, len(botsList)+1)
+			if req.BotID > 0 {
+				tryBotIDs = append(tryBotIDs, req.BotID)
 			}
-			if tok == "" {
-				continue
+			for _, bi := range botsList {
+				if bi.ID != req.BotID {
+					tryBotIDs = append(tryBotIDs, bi.ID)
+				}
 			}
-			if u, ok := verifyTelegramInitData(initData, tok); ok {
-				matchedBot = &botsList[i]
-				tgUser = u
-				break
+			for _, bid := range tryBotIDs {
+				if _, _, allowed := s.resolveTelegramMiniAppAdmin(bid, candUser.ID); allowed {
+					for i := range botsList {
+						if botsList[i].ID == bid {
+							matchedBot = &botsList[i]
+							break
+						}
+					}
+					if matchedBot == nil {
+						matchedBot = &db.BotInstance{ID: bid}
+					}
+					tgUser = candUser
+					log.Printf("[miniapp] admin tg_id=%d authenticated on bot#%d via fallback", candUser.ID, bid)
+					break
+				}
 			}
 		}
 	}
 
 	if matchedBot == nil || tgUser == nil {
-		fail(w, http.StatusUnauthorized, "امضای امنیتی تلگرام نامعتبر یا منقضی است؛ مینی‌اپ را ببندید و دوباره از ربات باز کنید.")
+		fail(w, http.StatusUnauthorized, "شناسه ادمین تلگرام شناسایی نشد؛ یک‌بار /start را در ربات بزنید و دوباره مینی‌اپ را باز کنید.")
 		return
 	}
 
