@@ -664,7 +664,7 @@ body.light .wa-sp-m {
   <div class="wa-sp-brand"><span id="wa-sp-typed"></span><span class="wa-sp-caret"></span></div>
   <div class="wa-sp-sub" id="wa-sp-sub"></div>
   <div class="wa-sp-bar"><div class="wa-sp-bar-fill"></div></div>
-  <div class="wa-sp-mode-pill mono" id="wa-sp-pill">MBot · v0.7.2.28</div>
+  <div class="wa-sp-mode-pill mono" id="wa-sp-pill">MBot · v0.7.2.29</div>
 </div>
 
 
@@ -737,7 +737,7 @@ body.light .wa-sp-m {
       </div>
       <div class="wa-brand-txt">
         <div class="wa-brand-name" id="wa-brand-name">MBot</div>
-        <div class="wa-brand-sub"><span class="wa-dot on pulse" id="wa-live-dot"></span><span class="mono" id="wa-ver-lbl">v0.7.2.28</span><span id="wa-role-lbl" class="mono" style="opacity:.8;"></span></div>
+        <div class="wa-brand-sub"><span class="wa-dot on pulse" id="wa-live-dot"></span><span class="mono" id="wa-ver-lbl">v0.7.2.29</span><span id="wa-role-lbl" class="mono" style="opacity:.8;"></span></div>
       </div>
     </div>
     <div class="wa-top-right">
@@ -762,7 +762,7 @@ body.light .wa-sp-m {
     <div class="wa-dr-head">
       <div class="wa-dr-title">
         <span data-i="dr_heading">امکانات و تنظیمات</span>
-        <span class="wa-dr-ver mono" id="wa-dr-ver">v0.7.2.28</span>
+        <span class="wa-dr-ver mono" id="wa-dr-ver">v0.7.2.29</span>
       </div>
       <button type="button" class="wa-ico-btn" style="width:32px;height:32px;" onclick="waCloseDrawer()">
         <span class="wa-vi" style="width:14px;height:14px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span>
@@ -1260,14 +1260,52 @@ function waExtractTGInitData() {
   return '';
 }
 
+function waExtractLaunchToken() {
+  try {
+    const sp = new URLSearchParams(location.search || '');
+    const k = (sp.get('k') || '').trim();
+    if (k && k.includes('.')) {
+      try { sessionStorage.setItem('mb_tg_launch_k', k); } catch (_) {}
+      try {
+        sp.delete('k');
+        const qStr = sp.toString();
+        history.replaceState(null, '', location.pathname + (qStr ? '?' + qStr : '') + (location.hash || ''));
+      } catch (_) {}
+      return k;
+    }
+  } catch (_) {}
+  try {
+    const cached = (sessionStorage.getItem('mb_tg_launch_k') || '').trim();
+    if (cached && cached.includes('.')) return cached;
+  } catch (_) {}
+  return '';
+}
+
 async function waAuthTelegram(showShell = true) {
   let initData = waExtractTGInitData();
-  if (!initData && WA.isMiniPath) {
+  const launchK = waExtractLaunchToken();
+  if (!initData && !launchK && WA.isMiniPath) {
     // Wait briefly in case Telegram WebView / async telegram-web-app.js finishes initializing
     for (let i = 0; i < 10 && !initData; i++) {
       await new Promise(res => setTimeout(res, 60));
       initData = waExtractTGInitData();
     }
+  }
+  if (!initData && launchK) {
+    WA.isTG = true;
+    try { window.Telegram?.WebApp?.ready(); window.Telegram?.WebApp?.expand(); } catch (_) {}
+    if (showShell) {
+      waShowTGGate('MBot', WA.lang === 'en' ? 'Signing in with Telegram Admin account...' : 'در حال ورود خودکار با تلگرام ادمین...', false);
+    }
+    const params = new URLSearchParams(location.search);
+    const qBot = Number(params.get('bot_id') || 0);
+    if (qBot > 0) WA.botID = qBot;
+    WA.token = launchK;
+    if ($('dr-desk-btn')) $('dr-desk-btn').classList.add('hidden');
+    if ($('wl-desk-btn')) $('wl-desk-btn').classList.add('hidden');
+    const ok = await waLoadBootstrap(showShell);
+    if (ok) return true;
+    try { sessionStorage.removeItem('mb_tg_launch_k'); } catch (_) {}
   }
   if (!initData) {
     waShowTGGate(
@@ -1313,7 +1351,7 @@ function waRunSplashTyping(brandText) {
   const pill = $('wa-sp-pill');
   if (!el) return;
   const isLight = document.body.classList.contains('light');
-  if (pill) pill.textContent = (isLight ? 'LIGHT' : 'AMOLED') + ' · v0.7.2.28';
+  if (pill) pill.textContent = (isLight ? 'LIGHT' : 'AMOLED') + ' · v0.7.2.29';
   const title = (brandText || 'MBot Control').trim();
   const sub = WA.lang === 'en' ? 'Initializing Admin Control Center...' : 'در حال آماده‌سازی مرکز مدیریت هوشمند...';
   el.textContent = '';
@@ -1501,8 +1539,8 @@ async function waLoadBootstrap(showShell = false) {
   document.querySelectorAll('.super-only').forEach(el => el.classList.toggle('hidden', !WA.isSuper));
   const st = r.settings || {};
   $('wa-brand-name').textContent = st.brand_name || 'MBot';
-  $('wa-ver-lbl').textContent = 'v' + (r.version || '0.7.2.28');
-  $('wa-dr-ver').textContent = 'v' + (r.version || '0.7.2.28');
+  $('wa-ver-lbl').textContent = 'v' + (r.version || '0.7.2.29');
+  $('wa-dr-ver').textContent = 'v' + (r.version || '0.7.2.29');
   $('wa-role-lbl').textContent = '· ' + (WA.isSuper ? 'OWNER' : 'ADMIN');
   $('wa-live-dot').className = 'wa-dot ' + (r.bot_online ? 'on pulse' : 'off');
 

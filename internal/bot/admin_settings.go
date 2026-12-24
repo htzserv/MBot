@@ -257,7 +257,7 @@ func (b *Bot) showAdminSettingsHub(token string, uid, msgID int64, st db.Setting
 		fmt.Sprintf("▪ تعمیرات: <b>%s</b> | تست: <b>%s</b> | عضویت اجباری: <b>%s</b>", boolBadge(st.MaintenanceMode), boolBadge(st.TrialEnabled), boolBadge(st.ForceJoinEnabled)),
 	}
 	var kb [][]map[string]string
-	if mu := b.resolveMiniAppURL(st); mu != "" {
+	if mu := b.resolveMiniAppURLForAdmin(st, u.ID, op.SuperAdmin); mu != "" {
 		kb = append(kb, []map[string]string{wbtnS("📱 باز کردن مینی‌اپ کامل مدیریت", mu, "primary", colOn)})
 	}
 	kb = append(kb,

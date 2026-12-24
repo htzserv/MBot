@@ -12,6 +12,10 @@ import (
 	"github.com/htzserv/MBot/internal/fulfill"
 	"github.com/htzserv/MBot/internal/qrgen"
 	"github.com/htzserv/MBot/internal/xui"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
 )
 
 type adminClientTarget struct {
@@ -311,6 +315,55 @@ func (b *Bot) resolveMiniAppURL(st db.Settings) string {
 	return appendBotID("https://" + dom + ":" + port + "/miniapp")
 }
 
+func (b *Bot) signMiniAppLaunchToken(tgID int64, isSuper bool) string {
+	if tgID <= 0 {
+		return ""
+	}
+	role := "bot_admin"
+	if isSuper && b.botID == 1 {
+		role = "superadmin"
+	}
+	claims := struct {
+		U  string `json:"u"`
+		R  string `json:"r"`
+		B  int64  `json:"b"`
+		V  int    `json:"v"`
+		E  int64  `json:"e"`
+		TG int64  `json:"tg,omitempty"`
+	}{
+		U:  "tg:" + strconv.FormatInt(tgID, 10),
+		R:  role,
+		B:  b.botID,
+		V:  1,
+		E:  time.Now().Add(7 * 24 * time.Hour).Unix(),
+		TG: tgID,
+	}
+	raw, err := json.Marshal(claims)
+	if err != nil {
+		return ""
+	}
+	p := base64.RawURLEncoding.EncodeToString(raw)
+	mac := hmac.New(sha256.New, b.store.SignKey())
+	mac.Write([]byte(p))
+	return p + "." + base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+}
+
+func (b *Bot) resolveMiniAppURLForAdmin(st db.Settings, tgID int64, isSuper bool) string {
+	u := b.resolveMiniAppURL(st)
+	if u == "" || tgID <= 0 {
+		return u
+	}
+	tok := b.signMiniAppLaunchToken(tgID, isSuper)
+	if tok == "" {
+		return u
+	}
+	sep := "?"
+	if strings.Contains(u, "?") {
+		sep = "&"
+	}
+	return u + sep + "k=" + tok
+}
+
 func (b *Bot) setAdminChatMiniAppButton(token string, chatID int64, miniURL string) {
 	if token == "" || chatID <= 0 || !strings.HasPrefix(strings.ToLower(miniURL), "https://") {
 		return
@@ -389,7 +442,7 @@ func (b *Bot) showAdminBotHomeOpts(token string, u *db.User, msgID int64, op *db
 	canMiniApp := b.isMiniAppAuthorized(u.ID, op, st)
 	miniAppURL := ""
 	if canMiniApp {
-		miniAppURL = b.resolveMiniAppURL(st)
+		miniAppURL = b.resolveMiniAppURLForAdmin(st, u.ID, op.SuperAdmin)
 		if miniAppURL != "" {
 			b.setAdminChatMiniAppButton(token, u.ID, miniAppURL)
 		}
@@ -582,7 +635,7 @@ func (b *Bot) handleAdminBotCallback(token string, u *db.User, msgID int64, data
 			b.render(token, uid, msgID, "دسترسی مینی‌اپ فقط مخصوص مالک و ادمین‌های ربات است.", [][]map[string]string{{btn("‹ بازگشت", "ab:home")}})
 			return true
 		}
-		mu := b.resolveMiniAppURL(st)
+		mu := b.resolveMiniAppURLForAdmin(st, uid, op.SuperAdmin)
 		if mu != "" {
 			b.setAdminChatMiniAppButton(token, uid, mu)
 			b.sendKB(token, uid,
