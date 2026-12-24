@@ -221,6 +221,10 @@ func (s *Server) Routes() http.Handler {
 
 	// Coupons & Support Tickets (scoped to active bot)
 	mux.HandleFunc("GET /api/coupons", s.auth(s.handleListCoupons))
+	mux.HandleFunc("GET /api/agents", s.auth(s.handleListAgents))
+	mux.HandleFunc("POST /api/agents", s.authBotAdmin(s.handleCreateAgent))
+	mux.HandleFunc("POST /api/agents/{id}", s.authBotAdmin(s.handleUpdateAgent))
+	mux.HandleFunc("DELETE /api/agents/{id}", s.authBotAdmin(s.handleDeleteAgent))
 	mux.HandleFunc("POST /api/coupons", s.authBotAdmin(s.handleCreateCoupon))
 	mux.HandleFunc("POST /api/coupons/{id}/toggle", s.authBotAdmin(s.handleToggleCoupon))
 	mux.HandleFunc("DELETE /api/coupons/{id}", s.authBotAdmin(s.handleDeleteCoupon))

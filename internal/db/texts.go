@@ -282,7 +282,7 @@ func BotTextCatalog() []BotTextDef {
 		{
 			Key: "card_payment_info", Category: "wallet_payment", Title: "فاکتور پرداخت کارت‌به‌کارت",
 			Description: "اطلاعات کارت بانکی، مبلغ و کد پیگیری.",
-			Default:     "<b>▪ افزایش / پرداخت با کارت‌به‌کارت</b>\n────────────────────\n▪ بابت: <b>{desc}</b>\n▪ مبلغ دقیق: <b>{amount} تومان</b>\n▪ شماره کارت:\n<code>{card}</code>\n▪ به نام: <b>{holder}</b> ({bank})\n▪ کد پیگیری سفارش: <code>{ref}</code>\n\n{hint}",
+			Default:     "<b>▪ افزایش / پرداخت با کارت‌به‌کارت</b>\n────────────────────\n▪ بابت: <b>{desc}</b>\n▪ مبلغ دقیق: <b>{amount} تومان</b>\n▪ شماره کارت:\n<code>{card}</code>\n▪ به نام: <b>{holder}</b> ({bank})\n▪ شماره فاکتور: <code>{ref}</code>\n⚠️ این شماره را حتماً در «توضیحات» پرداخت بنویسید.\n\n{hint}",
 			Vars:        []string{"{desc}", "{amount}", "{card}", "{holder}", "{bank}", "{ref}", "{hint}"},
 		},
 		{

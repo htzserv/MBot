@@ -426,7 +426,7 @@ func (b *Bot) execAdminBtnAction(token string, uid, msgID int64, scope string, i
 	case "action":
 		acts := []string{"ab_miniapp", "ab_search", "ab_create", "ab_clone", "ab_list", "ab_tutorials", "ab_credit", "ab_payments", "ab_mystats", "ab_stats", "ab_settings", "ab_backup", "ab_lang", "custom_text", "custom_url"}
 		if scope == "client" {
-			acts = []string{"shop", "orders", "wallet", "profile", "topup_card", "custom_plan", "trial", "quick_app", "help", "invite", "referral", "wheel", "gift_redeem", "coupons", "welcome", "rules", "support", "lang", "custom_text", "custom_url"}
+			acts = []string{"shop", "orders", "wallet", "profile", "topup_card", "custom_plan", "trial", "quick_app", "help", "invite", "referral", "wheel", "status", "agent", "gift_redeem", "coupons", "welcome", "rules", "support", "lang", "custom_text", "custom_url"}
 		}
 		btns[idx].Action = cycleStr(btns[idx].Action, acts)
 		st = b.saveBtnsByScope(scope, btns, st)

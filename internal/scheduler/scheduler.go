@@ -68,6 +68,20 @@ func formatBackupInterval(mins int) string {
 	return fmt.Sprintf("Auto %dm", mins)
 }
 
+// notifyServerUsers messages every customer with an active service on the server (optionally with the status page link).
+func (r *Runner) notifyServerUsers(srv db.Server3XUI, st db.Settings, msg string) {
+	if u := strings.TrimSpace(st.StatusPageURL); u != "" {
+		msg += "\n\n📡 وضعیت زنده سرورها: " + html.EscapeString(u)
+	}
+	uids := r.store.ListActiveUserIDsByServer(srv.ID)
+	go func() {
+		for _, uid := range uids {
+			r.bots.SendMessage(srv.BotID, uid, msg)
+			time.Sleep(60 * time.Millisecond)
+		}
+	}()
+}
+
 func (r *Runner) tick(tickIdx int) {
 	// 1. Periodic 3X-UI Server Health Check & Low-Traffic Alerts (every 5 minutes)
 	if tickIdx%5 == 0 {
@@ -99,6 +113,9 @@ func (r *Runner) tick(tickIdx int) {
 						r.bots.NotifySuperAdmins(srv.BotID, alertMsg)
 						r.bots.LogOpsTopic(srv.BotID, "errors", "❌ "+alertMsg)
 					}
+					if st.NotifyUsersServerEvents && prev == "online" {
+						r.notifyServerUsers(srv, st, "⚠️ <b>اختلال موقت در سرور</b>\nسرور <b>"+html.EscapeString(srv.Name)+"</b> در حال حاضر دچار اختلال است. تیم فنی در حال بررسی است و پس از رفع مشکل به شما اطلاع می‌دهیم.")
+					}
 				} else {
 					_ = r.store.UpdateServerStatus(srv.ID, "online", "")
 					if st.AlertServerHealth && prev == "offline" {
@@ -108,6 +125,9 @@ func (r *Runner) tick(tickIdx int) {
 						)
 						r.bots.NotifySuperAdmins(srv.BotID, recMsg)
 						r.bots.LogOpsTopic(srv.BotID, "errors", "✓ "+recMsg)
+					}
+					if st.NotifyUsersServerEvents && prev == "offline" {
+						r.notifyServerUsers(srv, st, "✅ <b>اختلال برطرف شد</b>\nسرور <b>"+html.EscapeString(srv.Name)+"</b> دوباره به‌صورت عادی در دسترس است. از صبوری شما سپاسگزاریم.")
 					}
 					if st.AlertExpiry24h {
 						r.checkLowTrafficAlerts(srv, activeCli)

@@ -704,6 +704,9 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
           <label class="chk"><span>گردونه شانس</span><input type="checkbox" id="bh-wh-en" onchange="markDirty()"></label>
         </div>
         <label class="chk"><span>افزودن سریع به برنامه (Quick App)</span><input type="checkbox" id="bh-qa-en" onchange="markDirty()"></label>
+        <label class="chk"><span>گردونه: هر N خرید موفق = یک چرخش</span><input type="checkbox" id="bh-wh-pm" onchange="markDirty()"></label>
+        <div class="fld"><label>هر چند خرید یک چرخش؟ (۲ = خرید سوم گردونه)</label><input id="bh-wh-ev" type="number" min="1" class="inp mono" value="2" oninput="markDirty()"></div>
+        <div class="fld"><label>جوایز گردونه (هر خط: عنوان|مبلغ تومان|وزن شانس)</label><textarea id="bh-wh-pr" class="inp mono" rows="6" style="direction:rtl;" oninput="markDirty()"></textarea></div>
         <div class="g2" style="margin-top:8px;">
           <div class="fld"><label>کانال عضویت اجباری</label><input id="bh-fj-ch" class="inp mono" placeholder="@channel" oninput="markDirty()"></div>
           <div class="fld"><label>لینک عضویت کانال</label><input id="bh-fj-url" class="inp mono" placeholder="https://t.me/..." oninput="markDirty()"></div>
@@ -963,7 +966,34 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
         </div>
       </div>
     </section>
-  </main>
+  
+    <!-- AGENTS (نمایندگان) -->
+    <section id="p-agents" class="pane">
+      <div class="card">
+        <div class="card-h"><div class="card-t" id="ag-form-title">نماینده جدید</div><button type="button" class="btn sm" onclick="resetAgentForm()">فرم جدید</button></div>
+        <input type="hidden" id="ag-id" value="0">
+        <div class="g2">
+          <div class="fld"><label>نام نماینده</label><input id="ag-name" class="inp" placeholder="مثلاً: علی (فروشگاه الف)"></div>
+          <div class="fld"><label>کد نمایندگی (خالی = خودکار)</label><input id="ag-code" class="inp mono" placeholder="AG-XXXXXX"></div>
+        </div>
+        <div class="fld"><label>آیدی عددی تلگرام (اختیاری — اگر ندهید، نماینده با ورود کد در ربات متصل می‌شود)</label><input id="ag-tg" type="number" class="inp mono" placeholder="123456789"></div>
+        <div class="fld"><label>نوع مزیت</label>
+          <select id="ag-mode" class="sel"><option value="both">تخفیف خرید + پورسانت</option><option value="discount">فقط تخفیف خرید (قیمت نماینده)</option><option value="commission">فقط پورسانت فروش</option></select>
+        </div>
+        <div class="g2">
+          <div class="fld"><label>درصد تخفیف خرید</label><input id="ag-disc" type="number" min="0" max="100" class="inp mono" value="10"></div>
+          <div class="fld"><label>درصد پورسانت</label><input id="ag-comm" type="number" min="0" max="100" class="inp mono" value="10"></div>
+        </div>
+        <label class="chk"><span>دسترسی گزارش فروش و رتبه‌بندی</span><input type="checkbox" id="ag-rep" checked></label>
+        <label class="chk"><span>دسترسی لینک دعوت اختصاصی (کسب پورسانت)</span><input type="checkbox" id="ag-inv" checked></label>
+        <label class="chk"><span>نماینده فعال باشد</span><input type="checkbox" id="ag-en" checked></label>
+        <button type="button" class="btn pri" style="margin-top:10px;" onclick="saveAgent()">ذخیره نماینده</button>
+      </div>
+      <div class="card">
+        <div class="card-h"><div class="card-t">لیست نمایندگان</div><button type="button" class="btn sm" onclick="loadAgents()">↻</button></div>
+        <div id="ag-list"></div>
+      </div>
+    </section>  </main>
 
   <!-- Sticky Save Settings Bar (hidden on ops tab) -->
   <div class="save-bar hidden" id="save-bar">
@@ -992,6 +1022,10 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
       <span>محصول و قیمت</span>
     </button>
+    <button type="button" class="bnav" data-p="agents" onclick="goTab('agents')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+      <span>نمایندگان</span>
+    </button>
   </nav>
 </div>
 
@@ -1009,8 +1043,8 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
         <label>نوع کالا</label>
         <select id="ps-kind" class="sel" onchange="toggleAppProdKind()">
           <option value="vpn_3xui">سرویس VPN خودکار</option>
-          <option value="digital_stock">کالای دیجیتال (انبار)</option>
-          <option value="manual_service">سفارش دستی</option>
+          <option value="digital_stock">اکانت / گیفت کارت / کد (انبار، تحویل خودکار)</option>
+          <option value="manual_service">پریمیوم / استارز / سایر (تحویل دستی توسط ادمین)</option>
         </select>
       </div>
       <div class="fld"><label>دسته‌بندی</label><select id="ps-cat" class="sel"></select></div>
@@ -1135,6 +1169,7 @@ const CLIENT_ACTIONS = [
   ['invite',      'دعوت از دیگران'],
   ['referral',    'زیرمجموعه‌گیری'],
   ['wheel',       'گردونه شانس'],
+  ['status',      'وضعیت سرورها'],
   ['gift_redeem', 'اعمال کارت هدیه'],
   ['coupons',     'کد تخفیف'],
   ['welcome',     'خوش‌آمدگویی'],
@@ -1260,12 +1295,64 @@ function markDirty(v = true) {
   if (b) b.textContent = v ? 'ذخیره تغییرات در ربات ●' : 'ذخیره تغییرات در ربات';
 }
 
+/* ==================== AGENTS ==================== */
+let AGENTS = [];
+async function loadAgents() {
+  const r = await api('/api/agents');
+  AGENTS = (r && r.agents) || [];
+  const modeL = { both: 'تخفیف + پورسانت', discount: 'تخفیف', commission: 'پورسانت' };
+  $('ag-list').innerHTML = AGENTS.map(a => `
+    <div class="card" style="margin:8px 0;">
+      <div class="card-h"><div class="card-t">#${a.rank} · ${esc(a.name)} ${a.enabled ? '' : '<span class="badge bad">غیرفعال</span>'}</div></div>
+      <div style="font-size:12px;line-height:1.9;">
+        کد: <b class="mono">${esc(a.code)}</b> ${a.telegram_id ? '· تلگرام: <span class="mono">' + a.telegram_id + '</span>' : '· <span class="badge">متصل نشده</span>'}<br>
+        مزیت: ${modeL[a.mode] || a.mode} (تخفیف ${a.discount_percent}% / پورسانت ${a.commission_percent}%)<br>
+        زیرمجموعه: ${fmt(a.referrals)} · فروش: ${fmt(a.sales_irr)} ت · پورسانت دریافتی: ${fmt(a.earnings_irr)} ت
+      </div>
+      <div class="g2" style="margin-top:8px;">
+        <button type="button" class="btn sm" onclick="editAgent(${a.id})">ویرایش</button>
+        <button type="button" class="btn bad sm" onclick="delAgent(${a.id})">حذف</button>
+      </div>
+    </div>`).join('') || '<div style="text-align:center;opacity:.6;padding:12px;">نماینده‌ای ثبت نشده است</div>';
+}
+function resetAgentForm() {
+  $('ag-form-title').textContent = 'نماینده جدید';
+  $('ag-id').value = 0; $('ag-name').value = ''; $('ag-code').value = ''; $('ag-tg').value = '';
+  $('ag-mode').value = 'both'; $('ag-disc').value = 10; $('ag-comm').value = 10;
+  $('ag-rep').checked = true; $('ag-inv').checked = true; $('ag-en').checked = true;
+}
+function editAgent(id) {
+  const a = AGENTS.find(x => x.id === id); if (!a) return;
+  $('ag-form-title').textContent = 'ویرایش نماینده';
+  $('ag-id').value = a.id; $('ag-name').value = a.name; $('ag-code').value = a.code; $('ag-tg').value = a.telegram_id || '';
+  $('ag-mode').value = a.mode; $('ag-disc').value = a.discount_percent; $('ag-comm').value = a.commission_percent;
+  $('ag-rep').checked = !!a.can_report; $('ag-inv').checked = !!a.can_invite; $('ag-en').checked = !!a.enabled;
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+async function saveAgent() {
+  const id = parseInt($('ag-id').value || '0', 10);
+  const body = {
+    name: $('ag-name').value.trim(), code: $('ag-code').value.trim(),
+    telegram_id: parseInt($('ag-tg').value || '0', 10) || 0, mode: $('ag-mode').value,
+    discount_percent: parseInt($('ag-disc').value || '0', 10) || 0, commission_percent: parseInt($('ag-comm').value || '0', 10) || 0,
+    can_report: $('ag-rep').checked, can_invite: $('ag-inv').checked, enabled: $('ag-en').checked
+  };
+  const r = id ? await api('/api/agents/' + id, 'POST', body) : await api('/api/agents', 'POST', body);
+  toast(r.ok ? (id ? 'ذخیره شد ✓' : 'نماینده ساخته شد — کد: ' + (r.code || '')) : (r.error || 'خطا'), r.ok ? 'ok' : 'err');
+  if (r.ok) { resetAgentForm(); loadAgents(); }
+}
+async function delAgent(id) {
+  if (!confirm('این نماینده حذف شود؟')) return;
+  await api('/api/agents/' + id, 'DELETE');
+  loadAgents();
+}
 function goTab(p) {
   haptic();
   CUR_TAB = p;
   document.querySelectorAll('.pane').forEach(el => el.classList.toggle('active', el.id === 'p-' + p));
   document.querySelectorAll('.bnav').forEach(el => el.classList.toggle('active', el.dataset.p === p));
-  $('save-bar').classList.toggle('hidden', p === 'ops');
+  $('save-bar').classList.toggle('hidden', p === 'ops' || p === 'agents');
+  if (p === 'agents') loadAgents();
 }
 
 function setOpsSub(k) {
@@ -1894,6 +1981,9 @@ function hydrateUI() {
   $('bh-tr-en').checked = !!s.trial_enabled;
   $('bh-ref-en').checked = !!s.referral_enabled;
   $('bh-wh-en').checked = !!s.wheel_enabled;
+  $('bh-wh-pm').checked = !!s.wheel_purchase_mode;
+  $('bh-wh-ev').value = s.wheel_every_purchases || 2;
+  $('bh-wh-pr').value = s.wheel_prizes_text || '';
   $('bh-qa-en').checked = s.quick_app_enabled !== false;
   $('bh-fj-ch').value = s.force_join_channel || '';
   $('bh-fj-url').value = s.force_join_url || '';
@@ -1989,6 +2079,9 @@ async function saveAllSettings() {
     referral_enabled: $('bh-ref-en').checked,
     referral_percent: parseInt($('bh-ref-pct').value || '10', 10) || 0,
     wheel_enabled: $('bh-wh-en').checked,
+    wheel_purchase_mode: $('bh-wh-pm').checked,
+    wheel_every_purchases: parseInt($('bh-wh-ev').value || '2', 10) || 2,
+    wheel_prizes_text: $('bh-wh-pr').value,
     quick_app_enabled: $('bh-qa-en').checked,
     welcome_text: $('bh-wel').value,
     admin_bot_welcome: $('bh-ab-wel').value,

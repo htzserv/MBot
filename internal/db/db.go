@@ -12,8 +12,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/big"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -349,6 +351,21 @@ func (s *Store) migrate() error {
 			created_at INTEGER NOT NULL,
 			UNIQUE(bot_id, code)
 		);`,
+		`CREATE TABLE IF NOT EXISTS agents (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			bot_id INTEGER NOT NULL DEFAULT 1,
+			name TEXT NOT NULL DEFAULT '',
+			code TEXT NOT NULL,
+			telegram_id INTEGER NOT NULL DEFAULT 0,
+			mode TEXT NOT NULL DEFAULT 'both',
+			discount_percent INTEGER NOT NULL DEFAULT 0,
+			commission_percent INTEGER NOT NULL DEFAULT 0,
+			can_report INTEGER NOT NULL DEFAULT 1,
+			can_invite INTEGER NOT NULL DEFAULT 1,
+			enabled INTEGER NOT NULL DEFAULT 1,
+			created_at INTEGER NOT NULL,
+			UNIQUE(bot_id, code)
+		);`,
 		`CREATE TABLE IF NOT EXISTS coupon_uses (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
 			coupon_id INTEGER NOT NULL,
@@ -529,6 +546,7 @@ func (s *Store) migrate() error {
 		"ALTER TABLE coupons ADD COLUMN bot_id INTEGER NOT NULL DEFAULT 1",
 		"ALTER TABLE tickets ADD COLUMN bot_id INTEGER NOT NULL DEFAULT 1",
 		"ALTER TABLE users ADD COLUMN last_wheel_at INTEGER NOT NULL DEFAULT 0",
+		"ALTER TABLE users ADD COLUMN wheel_spins_used INTEGER NOT NULL DEFAULT 0",
 		"ALTER TABLE orders ADD COLUMN created_by_admin_id INTEGER NOT NULL DEFAULT 0",
 		"ALTER TABLE admin_bot_users ADD COLUMN panel_name TEXT NOT NULL DEFAULT ''",
 		"ALTER TABLE admin_bot_users ADD COLUMN panel_url TEXT NOT NULL DEFAULT ''",
@@ -1255,6 +1273,9 @@ func normalizeSettings(st *Settings) {
 	}
 	if st.WheelCooldownHours <= 0 {
 		st.WheelCooldownHours = 24
+	}
+	if st.WheelEveryPurchases <= 0 {
+		st.WheelEveryPurchases = 2
 	}
 	if strings.TrimSpace(st.BtnWheel) == "" {
 		st.BtnWheel = "✦ گردونه شانس"
@@ -2163,6 +2184,23 @@ func (s *Store) CreatePayment(p *Payment) (int64, error) {
 		return 0, err
 	}
 	return res.LastInsertId()
+}
+
+// NewInvoiceCode returns a random unused 5-digit invoice number (10000-99999).
+// Returns "" if no free number was found after several attempts.
+func (s *Store) NewInvoiceCode() string {
+	for i := 0; i < 30; i++ {
+		n, err := rand.Int(rand.Reader, big.NewInt(90000))
+		if err != nil {
+			continue
+		}
+		code := strconv.FormatInt(n.Int64()+10000, 10)
+		var c int
+		if err := s.db.QueryRow("SELECT COUNT(*) FROM payments WHERE ref_code = ?", code).Scan(&c); err == nil && c == 0 {
+			return code
+		}
+	}
+	return ""
 }
 
 func (s *Store) GetPayment(id int64) (*Payment, error) {

@@ -1180,7 +1180,10 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
           <span>کدهای تخفیف</span>
         </button>
-        <button class="nav-btn" data-t="giftcards" onclick="goTab('giftcards')">
+        <button class="nav-btn" data-t="agents" onclick="goTab('agents')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span>نمایندگان</span>
+        </button>        <button class="nav-btn" data-t="giftcards" onclick="goTab('giftcards')">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg>
           <span>کارت‌های هدیه</span>
         </button>
@@ -1534,6 +1537,44 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
       </section>
 
 
+      <!-- 3C2. AGENTS / RESELLERS -->
+      <section id="tab-agents" class="hidden">
+        <div class="page-wrap">
+          <div class="grid2">
+            <div class="card">
+              <div class="card-h"><div class="card-t" id="ag-form-title">نماینده جدید</div><button type="button" class="btn sm" onclick="resetAgentForm()">فرم جدید</button></div>
+              <div class="card-b">
+                <input type="hidden" id="ag-id" value="0">
+                <div class="grid2">
+                  <div class="field"><label>نام نماینده</label><input id="ag-name" class="inp" placeholder="مثلاً: علی (فروشگاه الف)"></div>
+                  <div class="field"><label>کد نمایندگی (خالی = خودکار)</label><input id="ag-code" class="inp mono" placeholder="AG-XXXXXX"></div>
+                </div>
+                <div class="field"><label>آیدی عددی تلگرام (اختیاری — اگر ندهید، نماینده با ورود کد در ربات متصل می‌شود)</label><input id="ag-tg" type="number" class="inp mono" placeholder="123456789"></div>
+                <div class="field"><label>نوع مزیت</label>
+                  <select id="ag-mode" class="sel"><option value="both">تخفیف خرید + پورسانت</option><option value="discount">فقط تخفیف خرید (قیمت نماینده)</option><option value="commission">فقط پورسانت فروش</option></select>
+                </div>
+                <div class="grid2">
+                  <div class="field"><label>درصد تخفیف خرید</label><input id="ag-disc" type="number" min="0" max="100" class="inp mono" value="10"></div>
+                  <div class="field"><label>درصد پورسانت</label><input id="ag-comm" type="number" min="0" max="100" class="inp mono" value="10"></div>
+                </div>
+                <label class="chk"><span>دسترسی گزارش فروش و رتبه‌بندی</span><input type="checkbox" id="ag-rep" checked></label>
+                <label class="chk"><span>دسترسی لینک دعوت اختصاصی (کسب پورسانت)</span><input type="checkbox" id="ag-inv" checked></label>
+                <label class="chk"><span>نماینده فعال باشد</span><input type="checkbox" id="ag-en" checked></label>
+                <button type="button" class="btn pri" onclick="saveAgent()">ذخیره نماینده</button>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-h"><div class="card-t">نمایندگان و رتبه‌بندی فروش</div><button type="button" class="btn sm" onclick="loadAgents()">↻</button></div>
+              <div class="tbl-wrap">
+                <table>
+                  <thead><tr><th>رتبه</th><th>نام / کد</th><th>مزیت</th><th>مشتری</th><th>فروش</th><th>پورسانت</th><th>عملیات</th></tr></thead>
+                  <tbody id="tb-agents"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
       <!-- 3D. GIFT CARDS / VOUCHERS -->
       <section id="tab-giftcards" class="hidden">
         <div class="page-wrap">
@@ -2500,6 +2541,8 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
                   <div class="field"><label>رنگ دکمه</label><select id="st-c-whl" class="sel"><option value="">پیش‌فرض</option><option value="primary">آبی</option><option value="success">سبز</option><option value="danger">قرمز</option></select></div>
                   <div class="field"><label>فاصله چرخش (ساعت)</label><input id="st-whl-cd" type="number" min="1" class="inp mono" value="24"></div>
                 </div>
+                <label class="chk"><span>حالت خرید: هر N خرید موفق = یک چرخش (به‌جای فاصله زمانی)</span><input type="checkbox" id="st-whl-pm"></label>
+                <div class="field"><label>هر چند خرید موفق یک چرخش؟ (مثلاً ۲ = در خرید سوم گردونه)</label><input id="st-whl-ev" type="number" min="1" class="inp mono" value="2"></div>
                 <div class="field">
                   <label>آیتم‌های گردونه (هر خط به فرمت: <code>عنوان جایزه|مبلغ به تومان|وزن شانس</code>)</label>
                   <textarea id="st-whl-prizes" class="ta mono" style="min-height:160px;direction:rtl;text-align:right;"></textarea>
@@ -3354,6 +3397,8 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
                   <label class="chk"><span>فعال‌سازی پرداخت ارزی مستقیم (ارسال TXID)</span><input type="checkbox" id="st-mcry-en"></label>
                   <div class="field"><label>آدرس کیف پول</label><input id="st-mcry-w" class="inp mono" placeholder="T..."></div>
                   <div class="field"><label>شبکه انتقال</label><input id="st-mcry-n" class="inp mono" placeholder="TRC20 / TON / BEP20"></div>
+<label class="chk"><span>فعال‌سازی پرداخت با استارز تلگرام ⭐</span><input type="checkbox" id="st-stars-en"></label>
+<div class="field"><label>قیمت هر ۱ استارز (تومان)</label><input id="st-stars-p" type="number" class="inp mono" placeholder="مثلاً 2500"></div>
                   <button type="button" class="btn pri" onclick="saveSettings()">ذخیره ولت دستی</button>
                 </div>
               </div>
@@ -3533,6 +3578,8 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
                   <div class="field"><label>چت‌آیدی بکاپ تلگرام (۰ = ارسال به ادمین‌های این ربات)</label><input id="st-bak-cid" type="number" class="inp mono" value="0"></div>
                 </div>
                 <label class="chk"><span>هشدار قطع و وصل شدن سرورهای 3X-UI در تلگرام</span><input type="checkbox" id="st-al-srv"></label>
+                <label class="chk"><span>اطلاع‌رسانی به مشتریانِ سرورِ دچار اختلال (هنگام قطع و هنگام رفع مشکل)</span><input type="checkbox" id="st-al-usr"></label>
+                <div class="field"><label>لینک صفحه وضعیت (Status Page / MControl) — در پیام اختلال و دکمه «وضعیت سرورها» نمایش داده می‌شود</label><input id="st-status-url" class="inp mono" placeholder="https://status.example.com"></div>
                 <label class="chk"><span>ارسال هشدار اتمام حجم و یادآوری روزانه ۳ روز پایانی اعتبار سرویس</span><input type="checkbox" id="st-al-exp"></label>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center;">
                   <button type="button" class="btn pri sm" onclick="saveSettings()">ذخیره اتوماسیون</button>
@@ -4357,6 +4404,7 @@ function goTab(name) {
     payments: 'تراکنش‌ها و تایید فیش',
     credit: 'افزایش اعتبار مشتریان',
     coupons: 'کدهای تخفیف',
+    agents: 'نمایندگان و همکاران',
     giftcards: 'کارت‌های هدیه و شارژ',
     settings: 'تنظیمات سیستم',
     updater: 'مرکز بروزرسانی'
@@ -4366,6 +4414,7 @@ function goTab(name) {
   if (name === 'servers') loadServers();
   if (name === 'products') { loadCatalog(); loadSettings(); if (catSub) switchCatalogTab(catSub); }
   if (name === 'coupons') loadCoupons();
+  if (name === 'agents') loadAgents();
   if (name === 'giftcards') loadGiftCards();
   if (name === 'payments') loadPayments();
   if (name === 'credit') loadCreditPage();
@@ -4974,6 +5023,8 @@ async function loadSettings() {
   if ($('st-b-whl')) $('st-b-whl').value = s.btn_wheel || '✦ گردونه شانس';
   if ($('st-c-whl')) $('st-c-whl').value = s.btn_wheel_style || 'primary';
   if ($('st-whl-cd')) $('st-whl-cd').value = s.wheel_cooldown_hours || 24;
+  if ($('st-whl-pm')) $('st-whl-pm').checked = !!s.wheel_purchase_mode;
+  if ($('st-whl-ev')) $('st-whl-ev').value = s.wheel_every_purchases || 2;
   if ($('st-whl-prizes')) $('st-whl-prizes').value = s.wheel_prizes_text || '';
   if ($('st-qa-en')) $('st-qa-en').checked = s.quick_app_enabled !== false;
   if ($('st-qa-v2ng')) $('st-qa-v2ng').checked = s.quick_app_v2rayng !== false;
@@ -5054,6 +5105,8 @@ async function loadSettings() {
   if ($('st-panel-bak-min')) $('st-panel-bak-min').value = String(s.auto_panel_backup_minutes || 0);
   if ($('st-bak-cid')) $('st-bak-cid').value = s.backup_chat_id || 0;
   if ($('st-al-srv')) $('st-al-srv').checked = s.alert_server_health !== false;
+  if ($('st-al-usr')) $('st-al-usr').checked = !!s.notify_users_server_events;
+  if ($('st-status-url')) $('st-status-url').value = s.status_page_url || '';
   if ($('st-al-exp')) $('st-al-exp').checked = s.alert_expiry_24h !== false;
   $('st-bot-en').checked = !!s.bot_enabled;
   $('st-brand').value = s.brand_name || '';
@@ -5087,6 +5140,8 @@ async function loadSettings() {
   $('st-mcry-en').checked = !!s.manual_crypto_enabled;
   $('st-mcry-w').value = s.manual_crypto_wallet || '';
   $('st-mcry-n').value = s.manual_crypto_network || 'TRC20';
+  $('st-stars-en').checked = !!s.stars_enabled;
+  $('st-stars-p').value = s.stars_price_irr || '';
   $('upd-repo').value = s.updater_repo || 'htzserv/MBot';
   $('upd-tok').value = s.updater_token || '';
 
@@ -5139,6 +5194,8 @@ async function saveSettings() {
     manual_crypto_enabled: $('st-mcry-en').checked,
     manual_crypto_wallet: $('st-mcry-w').value.trim(),
     manual_crypto_network: $('st-mcry-n').value.trim(),
+    stars_enabled: $('st-stars-en').checked,
+    stars_price_irr: parseInt($('st-stars-p').value || '0', 10) || 0,
     admin_bot_enabled: $('st-ab-en') ? $('st-ab-en').checked : true,
     admin_bot_auto_open: $('st-ab-auto') ? $('st-ab-auto').checked : true,
     admin_bot_welcome: $('st-ab-wel')?.value || '',
@@ -5186,6 +5243,8 @@ async function saveSettings() {
     btn_wheel: $('st-b-whl')?.value.trim() || '✦ گردونه شانس',
     btn_wheel_style: $('st-c-whl')?.value || 'primary',
     wheel_cooldown_hours: parseInt($('st-whl-cd')?.value || '24', 10) || 24,
+    wheel_purchase_mode: !!$('st-whl-pm')?.checked,
+    wheel_every_purchases: parseInt($('st-whl-ev')?.value || '2', 10) || 2,
     wheel_prizes_text: $('st-whl-prizes')?.value || '',
     quick_app_enabled: $('st-qa-en') ? $('st-qa-en').checked : true,
     quick_app_v2rayng: $('st-qa-v2ng') ? $('st-qa-v2ng').checked : true,
@@ -5247,6 +5306,8 @@ async function saveSettings() {
     auto_panel_backup_minutes: parseInt($('st-panel-bak-min')?.value || '0', 10) || 0,
     backup_chat_id: parseInt($('st-bak-cid')?.value || '0', 10) || 0,
     alert_server_health: $('st-al-srv') ? $('st-al-srv').checked : true,
+    notify_users_server_events: $('st-al-usr') ? $('st-al-usr').checked : false,
+    status_page_url: $('st-status-url') ? $('st-status-url').value.trim() : '',
     alert_expiry_24h: $('st-al-exp') ? $('st-al-exp').checked : true,
     updater_repo: $('upd-repo').value.trim() || 'htzserv/MBot',
     updater_token: $('upd-tok').value.trim()
@@ -5572,6 +5633,53 @@ function downloadSSLZip() {
 }
 
 
+/* ── Agents ── */
+let AGENTS = [];
+async function loadAgents() {
+  const r = await api('/api/agents');
+  AGENTS = (r && r.agents) || [];
+  const modeL = { both: 'تخفیف + پورسانت', discount: 'تخفیف', commission: 'پورسانت' };
+  $('tb-agents').innerHTML = AGENTS.map(a => `
+    <tr>
+      <td class="mono">${a.rank}</td>
+      <td><b>${esc(a.name)}</b> ${a.enabled ? '' : '<span class="pill bad">غیرفعال</span>'}<br><span class="mono">${esc(a.code)}</span>${a.telegram_id ? ' · <span class="mono">' + a.telegram_id + '</span>' : ' · <span class="pill">متصل نشده</span>'}</td>
+      <td>${modeL[a.mode] || a.mode}<br><span class="mono">${a.discount_percent}% / ${a.commission_percent}%</span></td>
+      <td class="mono">${fmt(a.referrals)}</td>
+      <td class="mono">${fmt(a.sales_irr)} T</td>
+      <td class="mono">${fmt(a.earnings_irr)} T</td>
+      <td><button class="btn sm" onclick="editAgent(${a.id})">ویرایش</button> <button class="btn bad sm" onclick="delAgent(${a.id})">حذف</button></td>
+    </tr>`).join('') || '<tr><td colspan="7" style="text-align:center;color:var(--mut);">نماینده‌ای ثبت نشده است</td></tr>';
+}
+function resetAgentForm() {
+  $('ag-form-title').textContent = 'نماینده جدید';
+  $('ag-id').value = 0; $('ag-name').value = ''; $('ag-code').value = ''; $('ag-tg').value = '';
+  $('ag-mode').value = 'both'; $('ag-disc').value = 10; $('ag-comm').value = 10;
+  $('ag-rep').checked = true; $('ag-inv').checked = true; $('ag-en').checked = true;
+}
+function editAgent(id) {
+  const a = AGENTS.find(x => x.id === id); if (!a) return;
+  $('ag-form-title').textContent = 'ویرایش نماینده';
+  $('ag-id').value = a.id; $('ag-name').value = a.name; $('ag-code').value = a.code; $('ag-tg').value = a.telegram_id || '';
+  $('ag-mode').value = a.mode; $('ag-disc').value = a.discount_percent; $('ag-comm').value = a.commission_percent;
+  $('ag-rep').checked = !!a.can_report; $('ag-inv').checked = !!a.can_invite; $('ag-en').checked = !!a.enabled;
+}
+async function saveAgent() {
+  const id = parseInt($('ag-id').value || '0', 10);
+  const body = {
+    name: $('ag-name').value.trim(), code: $('ag-code').value.trim(),
+    telegram_id: parseInt($('ag-tg').value || '0', 10) || 0, mode: $('ag-mode').value,
+    discount_percent: parseInt($('ag-disc').value || '0', 10) || 0, commission_percent: parseInt($('ag-comm').value || '0', 10) || 0,
+    can_report: $('ag-rep').checked, can_invite: $('ag-inv').checked, enabled: $('ag-en').checked
+  };
+  const r = id ? await api('/api/agents/' + id, 'POST', body) : await api('/api/agents', 'POST', body);
+  toast(r.ok ? (id ? 'ذخیره شد' : 'نماینده ساخته شد — کد: ' + (r.code || '')) : (r.error || 'خطا'), r.ok ? 'ok' : 'bad');
+  if (r.ok) { resetAgentForm(); loadAgents(); }
+}
+async function delAgent(id) {
+  if (!confirm('این نماینده حذف شود؟')) return;
+  await api('/api/agents/' + id, 'DELETE');
+  loadAgents();
+}
 /* ── Coupons & Support Tickets ── */
 async function loadCoupons() {
   const r = await api('/api/coupons');
@@ -5684,7 +5792,8 @@ const BOT_OPERATORS = [
   { k: 'invite',      t: 'دعوت از دیگران (بنر و اشتراک)', d: 'کارت تبلیغاتی دعوت به همراه لینک اختصاصی و دکمه اشتراک‌گذاری مستقیم تلگرام ارسال می‌کند.' },
   { k: 'referral',    t: 'زیرمجموعه‌گیری و آمار درآمد',  d: 'داشبورد کامل زیرمجموعه‌گیری شامل تعداد دعوت‌ها، لیست آخرین افراد دعوت‌شده، درصد پورسانت و کل درآمد.' },
   { k: 'quick_app',   t: 'افزودن سریع سرورها به برنامه', d: 'تمام سرویس‌های فعال کاربر را می‌آورد و با یک کلیک در v2rayNG، Hiddify، Streisand، V2Box و Happ ایمپورت می‌کند.' },
-  { k: 'wheel',       t: 'گردونه شانس',                  d: 'گردونه شانس دوره‌ای را باز می‌کند تا کاربر شانس برنده شدن شارژ رایگان کیف پول را امتحان کند.' },
+  { k: 'status',      t: 'وضعیت سرورها',                  d: 'وضعیت آنلاین/آفلاین سرورها را به مشتری نشان می‌دهد و لینک صفحه وضعیت را باز می‌کند.' },
+    { k: 'wheel',       t: 'گردونه شانس',                  d: 'گردونه شانس دوره‌ای را باز می‌کند تا کاربر شانس برنده شدن شارژ رایگان کیف پول را امتحان کند.' },
   { k: 'gift_redeem', t: 'اعمال کارت هدیه (شارژ با کد)', d: 'از کاربر کد کارت هدیه (GIFT-...) می‌گیرد و مبلغ آن را به کیف پول اضافه می‌کند.' },
   { k: 'coupons',     t: 'کد تخفیف و خرید با تخفیف',     d: 'راهنمای استفاده از کد تخفیف و دکمه ورود مستقیم به فروشگاه برای اعمال کد تخفیف را نشان می‌دهد.' },
   { k: 'support',     t: 'پشتیبانی و ثبت تیکت',          d: 'آیدی پشتیبانی را نمایش می‌دهد و امکان ارسال تیکت مستقیم به داشبورد را باز می‌کند.' },
@@ -6828,6 +6937,7 @@ function syncFeatureMenuButton(actionKey, enabled) {
       trial:    { label: 'اکانت تست رایگان', icon: '⚡', color: 'success' },
       referral: { label: 'دعوت دوستان', icon: '🎁', color: 'purple' },
       wheel:     { label: 'گردونه شانس', icon: '🎡', color: 'amber' },
+  status:    { label: 'وضعیت سرورها', icon: '📡', color: 'primary' },
       quick_app: { label: 'افزودن سریع به برنامه', icon: '📲', color: 'cyan' }
     };
     const d = defaults[actionKey] || { label: actionKey, icon: '⭐', color: '' };

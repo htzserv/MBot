@@ -310,6 +310,8 @@ type Settings struct {
 	// Lucky Wheel (Spin-to-Win)
 	WheelEnabled       bool   `json:"wheel_enabled"`
 	WheelCooldownHours int    `json:"wheel_cooldown_hours"`
+	WheelPurchaseMode  bool   `json:"wheel_purchase_mode"`  // spin is earned by purchases instead of a cooldown
+	WheelEveryPurchases int   `json:"wheel_every_purchases"` // one spin per N successful purchases (default 2)
 	WheelPrizesText    string `json:"wheel_prizes_text"` // lines: "Label|AmountIRR|Weight"
 	BtnWheel           string `json:"btn_wheel"`
 	BtnWheelStyle      string `json:"btn_wheel_style"`
@@ -438,6 +440,10 @@ type Settings struct {
 	ManualCryptoEnabled  bool   `json:"manual_crypto_enabled"`
 	ManualCryptoWallet   string `json:"manual_crypto_wallet"`
 	ManualCryptoNetwork  string `json:"manual_crypto_network"`
+	StarsEnabled         bool   `json:"stars_enabled"`
+	NotifyUsersServerEvents bool `json:"notify_users_server_events"`
+	StatusPageURL        string `json:"status_page_url"`
+	StarsPriceIRR        int64  `json:"stars_price_irr"` // toman per 1 Telegram Star
 	USDToIRRRate         int64  `json:"usd_to_irr_rate"`
 
 	// MControl Ecosystem & Outbound Proxy

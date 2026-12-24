@@ -101,6 +101,60 @@ func (s *Store) TryClaimWheelSpin(botID, userID, now, cooldownSec int64) (bool, 
 	return n > 0, nil
 }
 
+// ListActiveUserIDsByServer returns distinct users who own an active service on the given server.
+func (s *Store) ListActiveUserIDsByServer(serverID int64) []int64 {
+	out := []int64{}
+	rows, err := s.db.Query("SELECT DISTINCT user_id FROM orders WHERE server_id=? AND status='active'", serverID)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		if rows.Scan(&id) == nil {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// CountPaidOrders counts a user's successful (non-pending, non-failed) paid orders.
+func (s *Store) CountPaidOrders(botID, userID int64) int {
+	var n int
+	_ = s.db.QueryRow(`SELECT COUNT(*) FROM orders WHERE bot_id=? AND user_id=? AND amount_irr>0
+		AND status NOT IN ('pending','failed','canceled','cancelled','rejected')`, normBotID(botID), userID).Scan(&n)
+	return n
+}
+
+// WheelSpinsAvailable returns spins earned by purchases (one per `every` paid orders) minus spins used.
+func (s *Store) WheelSpinsAvailable(botID, userID int64, every int) int {
+	if every <= 0 {
+		every = 2
+	}
+	var used int
+	_ = s.db.QueryRow("SELECT COALESCE(wheel_spins_used,0) FROM users WHERE bot_id=? AND id=?", normBotID(botID), userID).Scan(&used)
+	avail := s.CountPaidOrders(botID, userID)/every - used
+	if avail < 0 {
+		return 0
+	}
+	return avail
+}
+
+// TryClaimWheelPurchaseSpin atomically consumes one purchase-earned spin.
+func (s *Store) TryClaimWheelPurchaseSpin(botID, userID int64, every int) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.WheelSpinsAvailable(botID, userID, every) <= 0 {
+		return false
+	}
+	res, err := s.db.Exec("UPDATE users SET wheel_spins_used=COALESCE(wheel_spins_used,0)+1 WHERE bot_id=? AND id=?", normBotID(botID), userID)
+	if err != nil {
+		return false
+	}
+	n, _ := res.RowsAffected()
+	return n > 0
+}
+
 func (s *Store) ListFinanceAdminCandidates(botID int64, st Settings) []FinanceAdminCandidate {
 	botID = normBotID(botID)
 	selected := map[int64]bool{}

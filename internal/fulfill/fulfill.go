@@ -302,14 +302,29 @@ func (s *Service) GenerateAdminClientEmail(botID, adminTGID int64, adminName, cu
 
 func (s *Service) RewardReferrer(botID, buyerID, amountIRR int64) {
 	st := s.Store.GetBotSettings(botID)
-	if !st.ReferralEnabled || st.ReferralPercent <= 0 || amountIRR <= 0 {
+	if amountIRR <= 0 {
 		return
 	}
 	u, err := s.Store.GetUser(botID, buyerID)
 	if err != nil || u.ReferredBy <= 0 || u.ReferredBy == buyerID {
 		return
 	}
-	comm := (amountIRR * int64(st.ReferralPercent)) / 100
+	percent := st.ReferralPercent
+	if !st.ReferralEnabled {
+		percent = 0
+	}
+	// Registered agents earn their own commission rate (or none, when discount-only).
+	if ag := s.Store.GetAgentByTelegram(botID, u.ReferredBy); ag != nil {
+		if ag.CanInvite && ag.HasCommission() {
+			percent = ag.CommissionPercent
+		} else {
+			percent = 0
+		}
+	}
+	if percent <= 0 {
+		return
+	}
+	comm := (amountIRR * int64(percent)) / 100
 	if comm <= 0 {
 		return
 	}
@@ -317,11 +332,11 @@ func (s *Service) RewardReferrer(botID, buyerID, amountIRR int64) {
 	if err == nil {
 		s.notifyUser(botID, u.ReferredBy, fmt.Sprintf(
 			"◎ <b>پورسانت دعوت از دوستان واریز شد</b>\n────────────────────\n▪ مبلغ پورسانت: <b>%d تومان</b> (%d%%)\n▪ موجودی فعلی کیف پول: <b>%d تومان</b>",
-			comm, st.ReferralPercent, newBal,
+			comm, percent, newBal,
 		))
 		s.logTopic(botID, "referrals", fmt.Sprintf(
 			"🎁 <b>پورسانت دعوت واریز شد</b>\n────────────────────\n▪ معرف: %s\n▪ خریدار: %s\n▪ مبلغ خرید: <b>%d تومان</b>\n▪ پورسانت (%d%%): <b>+%d تومان</b>\n▪ موجودی جدید معرف: <b>%d تومان</b>",
-			s.userLabel(botID, u.ReferredBy), s.userLabel(botID, buyerID), amountIRR, st.ReferralPercent, comm, newBal,
+			s.userLabel(botID, u.ReferredBy), s.userLabel(botID, buyerID), amountIRR, percent, comm, newBal,
 		))
 	}
 }
@@ -612,7 +627,6 @@ func (s *Service) RevokeOrderSub(orderID int64) (*db.Order, error) {
 		}
 	}
 	cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
-	newSubID := xui.GenerateSubID()
 	var curTotal int64 = -1
 	var curExpMs int64 = ord.ExpiresAt * 1000
 	if tr, terr := cli.GetClientTraffic(ord.ClientEmail); terr == nil {
@@ -621,14 +635,16 @@ func (s *Service) RevokeOrderSub(orderID int64) (*db.Order, error) {
 			curExpMs = tr.ExpiryTime
 		}
 	}
-	if err := cli.ModifyClientParams(inbIDs, ord.ClientUUID, ord.ClientEmail, newSubID, curTotal, curExpMs, 0, -1, false, "MBot RevokeSub"); err != nil {
+	// Rotate BOTH UUID and SubID so previously issued configs stop working.
+	newUUID, newSubID, err := cli.RotateClientCredentials(inbIDs, ord.ClientUUID, ord.ClientEmail, curTotal, curExpMs, 0, -1, true, "MBot RevokeSub")
+	if err != nil {
 		return nil, err
 	}
 	subBase := strings.TrimRight(srv.SubBaseURL, "/")
 	if subBase == "" {
 		subBase = strings.TrimRight(srv.PanelURL, "/") + "/sub"
 	}
-	_ = s.Store.UpdateOrderSubLink(ord.ID, newSubID, subBase+"/"+newSubID)
+	_ = s.Store.UpdateOrderCredentials(ord.ID, newUUID, newSubID, subBase+"/"+newSubID)
 	s.logTopic(ord.BotID, "services", fmt.Sprintf(
 		"📌 <b>جزئیات تغییر لینک اشتراک ثبت شد</b>\n────────────────────\n▪ کاربر: %s\n▪ کانفیگ: <code>%s</code> | سرور: <b>%s</b>\n▪ کد سفارش: <code>%s</code>",
 		s.userLabel(ord.BotID, ord.UserID), html.EscapeString(ord.ClientEmail), html.EscapeString(srv.Name), html.EscapeString(ord.OrderCode),
@@ -668,6 +684,30 @@ func (s *Service) FulfillOrder(orderID int64) (*db.Order, error) {
 }
 
 func (s *Service) FulfillOrderOpts(orderID int64, sendNotify bool, customName string) (*db.Order, error) {
+	out, err := s.fulfillOrderOpts(orderID, sendNotify, customName)
+	if err == nil && out != nil && sendNotify {
+		s.notifyWheelEarned(out)
+	}
+	return out, err
+}
+
+// notifyWheelEarned tells the user when a completed purchase earned them a wheel spin.
+func (s *Service) notifyWheelEarned(ord *db.Order) {
+	st := s.Store.GetBotSettings(ord.BotID)
+	if !st.WheelEnabled || !st.WheelPurchaseMode || ord.AmountIRR <= 0 {
+		return
+	}
+	every := st.WheelEveryPurchases
+	if every <= 0 {
+		every = 2
+	}
+	paid := s.Store.CountPaidOrders(ord.BotID, ord.UserID)
+	if paid > 0 && paid%every == 0 && s.Store.WheelSpinsAvailable(ord.BotID, ord.UserID, every) > 0 {
+		s.notifyUser(ord.BotID, ord.UserID, "🎡 <b>تبریک!</b> یک شانس چرخش گردونه شانس هدیه گرفتید. از منوی اصلی «گردونه شانس» را بزنید.")
+	}
+}
+
+func (s *Service) fulfillOrderOpts(orderID int64, sendNotify bool, customName string) (*db.Order, error) {
 	ord, err := s.Store.GetOrder(orderID)
 	if err != nil {
 		return nil, err
