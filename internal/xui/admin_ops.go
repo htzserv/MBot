@@ -730,6 +730,39 @@ func (c *Client) RotateClientCredentials(inboundIDs []int, oldUUID, email string
 	if oldUUID == "" {
 		return "", "", errors.New("old client UUID is required to rotate credentials on standard 3X-UI")
 	}
+	// Hard-revoke: DELETE the old UUID/password across all inbounds first so Xray
+	// immediately terminates every previously issued config/server, then ADD a fresh client
+	// with newUUID + newSubID + newPassword.
+	for idx, inbID := range inboundIDs {
+		clEmail := email
+		if idx > 0 && !strings.HasSuffix(email, fmt.Sprintf("_%d", inbID)) {
+			clEmail = fmt.Sprintf("%s_%d", email, inbID)
+		}
+		delOK := false
+		delURL := fmt.Sprintf("%s/panel/api/inbounds/%d/delClient/%s", c.BaseURL, inbID, url.PathEscape(oldUUID))
+		if dreq, derr := http.NewRequest("POST", delURL, nil); derr == nil {
+			c.applyHeaders(dreq, useBearer)
+			if dresp, derr := c.HTTP.Do(dreq); derr == nil {
+				b, _ := io.ReadAll(io.LimitReader(dresp.Body, 1<<16))
+				dresp.Body.Close()
+				var dout struct{ Success bool `json:"success"` }
+				if json.Unmarshal(b, &dout) == nil && dout.Success {
+					delOK = true
+				}
+			}
+		}
+		if !delOK && clEmail != "" && clEmail != oldUUID {
+			delURL2 := fmt.Sprintf("%s/panel/api/inbounds/%d/delClient/%s", c.BaseURL, inbID, url.PathEscape(clEmail))
+			if dreq2, derr := http.NewRequest("POST", delURL2, nil); derr == nil {
+				c.applyHeaders(dreq2, useBearer)
+				if dresp2, derr := c.HTTP.Do(dreq2); derr == nil {
+					_, _ = io.ReadAll(io.LimitReader(dresp2.Body, 1<<16))
+					dresp2.Body.Close()
+				}
+			}
+		}
+	}
+
 	updated := 0
 	var lastErr error
 	for idx, inbID := range inboundIDs {
@@ -758,8 +791,8 @@ func (c *Client) RotateClientCredentials(inboundIDs []int, oldUUID, email string
 		}
 		settingsBytes, _ := json.Marshal(map[string]any{"clients": []any{clientObj}})
 		payload, _ := json.Marshal(map[string]any{"id": inbID, "settings": string(settingsBytes)})
-		updURL := fmt.Sprintf("%s/panel/api/inbounds/updateClient/%s", c.BaseURL, url.PathEscape(oldUUID))
-		req, err := http.NewRequest("POST", updURL, bytes.NewReader(payload))
+		addURL := fmt.Sprintf("%s/panel/api/inbounds/addClient", c.BaseURL)
+		req, err := http.NewRequest("POST", addURL, bytes.NewReader(payload))
 		if err != nil {
 			lastErr = err
 			continue
@@ -777,7 +810,7 @@ func (c *Client) RotateClientCredentials(inboundIDs []int, oldUUID, email string
 			Msg     string `json:"msg"`
 		}
 		if err := json.Unmarshal(body, &out); err != nil || !out.Success {
-			lastErr = fmt.Errorf("inbound #%d rotate failed: %s", inbID, out.Msg)
+			lastErr = fmt.Errorf("inbound #%d rotate-add failed: %s", inbID, out.Msg)
 			continue
 		}
 		updated++

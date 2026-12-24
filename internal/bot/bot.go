@@ -528,16 +528,37 @@ func (b *Bot) NotifySuperAdmins(html string) {
 }
 
 func normBtnStyle(s string) string {
-	switch strings.ToLower(strings.TrimSpace(s)) {
+	v := strings.ToLower(strings.TrimSpace(s))
+	switch v {
 	case "primary", "cyan", "purple":
 		return "primary"
 	case "success":
 		return "success"
 	case "danger", "pink", "amber":
 		return "danger"
-	default:
-		return ""
 	}
+	// Custom Hex color (#RGB or #RRGGBB) -> map to closest Telegram native button style
+	if strings.HasPrefix(v, "#") {
+		h := v[1:]
+		if len(h) == 3 {
+			h = string([]byte{h[0], h[0], h[1], h[1], h[2], h[2]})
+		}
+		if len(h) == 6 {
+			r, e1 := strconv.ParseInt(h[0:2], 16, 64)
+			g, e2 := strconv.ParseInt(h[2:4], 16, 64)
+			b, e3 := strconv.ParseInt(h[4:6], 16, 64)
+			if e1 == nil && e2 == nil && e3 == nil {
+				if g >= r+20 && g >= b+15 {
+					return "success"
+				}
+				if r >= g+25 && r >= b+15 {
+					return "danger"
+				}
+				return "primary"
+			}
+		}
+	}
+	return ""
 }
 
 func extColorPrefix(color string) string {
@@ -2749,6 +2770,12 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 
 	case data == "mb:shop":
 		b.setState(uid, nil)
+
+	case data == "mb:shop:vpn":
+		b.showCategoriesByGroup(token, u, msgID, "vpn", st)
+
+	case data == "mb:shop:other":
+		b.showCategoriesByGroup(token, u, msgID, "other", st)
 		if b.hasOtherProducts(u) {
 			b.showShopSections(token, u, msgID, st)
 			return
@@ -2764,8 +2791,13 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 		b.showOtherProducts(token, u, msgID, st)
 
 	case strings.HasPrefix(data, "mb:cat:"):
-		cid, _ := strconv.ParseInt(strings.TrimPrefix(data, "mb:cat:"), 10, 64)
-		b.showProducts(token, u, msgID, cid, st)
+		parts := strings.Split(strings.TrimPrefix(data, "mb:cat:"), ":")
+		cid, _ := strconv.ParseInt(parts[0], 10, 64)
+		if len(parts) >= 2 && (parts[1] == "vpn" || parts[1] == "other") {
+			b.showProductsFiltered(token, u, msgID, cid, parts[1], st)
+		} else {
+			b.showProducts(token, u, msgID, cid, st)
+		}
 
 	case strings.HasPrefix(data, "mb:prod:"):
 		pid, _ := strconv.ParseInt(strings.TrimPrefix(data, "mb:prod:"), 10, 64)
@@ -3611,10 +3643,81 @@ func (b *Bot) showOtherProducts(token string, u *db.User, msgID int64, st db.Set
 }
 
 func (b *Bot) showCategories(token string, u *db.User, msgID int64, st db.Settings) {
+	prods, _ := b.store.ListProducts(b.botID, 0, true)
+	hasVPN, hasOther := false, false
+	for _, p := range prods {
+		if p.GroupID > 0 && u.GroupID != p.GroupID {
+			continue
+		}
+		if p.Kind == "vpn_3xui" {
+			hasVPN = true
+		} else {
+			hasOther = true
+		}
+	}
+	if hasVPN && hasOther {
+		colOn := db.BoolVal(st.ColoredButtons, true)
+		var kb [][]map[string]string
+		kb = append(kb, []map[string]string{btnS("خرید سرویس VPN", "mb:shop:vpn", "primary", colOn)})
+		kb = append(kb, []map[string]string{btnS("خرید دیگر محصولات (اکانت، پرمیوم، استارز، گیفت کارت)", "mb:shop:other", "success", colOn)})
+		if (st.AllowCustomVolume || st.AllowCustomDuration) && (!b.isLiteFor(u, st) || liteActionAllowed("custom_plan", st)) {
+			kb = append(kb, []map[string]string{btnS("▸ ساخت سرویس دلخواه (حجم / زمان)", "mb:custom:start", "cyan", colOn)})
+		}
+		kb = append(kb, []map[string]string{btn(b.btRaw(st, "back_to_menu_btn"), "mb:home")})
+		b.render(token, u.ID, msgID, b.bt(st, u, "shop_categories"), kb)
+		return
+	}
+	b.showCategoriesByGroup(token, u, msgID, "", st)
+}
+
+func (b *Bot) showCategoriesByGroup(token string, u *db.User, msgID int64, groupKind string, st db.Settings) {
 	cats, _ := b.store.ListCategories(b.botID, true)
+	allProds, _ := b.store.ListProducts(b.botID, 0, true)
+	catMatch := map[int64]bool{}
+	uncatMatch := false
+	for _, p := range allProds {
+		if p.GroupID > 0 && u.GroupID != p.GroupID {
+			continue
+		}
+		if groupKind == "vpn" && p.Kind != "vpn_3xui" {
+			continue
+		}
+		if groupKind == "other" && p.Kind == "vpn_3xui" {
+			continue
+		}
+		if p.CategoryID > 0 {
+			catMatch[p.CategoryID] = true
+		} else {
+			uncatMatch = true
+		}
+	}
 	var kb [][]map[string]string
-	if (st.AllowCustomVolume || st.AllowCustomDuration) && (!b.isLiteFor(u, st) || liteActionAllowed("custom_plan", st)) {
+	if groupKind != "other" && (st.AllowCustomVolume || st.AllowCustomDuration) && (!b.isLiteFor(u, st) || liteActionAllowed("custom_plan", st)) {
 		kb = append(kb, []map[string]string{btnS("▸ ساخت سرویس دلخواه (حجم / زمان)", "mb:custom:start", "primary", db.BoolVal(st.ColoredButtons, true))})
+	}
+	if groupKind != "" {
+		for _, c := range cats {
+			if !catMatch[c.ID] {
+				continue
+			}
+			ce := strings.TrimSpace(c.CustomEmojiID)
+			var m map[string]string
+			catCB := fmt.Sprintf("mb:cat:%d:%s", c.ID, groupKind)
+			if ce != "" {
+				m = btn(c.Name, catCB)
+				m["icon_custom_emoji_id"] = ce
+			} else {
+				m = btn("▪ "+c.Name, catCB)
+			}
+			kb = append(kb, []map[string]string{m})
+		}
+		if uncatMatch || len(kb) == 0 || (len(kb) == 1 && groupKind == "vpn" && (st.AllowCustomVolume || st.AllowCustomDuration)) {
+			b.showProductsFiltered(token, u, msgID, 0, groupKind, st)
+			return
+		}
+		kb = append(kb, []map[string]string{btn("‹ بازگشت به فروشگاه", "mb:shop")})
+		b.render(token, u.ID, msgID, b.bt(st, u, "shop_categories"), kb)
+		return
 	}
 	for _, c := range cats {
 		ce := strings.TrimSpace(c.CustomEmojiID)
@@ -3673,6 +3776,36 @@ func (b *Bot) showProducts(token string, u *db.User, msgID, catID int64, st db.S
 	kb = append(kb, []map[string]string{btn("‹ بازگشت", back)})
 	txt := b.bt(st, u, "shop_products")
 	if shown == 0 && len(kb) <= 1 {
+		txt = b.bt(st, u, "shop_empty")
+	}
+	b.render(token, u.ID, msgID, txt, kb)
+}
+
+func (b *Bot) showProductsFiltered(token string, u *db.User, msgID, catID int64, groupKind string, st db.Settings) {
+	prods, _ := b.store.ListProducts(b.botID, catID, true)
+	var kb [][]map[string]string
+	shown := 0
+	for _, p := range prods {
+		if p.GroupID > 0 && u.GroupID != p.GroupID {
+			continue
+		}
+		if groupKind == "vpn" && p.Kind != "vpn_3xui" {
+			continue
+		}
+		if groupKind == "other" && p.Kind == "vpn_3xui" {
+			continue
+		}
+		shown++
+		price := b.applyGroupDiscount(u, p.PriceIRR)
+		lbl := fmt.Sprintf("◆ %s · %d تومان", p.Name, price)
+		if p.Kind == "digital_stock" {
+			lbl = fmt.Sprintf("◆ %s (%d عدد) · %d تومان", p.Name, p.StockAvail, price)
+		}
+		kb = append(kb, []map[string]string{btn(lbl, fmt.Sprintf("mb:prod:%d", p.ID))})
+	}
+	kb = append(kb, []map[string]string{btn("‹ بازگشت به فروشگاه", "mb:shop")})
+	txt := b.bt(st, u, "shop_products")
+	if shown == 0 {
 		txt = b.bt(st, u, "shop_empty")
 	}
 	b.render(token, u.ID, msgID, txt, kb)
@@ -3952,7 +4085,7 @@ func (b *Bot) startCardPaymentMode(token string, u *db.User, msgID, pid, customA
 	} else {
 		b.setState(u.ID, nil)
 	}
-	modeHint := "پس از واریز، <b>تصویر اسکرین‌شات فیش یا شماره پیگیری</b> را همین‌جا ارسال کنید:"
+	modeHint := fmt.Sprintf("کد فاکتور ۵ رقمی شما: <code>%s</code> — می‌توانید این کد را در توضیحات واریز بنویسید یا پس از واریز، <b>کد فاکتور و تصویر فیش</b> را همین‌جا ارسال کنید:", esc(ref))
 	if autoMode && !supMode {
 		modeHint = fmt.Sprintf("لطفاً <b>دقیقاً مبلغ %d تومان</b> (با رقم یکتا) را واریز کرده و روی دکمه <b>بررسی و تایید اتوماتیک</b> بزنید:", amount)
 	} else if autoMode && supMode {
@@ -4021,7 +4154,10 @@ func (b *Bot) startCryptoPayment(token string, u *db.User, msgID, pid, customAmo
 		amountUSD = fmt.Sprintf("%.2f", float64(amountIRR)/float64(st.USDToIRRRate))
 	}
 
-	ref := randCode("CRY-")
+	ref := b.store.NewInvoiceCode()
+	if ref == "" {
+		ref = randCode("CRY-")
+	}
 	if st.NOWPaymentsAPIKey != "" {
 		ipnURL := ""
 		if strings.TrimSpace(st.PublicURL) != "" {
@@ -4944,7 +5080,7 @@ func liteCallbackFeature(data string) string {
 		return ""
 	case data == "mb:lookup":
 		return "lookup"
-	case data == "mb:shop" || strings.HasPrefix(data, "mb:cat:") || strings.HasPrefix(data, "mb:prod:") || strings.HasPrefix(data, "mb:buy:"):
+	case data == "mb:shop" || strings.HasPrefix(data, "mb:shop:") || strings.HasPrefix(data, "mb:cat:") || strings.HasPrefix(data, "mb:prod:") || strings.HasPrefix(data, "mb:buy:"):
 		return "shop"
 	case data == "mb:orders" || strings.HasPrefix(data, "mb:ord:"):
 		return "orders"

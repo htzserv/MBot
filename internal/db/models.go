@@ -468,7 +468,8 @@ type Settings struct {
 	// GitHub Updater
 	UpdaterRepo  string `json:"updater_repo"`
 	UpdaterToken string `json:"updater_token"`
-	PublicURL    string `json:"public_url"`
+	PublicURL      string            `json:"public_url"`
+	UICustomColors map[string]string `json:"ui_custom_colors,omitempty"`
 }
 
 func BoolVal(p *bool, def bool) bool {

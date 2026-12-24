@@ -455,6 +455,51 @@ body.light .wa-sp-m {
 .wa-swatch.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--surface2)); color: var(--accent); }
 .wa-swatch-dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
 
+
+/* ── Custom Hex Color Variables & Studio ── */
+.wa-inp, .wa-sel, .wa-ta {
+  background: var(--field-bg, var(--bg2)) !important;
+  border-color: var(--field-bd, var(--border)) !important;
+  color: var(--field-tx, var(--text)) !important;
+}
+.wa-inp:focus, .wa-sel:focus, .wa-ta:focus {
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 24%, transparent);
+}
+.wa-card, .wa-item-card {
+  background: var(--card-bg, var(--surface));
+}
+.hex-studio-box {
+  border: 1px solid var(--border-hi); border-radius: 14px; padding: 12px;
+  background: var(--bg2); margin: 10px 0 12px;
+}
+.hex-row {
+  display: flex; align-items: center; gap: 7px; margin-bottom: 8px; flex-wrap: wrap;
+}
+.hex-picker {
+  width: 36px; height: 34px; padding: 2px; border-radius: 9px;
+  border: 1px solid var(--border-hi); background: var(--surface); cursor: pointer; flex-shrink: 0;
+}
+.hex-palette {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 5px; max-height: 155px; overflow-y: auto; padding: 4px 2px; margin-top: 6px;
+}
+.hex-chip {
+  display: flex; align-items: center; gap: 6px; padding: 5px 8px;
+  border-radius: 9px; border: 1px solid var(--border); background: var(--surface);
+  font-size: .68rem; font-weight: 700; cursor: pointer; text-align: start;
+  overflow: hidden; white-space: nowrap;
+}
+.hex-chip:hover { border-color: var(--accent); }
+.hex-dot {
+  width: 13px; height: 13px; border-radius: 50%; flex-shrink: 0;
+  border: 1px solid rgba(255,255,255,.25);
+}
+.hex-live-prev {
+  margin-top: 10px; padding: 12px; border-radius: 13px;
+  border: 1.5px solid var(--border); transition: all .15s ease;
+}
+
 </style>
 </head>
 <body data-shape="round">
@@ -471,7 +516,7 @@ body.light .wa-sp-m {
   <div class="wa-sp-brand"><span id="wa-sp-typed"></span><span class="wa-sp-caret"></span></div>
   <div class="wa-sp-sub" id="wa-sp-sub"></div>
   <div class="wa-sp-bar"><div class="wa-sp-bar-fill"></div></div>
-  <div class="wa-sp-mode-pill mono" id="wa-sp-pill">MBot · v0.7.2.31</div>
+  <div class="wa-sp-mode-pill mono" id="wa-sp-pill">MBot · v0.7.2.34</div>
 </div>
 
 
@@ -538,7 +583,7 @@ body.light .wa-sp-m {
       <div style="font-weight:900;font-size:.86rem;line-height:1.15;" id="wa-brand-name">MBot</div>
       <div style="font-size:.63rem;color:var(--muted);display:flex;align-items:center;gap:4px;">
         <span class="wa-dot on pulse" id="wa-live-dot"></span>
-        <span class="mono" id="wa-ver-lbl">v0.7.2.31</span>
+        <span class="mono" id="wa-ver-lbl">v0.7.2.34</span>
         <span id="wa-role-lbl" class="mono"></span>
       </div>
     </div>
@@ -714,6 +759,8 @@ const WA = {
   lang: localStorage.getItem('mb_wa_lang') || 'fa',
   theme: localStorage.getItem('mb_wa_theme') || 'dark',
   accent: localStorage.getItem('mb_wa_accent') || 'sky',
+  customColors: {},
+  hexTarget: 'accent',
   data: null,
   liveClient: null,
   wizInbounds: [],
@@ -747,8 +794,7 @@ function waApplyTheme() {
     eff = (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark';
   }
   document.body.classList.toggle('light', eff === 'light');
-  const _accMap = {sky:'#38bdf8',cyan:'#06b6d4',indigo:'#818cf8',emerald:'#10b981',amber:'#f59e0b',rose:'#f43f5e',purple:'#a855f7'};
-  document.documentElement.style.setProperty('--sys-accent', _accMap[WA.accent] || '#38bdf8');
+  waApplyCustomColors(WA.customColors);
   if ($('wa-meta-theme')) $('wa-meta-theme').content = eff === 'light' ? '#f4f7fc' : '#000000';
   const ico = WA.theme === 'light' ? waIcon('sun', 16) : (WA.theme === 'dark' ? waIcon('moon', 16) : waIcon('auto', 16));
   if ($('wa-theme-btn')) $('wa-theme-btn').innerHTML = ico;
@@ -894,7 +940,7 @@ function waRunSplashTyping(brandText) {
   const pill = $('wa-sp-pill');
   if (!el) return;
   const isLight = document.body.classList.contains('light');
-  if (pill) pill.textContent = (isLight ? 'LIGHT' : 'AMOLED') + ' · v0.7.2.31';
+  if (pill) pill.textContent = (isLight ? 'LIGHT' : 'AMOLED') + ' · v0.7.2.34';
   const title = (brandText || 'MBot Control').trim();
   const sub = WA.lang === 'en' ? 'Initializing Admin Control Center...' : 'در حال آماده‌سازی مرکز مدیریت هوشمند...';
   el.textContent = '';
@@ -1089,6 +1135,7 @@ async function waLoadBootstrap(showShell = false) {
     return false;
   }
   WA.data = r;
+  if (r && r.settings && r.settings.ui_custom_colors && Object.keys(r.settings.ui_custom_colors).length) waApplyCustomColors(r.settings.ui_custom_colors);
   WA.botID = r.bot_id || WA.botID || 1;
   WA.role = r.role || 'bot_admin';
   WA.isSuper = !!r.is_super;
@@ -2316,8 +2363,10 @@ function buildTgPreviewHTML(list, st) {
   const vis = (list || []).filter(b => b && b.enabled);
   vis.forEach((b, idx) => {
     const lbl = (b.show_icon && b.icon ? (b.icon + ' ') : '') + (b.label || b.action || '—');
-    const cCls = (colored && b.color) ? ('c-' + b.color) : '';
-    const cell = `<div class="wa-tg-btn ${cCls}">${esc(lbl)}</div>`;
+    const hexC = (colored && b.color) ? normalizeHexColor(b.color) : '';
+    const cCls = (colored && b.color && !hexC) ? ('c-' + b.color) : '';
+    const cSty = hexC ? ` style="background:color-mix(in srgb,${hexC} 24%,var(--surface2));border-color:${hexC};color:${hexC};"` : '';
+    const cell = `<div class="wa-tg-btn ${cCls}"${cSty}>${esc(lbl)}</div>`;
     if (b.full_width || (WA.btnScope === 'client' && hero && idx === 0)) {
       flush(); rows.push([cell]); return;
     }
@@ -2384,7 +2433,7 @@ function renderButtons() {
     </div>
 
     ${list.map((b, i) => `
-      <div class="wa-item-card stripe" style="--stripe:${b.enabled ? ((WA_BTN_COLORS.find(c=>c[0]===(b.color||''))||['','','var(--accent)'])[2]) : 'var(--muted)'};">
+      <div class="wa-item-card stripe" style="--stripe:${b.enabled ? (normalizeHexColor(b.color) || (WA_BTN_COLORS.find(c=>c[0]===(b.color||''))||['','','var(--accent)'])[2]) : 'var(--muted)'};">
         <div class="wa-between" style="margin-bottom:7px;">
           <span class="wa-pill ${b.enabled?'sky':''} mono">#${i+1} · ${esc(b.action || b.id)}</span>
           <div class="wa-row" style="gap:4px;">
@@ -2405,10 +2454,11 @@ function renderButtons() {
           </div>
         </div>
         <div class="wa-grid3">
-          <div class="wa-field" style="margin-bottom:6px;"><label>رنگ دکمه</label>
-            <select class="wa-sel" onchange="mutBtn(${i},'color',this.value);renderButtons()">
-              ${WA_BTN_COLORS.map(([ck, cl]) => `<option value="${ck}" ${(b.color||'')===ck?'selected':''}>${cl}</option>`).join('')}
-            </select>
+          <div class="wa-field" style="margin-bottom:6px;"><label>رنگ دکمه (یا کد هکس)</label>
+            <div class="wa-row" style="gap:4px;flex-wrap:nowrap;">
+              <input type="color" class="hex-picker" style="width:30px;height:32px;" value="${normalizeHexColor(b.color) || '#38BDF8'}" oninput="mutBtn(${i},'color',this.value.toUpperCase());refreshKBPreview()">
+              <input type="text" class="wa-inp mono" style="padding:6px 7px;font-size:.72rem;" value="${esc(b.color || '')}" placeholder="#DC143C" onchange="const hx=normalizeHexColor(this.value);mutBtn(${i},'color',hx||this.value.trim());renderButtons()">
+            </div>
           </div>
           <div class="wa-field" style="margin-bottom:6px;"><label>نماد / آیکون متنی</label><input class="wa-inp" value="${esc(b.icon || '')}" oninput="mutBtn(${i},'icon',this.value);refreshKBPreview()"></div>
           <div class="wa-field" style="margin-bottom:6px;"><label>Custom Emoji ID</label><input class="wa-inp mono" value="${esc(b.custom_emoji_id || '')}" oninput="mutBtn(${i},'custom_emoji_id',this.value)"></div>
@@ -3092,6 +3142,146 @@ async function waMLHeartbeat() {
   toast(r.ok ? 'لایسنس تایید شد' : (r.error || 'خطا'), r.ok ? 'ok' : 'err');
 }
 
+const COLOR_HEX_NAMES = [
+  ['SkyBlue','#87CEEB'],['DeepSkyBlue','#00BFFF'],['DodgerBlue','#1E90FF'],['CornflowerBlue','#6495ED'],
+  ['RoyalBlue','#4169E1'],['SteelBlue','#4682B4'],['Cyan','#00FFFF'],['Turquoise','#40E0D0'],
+  ['MediumTurquoise','#48D1CC'],['DarkTurquoise','#00CED1'],['Teal','#008080'],['Aquamarine','#7FFFD4'],
+  ['SpringGreen','#00FF7F'],['MediumSpringGreen','#00FA9A'],['SeaGreen','#2E8B57'],['MediumSeaGreen','#3CB371'],
+  ['Emerald','#50C878'],['LimeGreen','#32CD32'],['ForestGreen','#228B22'],['Chartreuse','#7FFF00'],
+  ['Gold','#FFD700'],['Amber','#FFBF00'],['Orange','#FFA500'],['DarkOrange','#FF8C00'],
+  ['Coral','#FF7F50'],['Tomato','#FF6347'],['OrangeRed','#FF4500'],['Crimson','#DC143C'],
+  ['FireBrick','#B22222'],['IndianRed','#CD5C5C'],['Salmon','#FA8072'],['LightCoral','#F08080'],
+  ['Burgundy','#800020'],['Maroon','#800000'],['DeepPink','#FF1493'],['HotPink','#FF69B4'],
+  ['Magenta','#FF00FF'],['Orchid','#DA70D6'],['MediumOrchid','#BA55D3'],['DarkOrchid','#9932CC'],
+  ['BlueViolet','#8A2BE2'],['MediumPurple','#9370DB'],['SlateBlue','#6A5ACD'],['Indigo','#4B0082'],
+  ['LightPurple','#B19CD9'],['Violet','#EE82EE'],['Plum','#DDA0DD'],['GoldenRod','#DAA520'],
+  ['Khaki','#F0E68C'],['Chocolate','#D2691E'],['SlateGray','#708090'],['DarkSlateGray','#2F4F4F'],
+  ['MidnightBlue','#191970'],['Navy','#000080'],['Silver','#C0C0C0'],['White','#FFFFFF']
+];
+function normalizeHexColor(v) {
+  let s = String(v || '').trim();
+  if (!s) return '';
+  const named = COLOR_HEX_NAMES.find(([n]) => n.toLowerCase() === s.toLowerCase());
+  if (named) return named[1].toUpperCase();
+  if (/^[0-9a-fA-F]{3}$/.test(s) || /^[0-9a-fA-F]{6}$/.test(s)) s = '#' + s;
+  if (/^#[0-9a-fA-F]{3}$/.test(s)) {
+    return ('#' + s[1]+s[1] + s[2]+s[2] + s[3]+s[3]).toUpperCase();
+  }
+  if (/^#[0-9a-fA-F]{6}$/.test(s)) return s.toUpperCase();
+  return '';
+}
+
+const WA_HEX_TARGETS = [
+  ['accent','رنگ اصلی (Accent)'],
+  ['field_bg','پس‌زمینه فیلدها'],
+  ['field_bd','حاشیه فیلدها'],
+  ['field_tx','متن فیلدها'],
+  ['card_bg','پس‌زمینه کارت‌ها']
+];
+function waLoadLocalCustomColors() {
+  try { return JSON.parse(localStorage.getItem('mb_ui_custom_colors') || '{}') || {}; } catch (_) { return {}; }
+}
+function waApplyCustomColors(obj) {
+  const c = Object.assign({}, waLoadLocalCustomColors(), obj || {});
+  WA.customColors = c;
+  try { localStorage.setItem('mb_ui_custom_colors', JSON.stringify(c)); } catch (_) {}
+  const r = document.documentElement.style;
+  const acc = normalizeHexColor(c.accent);
+  if (acc) {
+    r.setProperty('--sys-accent', acc);
+  } else {
+    const _accMap = {sky:'#38bdf8',cyan:'#06b6d4',indigo:'#818cf8',emerald:'#10b981',amber:'#f59e0b',rose:'#f43f5e',purple:'#a855f7'};
+    r.setProperty('--sys-accent', _accMap[WA.accent] || '#38bdf8');
+  }
+  const setOrDel = (cssVar, val) => {
+    const hx = normalizeHexColor(val);
+    if (hx) r.setProperty(cssVar, hx);
+    else r.removeProperty(cssVar);
+  };
+  setOrDel('--field-bg', c.field_bg);
+  setOrDel('--field-bd', c.field_bd);
+  setOrDel('--field-tx', c.field_tx);
+  setOrDel('--card-bg', c.card_bg);
+}
+function waSetHexTarget(k) {
+  WA.hexTarget = k;
+  document.querySelectorAll('.wa-hex-tab').forEach(el => el.classList.toggle('active', el.dataset.hk === k));
+  waSyncHexControls();
+}
+function waSyncHexControls() {
+  const k = WA.hexTarget || 'accent';
+  const cur = normalizeHexColor((WA.customColors || {})[k]);
+  if ($('hex-inp-txt')) $('hex-inp-txt').value = cur || '';
+  if ($('hex-inp-col')) $('hex-inp-col').value = cur || '#38BDF8';
+  waUpdateHexPreview();
+}
+function waPickHexColor(raw, fromColorInput = false) {
+  const k = WA.hexTarget || 'accent';
+  const hx = normalizeHexColor(raw);
+  if (!hx && raw.trim() !== '') return;
+  const next = Object.assign({}, WA.customColors || {});
+  if (hx) next[k] = hx; else delete next[k];
+  waApplyCustomColors(next);
+  if (!fromColorInput && $('hex-inp-col') && hx) $('hex-inp-col').value = hx;
+  if (fromColorInput && $('hex-inp-txt')) $('hex-inp-txt').value = hx;
+  waUpdateHexPreview();
+}
+function waClearHexField() {
+  const k = WA.hexTarget || 'accent';
+  const next = Object.assign({}, WA.customColors || {});
+  delete next[k];
+  waApplyCustomColors(next);
+  waSyncHexControls();
+}
+function waFilterHexPalette(q) {
+  const box = $('wa-hex-pal'); if (!box) return;
+  const s = String(q || '').trim().toLowerCase();
+  const list = s ? COLOR_HEX_NAMES.filter(([n, h]) => n.toLowerCase().includes(s) || h.toLowerCase().includes(s)) : COLOR_HEX_NAMES;
+  box.innerHTML = list.map(([n, h]) => `
+    <button type="button" class="hex-chip" onclick="waPickHexColor('${h}', false);if($('hex-inp-txt'))$('hex-inp-txt').value='${h}';">
+      <span class="hex-dot" style="background:${h};"></span>
+      <span style="overflow:hidden;text-overflow:ellipsis;">${n}</span>
+    </button>`).join('') || '<div style="font-size:.72rem;color:var(--muted);padding:8px;">رنگی یافت نشد</div>';
+}
+function waUpdateHexPreview() {
+  const p = $('wa-hex-prev'); if (!p) return;
+  const c = WA.customColors || {};
+  const acc = normalizeHexColor(c.accent) || getComputedStyle(document.documentElement).getPropertyValue('--sys-accent').trim() || '#38BDF8';
+  const fbg = normalizeHexColor(c.field_bg) || '';
+  const fbd = normalizeHexColor(c.field_bd) || '';
+  const ftx = normalizeHexColor(c.field_tx) || '';
+  const cbg = normalizeHexColor(c.card_bg) || '';
+  p.style.background = cbg || 'var(--surface)';
+  p.style.borderColor = fbd || 'var(--border-hi)';
+  const inpStyle = `${fbg ? 'background:'+fbg+' !important;' : ''}${fbd ? 'border-color:'+fbd+' !important;' : ''}${ftx ? 'color:'+ftx+' !important;' : ''}`;
+  p.innerHTML = `
+    <div class="wa-between" style="margin-bottom:8px;">
+      <strong style="font-size:.78rem;color:${acc};">پیش‌نمایش زنده فیلدها و کارت</strong>
+      <span class="wa-pill mono" style="color:${acc};border-color:${acc};">${acc}</span>
+    </div>
+    <div class="wa-grid2" style="gap:8px;margin-bottom:8px;">
+      <input type="text" class="wa-inp" style="${inpStyle}" value="نمونه فیلد متنی (Custom Hex)" readonly>
+      <select class="wa-sel" style="${inpStyle}"><option>نمونه لیست کشویی</option></select>
+    </div>
+    <div class="wa-row" style="gap:6px;">
+      <span class="wa-btn sm" style="background:${acc};color:#fff;border-color:transparent;">دکمه اصلی</span>
+      <span class="wa-btn sm" style="border-color:${fbd || acc};color:${ftx || 'var(--text)'};">دکمه فرعی</span>
+    </div>`;
+}
+async function waSaveCustomColorsServer() {
+  const r = await api('/api/settings', 'POST', { ui_custom_colors: WA.customColors || {} });
+  if (r.ok && r.settings) WA.data.settings = r.settings;
+  toast(r.ok ? 'رنگ‌های هکس ذخیره و در همه پنل‌ها سینک شد' : (r.error || 'خطا'), r.ok ? 'ok' : 'err');
+}
+async function waResetCustomColors() {
+  waApplyCustomColors({ accent: '', field_bg: '', field_bd: '', field_tx: '', card_bg: '' });
+  WA.customColors = {};
+  try { localStorage.removeItem('mb_ui_custom_colors'); } catch (_) {}
+  waSyncHexControls();
+  await api('/api/settings', 'POST', { ui_custom_colors: {} });
+  toast('رنگ‌های سفارشی به حالت پیش‌فرض بازگشت', 'ok');
+}
+
 const WA_ACCENTS = [
   ['sky','آبی آسمانی','#38bdf8'],['cyan','فیروزه‌ای','#06b6d4'],['indigo','نیلی','#818cf8'],
   ['emerald','زمردی','#10b981'],['amber','کهربایی','#f59e0b'],['rose','رز','#f43f5e'],['purple','بنفش','#a855f7']
@@ -3101,7 +3291,9 @@ function waSetAccent(key) {
   const found = WA_ACCENTS.find(x => x[0] === key) || WA_ACCENTS[0];
   WA.accent = found[0];
   localStorage.setItem('mb_wa_accent', found[0]);
+  const _cc = Object.assign({}, WA.customColors || {}); delete _cc.accent; waApplyCustomColors(_cc);
   document.documentElement.style.setProperty('--sys-accent', found[2]);
+  waUpdateHexPreview();
   document.querySelectorAll('.wa-swatch[data-acc]').forEach(el => el.classList.toggle('active', el.dataset.acc === found[0]));
   toast('رنگ اصلی پنل تغییر کرد', 'ok');
 }
@@ -3153,7 +3345,7 @@ function renderSettings() {
         </div>
         <div class="wa-grid2">
           <div class="wa-field"><label>آدرس HTTPS مینی‌اپ</label><input id="s-maurl" class="wa-inp mono" value="${esc(st.miniapp_url || '')}"></div>
-          <div class="wa-field"><label>لینک صفحه وضعیت سرورها</label><input id="s-sturl" class="wa-inp mono" value="${esc(st.status_page_url || '')}"></div>
+          <div class="wa-field"><label>لینک صفحه وضعیت MControl (مانیتورینگ زنده)</label><input id="s-sturl" class="wa-inp mono" value="${esc(st.status_page_url || '')}"></div>
         </div>
         <div class="wa-grid2">
           <label class="wa-check-row"><span>ربات روشن (فعال)</span><input type="checkbox" id="s-ben" ${st.bot_enabled ? 'checked' : ''}></label>
@@ -3179,6 +3371,28 @@ function renderSettings() {
         </div>
         <div class="wa-swatch-grid">
           ${WA_ACCENTS.map(([k, lbl, hex]) => `<button type="button" class="wa-swatch ${(WA.accent||'sky')===k?'active':''}" data-acc="${k}" onclick="waSetAccent('${k}')"><span class="wa-swatch-dot" style="background:${hex};"></span><span>${lbl}</span></button>`).join('')}
+        </div>
+        <div class="hex-studio-box">
+          <div class="wa-between" style="margin-bottom:8px;">
+            <strong style="font-size:.8rem;color:var(--accent);">رنگ‌های هکس سفارشی فیلدها (Color-Hex) با پیش‌نمایش زنده</strong>
+            <div class="wa-row" style="gap:5px;">
+              <button type="button" class="wa-btn xs pri" onclick="waSaveCustomColorsServer()">ذخیره و سینک</button>
+              <button type="button" class="wa-btn xs" onclick="waResetCustomColors()">ریست</button>
+            </div>
+          </div>
+          <div class="wa-chips" style="margin-bottom:8px;">
+            ${WA_HEX_TARGETS.map(([hk, hl]) => `<button type="button" class="wa-chip wa-hex-tab ${(WA.hexTarget||'accent')===hk?'active':''}" data-hk="${hk}" onclick="waSetHexTarget('${hk}')">${hl}</button>`).join('')}
+          </div>
+          <div class="hex-row">
+            <input type="color" id="hex-inp-col" class="hex-picker" value="${normalizeHexColor((WA.customColors||{})[WA.hexTarget||'accent']) || '#38BDF8'}" oninput="waPickHexColor(this.value, true)">
+            <input type="text" id="hex-inp-txt" class="wa-inp mono" style="flex:1;min-width:130px;" placeholder="#DC143C یا Crimson" value="${esc(normalizeHexColor((WA.customColors||{})[WA.hexTarget||'accent']))}" oninput="waPickHexColor(this.value, false)">
+            <button type="button" class="wa-btn sm" onclick="waClearHexField()">حذف رنگ این فیلد</button>
+          </div>
+          <input type="text" class="wa-inp" style="margin-bottom:4px;font-size:.76rem;" placeholder="جستجوی نام رنگ (مثلاً Crimson, Gold, DodgerBlue, Teal, #FF...)" oninput="waFilterHexPalette(this.value)">
+          <div id="wa-hex-pal" class="hex-palette">
+            ${COLOR_HEX_NAMES.map(([n, h]) => `<button type="button" class="hex-chip" onclick="waPickHexColor('${h}', false);if($('hex-inp-txt'))$('hex-inp-txt').value='${h}';"><span class="hex-dot" style="background:${h};"></span><span style="overflow:hidden;text-overflow:ellipsis;">${n}</span></button>`).join('')}
+          </div>
+          <div id="wa-hex-prev" class="hex-live-prev"></div>
         </div>
         <div style="font-size:.78rem;font-weight:800;color:var(--accent);margin:10px 0 6px;">استایل پیام‌ها و افکت‌های تلگرام</div>
         <div class="wa-grid3">
@@ -3392,6 +3606,7 @@ function renderSettings() {
       `}
     </div>
   `;
+  if (WA.settingsTab === 'style') waUpdateHexPreview();
 }
 
 function waAddBotCmd() {

@@ -1482,6 +1482,7 @@ func buildDefaultMenuButtons(st *Settings) []MenuButton {
 		{ID: "btn_welcome", Label: "خوش‌آمدگویی", Icon: "👋", ShowIcon: true, Color: "", Action: "welcome", Enabled: true},
 		{ID: "btn_rules", Label: "قوانین", Icon: "📜", ShowIcon: true, Color: "", Action: "rules", Enabled: true},
 		{ID: "btn_support", Label: stripLeadingSymbol(st.BtnSupport), Icon: "💬", ShowIcon: true, Color: st.BtnSupportStyle, Action: "support", Enabled: BoolVal(st.ShowSupport, true)},
+		{ID: "btn_agent", Label: "نماینده هستم", Icon: "", ShowIcon: false, Color: "purple", Action: "agent", Enabled: true},
 	}
 	for i, cb := range st.CustomButtons {
 		if strings.TrimSpace(cb.Label) == "" {

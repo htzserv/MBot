@@ -82,3 +82,22 @@ func TestLiteModeRespectsDisabledMenuButton(t *testing.T) {
 		t.Fatalf("expected enabled lookup button to appear in Lite Mode menu, got %+v", inlineKB)
 	}
 }
+
+func TestNormBtnStyleCustomHex(t *testing.T) {
+	cases := map[string]string{
+		"#DC143C": "danger",  // Crimson
+		"#FF6347": "danger",  // Tomato
+		"#2E8B57": "success", // SeaGreen
+		"#00FF7F": "success", // SpringGreen
+		"#1E90FF": "primary", // DodgerBlue
+		"#9370DB": "primary", // MediumPurple
+		"#00FFFF": "primary", // Cyan
+		"#f00":    "danger",  // Short hex red
+		"invalid": "",
+	}
+	for in, want := range cases {
+		if got := normBtnStyle(in); got != want {
+			t.Fatalf("normBtnStyle(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

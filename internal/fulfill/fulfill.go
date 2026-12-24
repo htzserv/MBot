@@ -657,7 +657,15 @@ func (s *Service) RevokeOrderSub(orderID int64) (*db.Order, error) {
 	_ = s.xuiCall(ord.BotID, srv, func(cli *xui.Client) error {
 		tr, terr := cli.GetClientTraffic(ord.ClientEmail)
 		if terr == nil && tr != nil {
-			curTotal = tr.Total
+			if tr.Total > 0 {
+				rem := tr.Total - (tr.Up + tr.Down)
+				if rem < 1024*1024 {
+					rem = 1024 * 1024
+				}
+				curTotal = rem
+			} else {
+				curTotal = 0
+			}
 			if tr.ExpiryTime > 0 {
 				curExpMs = tr.ExpiryTime
 			}

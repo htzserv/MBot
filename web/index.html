@@ -99,7 +99,7 @@ a { color: inherit; text-decoration: none; }
 @keyframes stFade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
 
 /* Components */
-.card { background: var(--sf); border: 1px solid var(--bd); border-radius: var(--r); box-shadow: var(--sh); margin-bottom: 16px; overflow: hidden; }
+.card { background: var(--card-bg, var(--sf)); border: 1px solid var(--bd); border-radius: var(--r); box-shadow: var(--sh); margin-bottom: 16px; overflow: hidden; }
 .card-h { padding: 14px 18px; border-bottom: 1px solid var(--bd); display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .card-t { font-weight: 800; font-size: 14px; display: flex; align-items: center; gap: 8px; }
 .card-b { padding: 18px; }
@@ -138,9 +138,14 @@ a { color: inherit; text-decoration: none; }
 .field { margin-bottom: 12px; }
 .field label { display: block; font-size: 12px; font-weight: 700; color: var(--mut); margin-bottom: 5px; }
 .inp, .sel, .ta {
-  width: 100%; background: var(--sf3); border: 1px solid var(--bd); border-radius: var(--r-sm);
-  padding: 9px 12px; font-size: 13px; color: var(--tx); outline: none;
+  width: 100%; background: var(--field-bg, var(--sf3)); border: 1px solid var(--field-bd, var(--bd)); border-radius: var(--r-sm);
+  padding: 9px 12px; font-size: 13px; color: var(--field-tx, var(--tx)); outline: none;
 }
+.idx-hex-box { border: 1px solid var(--bd-hi); border-radius: 12px; padding: 12px; background: var(--sf3); margin-top: 12px; }
+.idx-hex-pal { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 5px; max-height: 160px; overflow-y: auto; padding: 4px 2px; margin-top: 6px; }
+.idx-hex-chip { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 8px; border: 1px solid var(--bd); background: var(--sf); font-size: 11px; font-weight: 700; cursor: pointer; text-align: start; overflow: hidden; white-space: nowrap; }
+.idx-hex-chip:hover { border-color: var(--ac); }
+.idx-hex-dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; border: 1px solid rgba(255,255,255,.25); }
 .inp:focus, .sel:focus, .ta:focus { border-color: var(--ac); }
 .ta { min-height: 88px; resize: vertical; }
 .chk { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 12px; border-radius: 10px; background: var(--sf3); border: 1px solid var(--bd); margin-bottom: 8px; cursor: pointer; font-size: 12.5px; font-weight: 600; }
@@ -1907,6 +1912,8 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
                 <div style="display:flex;gap:8px;flex-wrap:wrap;">
                   <button type="button" class="btn pri" onclick="saveSettings()">ذخیره و اتصال ربات</button>
                   <button type="button" class="btn ok" id="btn-bot-test" onclick="testBotConnection()">تست اتصال و پیام به ادمین</button>
+                  <button type="button" class="btn" onclick="pushBotMenuNow('admin')">ارسال فوری منوی ادمین به تلگرام</button>
+                  <button type="button" class="btn" onclick="pushBotMenuNow('client')">پیش‌نمایش منوی مشتری در تلگرام</button>
                 </div>
               </div>
             </div>
@@ -3337,6 +3344,30 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
                       <button type="button" class="ui-swatch" data-ua="amber" onclick="setUIPref('accent','amber')"><span class="dot" style="background:#f59e0b;"></span><span>کهربایی</span></button>
                       <button type="button" class="ui-swatch" data-ua="rose" onclick="setUIPref('accent','rose')"><span class="dot" style="background:#f43f5e;"></span><span>رز</span></button>
                     </div>
+                  </div>
+                  <div class="idx-hex-box">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+                      <b style="font-size:12.5px;color:var(--ac);">رنگ‌های هکس سفارشی فیلدها (Color-Hex) با پیش‌نمایش زنده</b>
+                      <div style="display:flex;gap:6px;">
+                        <button type="button" class="btn pri sm" onclick="idxSaveCustomColors()">ذخیره و سینک در همه پنل‌ها</button>
+                        <button type="button" class="btn sm" onclick="idxResetCustomColors()">ریست</button>
+                      </div>
+                    </div>
+                    <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px;" id="idx-hex-tabs">
+                      <button type="button" class="btn pri sm idx-ht" data-hk="accent" onclick="idxSetHexTarget('accent')">رنگ اصلی (Accent)</button>
+                      <button type="button" class="btn sm idx-ht" data-hk="field_bg" onclick="idxSetHexTarget('field_bg')">پس‌زمینه فیلدها</button>
+                      <button type="button" class="btn sm idx-ht" data-hk="field_bd" onclick="idxSetHexTarget('field_bd')">حاشیه فیلدها</button>
+                      <button type="button" class="btn sm idx-ht" data-hk="field_tx" onclick="idxSetHexTarget('field_tx')">متن فیلدها</button>
+                      <button type="button" class="btn sm idx-ht" data-hk="card_bg" onclick="idxSetHexTarget('card_bg')">پس‌زمینه کارت‌ها</button>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+                      <input type="color" id="idx-hex-col" value="#38BDF8" style="width:38px;height:34px;padding:2px;border-radius:8px;border:1px solid var(--bd-hi);background:var(--sf);cursor:pointer;" oninput="idxPickHex(this.value, true)">
+                      <input type="text" id="idx-hex-txt" class="inp mono" style="flex:1;min-width:150px;" placeholder="#DC143C یا Crimson" oninput="idxPickHex(this.value, false)">
+                      <button type="button" class="btn sm" onclick="idxClearHexTarget()">پاک کردن این فیلد</button>
+                    </div>
+                    <input type="text" class="inp" style="margin-bottom:4px;font-size:12px;" placeholder="جستجوی نام رنگ Color-Hex (مثل Crimson, Gold, DodgerBlue, Teal, #...)" oninput="idxRenderHexPalette(this.value)">
+                    <div id="idx-hex-pal" class="idx-hex-pal"></div>
+                    <div id="idx-hex-prev" style="margin-top:10px;padding:12px;border-radius:12px;border:1.5px solid var(--bd-hi);"></div>
                   </div>
                 </div>
               </div>
@@ -5213,6 +5244,7 @@ async function loadSettings() {
   if ($('st-rules-txt')) $('st-rules-txt').value = s.rules_text || '';
   if ($('st-maint-en')) $('st-maint-en').checked = !!s.maintenance_mode;
   if ($('st-maint-txt')) $('st-maint-txt').value = s.maintenance_text || '';
+  if (s.ui_custom_colors && Object.keys(s.ui_custom_colors).length) idxApplyCustomColors(s.ui_custom_colors);
   if ($('st-lite-en')) $('st-lite-en').checked = !!s.lite_mode;
   const _lf = (s.lite_features && s.lite_features.length) ? s.lite_features : ['shop', 'lookup'];
   document.querySelectorAll('.st-lite-feat').forEach(el => { el.checked = _lf.includes(el.value); });
@@ -5454,6 +5486,10 @@ async function saveSettings() {
   });
   toast(r.ok ? 'تنظیمات ذخیره شد' : (r.error || 'خطا'), r.ok ? 'ok' : 'bad');
   loadSettings();
+}
+async function pushBotMenuNow(scope = 'admin') {
+  const r = await api('/api/bot/push-menu', 'POST', { scope });
+  toast(r.ok ? (r.message || 'منو ارسال شد') : (r.error || 'خطا'), r.ok ? 'ok' : 'bad');
 }
 async function testBotConnection() {
   $('btn-bot-test').disabled = true;
@@ -6337,7 +6373,132 @@ function applyUIPrefs() {
   if ($('ui-density')) $('ui-density').value = p.density === 'compact' ? 'compact' : 'normal';
   if ($('ui-radius')) $('ui-radius').value = String(rad);
   if ($('ui-accordion')) $('ui-accordion').checked = !!p.accordion;
+  idxApplyCustomColors();
+  if ($('idx-hex-pal') && !$('idx-hex-pal').children.length) idxRenderHexPalette('');
 }
+const COLOR_HEX_NAMES = [
+  ['SkyBlue','#87CEEB'],['DeepSkyBlue','#00BFFF'],['DodgerBlue','#1E90FF'],['CornflowerBlue','#6495ED'],
+  ['RoyalBlue','#4169E1'],['SteelBlue','#4682B4'],['Cyan','#00FFFF'],['Turquoise','#40E0D0'],
+  ['MediumTurquoise','#48D1CC'],['DarkTurquoise','#00CED1'],['Teal','#008080'],['Aquamarine','#7FFFD4'],
+  ['SpringGreen','#00FF7F'],['MediumSpringGreen','#00FA9A'],['SeaGreen','#2E8B57'],['MediumSeaGreen','#3CB371'],
+  ['Emerald','#50C878'],['LimeGreen','#32CD32'],['ForestGreen','#228B22'],['Chartreuse','#7FFF00'],
+  ['Gold','#FFD700'],['Amber','#FFBF00'],['Orange','#FFA500'],['DarkOrange','#FF8C00'],
+  ['Coral','#FF7F50'],['Tomato','#FF6347'],['OrangeRed','#FF4500'],['Crimson','#DC143C'],
+  ['FireBrick','#B22222'],['IndianRed','#CD5C5C'],['Salmon','#FA8072'],['LightCoral','#F08080'],
+  ['Burgundy','#800020'],['Maroon','#800000'],['DeepPink','#FF1493'],['HotPink','#FF69B4'],
+  ['Magenta','#FF00FF'],['Orchid','#DA70D6'],['MediumOrchid','#BA55D3'],['DarkOrchid','#9932CC'],
+  ['BlueViolet','#8A2BE2'],['MediumPurple','#9370DB'],['SlateBlue','#6A5ACD'],['Indigo','#4B0082'],
+  ['LightPurple','#B19CD9'],['Violet','#EE82EE'],['Plum','#DDA0DD'],['GoldenRod','#DAA520'],
+  ['Khaki','#F0E68C'],['Chocolate','#D2691E'],['SlateGray','#708090'],['DarkSlateGray','#2F4F4F'],
+  ['MidnightBlue','#191970'],['Navy','#000080'],['Silver','#C0C0C0'],['White','#FFFFFF']
+];
+function normalizeHexColor(v) {
+  let s = String(v || '').trim();
+  if (!s) return '';
+  const named = COLOR_HEX_NAMES.find(([n]) => n.toLowerCase() === s.toLowerCase());
+  if (named) return named[1].toUpperCase();
+  if (/^[0-9a-fA-F]{3}$/.test(s) || /^[0-9a-fA-F]{6}$/.test(s)) s = '#' + s;
+  if (/^#[0-9a-fA-F]{3}$/.test(s)) {
+    return ('#' + s[1]+s[1] + s[2]+s[2] + s[3]+s[3]).toUpperCase();
+  }
+  if (/^#[0-9a-fA-F]{6}$/.test(s)) return s.toUpperCase();
+  return '';
+}
+
+let IDX_HEX_TARGET = 'accent';
+function idxGetCustomColors() {
+  try { return JSON.parse(localStorage.getItem('mb_ui_custom_colors') || '{}') || {}; } catch (_) { return {}; }
+}
+function idxApplyCustomColors(obj) {
+  const c = Object.assign({}, idxGetCustomColors(), obj || {});
+  try { localStorage.setItem('mb_ui_custom_colors', JSON.stringify(c)); } catch (_) {}
+  const r = document.documentElement.style;
+  const acc = normalizeHexColor(c.accent);
+  if (acc) {
+    r.setProperty('--ac', acc);
+    r.setProperty('--ac2', `color-mix(in srgb, ${acc} 70%, #818cf8)`);
+    r.setProperty('--ac-s', `color-mix(in srgb, ${acc} 14%, transparent)`);
+    r.setProperty('--bd-hi', `color-mix(in srgb, ${acc} 46%, transparent)`);
+  }
+  const setOrDel = (k, v) => { const hx = normalizeHexColor(v); if (hx) r.setProperty(k, hx); else r.removeProperty(k); };
+  setOrDel('--field-bg', c.field_bg);
+  setOrDel('--field-bd', c.field_bd);
+  setOrDel('--field-tx', c.field_tx);
+  setOrDel('--card-bg', c.card_bg);
+  idxUpdateHexPreview();
+}
+function idxSetHexTarget(k) {
+  IDX_HEX_TARGET = k;
+  document.querySelectorAll('.idx-ht').forEach(el => el.classList.toggle('pri', el.dataset.hk === k));
+  const cur = normalizeHexColor(idxGetCustomColors()[k]);
+  if ($('idx-hex-txt')) $('idx-hex-txt').value = cur || '';
+  if ($('idx-hex-col')) $('idx-hex-col').value = cur || '#38BDF8';
+  idxUpdateHexPreview();
+}
+function idxPickHex(raw, fromCol = false) {
+  const hx = normalizeHexColor(raw);
+  if (!hx && String(raw || '').trim() !== '') return;
+  const next = idxGetCustomColors();
+  if (hx) next[IDX_HEX_TARGET] = hx; else delete next[IDX_HEX_TARGET];
+  idxApplyCustomColors(next);
+  if (!fromCol && $('idx-hex-col') && hx) $('idx-hex-col').value = hx;
+  if (fromCol && $('idx-hex-txt')) $('idx-hex-txt').value = hx;
+}
+function idxClearHexTarget() {
+  const next = idxGetCustomColors();
+  delete next[IDX_HEX_TARGET];
+  idxApplyCustomColors(next);
+  if (IDX_HEX_TARGET === 'accent') applyUIPrefs();
+  idxSetHexTarget(IDX_HEX_TARGET);
+}
+function idxRenderHexPalette(q = '') {
+  const box = $('idx-hex-pal'); if (!box) return;
+  const s = String(q || '').trim().toLowerCase();
+  const list = s ? COLOR_HEX_NAMES.filter(([n, h]) => n.toLowerCase().includes(s) || h.toLowerCase().includes(s)) : COLOR_HEX_NAMES;
+  box.innerHTML = list.map(([n, h]) => `
+    <button type="button" class="idx-hex-chip" onclick="idxPickHex('${h}', false);if($('idx-hex-txt'))$('idx-hex-txt').value='${h}';">
+      <span class="idx-hex-dot" style="background:${h};"></span>
+      <span style="overflow:hidden;text-overflow:ellipsis;">${n}</span>
+    </button>`).join('') || '<div style="font-size:11px;color:var(--mut);padding:6px;">رنگی یافت نشد</div>';
+}
+function idxUpdateHexPreview() {
+  const p = $('idx-hex-prev'); if (!p) return;
+  const c = idxGetCustomColors();
+  const acc = normalizeHexColor(c.accent) || getComputedStyle(document.documentElement).getPropertyValue('--ac').trim() || '#38BDF8';
+  const fbg = normalizeHexColor(c.field_bg) || '';
+  const fbd = normalizeHexColor(c.field_bd) || '';
+  const ftx = normalizeHexColor(c.field_tx) || '';
+  const cbg = normalizeHexColor(c.card_bg) || '';
+  p.style.background = cbg || 'var(--sf)';
+  p.style.borderColor = fbd || 'var(--bd-hi)';
+  const sty = `${fbg ? 'background:'+fbg+';' : ''}${fbd ? 'border-color:'+fbd+';' : ''}${ftx ? 'color:'+ftx+';' : ''}`;
+  p.innerHTML = `
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+      <b style="font-size:12.5px;color:${acc};">پیش‌نمایش زنده فیلدها و کارت</b>
+      <span class="pill mono" style="color:${acc};border-color:${acc};">${acc}</span>
+    </div>
+    <div class="grid2" style="gap:8px;margin-bottom:8px;">
+      <input type="text" class="inp" style="${sty}" value="نمونه فیلد متنی (Custom Hex)" readonly>
+      <select class="sel" style="${sty}"><option>نمونه لیست کشویی</option></select>
+    </div>
+    <div style="display:flex;gap:8px;">
+      <span class="btn sm" style="background:${acc};color:#fff;border-color:transparent;">دکمه اصلی</span>
+      <span class="btn sm" style="border-color:${fbd || acc};color:${ftx || 'var(--tx)'};">دکمه فرعی</span>
+    </div>`;
+}
+async function idxSaveCustomColors() {
+  const r = await api('/api/settings', 'POST', { ui_custom_colors: idxGetCustomColors() });
+  toast(r.ok ? 'رنگ‌های هکس ذخیره و در همه پنل‌ها سینک شد' : (r.error || 'خطا'), r.ok ? 'ok' : 'bad');
+}
+async function idxResetCustomColors() {
+  try { localStorage.removeItem('mb_ui_custom_colors'); } catch (_) {}
+  ['--field-bg','--field-bd','--field-tx','--card-bg'].forEach(k => document.documentElement.style.removeProperty(k));
+  applyUIPrefs();
+  idxSetHexTarget(IDX_HEX_TARGET);
+  await api('/api/settings', 'POST', { ui_custom_colors: {} });
+  toast('رنگ‌های سفارشی به حالت پیش‌فرض بازگشت', 'ok');
+}
+
 
 if (window.matchMedia) {
   const mqDark = window.matchMedia('(prefers-color-scheme: dark)');
