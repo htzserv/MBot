@@ -557,7 +557,7 @@ func (b *Bot) handleAdminBotCallback(token string, u *db.User, msgID int64, data
 	case data == "ab:miniapp":
 		if !b.isMiniAppAuthorized(uid, op, st) {
 			b.render(token, uid, msgID, "دسترسی مینی‌اپ فقط مخصوص مالک و ادمین‌های ربات است.", [][]map[string]string{{btn("‹ بازگشت", "ab:home")}})
-			return
+			return true
 		}
 		mu := b.resolveMiniAppURL(st)
 		if mu != "" {
