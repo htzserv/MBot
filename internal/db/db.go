@@ -1433,6 +1433,12 @@ func DefaultAdminBotButtons() []MenuButton {
 	}
 }
 
+// DefaultLiteFeatures returns the base capabilities enabled in Lite Bot mode
+// (Persian-only, Service Purchase + Service Lookup/Inquiry).
+func DefaultLiteFeatures() []string {
+	return []string{"shop", "lookup"}
+}
+
 func DefaultBotCommands() []BotCommandItem {
 	return []BotCommandItem{
 		{Command: "start", Description: "منوی اصلی فروشگاه"},

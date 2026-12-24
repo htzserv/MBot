@@ -448,6 +448,18 @@ tr:last-child td { border-bottom: 0; }
 }
 .ui-swatch .dot { width: 14px; height: 14px; border-radius: 50%; flex-shrink: 0; }
 .ui-swatch.active { border-color: var(--ac); background: var(--ac-s); color: var(--tx); }
+.bm-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 10px; }
+.bm-card {
+  border: 1.5px solid var(--bd); border-radius: 12px; padding: 10px 12px;
+  background: var(--sf3); cursor: pointer; text-align: start; transition: all .15s ease;
+  display: flex; align-items: flex-start; gap: 9px;
+}
+.bm-card:hover { border-color: var(--bd-hi); }
+.bm-card.active { border-color: var(--ac); background: var(--ac-s); box-shadow: 0 0 0 2px color-mix(in srgb, var(--ac) 18%, transparent); }
+.bm-ico { width: 32px; height: 32px; border-radius: 9px; flex-shrink: 0; display: grid; place-items: center; background: var(--sf2); border: 1px solid var(--bd); color: var(--ac); }
+.bm-card.active .bm-ico { background: var(--ac); color: #06101f; border-color: transparent; }
+.bm-lite-box { padding: 11px 12px; border-radius: 12px; background: var(--sf3); border: 1px solid var(--bd-hi); margin-bottom: 12px; }
+
 @media (max-width: 640px) { .ui-theme-grid { grid-template-columns: 1fr; } }
 
 
@@ -1023,6 +1035,7 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
             <input id="su-px" class="inp mono" value="127.0.0.1:10808" autocomplete="off">
           </div>
         </div>
+        <div id="su-mode-wrap" style="margin-top:10px;"></div>
         <div style="display:flex;gap:8px;margin-top:12px;">
           <button type="button" class="btn" onclick="goSetupStep(1)">قبلی</button>
           <button type="submit" class="btn pri" style="flex:1;" onclick="LOGIN_TO_APP=false">تکمیل نصب و راه‌اندازی ربات</button>
@@ -1851,18 +1864,44 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
                 </div>
                 <div style="border-top:1px solid var(--bd);margin:14px 0 12px;padding-top:12px;">
                   <label class="chk"><span>حالت بات لایت (فعال‌سازی نسخه سبک برای کل این ربات)</span><input type="checkbox" id="st-lite-en"></label>
-                  <div style="font-size:11.5px;color:var(--mut);margin:6px 0 8px;">امکانات مجاز در حالت بات لایت (خالی = مجموعه پیش‌فرض سبک):</div>
-                  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:6px;">
-                    <label class="chk" style="margin:0;"><span>فروشگاه</span><input type="checkbox" class="st-lite-feat" value="shop"></label>
-                    <label class="chk" style="margin:0;"><span>سرویس‌های من</span><input type="checkbox" class="st-lite-feat" value="orders"></label>
-                    <label class="chk" style="margin:0;"><span>کیف پول</span><input type="checkbox" class="st-lite-feat" value="wallet"></label>
-                    <label class="chk" style="margin:0;"><span>تست رایگان</span><input type="checkbox" class="st-lite-feat" value="trial"></label>
-                    <label class="chk" style="margin:0;"><span>پلن دلخواه</span><input type="checkbox" class="st-lite-feat" value="custom_plan"></label>
-                    <label class="chk" style="margin:0;"><span>پشتیبانی</span><input type="checkbox" class="st-lite-feat" value="support"></label>
-                    <label class="chk" style="margin:0;"><span>راهنما</span><input type="checkbox" class="st-lite-feat" value="help"></label>
-                    <label class="chk" style="margin:0;"><span>قوانین</span><input type="checkbox" class="st-lite-feat" value="rules"></label>
-                    <label class="chk" style="margin:0;"><span>دعوت و پورسانت</span><input type="checkbox" class="st-lite-feat" value="referral"></label>
-                    <label class="chk" style="margin:0;"><span>کد تخفیف</span><input type="checkbox" class="st-lite-feat" value="coupons"></label>
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:8px 0;">
+                    <span class="pill ok" id="st-lite-lang-badge">زبان: فقط فارسی (پایه لایت)</span>
+                    <div style="display:flex;gap:6px;">
+                      <button type="button" class="btn pri sm" onclick="idxLitePreset('base')">حالت پایه (خرید + استعلام)</button>
+                      <button type="button" class="btn sm" onclick="idxLitePreset('all')">روشن کردن همه</button>
+                    </div>
+                  </div>
+                  <div style="font-size:11.5px;color:var(--mut);margin:4px 0 8px;">تعیین امکانات روشن و خاموش در حالت لایت (تیک‌دار = روشن، بدون تیک = خاموش):</div>
+                  <div style="font-size:11px;font-weight:800;color:var(--ac);margin:6px 0 4px;">پایه لایت (پیش‌فرض)</div>
+                  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:6px;margin-bottom:8px;">
+                    <label class="chk" style="margin:0;"><span>خرید سرویس (فروشگاه)</span><input type="checkbox" class="st-lite-feat" value="shop" onchange="idxLiteUpdateBadge()"></label>
+                    <label class="chk" style="margin:0;"><span>استعلام سرویس</span><input type="checkbox" class="st-lite-feat" value="lookup" onchange="idxLiteUpdateBadge()"></label>
+                  </div>
+                  <div style="font-size:11px;font-weight:800;color:var(--ac);margin:6px 0 4px;">سرویس و پرداخت</div>
+                  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:6px;margin-bottom:8px;">
+                    <label class="chk" style="margin:0;"><span>سرویس‌های من</span><input type="checkbox" class="st-lite-feat" value="orders" onchange="idxLiteUpdateBadge()"></label>
+                    <label class="chk" style="margin:0;"><span>کیف پول</span><input type="checkbox" class="st-lite-feat" value="wallet" onchange="idxLiteUpdateBadge()"></label>
+                    <label class="chk" style="margin:0;"><span>شارژ کارت‌به‌کارت</span><input type="checkbox" class="st-lite-feat" value="topup_card" onchange="idxLiteUpdateBadge()"></label>
+                    <label class="chk" style="margin:0;"><span>سرویس دلخواه</span><input type="checkbox" class="st-lite-feat" value="custom_plan" onchange="idxLiteUpdateBadge()"></label>
+                    <label class="chk" style="margin:0;"><span>اکانت تست رایگان</span><input type="checkbox" class="st-lite-feat" value="trial" onchange="idxLiteUpdateBadge()"></label>
+                    <label class="chk" style="margin:0;"><span>افزودن سریع به برنامه</span><input type="checkbox" class="st-lite-feat" value="quick_app" onchange="idxLiteUpdateBadge()"></label>
+                    <label class="chk" style="margin:0;"><span>اطلاعات کاربری</span><input type="checkbox" class="st-lite-feat" value="profile" onchange="idxLiteUpdateBadge()"></label>
+                  </div>
+                  <div style="font-size:11px;font-weight:800;color:var(--ac);margin:6px 0 4px;">رشد، پشتیبانی و دروازه‌ها</div>
+                  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:6px;">
+                    <label class="chk" style="margin:0;"><span>پشتیبانی و تیکت</span><input type="checkbox" class="st-lite-feat" value="support" onchange="idxLiteUpdateBadge()"></label>
+                    <label class="chk" style="margin:0;"><span>راهنما و آموزش</span><input type="checkbox" class="st-lite-feat" value="help" onchange="idxLiteUpdateBadge()"></label>
+                    <label class="chk" style="margin:0;"><span>قوانین و تایید قوانین</span><input type="checkbox" class="st-lite-feat" value="rules" onchange="idxLiteUpdateBadge()"></label>
+                    <label class="chk" style="margin:0;"><span>عضویت اجباری کانال</span><input type="checkbox" class="st-lite-feat" value="force_join" onchange="idxLiteUpdateBadge()"></label>
+                    <label class="chk" style="margin:0;"><span>کد تخفیف</span><input type="checkbox" class="st-lite-feat" value="coupons" onchange="idxLiteUpdateBadge()"></label>
+                    <label class="chk" style="margin:0;"><span>کارت هدیه</span><input type="checkbox" class="st-lite-feat" value="gift_redeem" onchange="idxLiteUpdateBadge()"></label>
+                    <label class="chk" style="margin:0;"><span>زیرمجموعه‌گیری</span><input type="checkbox" class="st-lite-feat" value="referral" onchange="idxLiteUpdateBadge()"></label>
+                    <label class="chk" style="margin:0;"><span>بنر دعوت</span><input type="checkbox" class="st-lite-feat" value="invite" onchange="idxLiteUpdateBadge()"></label>
+                    <label class="chk" style="margin:0;"><span>گردونه شانس</span><input type="checkbox" class="st-lite-feat" value="wheel" onchange="idxLiteUpdateBadge()"></label>
+                    <label class="chk" style="margin:0;"><span>نمایندگان</span><input type="checkbox" class="st-lite-feat" value="agent" onchange="idxLiteUpdateBadge()"></label>
+                    <label class="chk" style="margin:0;"><span>وضعیت زنده سرورها</span><input type="checkbox" class="st-lite-feat" value="status" onchange="idxLiteUpdateBadge()"></label>
+                    <label class="chk" style="margin:0;"><span>دکمه خوش‌آمدگویی</span><input type="checkbox" class="st-lite-feat" value="welcome" onchange="idxLiteUpdateBadge()"></label>
+                    <label class="chk" style="margin:0;"><span>انتخاب زبان (خاموش = فقط فارسی)</span><input type="checkbox" class="st-lite-feat" value="lang" onchange="idxLiteUpdateBadge()"></label>
                   </div>
                 </div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -1946,6 +1985,7 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
                         <div class="field" style="margin:0;"><label>نام ربات جدید</label><input id="ab-nb-name" class="inp" placeholder="نام ربات"></div>
                         <div class="field" style="margin:0;"><label>توکن ربات (@BotFather)</label><input id="ab-nb-tok" class="inp mono" placeholder="123456789:AAH..."></div>
                       </div>
+                      <div id="ab-nb-mode-wrap" style="margin-top:10px;"></div>
                     </div>
                     <div class="grid2">
                       <div class="field"><label>نام کاربری پنل وب (اختیاری)</label><input id="ab-web-u" class="inp mono" placeholder="خالی = بدون دسترسی وب" autocomplete="off"></div>
@@ -3229,6 +3269,7 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
                     <label>ادمین‌های پنل وب مجاز برای این ربات (قابل انتخاب چند ادمین)</label>
                     <div id="nb-owners-box" class="perm-grid"></div>
                   </div>
+                  <div id="nb-mode-wrap" style="margin-top:10px;"></div>
                   <button type="button" class="btn pri" onclick="createSubBot()">+ ساخت و روشن کردن ربات</button>
                 </div>
               </div>
@@ -4064,6 +4105,7 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
         <label>ادمین‌های پنل وب مجاز برای این ربات (چندتایی)</label>
         <div id="eb-owners-box" class="perm-grid"></div>
       </div>
+      <div id="eb-mode-wrap" style="margin-top:10px;"></div>
       <label class="chk"><span>ربات فعال باشد (روشن)</span><input type="checkbox" id="eb-en" checked></label>
     </div>
     <div class="modal-f">
@@ -4265,6 +4307,7 @@ async function api(url, method = 'GET', body = null) {
 }
 
 function goSetupStep(n) {
+  if (n === 2 && !$('su-card-full')) renderBotModePicker('su', false, ['shop', 'lookup']);
   if (n === 2) {
     if (!$('au-user').value.trim() || $('au-pass').value.length < 6) {
       return toast('نام کاربری و رمز عبور (حداقل ۶ کاراکتر) را وارد کنید', 'bad');
@@ -4418,7 +4461,8 @@ async function submitAuth(toApp = false) {
       bot_token: $('su-tok').value.trim(),
       admin_tg_ids: $('su-adms').value.trim(),
       support_user: $('su-sup').value.trim(),
-      socks_proxy: $('su-px').value.trim()
+      socks_proxy: $('su-px').value.trim(),
+      ...readBotModePicker('su')
     } : {
       username: uVal,
       password: pVal
@@ -4964,6 +5008,18 @@ async function adjBal(uid) {
   loadCommerce();
 }
 async function togBlk(uid) { await api('/api/users/' + uid + '/block', 'POST'); loadCommerce(); }
+function idxLitePreset(mode) {
+  const baseKeys = ['shop', 'lookup'];
+  document.querySelectorAll('.st-lite-feat').forEach(el => { el.checked = mode === 'all' ? true : baseKeys.includes(el.value); });
+  idxLiteUpdateBadge();
+}
+function idxLiteUpdateBadge() {
+  const b = $('st-lite-lang-badge');
+  if (!b) return;
+  const hasLang = [...document.querySelectorAll('.st-lite-feat:checked')].some(el => el.value === 'lang');
+  b.className = 'pill ' + (hasLang ? 'sky' : 'ok');
+  b.textContent = hasLang ? 'زبان: دوزبانه فعال' : 'زبان: فقط فارسی (پایه لایت)';
+}
 async function togUserLite(uid) { const r = await api('/api/users/' + uid + '/lite', 'POST'); if (r && r.ok) toast(r.lite_mode ? 'حالت بات لایت کاربر فعال شد' : 'حالت بات لایت کاربر غیرفعال شد', 'ok'); loadCommerce(); }
 
 /* ── Admins Management (Telegram + Web) ── */
@@ -5158,7 +5214,9 @@ async function loadSettings() {
   if ($('st-maint-en')) $('st-maint-en').checked = !!s.maintenance_mode;
   if ($('st-maint-txt')) $('st-maint-txt').value = s.maintenance_text || '';
   if ($('st-lite-en')) $('st-lite-en').checked = !!s.lite_mode;
-  document.querySelectorAll('.st-lite-feat').forEach(el => { el.checked = (s.lite_features || []).includes(el.value); });
+  const _lf = (s.lite_features && s.lite_features.length) ? s.lite_features : ['shop', 'lookup'];
+  document.querySelectorAll('.st-lite-feat').forEach(el => { el.checked = _lf.includes(el.value); });
+  idxLiteUpdateBadge();
   if ($('st-sh-cp')) $('st-sh-cp').checked = s.show_coupons !== false;
   if ($('st-msg-frame')) $('st-msg-frame').value = s.msg_frame_style || 'minimal';
   if ($('st-msg-bul')) $('st-msg-bul').value = s.msg_bullet || '▪';
@@ -5370,7 +5428,7 @@ async function saveSettings() {
     maintenance_mode: !!$('st-maint-en')?.checked,
     maintenance_text: $('st-maint-txt')?.value || '',
     lite_mode: !!$('st-lite-en')?.checked,
-    lite_features: [...document.querySelectorAll('.st-lite-feat:checked')].map(el => el.value),
+    lite_features: (() => { const a = [...document.querySelectorAll('.st-lite-feat:checked')].map(el => el.value); return a.length ? a : ['shop', 'lookup']; })(),
     show_coupons: $('st-sh-cp') ? $('st-sh-cp').checked : true,
     force_join_enabled: !!$('st-fj-en')?.checked,
     force_join_channel: $('st-fj-ch')?.value.trim() || '',
@@ -6455,6 +6513,85 @@ function renderWebAdminCheckboxes(containerEl, admins, selectedIDs, clsName) {
     </label>`).join('');
 }
 
+
+const BOT_LITE_GROUPS = [
+  ['پایه لایت (پیش‌فرض)', [['shop','خرید سرویس (فروشگاه)'],['lookup','استعلام سرویس']]],
+  ['سرویس و پرداخت', [['orders','سرویس‌های من'],['wallet','کیف پول'],['topup_card','شارژ کارت‌به‌کارت'],['custom_plan','سرویس دلخواه'],['trial','اکانت تست رایگان'],['quick_app','افزودن سریع به برنامه'],['profile','اطلاعات کاربری']]],
+  ['رشد، پشتیبانی و دروازه‌ها', [['support','پشتیبانی و تیکت'],['help','راهنما و آموزش'],['rules','قوانین'],['force_join','عضویت اجباری کانال'],['coupons','کد تخفیف'],['gift_redeem','کارت هدیه'],['referral','زیرمجموعه‌گیری'],['invite','بنر دعوت'],['wheel','گردونه شانس'],['agent','نمایندگان'],['status','وضعیت سرورها'],['welcome','خوش‌آمدگویی'],['lang','انتخاب زبان (خاموش = فقط فارسی)']]]
+];
+const BOT_MODE_STATE = {};
+
+function renderBotModePicker(prefix, isLite = false, feats = null) {
+  const wrap = $(prefix + '-mode-wrap');
+  if (!wrap) return;
+  const activeFeats = (Array.isArray(feats) && feats.length) ? feats : ['shop', 'lookup'];
+  BOT_MODE_STATE[prefix] = !!isLite;
+  const hasLang = activeFeats.includes('lang');
+  wrap.innerHTML = `
+    <div class="field" style="margin-bottom:8px;">
+      <label>نوع ربات (کامل یا لایت)</label>
+      <div class="bm-grid">
+        <button type="button" class="bm-card ${!isLite ? 'active' : ''}" id="${prefix}-card-full" onclick="setBotModePicker('${prefix}', false)">
+          <span class="bm-ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg></span>
+          <div>
+            <b style="font-size:12.5px;display:block;">فول (کامل)</b>
+            <div style="font-size:11px;color:var(--mut);">تمام امکانات فروشگاه و رشد</div>
+          </div>
+        </button>
+        <button type="button" class="bm-card ${isLite ? 'active' : ''}" id="${prefix}-card-lite" onclick="setBotModePicker('${prefix}', true)">
+          <span class="bm-ico"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></span>
+          <div>
+            <b style="font-size:12.5px;display:block;">لایت (سبک)</b>
+            <div style="font-size:11px;color:var(--mut);">پایه: خرید + استعلام · فارسی</div>
+          </div>
+        </button>
+      </div>
+    </div>
+    <div id="${prefix}-lite-box" class="bm-lite-box ${isLite ? '' : 'hidden'}">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+        <span class="pill ${hasLang ? 'sky' : 'ok'}" id="${prefix}-lite-badge">${hasLang ? 'زبان: دوزبانه فعال' : 'زبان: فقط فارسی (پایه لایت)'}</span>
+        <div style="display:flex;gap:5px;">
+          <button type="button" class="btn pri sm" onclick="presetBotModePicker('${prefix}','base')">پایه (خرید + استعلام)</button>
+          <button type="button" class="btn sm" onclick="presetBotModePicker('${prefix}','all')">همه</button>
+        </div>
+      </div>
+      <div style="font-size:11px;color:var(--mut);margin-bottom:6px;">امکانات روشن در این ربات لایت را انتخاب کنید (بقیه خاموش می‌شوند):</div>
+      ${BOT_LITE_GROUPS.map(([gt, arr]) => `
+        <div style="font-size:11px;font-weight:800;color:var(--ac);margin:7px 0 4px;">${gt}</div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:5px;">
+          ${arr.map(([k, lbl]) => `<label class="chk" style="margin:0;padding:6px 8px;font-size:11.5px;"><span>${lbl}</span><input type="checkbox" class="${prefix}-lfeat" value="${k}" ${activeFeats.includes(k) ? 'checked' : ''} onchange="updateBotModeBadge('${prefix}')"></label>`).join('')}
+        </div>`).join('')}
+    </div>`;
+}
+function setBotModePicker(prefix, isLite) {
+  BOT_MODE_STATE[prefix] = !!isLite;
+  $(prefix + '-card-full')?.classList.toggle('active', !isLite);
+  $(prefix + '-card-lite')?.classList.toggle('active', !!isLite);
+  $(prefix + '-lite-box')?.classList.toggle('hidden', !isLite);
+}
+function presetBotModePicker(prefix, mode) {
+  const baseKeys = ['shop', 'lookup'];
+  document.querySelectorAll('.' + prefix + '-lfeat').forEach(el => {
+    el.checked = mode === 'all' ? true : baseKeys.includes(el.value);
+  });
+  updateBotModeBadge(prefix);
+}
+function updateBotModeBadge(prefix) {
+  const b = $(prefix + '-lite-badge');
+  if (!b) return;
+  const hasLang = [...document.querySelectorAll('.' + prefix + '-lfeat:checked')].some(el => el.value === 'lang');
+  b.className = 'pill ' + (hasLang ? 'sky' : 'ok');
+  b.textContent = hasLang ? 'زبان: دوزبانه فعال' : 'زبان: فقط فارسی (پایه لایت)';
+}
+function readBotModePicker(prefix) {
+  const lite = !!BOT_MODE_STATE[prefix];
+  const feats = [...document.querySelectorAll('.' + prefix + '-lfeat:checked')].map(el => el.value);
+  return {
+    lite_mode: lite,
+    lite_features: lite ? (feats.length ? feats : ['shop', 'lookup']) : feats
+  };
+}
+
 async function loadBotsList() {
   const [br, wr] = await Promise.all([api('/api/bots'), api('/api/admins/web')]);
   const list = (br && br.bots) || [];
@@ -6462,6 +6599,7 @@ async function loadBotsList() {
   ALL_BOTS = list;
   const admins = (wr && wr.admins) || [];
   renderWebAdminCheckboxes($('nb-owners-box'), admins, [], 'nb-adm-chk');
+  if (!$('nb-card-full')) renderBotModePicker('nb', false, ['shop', 'lookup']);
 
   if ($('tb-bots')) {
     $('tb-bots').innerHTML = list.map(b => {
@@ -6472,7 +6610,7 @@ async function loadBotsList() {
         : '';
       return `<tr>
         <td>
-          <b>${esc(b.name)}</b> <span class="pill sky mono">#${b.id}</span>
+          <b>${esc(b.name)}</b> <span class="pill sky mono">#${b.id}</span> <span class="pill ${b.lite_mode ? 'warn' : 'ok'}" style="font-size:10px;">${b.lite_mode ? 'لایت' : 'فول'}</span>
           <div class="mono" style="font-size:11px;color:var(--mut);margin-top:2px;">${b.bot_username ? ('@' + esc(b.bot_username)) : 'بدون توکن'}${b.brand_name && b.brand_name !== b.name ? (' · ' + esc(b.brand_name)) : ''}</div>
           ${webNames ? `<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px;">${webNames}</div>` : ''}
         </td>
@@ -6490,16 +6628,20 @@ async function loadBotsList() {
 
 async function createSubBot() {
   const webAdminIDs = Array.from(document.querySelectorAll('.nb-adm-chk:checked')).map(el => parseInt(el.value, 10)).filter(n => n > 0);
+  const bm = readBotModePicker('nb');
   const r = await api('/api/bots', 'POST', {
     name: $('nb-name').value.trim(),
     brand_name: $('nb-brand').value.trim(),
     bot_token: $('nb-tok').value.trim(),
     admin_tg_ids: $('nb-tgadm').value.trim(),
-    web_admin_ids: webAdminIDs
+    web_admin_ids: webAdminIDs,
+    lite_mode: bm.lite_mode,
+    lite_features: bm.lite_features
   });
   toast(r.message || r.error || 'Done', r.ok ? 'ok' : 'bad');
   if (r.ok) {
     $('nb-name').value = ''; $('nb-brand').value = ''; $('nb-tok').value = ''; $('nb-tgadm').value = '';
+    renderBotModePicker('nb', false, ['shop', 'lookup']);
     await loadBotsContext();
     loadBotsList();
   }
@@ -6520,6 +6662,7 @@ async function openEditBot(id) {
     $('eb-tok').value = '';
     $('eb-tgadm').value = b.admin_tg_ids || '';
     $('eb-en').checked = !!b.enabled;
+    renderBotModePicker('eb', !!b.lite_mode, b.lite_features);
     const selIDs = Array.isArray(b.web_admin_ids) && b.web_admin_ids.length ? b.web_admin_ids : (b.owner_admin_id ? [b.owner_admin_id] : []);
     renderWebAdminCheckboxes($('eb-owners-box'), EB_ADMINS, selIDs, 'eb-adm-chk');
     $('edit-bot-veil').classList.add('open');
@@ -6538,7 +6681,8 @@ async function saveEditBot() {
       admin_tg_ids: $('eb-tgadm').value.trim(),
       web_admin_ids: webAdminIDs,
       sync_web_admins: true,
-      enabled: $('eb-en').checked
+      enabled: $('eb-en').checked,
+      ...readBotModePicker('eb')
     });
     toast(r.message || r.error || 'Done', r.ok ? 'ok' : 'bad');
     if (r.ok) { closeEditBot(); await loadBotsContext(); loadBotsList(); }
@@ -7102,6 +7246,7 @@ function populateServerDropdown(selEl, botID, selectedSrvID = 0) {
 }
 
 function onChangeAbCreateBot() {
+  if ($('ab-bot')?.value === '-1' && !$('ab-nb-card-full')) renderBotModePicker('ab-nb', false, ['shop', 'lookup']);
   const val = parseInt($('ab-bot')?.value || '0', 10) || 0;
   if ($('ab-newbot-box')) $('ab-newbot-box').classList.toggle('hidden', val !== -1);
   populateServerDropdown($('ab-srv'), val > 0 ? val : 0, 0);
@@ -7464,6 +7609,8 @@ async function addAdminBotOp() {
     target_bot_id: parseInt($('ab-bot')?.value || String(ACTIVE_BOT_ID), 10) || ACTIVE_BOT_ID,
     new_bot_name: $('ab-nb-name')?.value.trim() || '',
     new_bot_token: $('ab-nb-tok')?.value.trim() || '',
+    new_bot_lite_mode: readBotModePicker('ab-nb').lite_mode,
+    new_bot_lite_features: readBotModePicker('ab-nb').lite_features,
     name: $('ab-name').value.trim(),
     panel_name: $('ab-pname').value.trim(),
     panel_url: $('ab-purl').value.trim(),

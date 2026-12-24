@@ -23,6 +23,8 @@ func (s *Store) enrichBotInstance(bi *BotInstance, tokEnc, setEnc string, withTo
 				bi.BrandName = st.BrandName
 			}
 			bi.AdminTGIDs = st.AdminIDs
+			bi.LiteMode = st.LiteMode
+			bi.LiteFeatures = st.LiteFeatures
 		}
 	}
 	if bi.BrandName == "" {
@@ -192,6 +194,51 @@ func (s *Store) UpdateBotMeta(id int64, name, brandName, botToken, adminTGIDs st
 		s.SetBotWebAdmins(id, webAdminIDs)
 	}
 	return nil
+}
+
+// SetBotLiteConfig configures Lite vs Full mode and allowed Lite features for a bot.
+// When liteMode is enabled with an empty feature list, it defaults to DefaultLiteFeatures() (shop + lookup, Persian-only).
+func (s *Store) SetBotLiteConfig(botID int64, liteMode bool, liteFeatures []string) error {
+	botID = normBotID(botID)
+	st := s.GetBotSettings(botID)
+	st.LiteMode = liteMode
+	if liteMode {
+		clean := make([]string, 0, len(liteFeatures))
+		seen := map[string]bool{}
+		hasLang := false
+		for _, f := range liteFeatures {
+			k := strings.ToLower(strings.TrimSpace(f))
+			if k == "" || seen[k] {
+				continue
+			}
+			seen[k] = true
+			if k == "lang" {
+				hasLang = true
+			}
+			clean = append(clean, k)
+		}
+		if len(clean) == 0 {
+			clean = DefaultLiteFeatures()
+		}
+		st.LiteFeatures = clean
+		if !hasLang {
+			st.Language = "fa"
+			st.ShowLang = BoolPtr(false)
+		}
+	} else if liteFeatures != nil {
+		clean := make([]string, 0, len(liteFeatures))
+		seen := map[string]bool{}
+		for _, f := range liteFeatures {
+			k := strings.ToLower(strings.TrimSpace(f))
+			if k == "" || seen[k] {
+				continue
+			}
+			seen[k] = true
+			clean = append(clean, k)
+		}
+		st.LiteFeatures = clean
+	}
+	return s.SaveBotSettings(botID, st)
 }
 
 func (s *Store) UpdateBotUsername(id int64, username string) {

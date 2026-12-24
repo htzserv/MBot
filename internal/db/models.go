@@ -14,6 +14,8 @@ type BotInstance struct {
 	BotUsername   string   `json:"bot_username"`
 	Enabled       bool     `json:"enabled"`
 	BrandName     string   `json:"brand_name"`
+	LiteMode      bool     `json:"lite_mode"`
+	LiteFeatures  []string `json:"lite_features,omitempty"`
 	ServersCount  int      `json:"servers_count,omitempty"`
 	UsersCount    int      `json:"users_count,omitempty"`
 	CreatedAt     int64    `json:"created_at"`

@@ -26,6 +26,27 @@ type TelegramBotProfile struct {
 var cleanCmdRe = regexp.MustCompile(`[^a-z0-9_]+`)
 
 func (b *Bot) resolveBotCommands(st db.Settings) []map[string]string {
+	if st.LiteMode {
+		liteCmds := []map[string]string{
+			{"command": "start", "description": "شروع و منوی اصلی"},
+		}
+		addLite := func(feat, cmd, desc string) {
+			if liteActionAllowed(feat, st) {
+				liteCmds = append(liteCmds, map[string]string{"command": cmd, "description": desc})
+			}
+		}
+		addLite("shop", "shop", "خرید سرویس")
+		addLite("lookup", "lookup", "استعلام وضعیت سرویس")
+		addLite("orders", "orders", "سرویس‌های من")
+		addLite("wallet", "wallet", "کیف پول")
+		addLite("profile", "profile", "اطلاعات کاربری")
+		addLite("support", "support", "پشتیبانی")
+		addLite("help", "help", "راهنما و آموزش")
+		addLite("status", "status", "وضعیت سرورها")
+		addLite("rules", "rules", "قوانین")
+		addLite("lang", "lang", "تغییر زبان")
+		return liteCmds
+	}
 	src := st.BotCommands
 	if len(src) == 0 {
 		src = db.DefaultBotCommands()

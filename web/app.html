@@ -598,7 +598,7 @@ body.light .wa-err-box { color: #be123c; background: rgba(225, 29, 72, 0.1); }
       </div>
       <div class="wa-brand-txt">
         <div class="wa-brand-name" id="wa-brand-name">MBot</div>
-        <div class="wa-brand-sub"><span class="wa-dot on pulse" id="wa-live-dot"></span><span class="mono" id="wa-ver-lbl">v0.7.2.22</span><span id="wa-role-lbl" class="mono" style="opacity:.8;"></span></div>
+        <div class="wa-brand-sub"><span class="wa-dot on pulse" id="wa-live-dot"></span><span class="mono" id="wa-ver-lbl">v0.7.2.24</span><span id="wa-role-lbl" class="mono" style="opacity:.8;"></span></div>
       </div>
     </div>
     <div class="wa-top-right">
@@ -623,7 +623,7 @@ body.light .wa-err-box { color: #be123c; background: rgba(225, 29, 72, 0.1); }
     <div class="wa-dr-head">
       <div class="wa-dr-title">
         <span data-i="dr_heading">امکانات و تنظیمات</span>
-        <span class="wa-dr-ver mono" id="wa-dr-ver">v0.7.2.22</span>
+        <span class="wa-dr-ver mono" id="wa-dr-ver">v0.7.2.24</span>
       </div>
       <button type="button" class="wa-ico-btn" style="width:32px;height:32px;" onclick="waCloseDrawer()">
         <span class="wa-vi" style="width:14px;height:14px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span>
@@ -1225,8 +1225,8 @@ async function waLoadBootstrap(showShell = false) {
   document.querySelectorAll('.super-only').forEach(el => el.classList.toggle('hidden', !WA.isSuper));
   const st = r.settings || {};
   $('wa-brand-name').textContent = st.brand_name || 'MBot';
-  $('wa-ver-lbl').textContent = 'v' + (r.version || '0.7.2.22');
-  $('wa-dr-ver').textContent = 'v' + (r.version || '0.7.2.22');
+  $('wa-ver-lbl').textContent = 'v' + (r.version || '0.7.2.24');
+  $('wa-dr-ver').textContent = 'v' + (r.version || '0.7.2.24');
   $('wa-role-lbl').textContent = '· ' + (WA.isSuper ? 'OWNER' : 'ADMIN');
   $('wa-live-dot').className = 'wa-dot ' + (r.bot_online ? 'on pulse' : 'off');
 
@@ -2795,7 +2795,7 @@ async function renderBots() {
     ${list.map(b => `
       <div class="wa-item-card stripe" style="--stripe:${b.id===WA.botID?'var(--accent)':(b.enabled?'var(--green)':'var(--muted)')};">
         <div class="wa-between">
-          <strong>#${b.id} · ${esc(b.name)} ${b.is_master ? '<span class="wa-pill pur">MASTER</span>' : ''}</strong>
+          <strong>#${b.id} · ${esc(b.name)} ${b.is_master ? '<span class="wa-pill pur">MASTER</span>' : ''} <span class="wa-pill ${b.lite_mode ? 'warn' : 'ok'}">${b.lite_mode ? 'لایت' : 'فول'}</span></strong>
           <span class="wa-pill ${b.enabled ? 'ok' : 'bad'}">${b.bot_username ? '@'+esc(b.bot_username) : (b.enabled ? 'فعال' : 'خاموش')}</span>
         </div>
         <div style="font-size:.71rem;color:var(--muted);margin-top:3px;" class="mono">سرورها: ${b.servers_count||0} · کاربران: ${b.users_count||0}</div>
@@ -2808,18 +2808,72 @@ async function renderBots() {
   `;
 }
 function openBotModal(id = 0) {
-  const b = id ? ((WA._bots || []).find(x => x.id === id) || {}) : { enabled: true };
+  const b = id ? ((WA._bots || []).find(x => x.id === id) || {}) : { enabled: true, lite_mode: false, lite_features: ['shop', 'lookup'] };
+  const isLite = !!b.lite_mode;
+  const feats = (Array.isArray(b.lite_features) && b.lite_features.length) ? b.lite_features : ['shop', 'lookup'];
+  const hasLang = feats.includes('lang');
+  const groups = [
+    ['پایه لایت', [['shop','خرید سرویس'],['lookup','استعلام سرویس']]],
+    ['سرویس و پرداخت', [['orders','سرویس‌های من'],['wallet','کیف پول'],['topup_card','شارژ کارت‌به‌کارت'],['custom_plan','سرویس دلخواه'],['trial','تست رایگان'],['quick_app','افزودن به برنامه'],['profile','اطلاعات کاربری']]],
+    ['رشد، پشتیبانی و دروازه‌ها', [['support','پشتیبانی'],['help','راهنما و آموزش'],['rules','قوانین'],['force_join','عضویت اجباری'],['coupons','کد تخفیف'],['gift_redeem','کارت هدیه'],['referral','زیرمجموعه‌گیری'],['invite','دعوت'],['wheel','گردونه شانس'],['agent','نمایندگان'],['status','وضعیت سرورها'],['welcome','خوش‌آمدگویی'],['lang','انتخاب زبان (خاموش=فارسی)']]]
+  ];
+  WA._mbLite = isLite;
   waOpenModal(id ? 'ویرایش ربات #' + id : 'ساخت ربات مستقل جدید', `
     <div class="wa-field"><label>نام ربات</label><input id="mb-name" class="wa-inp" value="${esc(b.name || '')}"></div>
     <div class="wa-field"><label>نام برند</label><input id="mb-brand" class="wa-inp" value="${esc(b.brand_name || '')}"></div>
     <div class="wa-field"><label>توکن ربات تلگرام ${id ? '(خالی=بدون تغییر)' : ''}</label><input id="mb-tok" class="wa-inp mono"></div>
     <div class="wa-field"><label>آیدی عددی ادمین‌ها (CSV)</label><input id="mb-adms" class="wa-inp mono" value="${esc(b.admin_tg_ids || '')}"></div>
+    <div class="wa-field">
+      <label>نوع ربات (فول یا لایت)</label>
+      <div class="wa-grid2">
+        <button type="button" class="wa-btn ${!isLite ? 'pri' : ''}" id="mb-mode-full" onclick="waSetBotModalMode(false)">${waIcon('layers', 14)}<span>فول (کامل)</span></button>
+        <button type="button" class="wa-btn ${isLite ? 'pri' : ''}" id="mb-mode-lite" onclick="waSetBotModalMode(true)">${waIcon('zap', 14)}<span>لایت (سبک)</span></button>
+      </div>
+    </div>
+    <div id="mb-lite-box" class="${isLite ? '' : 'hidden'}" style="padding:10px;border-radius:12px;background:var(--bg2);border:1px solid var(--border-hi);margin-bottom:10px;">
+      <div class="wa-between" style="margin-bottom:8px;">
+        <span class="wa-pill ${hasLang ? 'sky' : 'ok'}" id="mb-lite-badge">${hasLang ? 'زبان: دوزبانه' : 'زبان: فقط فارسی'}</span>
+        <div class="wa-row" style="gap:4px;">
+          <button type="button" class="wa-btn xs pri" onclick="waBotModalLitePreset('base')">پایه</button>
+          <button type="button" class="wa-btn xs" onclick="waBotModalLitePreset('all')">همه</button>
+        </div>
+      </div>
+      ${groups.map(([gt, arr]) => `
+        <div style="font-size:.71rem;font-weight:800;color:var(--accent);margin:7px 0 4px;">${gt}</div>
+        <div class="wa-grid2">
+          ${arr.map(([k, lbl]) => `<label class="wa-check-row" style="padding:6px 8px;font-size:.73rem;margin-bottom:4px;"><span>${lbl}</span><input type="checkbox" class="mb-lfeat" value="${k}" ${feats.includes(k) ? 'checked' : ''} onchange="waBotModalLiteBadge()"></label>`).join('')}
+        </div>`).join('')}
+    </div>
     <label class="wa-check-row"><span>فعال</span><input type="checkbox" id="mb-en" ${b.enabled !== false ? 'checked' : ''}></label>
     <button type="button" class="wa-btn pri" style="width:100%;" onclick="saveBot(${id})">ذخیره ربات</button>
   `);
 }
+function waSetBotModalMode(isLite) {
+  WA._mbLite = !!isLite;
+  $('mb-mode-full')?.classList.toggle('pri', !isLite);
+  $('mb-mode-lite')?.classList.toggle('pri', !!isLite);
+  $('mb-lite-box')?.classList.toggle('hidden', !isLite);
+}
+function waBotModalLitePreset(mode) {
+  const baseKeys = ['shop', 'lookup'];
+  document.querySelectorAll('.mb-lfeat').forEach(el => { el.checked = mode === 'all' ? true : baseKeys.includes(el.value); });
+  waBotModalLiteBadge();
+}
+function waBotModalLiteBadge() {
+  const b = $('mb-lite-badge'); if (!b) return;
+  const hasLang = [...document.querySelectorAll('.mb-lfeat:checked')].some(el => el.value === 'lang');
+  b.className = 'wa-pill ' + (hasLang ? 'sky' : 'ok');
+  b.textContent = hasLang ? 'زبان: دوزبانه' : 'زبان: فقط فارسی';
+}
 async function saveBot(id) {
-  const body = { name: $('mb-name').value.trim(), brand_name: $('mb-brand').value.trim(), bot_token: $('mb-tok').value.trim(), admin_tg_ids: $('mb-adms').value.trim(), enabled: $('mb-en').checked };
+  const isLite = !!WA._mbLite;
+  const picked = [...document.querySelectorAll('.mb-lfeat:checked')].map(el => el.value);
+  const body = {
+    name: $('mb-name').value.trim(), brand_name: $('mb-brand').value.trim(),
+    bot_token: $('mb-tok').value.trim(), admin_tg_ids: $('mb-adms').value.trim(),
+    enabled: $('mb-en').checked, lite_mode: isLite,
+    lite_features: isLite ? (picked.length ? picked : ['shop', 'lookup']) : picked
+  };
   const r = await api(id ? '/api/bots/' + id : '/api/bots', id ? 'PUT' : 'POST', body);
   toast(r.ok ? (r.message || 'ذخیره شد') : (r.error || 'خطا'), r.ok ? 'ok' : 'err');
   if (r.ok) { waCloseModal(); waLoadBootstrap(false); renderBots(); }
@@ -3030,14 +3084,31 @@ function renderSettings() {
         <label class="wa-check-row"><span>حالت تعمیرات (Maintenance)</span><input type="checkbox" id="s-mnt" ${st.maintenance_mode ? 'checked' : ''}></label>
         <label class="wa-check-row"><span>نمایش انتخاب زبان</span><input type="checkbox" id="s-slang" ${st.show_lang ? 'checked' : ''}></label>
       ` : WA.settingsTab === 'lite' ? `
-        <label class="wa-check-row"><span>فعال‌سازی حالت بات لایت (برای کل این ربات)</span><input type="checkbox" id="s-lmode" ${st.lite_mode ? 'checked' : ''}></label>
-        <div style="font-size:.75rem;color:var(--muted);margin:6px 0 10px;">امکانات مجاز در حالت بات لایت (هم برای کل ربات و هم برای کاربرانی که تیک بات لایت دارند؛ خالی = پیش‌فرض سبک):</div>
-        <div class="wa-grid2">
-          ${[['shop','فروشگاه'],['orders','سرویس‌های من'],['wallet','کیف پول'],['trial','تست رایگان'],['custom_plan','پلن دلخواه'],['support','پشتیبانی'],['help','راهنما'],['rules','قوانین'],['referral','دعوت و پورسانت'],['coupons','کد تخفیف']].map(([k,lbl]) => {
-            const checked = (st.lite_features || []).includes(k);
-            return `<label class="wa-check-row"><span>${lbl}</span><input type="checkbox" class="s-lfeat" value="${k}" ${checked ? 'checked' : ''}></label>`;
-          }).join('')}
-        </div>
+        ${(() => {
+          const activeList = (st.lite_features && st.lite_features.length) ? st.lite_features : ['shop', 'lookup'];
+          const hasLang = activeList.includes('lang');
+          const groups = [
+            ['پایه لایت (پیش‌فرض)', [['shop','خرید سرویس (فروشگاه)'],['lookup','استعلام سرویس (لینک / نام کاربری)']]],
+            ['سرویس و پرداخت', [['orders','سرویس‌های من'],['wallet','کیف پول'],['topup_card','شارژ کارت‌به‌کارت'],['custom_plan','سرویس دلخواه'],['trial','اکانت تست رایگان'],['quick_app','افزودن سریع به برنامه'],['profile','اطلاعات کاربری']]],
+            ['رشد، پشتیبانی و دروازه‌ها', [['support','پشتیبانی و تیکت'],['help','راهنما و آموزش'],['rules','قوانین و تایید قوانین'],['force_join','عضویت اجباری کانال'],['coupons','کد تخفیف'],['gift_redeem','کارت هدیه'],['referral','زیرمجموعه‌گیری'],['invite','بنر دعوت'],['wheel','گردونه شانس'],['agent','نمایندگان'],['status','وضعیت زنده سرورها'],['welcome','دکمه خوش‌آمدگویی'],['lang','انتخاب زبان (خاموش = فقط فارسی)']]]
+          ];
+          return `
+            <label class="wa-check-row"><span>فعال‌سازی حالت بات لایت (سبک) برای کل این ربات</span><input type="checkbox" id="s-lmode" ${st.lite_mode ? 'checked' : ''}></label>
+            <div class="wa-between" style="margin:8px 0 10px;">
+              <span class="wa-pill ${hasLang ? 'sky' : 'ok'}" id="s-lite-lang-badge">${hasLang ? 'زبان: دوزبانه فعال' : 'زبان: فقط فارسی (پایه لایت)'}</span>
+              <div class="wa-row" style="gap:5px;">
+                <button type="button" class="wa-btn xs pri" onclick="waLitePreset('base')">حالت پایه (خرید + استعلام)</button>
+                <button type="button" class="wa-btn xs" onclick="waLitePreset('all')">روشن کردن همه</button>
+              </div>
+            </div>
+            <div style="font-size:.74rem;color:var(--muted);margin-bottom:10px;">هر گزینه‌ای که تیک داشته باشد در حالت لایت روشن است و بقیه گزینه‌ها خاموش می‌شوند:</div>
+            ${groups.map(([gt, arr]) => `
+              <div style="font-size:.75rem;font-weight:800;color:var(--accent);margin:10px 0 6px;">${gt}</div>
+              <div class="wa-grid2">
+                ${arr.map(([k, lbl]) => `<label class="wa-check-row"><span>${lbl}</span><input type="checkbox" class="s-lfeat" value="${k}" ${activeList.includes(k) ? 'checked' : ''} onchange="waLiteUpdateBadge()"></label>`).join('')}
+              </div>`).join('')}
+          `;
+        })()}
       ` : WA.settingsTab === 'policy' ? `
         <div class="wa-grid2">
           <div class="wa-field"><label>پیشوند یوزر مشتری</label><input id="s-upfx" class="wa-inp mono" value="${esc(st.username_prefix || 'mb')}"></div>
@@ -3107,6 +3178,22 @@ function renderSettings() {
     </div>
   `;
 }
+
+function waLitePreset(mode) {
+  const baseKeys = ['shop', 'lookup'];
+  document.querySelectorAll('.s-lfeat').forEach(el => {
+    el.checked = mode === 'all' ? true : baseKeys.includes(el.value);
+  });
+  waLiteUpdateBadge();
+}
+function waLiteUpdateBadge() {
+  const b = $('s-lite-lang-badge');
+  if (!b) return;
+  const hasLang = [...document.querySelectorAll('.s-lfeat:checked')].some(el => el.value === 'lang');
+  b.className = 'wa-pill ' + (hasLang ? 'sky' : 'ok');
+  b.textContent = hasLang ? 'زبان: دوزبانه فعال' : 'زبان: فقط فارسی (پایه لایت)';
+}
+
 async function saveSettingsTab() {
   let body = {};
   if (WA.settingsTab === 'general') {
@@ -3119,9 +3206,10 @@ async function saveSettingsTab() {
     };
     if ($('s-tok').value.trim()) body.bot_token = $('s-tok').value.trim();
   } else if (WA.settingsTab === 'lite') {
+    const picked = [...document.querySelectorAll('.s-lfeat:checked')].map(el => el.value);
     body = {
       lite_mode: $('s-lmode').checked,
-      lite_features: [...document.querySelectorAll('.s-lfeat:checked')].map(el => el.value)
+      lite_features: picked.length ? picked : ['shop', 'lookup']
     };
   } else if (WA.settingsTab === 'policy') {
     body = {

@@ -240,8 +240,10 @@ func (s *Server) handleCreateAdminBotOp(w http.ResponseWriter, r *http.Request) 
 	var req struct {
 		db.AdminBotOperator
 		TargetBotID int64  `json:"target_bot_id"`
-		NewBotName  string `json:"new_bot_name"`
-		NewBotToken string `json:"new_bot_token"`
+		NewBotName         string   `json:"new_bot_name"`
+		NewBotToken        string   `json:"new_bot_token"`
+		NewBotLiteMode     bool     `json:"new_bot_lite_mode"`
+		NewBotLiteFeatures []string `json:"new_bot_lite_features"`
 		WebUsername string `json:"web_username"`
 		WebPassword string `json:"web_password"`
 	}
@@ -268,6 +270,9 @@ func (s *Server) handleCreateAdminBotOp(w http.ResponseWriter, r *http.Request) 
 			if berr != nil {
 				fail(w, 400, "خطا در ساخت ربات جدید: "+berr.Error())
 				return
+			}
+			if req.NewBotLiteMode || len(req.NewBotLiteFeatures) > 0 {
+				_ = s.store.SetBotLiteConfig(newBID, req.NewBotLiteMode, req.NewBotLiteFeatures)
 			}
 			if strings.TrimSpace(req.NewBotToken) != "" {
 				s.bots.ReloadBot(newBID)

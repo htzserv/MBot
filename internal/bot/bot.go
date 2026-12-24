@@ -1542,7 +1542,18 @@ func (b *Bot) expandVars(tpl string, u *db.User, st db.Settings) string {
 }
 
 func (b *Bot) isEn(u *db.User) bool {
-	return u != nil && strings.EqualFold(strings.TrimSpace(u.Lang), "en")
+	if u == nil || !strings.EqualFold(strings.TrimSpace(u.Lang), "en") {
+		return false
+	}
+	st := b.settings()
+	if (st.LiteMode || u.LiteMode) && !liteActionAllowed("lang", st) {
+		return false
+	}
+	return true
+}
+
+func (b *Bot) isLiteFor(u *db.User, st db.Settings) bool {
+	return st.LiteMode || (u != nil && u.LiteMode)
 }
 
 func (b *Bot) tr(u *db.User, fa, en string) string {
@@ -1645,10 +1656,57 @@ func (b *Bot) buildMainMenu(u *db.User, st db.Settings, isAdmin, isWelcome bool)
 		}
 		items = append(items, it)
 	}
-	if db.BoolVal(st.ShowLang, false) && !hasLangBtn {
-		langLbl := "🌐 تغییر زبان / Language"
+	if liteActive && !isAdmin {
+		present := map[string]bool{}
+		for _, mb := range st.MenuButtons {
+			if mb.Enabled && liteActionAllowed(mb.Action, st) {
+				present[mb.Action] = true
+			}
+		}
+		liteDefaults := []struct {
+			act   string
+			label string
+			cb    string
+			style string
+			full  bool
+		}{
+			{"shop", "خرید سرویس", "mb:shop", "primary", true},
+			{"lookup", "استعلام سرویس", "mb:lookup", "cyan", true},
+			{"orders", "سرویس‌های من", "mb:orders", "", false},
+			{"wallet", "کیف پول", "mb:wallet", "", false},
+			{"topup_card", "افزایش با کارت‌به‌کارت", "mb:topup:card", "success", false},
+			{"custom_plan", "ساخت سرویس دلخواه", "mb:custom:start", "primary", false},
+			{"trial", "اکانت تست رایگان", "mb:trial", "amber", false},
+			{"quick_app", "افزودن سریع به برنامه", "mb:quickapp:menu", "cyan", false},
+			{"profile", "اطلاعات کاربری", "mb:profile", "", false},
+			{"support", "پشتیبانی", "mb:support", "", false},
+			{"help", "راهنما و آموزش", "mb:help", "", false},
+			{"rules", "قوانین", "mb:rules", "", false},
+			{"coupons", "کد تخفیف", "mb:shop", "", false},
+			{"gift_redeem", "کارت هدیه", "mb:gift:redeem", "", false},
+			{"referral", "زیرمجموعه‌گیری", "mb:ref", "", false},
+			{"invite", "دعوت از دیگران", "mb:invite", "purple", false},
+			{"wheel", "گردونه شانس", "mb:wheel", "", false},
+			{"agent", "نمایندگان", "mb:agent", "", false},
+			{"status", "وضعیت سرورها", "mb:status", "", false},
+		}
+		for _, ld := range liteDefaults {
+			if liteActionAllowed(ld.act, st) && !present[ld.act] {
+				it := item{label: ld.label, cb: ld.cb, style: ld.style, fullWidth: ld.full}
+				if ld.act == "support" {
+					if supURL := supportDirectURL(st.SupportUser); supURL != "" {
+						it.url = supURL
+					}
+				}
+				items = append(items, it)
+				present[ld.act] = true
+			}
+		}
+	}
+	if db.BoolVal(st.ShowLang, false) && !hasLangBtn && (!liteActive || isAdmin || liteActionAllowed("lang", st)) {
+		langLbl := "تغییر زبان / Language"
 		if b.isEn(u) {
-			langLbl = "🌐 Language / زبان"
+			langLbl = "Language / زبان"
 		}
 		items = append(items, item{label: langLbl, cb: "mb:lang:pick", fullWidth: true})
 	}
@@ -1721,6 +1779,8 @@ func (b *Bot) execMenuButton(token string, u *db.User, msgID int64, mb db.MenuBu
 	switch mb.Action {
 	case "shop":
 		b.handleCallback(token, u, msgID, "mb:shop", admObj, st)
+	case "lookup":
+		b.handleCallback(token, u, msgID, "mb:lookup", admObj, st)
 	case "orders":
 		b.handleCallback(token, u, msgID, "mb:orders", admObj, st)
 	case "wallet":
@@ -1822,15 +1882,16 @@ func (b *Bot) sendMainMenu(token string, u *db.User, msgID int64, st db.Settings
 
 func (b *Bot) continueOnboarding(token string, u *db.User, msgID int64, st db.Settings, isAdm bool) {
 	uid := u.ID
-	if !isAdm && !b.checkForceJoin(token, uid, st) {
+	lite := b.isLiteFor(u, st)
+	if !isAdm && (!lite || liteActionAllowed("force_join", st)) && !b.checkForceJoin(token, uid, st) {
 		b.sendForceJoinGate(token, uid, msgID, st)
 		return
 	}
-	if !isAdm && st.RulesEnabled && !u.RulesAccepted {
+	if !isAdm && st.RulesEnabled && !u.RulesAccepted && (!lite || liteActionAllowed("rules", st)) {
 		b.render(token, uid, msgID, b.bt(st, u, "rules"), [][]map[string]string{{btn(b.btRaw(st, "rules_accept_btn"), "mb:rules:accept")}})
 		return
 	}
-	if !isAdm && db.BoolVal(st.ShowLang, false) && !u.LangChosen {
+	if !isAdm && db.BoolVal(st.ShowLang, false) && !u.LangChosen && (!lite || liteActionAllowed("lang", st)) {
 		b.sendLanguagePicker(token, uid, msgID)
 		return
 	}
@@ -2078,6 +2139,10 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 		}
 		b.answerCB(token, cbID, "")
 		if data == "mb:lang:pick" {
+			if !isAdm && b.isLiteFor(u, st) && !liteActionAllowed("lang", st) {
+				b.sendMainMenu(token, u, msgID, st, isAdm)
+				return
+			}
 			b.sendLanguagePicker(token, uid, msgID)
 			return
 		}
@@ -2117,11 +2182,12 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 			b.continueOnboarding(token, u, msgID, st, isAdm)
 			return
 		}
-		if !isAdm && !b.checkForceJoin(token, uid, st) {
+		liteCB := b.isLiteFor(u, st)
+		if !isAdm && (!liteCB || liteActionAllowed("force_join", st)) && !b.checkForceJoin(token, uid, st) {
 			b.sendForceJoinGate(token, uid, msgID, st)
 			return
 		}
-		if !isAdm && st.RulesEnabled && !u.RulesAccepted {
+		if !isAdm && st.RulesEnabled && !u.RulesAccepted && (!liteCB || liteActionAllowed("rules", st)) {
 			b.render(token, uid, msgID, b.bt(st, u, "rules"), [][]map[string]string{{btn(b.btRaw(st, "rules_accept_btn"), "mb:rules:accept")}})
 			return
 		}
@@ -2245,14 +2311,15 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 		}
 	}
 
-	if !isAdm && !b.checkForceJoin(token, uid, st) {
+	liteMsg := b.isLiteFor(u, st)
+	if !isAdm && (!liteMsg || liteActionAllowed("force_join", st)) && !b.checkForceJoin(token, uid, st) {
 		if pendingStartBind != "" {
 			b.setPendingBind(uid, pendingStartBind)
 		}
 		b.sendForceJoinGate(token, uid, 0, st)
 		return
 	}
-	if !isAdm && st.RulesEnabled && !u.RulesAccepted {
+	if !isAdm && st.RulesEnabled && !u.RulesAccepted && (!liteMsg || liteActionAllowed("rules", st)) {
 		if pendingStartBind != "" {
 			b.setPendingBind(uid, pendingStartBind)
 		}
@@ -2295,11 +2362,15 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 		}
 		switch cmd {
 		case "/shop":
-			b.showCategories(token, u, 0, st)
+			b.handleCallback(token, u, 0, "mb:shop", admObj, st)
+		case "/lookup", "/check", "/estelam":
+			b.handleCallback(token, u, 0, "mb:lookup", admObj, st)
 		case "/orders":
-			b.showOrders(token, uid, 0)
+			b.handleCallback(token, u, 0, "mb:orders", admObj, st)
 		case "/wallet":
-			b.showWallet(token, u, 0, st)
+			b.handleCallback(token, u, 0, "mb:wallet", admObj, st)
+		case "/support":
+			b.handleCallback(token, u, 0, "mb:support", admObj, st)
 		case "/profile", "/account":
 			b.handleCallback(token, u, 0, "mb:profile", admObj, st)
 		case "/help", "/tutorial":
@@ -2321,6 +2392,10 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 		case "/rules":
 			b.handleCallback(token, u, 0, "mb:rules", admObj, st)
 		case "/lang", "/language":
+			if !isAdm && liteMsg && !liteActionAllowed("lang", st) {
+				b.sendWelcomeMenu(token, u, 0, st, false)
+				return
+			}
 			b.sendLanguagePicker(token, uid, 0)
 		case "/activate":
 			arg := strings.TrimSpace(strings.TrimPrefix(text, strings.Fields(text)[0]))
@@ -2361,7 +2436,7 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 				b.handleCallback(token, u, 0, "mb:admin", admObj, st)
 				return
 			}
-			if db.BoolVal(st.ShowLang, false) && !u.LangChosen {
+			if db.BoolVal(st.ShowLang, false) && !u.LangChosen && (!liteMsg || liteActionAllowed("lang", st)) {
 				b.sendLanguagePicker(token, uid, 0)
 				return
 			}
@@ -2576,7 +2651,28 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 	uid := u.ID
 	colOn := db.BoolVal(st.ColoredButtons, true)
 
+	if !isAdmin && b.isLiteFor(u, st) {
+		if reqFeat := liteCallbackFeature(data); reqFeat != "" {
+			allowed := liteActionAllowed(reqFeat, st)
+			if !allowed && reqFeat == "wallet" && strings.HasPrefix(data, "mb:topup:card") && liteActionAllowed("topup_card", st) {
+				allowed = true
+			}
+			if !allowed && reqFeat == "orders" && strings.HasPrefix(data, "mb:ord:") && liteActionAllowed("lookup", st) {
+				if _, nerr := strconv.ParseInt(strings.TrimPrefix(data, "mb:ord:"), 10, 64); nerr == nil {
+					allowed = true
+				}
+			}
+			if !allowed {
+				b.sendMainMenu(token, u, msgID, st, false)
+				return
+			}
+		}
+	}
+
 	switch {
+	case data == "mb:lookup":
+		b.startServiceLookup(token, u, msgID, st)
+		return
 	case strings.HasPrefix(data, "mb:op:"):
 		idx, _ := strconv.Atoi(strings.TrimPrefix(data, "mb:op:"))
 		if idx >= 0 && idx < len(st.MenuButtons) {
@@ -3484,7 +3580,7 @@ func (b *Bot) showOtherProducts(token string, u *db.User, msgID int64, st db.Set
 func (b *Bot) showCategories(token string, u *db.User, msgID int64, st db.Settings) {
 	cats, _ := b.store.ListCategories(b.botID, true)
 	var kb [][]map[string]string
-	if st.AllowCustomVolume || st.AllowCustomDuration {
+	if (st.AllowCustomVolume || st.AllowCustomDuration) && (!b.isLiteFor(u, st) || liteActionAllowed("custom_plan", st)) {
 		kb = append(kb, []map[string]string{btnS("▸ ساخت سرویس دلخواه (حجم / زمان)", "mb:custom:start", "primary", db.BoolVal(st.ColoredButtons, true))})
 	}
 	for _, c := range cats {
@@ -3632,11 +3728,13 @@ func (b *Bot) showProductDetail(token string, u *db.User, msgID, pid int64, st d
 	canBuy := p.Kind != "digital_stock" || p.StockAvail > 0
 	if canBuy {
 		colOn := db.BoolVal(st.ColoredButtons, true)
+		liteUser := b.isLiteFor(u, st)
+		allowWallet := !liteUser || liteActionAllowed("wallet", st)
 		if finalIRR == 0 {
 			kb = append(kb, []map[string]string{btnS("✓ دریافت رایگان (آنی)", fmt.Sprintf("mb:buy:wallet:%d", p.ID), "success", colOn)})
-		} else if u.BalanceIRR >= finalIRR {
+		} else if allowWallet && u.BalanceIRR >= finalIRR {
 			kb = append(kb, []map[string]string{btnS("✓ خرید و پرداخت از کیف پول (آنی)", fmt.Sprintf("mb:buy:wallet:%d", p.ID), "success", colOn)})
-		} else {
+		} else if allowWallet {
 			diff := finalIRR - u.BalanceIRR
 			kb = append(kb, []map[string]string{btnS(fmt.Sprintf("◈ شارژ کیف پول و خرید (کسری: %d ت)", diff), "mb:wallet", "success", colOn)})
 		}
@@ -3653,11 +3751,11 @@ func (b *Bot) showProductDetail(token string, u *db.User, msgID, pid int64, st d
 			hasGateway = true
 			kb = append(kb, []map[string]string{btn(fmt.Sprintf("⭐ خرید با استارز تلگرام (%d ⭐)", starsFor(finalIRR, st.StarsPriceIRR)), fmt.Sprintf("mb:buy:stars:%d", p.ID))})
 		}
-		if finalIRR > 0 && !hasGateway && u.BalanceIRR < finalIRR {
+		if finalIRR > 0 && !hasGateway && u.BalanceIRR < finalIRR && (!liteUser || liteActionAllowed("support", st)) {
 			txt += "\n\n<i>▪ برای شارژ کیف پول یا هماهنگی پرداخت، با پشتیبانی در ارتباط باشید.</i>"
 			kb = append(kb, []map[string]string{btnS("≡ هماهنگی خرید با پشتیبانی", "mb:support", "primary", colOn)})
 		}
-		if db.BoolVal(st.ShowCoupons, true) && ac == nil && finalIRR > 0 {
+		if db.BoolVal(st.ShowCoupons, true) && ac == nil && finalIRR > 0 && (!liteUser || liteActionAllowed("coupons", st)) {
 			kb = append(kb, []map[string]string{btn("▫ اعمال کد تخفیف", fmt.Sprintf("mb:coupon:%d", p.ID))})
 		}
 	} else {
@@ -3949,6 +4047,9 @@ func (b *Bot) startCryptoPayment(token string, u *db.User, msgID, pid, customAmo
 func (b *Bot) handleWizardInput(token string, u *db.User, userMsgID int64, active *tgState, text, caption string, hasPhoto bool, receiptFileID, receiptType string, st db.Settings) {
 	colOn := db.BoolVal(st.ColoredButtons, true)
 	switch active.Step {
+	case "service_lookup":
+		b.handleServiceLookupInput(token, u, userMsgID, active, text, st)
+		return
 	case "gift_code":
 		b.deleteMsg(token, u.ID, userMsgID)
 		amt, newBal, gerr := b.store.RedeemGiftCard(b.botID, u.ID, text)
@@ -4788,18 +4889,204 @@ func (b *Bot) handleInlineQuery(token string, st db.Settings, iq map[string]any)
 }
 
 func liteActionAllowed(action string, st db.Settings) bool {
+	act := strings.ToLower(strings.TrimSpace(action))
+	if act == "" {
+		return false
+	}
 	if len(st.LiteFeatures) > 0 {
 		for _, f := range st.LiteFeatures {
-			if strings.EqualFold(strings.TrimSpace(f), strings.TrimSpace(action)) {
+			if strings.EqualFold(strings.TrimSpace(f), act) {
 				return true
 			}
 		}
 		return false
 	}
-	switch action {
-	case "shop", "orders", "wallet", "support", "help":
-		return true
+	// Base Lite Mode default: ONLY Service Purchase (shop) & Service Inquiry/Lookup (lookup)
+	return act == "shop" || act == "lookup"
+}
+
+func liteCallbackFeature(data string) string {
+	switch {
+	case data == "mb:home" || data == "mb:noop" || data == "mb:fj:check" || data == "mb:rules:accept" || strings.HasPrefix(data, "mb:op:") || strings.HasPrefix(data, "mb:cname:") || strings.HasPrefix(data, "mb:pay:check:"):
+		return ""
+	case data == "mb:lookup":
+		return "lookup"
+	case data == "mb:shop" || strings.HasPrefix(data, "mb:cat:") || strings.HasPrefix(data, "mb:prod:") || strings.HasPrefix(data, "mb:buy:"):
+		return "shop"
+	case data == "mb:orders" || strings.HasPrefix(data, "mb:ord:"):
+		return "orders"
+	case data == "mb:wallet" || strings.HasPrefix(data, "mb:topup:"):
+		return "wallet"
+	case data == "mb:profile":
+		return "profile"
+	case strings.HasPrefix(data, "mb:custom:"):
+		return "custom_plan"
+	case data == "mb:trial":
+		return "trial"
+	case strings.HasPrefix(data, "mb:quickapp:"):
+		return "quick_app"
+	case data == "mb:support" || strings.HasPrefix(data, "mb:ticket:"):
+		return "support"
+	case data == "mb:help" || strings.HasPrefix(data, "mb:tut:"):
+		return "help"
+	case data == "mb:rules":
+		return "rules"
+	case strings.HasPrefix(data, "mb:coupon:"):
+		return "coupons"
+	case strings.HasPrefix(data, "mb:gift:"):
+		return "gift_redeem"
+	case data == "mb:ref":
+		return "referral"
+	case data == "mb:invite":
+		return "invite"
+	case strings.HasPrefix(data, "mb:wheel"):
+		return "wheel"
+	case strings.HasPrefix(data, "mb:agent"):
+		return "agent"
+	case data == "mb:status":
+		return "status"
+	case data == "mb:welcome":
+		return "welcome"
+	case strings.HasPrefix(data, "mb:lang:"):
+		return "lang"
 	default:
-		return false
+		return ""
 	}
+}
+
+func (b *Bot) startServiceLookup(token string, u *db.User, msgID int64, st db.Settings) {
+	b.setState(u.ID, &tgState{Step: "service_lookup", MenuMsgID: msgID})
+	var kb [][]map[string]string
+	if myOrds, err := b.store.ListOrders(b.botID, u.ID, 6); err == nil && len(myOrds) > 0 {
+		for _, o := range myOrds {
+			if o.ClientEmail == "" && o.OrderCode == "" {
+				continue
+			}
+			lbl := o.ClientEmail
+			if lbl == "" {
+				lbl = o.OrderCode
+			}
+			kb = append(kb, []map[string]string{btn("▪ " + lbl + " (" + o.Status + ")", fmt.Sprintf("mb:ord:%d", o.ID))})
+		}
+	}
+	kb = append(kb, []map[string]string{btn(b.btRaw(st, "back_to_menu_btn"), "mb:home")})
+	txt := "<b>استعلام وضعیت سرویس</b>\n────────────────────\nلینک اشتراک (Sub Link)، کانفیگ، کد سفارش یا نام کاربری سرویس خود را ارسال کنید:"
+	b.render(token, u.ID, msgID, txt, kb)
+}
+
+func (b *Bot) handleServiceLookupInput(token string, u *db.User, userMsgID int64, active *tgState, raw string, st db.Settings) {
+	q := strings.TrimSpace(raw)
+	if q == "" {
+		return
+	}
+	colOn := db.BoolVal(st.ColoredButtons, true)
+	terms, pastedSubURL := extractRichInlineTerms(q)
+	if len(terms) == 0 {
+		terms = []string{q}
+	}
+	termSet := map[string]bool{}
+	for _, t := range terms {
+		termSet[strings.ToLower(strings.TrimSpace(t))] = true
+	}
+
+	// 1. Check user's own orders first (case-insensitive)
+	if myOrds, err := b.store.ListOrders(b.botID, u.ID, 30); err == nil {
+		for _, o := range myOrds {
+			for _, field := range []string{o.OrderCode, o.ClientEmail, o.SubID, o.SubURL, o.ClientUUID} {
+				f := strings.ToLower(strings.TrimSpace(field))
+				if f != "" && termSet[f] {
+					b.setState(u.ID, nil)
+					b.showOrderDetail(token, u.ID, active.MenuMsgID, o.ID, true)
+					return
+				}
+			}
+		}
+	}
+
+	// 2. Live 3X-UI lookup (exact match on Email / UUID / SubID for privacy safety)
+	liveMatches := b.findLiveClientsForInline(st, nil, terms, pastedSubURL)
+	var picked *inlineLiveMatch
+	for i := range liveMatches {
+		rec := liveMatches[i].Record
+		if rec == nil {
+			continue
+		}
+		for _, field := range []string{rec.Email, rec.UUID, rec.SubID} {
+			f := strings.ToLower(strings.TrimSpace(field))
+			if f != "" && termSet[f] {
+				picked = &liveMatches[i]
+				break
+			}
+		}
+		if picked != nil {
+			break
+		}
+	}
+
+	if picked == nil || picked.Record == nil {
+		kb := [][]map[string]string{
+			{btnS("استعلام مجدد", "mb:lookup", "primary", colOn)},
+			{btn(b.btRaw(st, "back_to_menu_btn"), "mb:home")},
+		}
+		b.render(token, u.ID, active.MenuMsgID, "✕ سرویسی با مشخصات ارسالی یافت نشد.\nلطفاً لینک اشتراک، UUID یا نام کاربری دقیق سرویس را ارسال کنید.", kb)
+		return
+	}
+
+	b.setState(u.ID, nil)
+	rec := picked.Record
+	used := rec.Up + rec.Down
+	totalStr := "نامحدود"
+	remStr := "نامحدود"
+	barLine := ""
+	depleted := false
+	if rec.Total > 0 {
+		totalStr = fmtBytesGB(rec.Total)
+		rem := rec.Total - used
+		if rem <= 0 {
+			rem = 0
+			depleted = true
+		}
+		remStr = fmtBytesGB(rem)
+		pct := int((used * 100) / rec.Total)
+		if pct > 100 {
+			pct = 100
+		}
+		filled := pct / 10
+		barLine = fmt.Sprintf("\n▪ نمودار مصرف: <code>[%s%s] %d%%</code>", strings.Repeat("█", filled), strings.Repeat("░", 10-filled), pct)
+	}
+	expStr := "نامحدود"
+	expired := false
+	if rec.ExpiryTime > 0 {
+		expT := time.Unix(rec.ExpiryTime/1000, 0)
+		diff := time.Until(expT)
+		if diff <= 0 {
+			expired = true
+			expStr = "منقضی‌شده (" + expT.Format("2006-01-02") + ")"
+		} else {
+			daysLeft := int(diff.Hours() / 24)
+			hrsLeft := int(diff.Hours()) % 24
+			expStr = fmt.Sprintf("%d روز و %d ساعت (%s)", daysLeft, hrsLeft, expT.Format("2006-01-02"))
+		}
+	}
+	statusStr := "فعال"
+	if !rec.Enable {
+		statusStr = "غیرفعال"
+	} else if expired {
+		statusStr = "منقضی‌شده"
+	} else if depleted {
+		statusStr = "اتمام حجم"
+	}
+
+	txt := fmt.Sprintf(
+		"<b>نتیجه استعلام سرویس</b>\n────────────────────\n▪ سرویس: <code>%s</code>\n▪ سرور: <b>%s</b>\n▪ وضعیت: <b>%s</b>\n▪ مصرف‌شده: <b>%s</b> از <b>%s</b>\n▪ حجم باقی‌مانده: <b>%s</b>%s\n▪ اعتبار: <b>%s</b>",
+		esc(rec.Email), esc(picked.Server.Name), statusStr, fmtBytesGB(used), totalStr, remStr, barLine, expStr,
+	)
+	kb := [][]map[string]string{
+		{btnS("استعلام سرویس دیگر", "mb:lookup", "cyan", colOn)},
+	}
+	if !b.isLiteFor(u, st) || liteActionAllowed("shop", st) {
+		kb = append(kb, []map[string]string{btnS("خرید سرویس جدید", "mb:shop", "primary", colOn)})
+	}
+	kb = append(kb, []map[string]string{btn(b.btRaw(st, "back_to_menu_btn"), "mb:home")})
+	b.render(token, u.ID, active.MenuMsgID, txt, kb)
 }

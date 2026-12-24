@@ -72,12 +72,14 @@ func (s *Server) handleGetBot(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleCreateBot(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Name         string  `json:"name"`
-		BrandName    string  `json:"brand_name"`
-		BotToken     string  `json:"bot_token"`
-		AdminTGIDs   string  `json:"admin_tg_ids"`
-		OwnerAdminID int64   `json:"owner_admin_id"`
-		WebAdminIDs  []int64 `json:"web_admin_ids"`
+		Name         string   `json:"name"`
+		BrandName    string   `json:"brand_name"`
+		BotToken     string   `json:"bot_token"`
+		AdminTGIDs   string   `json:"admin_tg_ids"`
+		OwnerAdminID int64    `json:"owner_admin_id"`
+		WebAdminIDs  []int64  `json:"web_admin_ids"`
+		LiteMode     bool     `json:"lite_mode"`
+		LiteFeatures []string `json:"lite_features"`
 	}
 	if !readJSON(w, r, &req) {
 		return
@@ -91,6 +93,9 @@ func (s *Server) handleCreateBot(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, err.Error())
 		return
 	}
+	if req.LiteMode || len(req.LiteFeatures) > 0 {
+		_ = s.store.SetBotLiteConfig(id, req.LiteMode, req.LiteFeatures)
+	}
 	if strings.TrimSpace(req.BotToken) != "" {
 		s.bots.ReloadBot(id)
 	}
@@ -103,14 +108,16 @@ func (s *Server) handleUpdateBot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Name         string  `json:"name"`
-		BrandName    string  `json:"brand_name"`
-		BotToken     string  `json:"bot_token"`
-		AdminTGIDs   *string `json:"admin_tg_ids"`
-		OwnerAdminID int64   `json:"owner_admin_id"`
-		WebAdminIDs  []int64 `json:"web_admin_ids"`
-		SyncWebAdms  bool    `json:"sync_web_admins"`
-		Enabled      bool    `json:"enabled"`
+		Name         string   `json:"name"`
+		BrandName    string   `json:"brand_name"`
+		BotToken     string   `json:"bot_token"`
+		AdminTGIDs   *string  `json:"admin_tg_ids"`
+		OwnerAdminID int64    `json:"owner_admin_id"`
+		WebAdminIDs  []int64  `json:"web_admin_ids"`
+		SyncWebAdms  bool     `json:"sync_web_admins"`
+		Enabled      bool     `json:"enabled"`
+		LiteMode     *bool    `json:"lite_mode"`
+		LiteFeatures []string `json:"lite_features"`
 	}
 	if !readJSON(w, r, &req) {
 		return
@@ -128,6 +135,9 @@ func (s *Server) handleUpdateBot(w http.ResponseWriter, r *http.Request) {
 	if err := s.store.UpdateBotMeta(id, req.Name, req.BrandName, req.BotToken, tgIDs, webIDs, hasWeb, req.Enabled); err != nil {
 		fail(w, 400, err.Error())
 		return
+	}
+	if req.LiteMode != nil {
+		_ = s.store.SetBotLiteConfig(id, *req.LiteMode, req.LiteFeatures)
 	}
 	s.bots.ReloadBot(id)
 	writeJSON(w, 200, map[string]any{"ok": true, "message": "تنظیمات و ادمین‌های ربات بروزرسانی شد."})

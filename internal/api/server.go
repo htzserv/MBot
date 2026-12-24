@@ -582,8 +582,10 @@ func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) {
 		SecA2         string `json:"sec_a2"`
 		BotToken      string `json:"bot_token"`
 		AdminTGIDs    string `json:"admin_tg_ids"`
-		SocksProxy    string `json:"socks_proxy"`
-		SupportUser   string `json:"support_user"`
+		SocksProxy    string   `json:"socks_proxy"`
+		SupportUser   string   `json:"support_user"`
+		LiteMode      bool     `json:"lite_mode"`
+		LiteFeatures  []string `json:"lite_features"`
 	}
 	if !readJSON(w, r, &req) {
 		return
@@ -628,6 +630,9 @@ func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	_ = s.store.SaveBotSettings(1, st)
+	if req.LiteMode || len(req.LiteFeatures) > 0 {
+		_ = s.store.SetBotLiteConfig(1, req.LiteMode, req.LiteFeatures)
+	}
 	if st.BotEnabled && st.BotToken != "" {
 		s.bots.ReloadBot(1)
 	}
