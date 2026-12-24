@@ -528,37 +528,16 @@ func (b *Bot) NotifySuperAdmins(html string) {
 }
 
 func normBtnStyle(s string) string {
-	v := strings.ToLower(strings.TrimSpace(s))
-	switch v {
-	case "primary", "cyan", "purple":
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "primary":
 		return "primary"
 	case "success":
 		return "success"
-	case "danger", "pink", "amber":
+	case "danger":
 		return "danger"
+	default:
+		return ""
 	}
-	// Custom Hex color (#RGB or #RRGGBB) -> map to closest Telegram native button style
-	if strings.HasPrefix(v, "#") {
-		h := v[1:]
-		if len(h) == 3 {
-			h = string([]byte{h[0], h[0], h[1], h[1], h[2], h[2]})
-		}
-		if len(h) == 6 {
-			r, e1 := strconv.ParseInt(h[0:2], 16, 64)
-			g, e2 := strconv.ParseInt(h[2:4], 16, 64)
-			b, e3 := strconv.ParseInt(h[4:6], 16, 64)
-			if e1 == nil && e2 == nil && e3 == nil {
-				if g >= r+20 && g >= b+15 {
-					return "success"
-				}
-				if r >= g+25 && r >= b+15 {
-					return "danger"
-				}
-				return "primary"
-			}
-		}
-	}
-	return ""
 }
 
 func extColorPrefix(color string) string {

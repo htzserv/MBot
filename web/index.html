@@ -2696,11 +2696,10 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
                   <button type="button" class="btn ok sm" onclick="ensureSevenBotSections()">+ افزودن ۷ بخش اصلی به منو</button>
                   <select class="sel" style="width:auto;padding:4px 8px;font-size:12px;" onchange="if(this.value){idxApplyBtnPreset(this.value);this.value='';}">
                     <option value="">پریست آماده دکمه‌ها...</option>
-                    <option value="dark_sleek">دارک شیک (Black + Azure1)</option>
-                    <option value="rose_royal">رز سلطنتی (Bulgarian Rose + VioletRed2)</option>
-                    <option value="blue_neon">آبی نئونی (Blue1 + Sky)</option>
-                    <option value="barn_earth">گرم و کلاسیک (Barn Red + Beaver)</option>
-                    <option value="lite_clean">پریست پایه لایت (خرید + استعلام)</option>
+                    <option value="classic_blue">آبی و کلاسیک</option>
+                    <option value="pro_contrast">ترکیب رسمی (آبی + سبز + قرمز)</option>
+                    <option value="minimal_def">مینیمال (همه پیش‌فرض تلگرام)</option>
+                    <option value="lite_clean">پایه لایت (فقط خرید و استعلام)</option>
                   </select>
                   <button type="button" class="btn sm" onclick="resetDefaultMenuButtons()">چیدمان پیش‌فرض</button>
                   <button type="button" class="btn pri sm" onclick="saveSettings()">ذخیره کل منوی ربات</button>
@@ -6499,11 +6498,10 @@ function idxUpdateHexPreview() {
 
 function idxApplyBtnPreset(pid) {
   const presets = {
-    dark_sleek: { mode: 'inline', layout: 'hero2', colors: ['#000000','#F0FFFF','#9F8170','#000000'] },
-    rose_royal: { mode: 'inline', layout: 'hero2', colors: ['#480607','#EE3A8C','#7C0A02','#480607'] },
-    blue_neon:  { mode: 'inline', layout: 'hero2', colors: ['#0000FF','primary','cyan','primary'] },
-    barn_earth: { mode: 'inline', layout: 'grid2', colors: ['#7C0A02','#9F8170','#480607','#9F8170'] },
-    lite_clean: { mode: 'inline', layout: 'hero2', liteOnly: true, colors: ['#0000FF','#EE3A8C'] }
+    classic_blue: { mode: 'inline', layout: 'hero2', colors: ['primary','','primary',''] },
+    pro_contrast: { mode: 'inline', layout: 'hero2', colors: ['primary','success','','danger'] },
+    minimal_def:  { mode: 'inline', layout: 'grid2', colors: [''] },
+    lite_clean:   { mode: 'inline', layout: 'hero2', liteOnly: true, colors: ['primary','success'] }
   };
   const pr = presets[pid]; if (!pr) return;
   if ($('st-menu-mode')) $('st-menu-mode').value = pr.mode;
