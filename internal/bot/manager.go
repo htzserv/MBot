@@ -218,3 +218,23 @@ func (m *Manager) LogOpsTopic(botID int64, topicKey, html string) {
 		b.LogOpsTopic(topicKey, html)
 	}
 }
+
+func (m *Manager) SyncCommandsAsync(botID int64) {
+	if botID <= 0 {
+		botID = m.store.GetDefaultBotID()
+	}
+	if b := m.getOrCreate(botID); b != nil {
+		b.SyncCommandsAsync()
+	}
+}
+
+func (m *Manager) PushMenuPreview(botID, chatID int64, scope string) error {
+	if botID <= 0 {
+		botID = m.store.GetDefaultBotID()
+	}
+	b := m.getOrCreate(botID)
+	if b == nil {
+		return fmt.Errorf("bot #%d unavailable", botID)
+	}
+	return b.PushMenuPreview(chatID, scope)
+}

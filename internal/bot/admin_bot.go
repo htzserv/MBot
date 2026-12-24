@@ -247,7 +247,12 @@ func (b *Bot) matchAdminBotButton(text string, u *db.User, op *db.AdminBotOperat
 			if icon != "" && !strings.HasPrefix(full, icon) {
 				full = icon + " " + full
 			}
-			if strings.EqualFold(t, full) || strings.EqualFold(t, c) || strings.EqualFold(tBase, full) || strings.EqualFold(tBase, c) {
+			coloredLbl := c
+			if pfx := extColorPrefix(mb.Color); pfx != "" && !strings.HasPrefix(coloredLbl, pfx) {
+				coloredLbl = pfx + coloredLbl
+			}
+			if strings.EqualFold(t, full) || strings.EqualFold(t, c) || strings.EqualFold(t, coloredLbl) ||
+				strings.EqualFold(tBase, full) || strings.EqualFold(tBase, c) || strings.EqualFold(tBase, coloredLbl) {
 				return cb, true
 			}
 		}
@@ -278,12 +283,22 @@ func (b *Bot) isMiniAppAuthorized(uid int64, op *db.AdminBotOperator, st db.Sett
 }
 
 func (b *Bot) resolveMiniAppURL(st db.Settings) string {
+	appendBotID := func(u string) string {
+		if b.botID <= 0 || strings.Contains(u, "bot_id=") {
+			return u
+		}
+		sep := "?"
+		if strings.Contains(u, "?") {
+			sep = "&"
+		}
+		return fmt.Sprintf("%s%sbot_id=%d", u, sep, b.botID)
+	}
 	custom := strings.TrimRight(strings.TrimSpace(st.MiniAppURL), "/")
 	if strings.HasPrefix(strings.ToLower(custom), "https://") {
 		if !strings.Contains(strings.ToLower(custom), "/miniapp") {
 			custom += "/miniapp"
 		}
-		return custom
+		return appendBotID(custom)
 	}
 	dom := strings.TrimSpace(b.store.GetSettingRaw("ssl_domain"))
 	if dom == "" {
@@ -291,9 +306,9 @@ func (b *Bot) resolveMiniAppURL(st db.Settings) string {
 	}
 	port := strings.TrimSpace(b.store.GetSettingRaw("listen_port"))
 	if port == "" || port == "443" {
-		return "https://" + dom + "/miniapp"
+		return appendBotID("https://" + dom + "/miniapp")
 	}
-	return "https://" + dom + ":" + port + "/miniapp"
+	return appendBotID("https://" + dom + ":" + port + "/miniapp")
 }
 
 func (b *Bot) setAdminChatMiniAppButton(token string, chatID int64, miniURL string) {
@@ -498,8 +513,12 @@ func (b *Bot) showAdminBotHomeOpts(token string, u *db.User, msgID int64, op *db
 			lbl = fmt.Sprintf("%s (%d)", lbl, ds.PaymentsWait)
 		}
 		icon := strings.TrimSpace(mb.Icon)
-		if icon != "" && !strings.HasPrefix(lbl, icon) {
+		if mb.ShowIcon && icon != "" && !strings.HasPrefix(lbl, icon) {
 			lbl = icon + " " + lbl
+		} else if !mb.ShowIcon {
+			if pfx := extColorPrefix(mb.Color); pfx != "" && !strings.HasPrefix(lbl, pfx) {
+				lbl = pfx + lbl
+			}
 		}
 		var m map[string]string
 		if btnWebApp != "" {
@@ -512,12 +531,16 @@ func (b *Bot) showAdminBotHomeOpts(token string, u *db.User, msgID int64, op *db
 		if ce := strings.TrimSpace(mb.CustomEmojiID); ce != "" {
 			m["icon_custom_emoji_id"] = ce
 		}
+		cols := 2
+		if st.MenuLayout == "grid3" || st.MenuLayout == "hero3" {
+			cols = 3
+		}
 		if mb.FullWidth {
 			flush()
 			kb = append(kb, []map[string]string{m})
 		} else {
 			curRow = append(curRow, m)
-			if len(curRow) >= 2 {
+			if len(curRow) >= cols {
 				flush()
 			}
 		}

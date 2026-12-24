@@ -1417,19 +1417,19 @@ func normalizeSettings(st *Settings) {
 
 func DefaultAdminBotButtons() []MenuButton {
 	return []MenuButton{
-		{ID: "ab_miniapp", Label: "مینی‌اپ مدیریت ادمین", Icon: "📱", Action: "ab_miniapp", Color: "primary", FullWidth: true, Enabled: true},
-		{ID: "ab_search", Label: "جستجو / استعلام لینک و کاربر", Icon: "🔍", Action: "ab_search", Color: "primary", FullWidth: true, Enabled: true},
-		{ID: "ab_create", Label: "ساخت یوزر سریع", Icon: "➕", Action: "ab_create", Color: "success", Enabled: true},
-		{ID: "ab_clone", Label: "ساخت / کلون از لینک", Icon: "🔗", Action: "ab_clone", Color: "primary", Enabled: true},
-		{ID: "ab_list", Label: "همه کاربران پنل 3X-UI", Icon: "📋", Action: "ab_list", Enabled: true},
-		{ID: "ab_tutorials", Label: "مدیریت آموزش‌ها", Icon: "📚", Action: "ab_tutorials", Color: "primary", Enabled: true},
-		{ID: "ab_credit", Label: "افزایش اعتبار مشتریان", Icon: "💰", Action: "ab_credit", Color: "success", Enabled: true},
-		{ID: "ab_payments", Label: "تراکنش‌ها و فیش‌ها", Icon: "💳", Action: "ab_payments", Enabled: true},
-		{ID: "ab_mystats", Label: "عملکرد ۷ روزه من", Icon: "📈", Action: "ab_mystats", Enabled: true},
-		{ID: "ab_stats", Label: "وضعیت سرورها", Icon: "📊", Action: "ab_stats", Enabled: true},
-		{ID: "ab_settings", Label: "تنظیمات ربات‌ها", Icon: "⚙️", Action: "ab_settings", Color: "primary", Enabled: true},
-		{ID: "ab_backup", Label: "بکاپ فوری (.zip)", Icon: "💾", Action: "ab_backup", AdminOnly: true, Enabled: true},
-		{ID: "ab_lang", Label: "تغییر زبان / Language", Icon: "🌐", Action: "ab_lang", FullWidth: true, Enabled: true},
+		{ID: "ab_miniapp", Label: "مینی‌اپ مدیریت ادمین", Icon: "📱", ShowIcon: true, Action: "ab_miniapp", Color: "primary", FullWidth: true, Enabled: true},
+		{ID: "ab_search", Label: "جستجو / استعلام لینک و کاربر", Icon: "🔍", ShowIcon: true, Action: "ab_search", Color: "primary", FullWidth: true, Enabled: true},
+		{ID: "ab_create", Label: "ساخت یوزر سریع", Icon: "➕", ShowIcon: true, Action: "ab_create", Color: "success", Enabled: true},
+		{ID: "ab_clone", Label: "ساخت / کلون از لینک", Icon: "🔗", ShowIcon: true, Action: "ab_clone", Color: "primary", Enabled: true},
+		{ID: "ab_list", Label: "همه کاربران پنل 3X-UI", Icon: "📋", ShowIcon: true, Action: "ab_list", Enabled: true},
+		{ID: "ab_tutorials", Label: "مدیریت آموزش‌ها", Icon: "📚", ShowIcon: true, Action: "ab_tutorials", Color: "primary", Enabled: true},
+		{ID: "ab_credit", Label: "افزایش اعتبار مشتریان", Icon: "💰", ShowIcon: true, Action: "ab_credit", Color: "success", Enabled: true},
+		{ID: "ab_payments", Label: "تراکنش‌ها و فیش‌ها", Icon: "💳", ShowIcon: true, Action: "ab_payments", Enabled: true},
+		{ID: "ab_mystats", Label: "عملکرد ۷ روزه من", Icon: "📈", ShowIcon: true, Action: "ab_mystats", Enabled: true},
+		{ID: "ab_stats", Label: "وضعیت سرورها", Icon: "📊", ShowIcon: true, Action: "ab_stats", Enabled: true},
+		{ID: "ab_settings", Label: "تنظیمات ربات‌ها", Icon: "⚙️", ShowIcon: true, Action: "ab_settings", Color: "primary", Enabled: true},
+		{ID: "ab_backup", Label: "بکاپ فوری (.zip)", Icon: "💾", ShowIcon: true, Action: "ab_backup", AdminOnly: true, Enabled: true},
+		{ID: "ab_lang", Label: "تغییر زبان / Language", Icon: "🌐", ShowIcon: true, Action: "ab_lang", FullWidth: true, Enabled: true},
 	}
 }
 

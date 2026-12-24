@@ -99,6 +99,18 @@ func (s *Server) handleSaveSettings(w http.ResponseWriter, r *http.Request) {
 	if strings.TrimSpace(st.AdminIDs) == "" {
 		st.AdminIDs = prev.AdminIDs
 	}
+	if strings.TrimSpace(st.BotToken) == "" {
+		st.BotToken = prev.BotToken
+	}
+	if strings.TrimSpace(st.NOWPaymentsAPIKey) == "" {
+		st.NOWPaymentsAPIKey = prev.NOWPaymentsAPIKey
+	}
+	if strings.TrimSpace(st.NOWPaymentsIPNSecret) == "" {
+		st.NOWPaymentsIPNSecret = prev.NOWPaymentsIPNSecret
+	}
+	if strings.TrimSpace(st.MControlToken) == "" {
+		st.MControlToken = prev.MControlToken
+	}
 	if strings.TrimSpace(st.BotToken) != "" && strings.TrimSpace(prev.BotToken) == "" && !st.BotEnabled {
 		st.BotEnabled = true
 	}
@@ -133,7 +145,32 @@ func (s *Server) handleSaveSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.bots.ReloadBot(botID)
-	writeJSON(w, 200, map[string]any{"ok": true, "message": "تنظیمات ذخیره شد."})
+	s.bots.SyncCommandsAsync(botID)
+	fresh := s.store.GetBotSettings(botID)
+	writeJSON(w, 200, map[string]any{"ok": true, "message": "تنظیمات ذخیره و اعمال شد.", "settings": fresh})
+}
+
+func (s *Server) handleBotPushMenu(w http.ResponseWriter, r *http.Request) {
+	botID := s.resolveBotID(r)
+	var req struct {
+		Scope  string `json:"scope"`
+		ChatID int64  `json:"chat_id"`
+	}
+	_ = readJSON(w, r, &req)
+	chatID := req.ChatID
+	if chatID <= 0 {
+		u := strings.TrimSpace(r.Header.Get("X-MB-User"))
+		if strings.HasPrefix(u, "tg:") {
+			if tid, err := strconv.ParseInt(strings.TrimPrefix(u, "tg:"), 10, 64); err == nil && tid > 0 {
+				chatID = tid
+			}
+		}
+	}
+	if err := s.bots.PushMenuPreview(botID, chatID, req.Scope); err != nil {
+		fail(w, 400, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "message": "منوی جدید به چت تلگرام ارسال شد."})
 }
 
 func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {

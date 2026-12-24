@@ -1659,8 +1659,10 @@ func (b *Bot) buildMainMenu(u *db.User, st db.Settings, isAdmin, isWelcome bool)
 	if liteActive && !isAdmin {
 		present := map[string]bool{}
 		for _, mb := range st.MenuButtons {
-			if mb.Enabled && liteActionAllowed(mb.Action, st) {
-				present[mb.Action] = true
+			// Track all configured actions (including explicitly disabled ones) so
+			// turning a button OFF in Mini App / Panel is always respected.
+			if act := strings.ToLower(strings.TrimSpace(mb.Action)); act != "" {
+				present[act] = true
 			}
 		}
 		liteDefaults := []struct {
@@ -2496,12 +2498,30 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 		return
 	}
 
-	// Dynamic MenuButton dispatch for Reply Keyboard taps
+	// Dynamic MenuButton dispatch for Reply Keyboard taps (enforcing LiteMode & button enabled state)
+	menuActEnabled := func(act string) bool {
+		if len(st.MenuButtons) == 0 {
+			return true
+		}
+		foundAny := false
+		for _, mb := range st.MenuButtons {
+			if strings.EqualFold(mb.Action, act) {
+				foundAny = true
+				if mb.Enabled {
+					return true
+				}
+			}
+		}
+		return !foundAny
+	}
 	for _, mb := range st.MenuButtons {
 		if !mb.Enabled {
 			continue
 		}
 		if (mb.AdminOnly || mb.Action == "admin") && admObj == nil {
+			continue
+		}
+		if liteMsg && admObj == nil && !liteActionAllowed(mb.Action, st) {
 			continue
 		}
 		disp := menuBtnDisplay(mb)
@@ -2513,39 +2533,61 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 	}
 
 	switch text {
-	case st.BtnShop:
-		b.setState(uid, nil)
-		b.showCategories(token, u, 0, st)
-		return
+	case "استعلام سرویس":
+		if menuActEnabled("lookup") {
+			b.setState(uid, nil)
+			b.handleCallback(token, u, 0, "mb:lookup", admObj, st)
+			return
+		}
+	case st.BtnShop, "خرید سرویس":
+		if menuActEnabled("shop") {
+			b.setState(uid, nil)
+			b.handleCallback(token, u, 0, "mb:shop", admObj, st)
+			return
+		}
 	case st.BtnOrders:
-		b.setState(uid, nil)
-		b.showOrders(token, uid, 0)
-		return
+		if menuActEnabled("orders") {
+			b.setState(uid, nil)
+			b.handleCallback(token, u, 0, "mb:orders", admObj, st)
+			return
+		}
 	case st.BtnWallet:
-		b.setState(uid, nil)
-		b.showWallet(token, u, 0, st)
-		return
+		if menuActEnabled("wallet") {
+			b.setState(uid, nil)
+			b.handleCallback(token, u, 0, "mb:wallet", admObj, st)
+			return
+		}
 	case st.BtnTrial:
-		b.setState(uid, nil)
-		b.handleCallback(token, u, 0, "mb:trial", admObj, st)
-		return
+		if menuActEnabled("trial") {
+			b.setState(uid, nil)
+			b.handleCallback(token, u, 0, "mb:trial", admObj, st)
+			return
+		}
 	case st.BtnReferral:
-		b.setState(uid, nil)
-		b.handleCallback(token, u, 0, "mb:ref", admObj, st)
-		return
+		if menuActEnabled("referral") {
+			b.setState(uid, nil)
+			b.handleCallback(token, u, 0, "mb:ref", admObj, st)
+			return
+		}
 	case st.BtnWheel:
-		b.setState(uid, nil)
-		b.handleCallback(token, u, 0, "mb:wheel", admObj, st)
-		return
+		if menuActEnabled("wheel") {
+			b.setState(uid, nil)
+			b.handleCallback(token, u, 0, "mb:wheel", admObj, st)
+			return
+		}
 	case st.BtnSupport:
-		b.setState(uid, nil)
-		b.handleCallback(token, u, 0, "mb:support", admObj, st)
-		return
+		if menuActEnabled("support") {
+			b.setState(uid, nil)
+			b.handleCallback(token, u, 0, "mb:support", admObj, st)
+			return
+		}
 	case st.BtnHelp:
-		b.setState(uid, nil)
-		b.handleCallback(token, u, 0, "mb:help", admObj, st)
-		return
-	case "≡ پنل مدیریت ادمین":
+		if menuActEnabled("help") {
+			b.setState(uid, nil)
+			b.handleCallback(token, u, 0, "mb:help", admObj, st)
+			return
+		}
+	case "≡ پنل مدیریت ادمین", "⚙️ پنل مدیریت ادمین":
 		if admObj != nil {
 			b.setState(uid, nil)
 			b.handleCallback(token, u, 0, "mb:admin", admObj, st)
@@ -5089,4 +5131,64 @@ func (b *Bot) handleServiceLookupInput(token string, u *db.User, userMsgID int64
 	}
 	kb = append(kb, []map[string]string{btn(b.btRaw(st, "back_to_menu_btn"), "mb:home")})
 	b.render(token, u.ID, active.MenuMsgID, txt, kb)
+}
+
+func (b *Bot) SyncCommandsAsync() {
+	st := b.settings()
+	tok := strings.TrimSpace(st.BotToken)
+	if !st.BotEnabled || tok == "" {
+		return
+	}
+	go func() {
+		_, _, _ = b.tgAPI(tok, "setMyCommands", map[string]any{
+			"commands": b.resolveBotCommands(st),
+		}, 10*time.Second)
+	}()
+}
+
+// PushMenuPreview immediately sends the freshly saved Admin or Customer menu keyboard
+// to the given Telegram chat so changes made in Mini App or Panel apply instantly.
+func (b *Bot) PushMenuPreview(chatID int64, scope string) error {
+	st := b.settings()
+	tok := strings.TrimSpace(st.BotToken)
+	if tok == "" {
+		return fmt.Errorf("توکن ربات تنظیم نشده است")
+	}
+	if chatID <= 0 {
+		for id := range parseAdmins(st.AdminIDs) {
+			if id > 0 {
+				chatID = id
+				break
+			}
+		}
+	}
+	if chatID <= 0 {
+		return fmt.Errorf("شناسه تلگرام ادمین برای ارسال پیش‌نمایش یافت نشد")
+	}
+	u, err := b.store.GetUser(b.botID, chatID)
+	if err != nil || u == nil {
+		u = &db.User{ID: chatID, BotID: b.botID, FullName: "Admin", Lang: st.Language}
+	}
+	sc := strings.ToLower(strings.TrimSpace(scope))
+	if sc == "client" || sc == "customer" {
+		hdr, inlineKB, replyKB := b.buildMainMenu(u, st, false, false)
+		hdr = "<b>پیش‌نمایش زنده منوی مشتری</b>\n────────────────────\n" + hdr
+		if st.MenuMode == "reply" {
+			b.setReplyMap(u.ID, nil)
+			b.sendReplyKB(tok, u.ID, hdr, replyKB, st.InputPlaceholder)
+			return nil
+		}
+		if st.MenuMode == "hybrid" {
+			b.sendReplyKB(tok, u.ID, b.bt(st, u, "hybrid_menu_ready"), replyKB, st.InputPlaceholder)
+		}
+		b.sendKB(tok, u.ID, hdr, inlineKB)
+		return nil
+	}
+	if admOp, ok := b.resolveAdminOperator(chatID, st); ok && db.BoolVal(st.AdminBotEnabled, true) {
+		b.showAdminBotHomeOpts(tok, u, 0, admOp, st, false)
+		return nil
+	}
+	_, isAdm := b.resolveAdmin(chatID, st)
+	b.sendMainMenuOpts(tok, u, 0, st, isAdm, false)
+	return nil
 }

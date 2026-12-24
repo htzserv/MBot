@@ -14,6 +14,7 @@ import (
 
 	"github.com/htzserv/MBot/internal/db"
 	"github.com/htzserv/MBot/internal/mlicense"
+	"github.com/htzserv/MBot/internal/netutil"
 	"github.com/htzserv/MBot/internal/xui"
 )
 
@@ -376,11 +377,15 @@ func (s *Service) ProvisionTrial(botID, userID int64) (*db.Order, error) {
 		s.Store.DecrementTrialUsed(botID, userID)
 		return nil, fmt.Errorf("هیچ اینباندی روی سرور %s انتخاب نشده است", srv.Name)
 	}
-	cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
 	email := fmt.Sprintf("trial_%d_%s", userID, randHex4())
 	totalBytes := int64(st.TrialTrafficMB) * 1024 * 1024
 	dur := time.Duration(st.TrialHours) * time.Hour
-	created, err := cli.AddClientToInboundsFull(inbIDs, email, totalBytes, dur, 0, 0, "MBot Free Trial")
+	var created *xui.CreatedClient
+	err = s.xuiCall(botID, srv, func(cli *xui.Client) error {
+		var e error
+		created, e = cli.AddClientToInboundsFull(inbIDs, email, totalBytes, dur, 0, 0, "MBot Free Trial")
+		return e
+	})
 	if err != nil {
 		s.Store.DecrementTrialUsed(botID, userID)
 		s.logTopic(botID, "errors", fmt.Sprintf(
@@ -466,7 +471,6 @@ func (s *Service) ProvisionCustomPlan(botID, userID int64, gb, days int, customN
 		return nil, err
 	}
 	email := s.GenerateClientEmail(botID, userID, oid, customName)
-	cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
 	var totalBytes int64
 	if gb > 0 {
 		totalBytes = int64(gb) * 1024 * 1024 * 1024
@@ -476,7 +480,12 @@ func (s *Service) ProvisionCustomPlan(botID, userID int64, gb, days int, customN
 		dur = time.Duration(days) * 24 * time.Hour
 	}
 	resetDays := xui.ResetDaysFromPolicy(st.TrafficResetPolicy)
-	created, err := cli.AddClientToInboundsFull(inbIDs, email, totalBytes, dur, 0, resetDays, "MBot Custom #"+ord.OrderCode)
+	var created *xui.CreatedClient
+	err = s.xuiCall(botID, srv, func(cli *xui.Client) error {
+		var e error
+		created, e = cli.AddClientToInboundsFull(inbIDs, email, totalBytes, dur, 0, resetDays, "MBot Custom #"+ord.OrderCode)
+		return e
+	})
 	if err != nil {
 		_ = s.Store.UpdateOrderDelivery(oid, "failed", email, "", "", "", err.Error(), 0)
 		s.logTopic(botID, "errors", fmt.Sprintf(
@@ -516,8 +525,12 @@ func (s *Service) RenewOrder(orderID int64) (*db.Order, error) {
 		return nil, fmt.Errorf("سرور 3X-UI یافت نشد")
 	}
 	inbIDs := ParseInboundIDs(prod.InboundIDs, srv.InboundsJSON)
-	cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
-	newExp, err := cli.RenewClient(inbIDs, ord.ClientUUID, ord.ClientEmail, ord.SubID, prod.TrafficGB, prod.DurationDays, 0, "MBot Renew #"+ord.OrderCode)
+	var newExp int64
+	err = s.xuiCall(ord.BotID, srv, func(cli *xui.Client) error {
+		var e error
+		newExp, e = cli.RenewClient(inbIDs, ord.ClientUUID, ord.ClientEmail, ord.SubID, prod.TrafficGB, prod.DurationDays, 0, "MBot Renew #"+ord.OrderCode)
+		return e
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -545,11 +558,15 @@ func (s *Service) AddOrderVolume(orderID int64, addGB int) (*db.Order, error) {
 			inbIDs = ParseInboundIDs(prod.InboundIDs, srv.InboundsJSON)
 		}
 	}
-	cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
 	var curTotal int64
 	var curExpMs int64 = ord.ExpiresAt * 1000
-	tr, terr := cli.GetClientTraffic(ord.ClientEmail)
-	if terr != nil {
+	var tr *xui.ClientTraffic
+	terr := s.xuiCall(ord.BotID, srv, func(cli *xui.Client) error {
+		var e error
+		tr, e = cli.GetClientTraffic(ord.ClientEmail)
+		return e
+	})
+	if terr != nil || tr == nil {
 		return nil, fmt.Errorf("خطا در خواندن حجم فعلی از 3X-UI (عملیات متوقف شد تا حجم قبلی پاک نشود): %w", terr)
 	}
 	curTotal = tr.Total
@@ -561,7 +578,9 @@ func (s *Service) AddOrderVolume(orderID int64, addGB int) (*db.Order, error) {
 	}
 	newTotal := curTotal + int64(addGB)*1024*1024*1024
 	st := s.Store.GetBotSettings(ord.BotID)
-	if err := cli.ModifyClientParams(inbIDs, ord.ClientUUID, ord.ClientEmail, ord.SubID, newTotal, curExpMs, 0, xui.ResetDaysFromPolicy(st.TrafficResetPolicy), false, "MBot +"+strconv.Itoa(addGB)+"GB"); err != nil {
+	if err := s.xuiCall(ord.BotID, srv, func(cli *xui.Client) error {
+		return cli.ModifyClientParams(inbIDs, ord.ClientUUID, ord.ClientEmail, ord.SubID, newTotal, curExpMs, 0, xui.ResetDaysFromPolicy(st.TrafficResetPolicy), false, "MBot +"+strconv.Itoa(addGB)+"GB")
+	}); err != nil {
 		return nil, err
 	}
 	_ = s.Store.SetOrderTrafficNotified(ord.ID, 0)
@@ -588,18 +607,23 @@ func (s *Service) AddOrderDays(orderID int64, addDays int) (*db.Order, error) {
 			inbIDs = ParseInboundIDs(prod.InboundIDs, srv.InboundsJSON)
 		}
 	}
-	cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
 	baseTime := time.Now()
 	if ord.ExpiresAt > baseTime.Unix() {
 		baseTime = time.Unix(ord.ExpiresAt, 0)
 	}
 	newExp := baseTime.Add(time.Duration(addDays) * 24 * time.Hour).Unix()
 	var curTotal int64 = -1
-	if tr, terr := cli.GetClientTraffic(ord.ClientEmail); terr == nil {
-		curTotal = tr.Total
-	}
+	_ = s.xuiCall(ord.BotID, srv, func(cli *xui.Client) error {
+		tr, terr := cli.GetClientTraffic(ord.ClientEmail)
+		if terr == nil && tr != nil {
+			curTotal = tr.Total
+		}
+		return terr
+	})
 	st := s.Store.GetBotSettings(ord.BotID)
-	if err := cli.ModifyClientParams(inbIDs, ord.ClientUUID, ord.ClientEmail, ord.SubID, curTotal, newExp*1000, 0, xui.ResetDaysFromPolicy(st.TrafficResetPolicy), false, "MBot +"+strconv.Itoa(addDays)+"d"); err != nil {
+	if err := s.xuiCall(ord.BotID, srv, func(cli *xui.Client) error {
+		return cli.ModifyClientParams(inbIDs, ord.ClientUUID, ord.ClientEmail, ord.SubID, curTotal, newExp*1000, 0, xui.ResetDaysFromPolicy(st.TrafficResetPolicy), false, "MBot +"+strconv.Itoa(addDays)+"d")
+	}); err != nil {
 		return nil, err
 	}
 	_ = s.Store.UpdateOrderExpiry(ord.ID, newExp)
@@ -626,17 +650,25 @@ func (s *Service) RevokeOrderSub(orderID int64) (*db.Order, error) {
 			inbIDs = ParseInboundIDs(prod.InboundIDs, srv.InboundsJSON)
 		}
 	}
-	cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
 	var curTotal int64 = -1
 	var curExpMs int64 = ord.ExpiresAt * 1000
-	if tr, terr := cli.GetClientTraffic(ord.ClientEmail); terr == nil {
-		curTotal = tr.Total
-		if tr.ExpiryTime > 0 {
-			curExpMs = tr.ExpiryTime
+	_ = s.xuiCall(ord.BotID, srv, func(cli *xui.Client) error {
+		tr, terr := cli.GetClientTraffic(ord.ClientEmail)
+		if terr == nil && tr != nil {
+			curTotal = tr.Total
+			if tr.ExpiryTime > 0 {
+				curExpMs = tr.ExpiryTime
+			}
 		}
-	}
+		return terr
+	})
 	// Rotate BOTH UUID and SubID so previously issued configs stop working.
-	newUUID, newSubID, err := cli.RotateClientCredentials(inbIDs, ord.ClientUUID, ord.ClientEmail, curTotal, curExpMs, 0, -1, true, "MBot RevokeSub")
+	var newUUID, newSubID string
+	err = s.xuiCall(ord.BotID, srv, func(cli *xui.Client) error {
+		var e error
+		newUUID, newSubID, e = cli.RotateClientCredentials(inbIDs, ord.ClientUUID, ord.ClientEmail, curTotal, curExpMs, 0, -1, true, "MBot RevokeSub")
+		return e
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -668,8 +700,9 @@ func (s *Service) ResetOrderTraffic(orderID int64) (*db.Order, error) {
 			inbIDs = ParseInboundIDs(prod.InboundIDs, srv.InboundsJSON)
 		}
 	}
-	cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
-	if err := cli.ModifyClientParams(inbIDs, ord.ClientUUID, ord.ClientEmail, "", -1, -1, 0, -1, true, "MBot ResetTraffic"); err != nil {
+	if err := s.xuiCall(ord.BotID, srv, func(cli *xui.Client) error {
+		return cli.ModifyClientParams(inbIDs, ord.ClientUUID, ord.ClientEmail, "", -1, -1, 0, -1, true, "MBot ResetTraffic")
+	}); err != nil {
 		return nil, err
 	}
 	s.logTopic(ord.BotID, "services", fmt.Sprintf(
@@ -739,7 +772,6 @@ func (s *Service) fulfillOrderOpts(orderID int64, sendNotify bool, customName st
 			_ = s.Store.UpdateOrderDelivery(ord.ID, "failed", "", "", "", "", "no inbounds configured", 0)
 			return nil, fmt.Errorf("no inbounds configured on %s", srv.Name)
 		}
-		cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
 		email := ord.ClientEmail
 		if email == "" {
 			email = s.GenerateClientEmail(ord.BotID, ord.UserID, ord.ID, customName)
@@ -755,7 +787,12 @@ func (s *Service) fulfillOrderOpts(orderID int64, sendNotify bool, customName st
 		}
 		ipLim := 0
 		resetDays := xui.ResetDaysFromPolicy(st.TrafficResetPolicy)
-		created, err := cli.AddClientToInboundsFull(inbIDs, email, totalBytes, dur, ipLim, resetDays, note)
+		var created *xui.CreatedClient
+		err = s.xuiCall(ord.BotID, srv, func(cli *xui.Client) error {
+			var e error
+			created, e = cli.AddClientToInboundsFull(inbIDs, email, totalBytes, dur, ipLim, resetDays, note)
+			return e
+		})
 		if err != nil {
 			_ = s.Store.UpdateOrderDelivery(ord.ID, "failed", email, "", "", "", err.Error(), 0)
 			s.logTopic(ord.BotID, "errors", fmt.Sprintf(
@@ -979,8 +1016,9 @@ func (s *Service) DeleteOrderService(botID, orderID int64) error {
 					inbIDs = ParseInboundIDs(prod.InboundIDs, srv.InboundsJSON)
 				}
 			}
-			cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
-			if derr := cli.DeleteClient(inbIDs, ord.ClientUUID, ord.ClientEmail); derr != nil {
+			if derr := s.xuiCall(ord.BotID, srv, func(cli *xui.Client) error {
+				return cli.DeleteClient(inbIDs, ord.ClientUUID, ord.ClientEmail)
+			}); derr != nil {
 				low := strings.ToLower(derr.Error())
 				if !strings.Contains(low, "not found") && !strings.Contains(low, "404") {
 					return fmt.Errorf("حذف از 3X-UI ناموفق بود: %w", derr)
@@ -1081,4 +1119,27 @@ func (s *Service) DeleteUserAndServices(botID, userID int64, removeXUI bool) err
 		}
 	}
 	return s.Store.DeleteUser(botID, userID)
+}
+
+func (s *Service) xuiProxy(botID int64) string {
+	st := s.Store.GetBotSettings(botID)
+	if strings.TrimSpace(st.SocksProxy) != "" && netutil.IsProxyReachable(st.SocksProxy) {
+		return strings.TrimSpace(st.SocksProxy)
+	}
+	return ""
+}
+
+func (s *Service) xuiCall(botID int64, srv *db.Server3XUI, fn func(cli *xui.Client) error) error {
+	cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
+	err := fn(cli)
+	if err == nil {
+		return nil
+	}
+	if px := s.xuiProxy(botID); px != "" {
+		cliPx := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, px)
+		if err2 := fn(cliPx); err2 == nil {
+			return nil
+		}
+	}
+	return err
 }

@@ -6,6 +6,7 @@ import (
 	"crypto/tls"
 	"fmt"
 	"math/big"
+	"net"
 	"net/http"
 	"net/smtp"
 	"strings"
@@ -62,7 +63,10 @@ func sendSMTPEmail(host string, port int, user, pass, from, to, subject, body st
 		auth = smtp.PlainAuth("", strings.TrimSpace(user), pass, strings.TrimSpace(host))
 	}
 	if port == 465 {
-		conn, err := tls.Dial("tcp", addr, &tls.Config{ServerName: strings.TrimSpace(host)})
+		conn, err := tls.DialWithDialer(&net.Dialer{Timeout: 12 * time.Second}, "tcp", addr, &tls.Config{ServerName: strings.TrimSpace(host)})
+		if err == nil {
+			_ = conn.SetDeadline(time.Now().Add(25 * time.Second))
+		}
 		if err != nil {
 			return err
 		}

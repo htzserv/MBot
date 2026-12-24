@@ -27,9 +27,19 @@ type tgMiniAppUser struct {
 // strictly following https://core.telegram.org/bots/webapps#validating-data-received-via-the-mini-app
 func verifyTelegramInitData(rawInitData, botToken string) (*tgMiniAppUser, bool) {
 	rawInitData = strings.TrimSpace(rawInitData)
+	rawInitData = strings.TrimPrefix(rawInitData, "#")
+	rawInitData = strings.TrimPrefix(rawInitData, "?")
 	botToken = strings.TrimSpace(botToken)
 	if rawInitData == "" || botToken == "" {
 		return nil, false
+	}
+	// If caller passed the full Telegram fragment containing tgWebAppData=..., unwrap it cleanly.
+	if strings.Contains(rawInitData, "tgWebAppData=") {
+		if outer, oerr := url.ParseQuery(rawInitData); oerr == nil {
+			if inner := strings.TrimSpace(outer.Get("tgWebAppData")); inner != "" {
+				rawInitData = inner
+			}
+		}
 	}
 	vals, err := url.ParseQuery(rawInitData)
 	if err != nil {

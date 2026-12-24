@@ -51,3 +51,34 @@ func TestLiteModeDefaultsAndCustomFeatures(t *testing.T) {
 		}
 	}
 }
+
+func TestLiteModeRespectsDisabledMenuButton(t *testing.T) {
+	b := &Bot{botID: 1}
+	u := &db.User{ID: 1001, BotID: 1, Lang: "fa"}
+	st := db.Settings{
+		LiteMode:     true,
+		LiteFeatures: []string{"shop", "lookup"},
+		MenuButtons: []db.MenuButton{
+			{ID: "btn_shop", Label: "خرید سرویس", Action: "shop", Enabled: false},
+		},
+	}
+	_, inlineKB, _ := b.buildMainMenu(u, st, false, false)
+	for _, row := range inlineKB {
+		for _, cell := range row {
+			if cell["callback_data"] == "mb:shop" || cell["callback_data"] == "mb:op:0" {
+				t.Fatalf("explicitly disabled shop button was unexpectedly re-injected: %+v", cell)
+			}
+		}
+	}
+	foundLookup := false
+	for _, row := range inlineKB {
+		for _, cell := range row {
+			if cell["callback_data"] == "mb:lookup" {
+				foundLookup = true
+			}
+		}
+	}
+	if !foundLookup {
+		t.Fatalf("expected enabled lookup button to appear in Lite Mode menu, got %+v", inlineKB)
+	}
+}
