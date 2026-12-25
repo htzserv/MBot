@@ -548,7 +548,7 @@ func (b *Bot) completeServiceBind(token string, u *db.User, msgID int64, bindTok
 		}
 		boundOrderID = oid
 	}
-	_, _ = b.store.ClaimServiceBindToken(b.botID, bt.Token, u.ID, boundOrderID)
+	_ = b.store.SetServiceBindTokenOrder(b.botID, bt.Token, u.ID, boundOrderID)
 
 	if !u.LangChosen {
 		lang := st.Language

@@ -288,7 +288,7 @@ func (c *MLV2Client) loadVerifiedCache(edPubHex string) *LeasePayload {
 		return nil
 	}
 	var env SignedEnvelope
-	if json.Unmarshal(b, &env) != nil || env.PayloadB64 == "" || env.SigB64 == "" {
+	if json.Unmarshal(b, &env) != nil || env.PayloadB64 == "" || env.Signature == "" {
 		return nil
 	}
 	lp, verr := VerifyEnvelope(&env, edPubHex)

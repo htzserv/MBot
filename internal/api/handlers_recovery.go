@@ -64,8 +64,10 @@ func sendSMTPEmail(host string, port int, user, pass, from, to, subject, body st
 	}
 	addr := fmt.Sprintf("%s:%d", strings.TrimSpace(host), port)
 	sanitizeHdr := func(v string) string { return strings.NewReplacer("\r", "", "\n", "").Replace(strings.TrimSpace(v)) }
+	from = sanitizeHdr(from)
+	to = sanitizeHdr(to)
 	msg := []byte(fmt.Sprintf("From: %s\r\nTo: %s\r\nSubject: %s\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n%s\r\n",
-		sanitizeHdr(from), sanitizeHdr(to), sanitizeHdr(subject), body))
+		from, to, sanitizeHdr(subject), body))
 	var auth smtp.Auth
 	if strings.TrimSpace(user) != "" {
 		auth = smtp.PlainAuth("", strings.TrimSpace(user), pass, strings.TrimSpace(host))
@@ -84,9 +86,7 @@ func sendSMTPEmail(host string, port int, user, pass, from, to, subject, body st
 			return err
 		}
 		defer c.Quit()
-		from = sanitizeHdr(from)
-	to = sanitizeHdr(to)
-	if auth != nil {
+		if auth != nil {
 			if err := c.Auth(auth); err != nil {
 				return err
 			}

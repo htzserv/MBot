@@ -139,6 +139,14 @@ func (s *Store) ClaimServiceBindToken(botID int64, token string, claimedByTGID, 
 	return aff > 0, err
 }
 
+func (s *Store) SetServiceBindTokenOrder(botID int64, token string, claimedByTGID, claimedOrderID int64) error {
+	_, err := s.db.Exec(`UPDATE service_bind_tokens
+		SET claimed_order_id=?
+		WHERE bot_id=? AND token=? AND claimed_by_tg_id=?`,
+		claimedOrderID, normBotID(botID), strings.TrimSpace(token), claimedByTGID)
+	return err
+}
+
 func (s *Store) ReassignOrderOwner(botID, orderID, newUserID int64) error {
 	_, err := s.db.Exec(`UPDATE orders
 		SET user_id=?, status=CASE WHEN status='' THEN 'active' ELSE status END
