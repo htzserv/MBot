@@ -312,25 +312,36 @@ func (s *Store) ActivateAdminOperator(botID int64, tokenOrEmail string, tgID int
 	}
 	upCode := strings.ToUpper(raw)
 
+	s.mu.Lock()
 	var id, existingTG int64
 	var en int
 	err := s.db.QueryRow(`SELECT id, telegram_id, enabled FROM admin_bot_users
 		WHERE bot_id=? AND activation_code<>'' AND UPPER(activation_code)=? LIMIT 1`,
 		botID, upCode).Scan(&id, &existingTG, &en)
 	if err != nil {
+		s.mu.Unlock()
 		return nil, errors.New("کد فعال‌سازی در لیست ادمین‌های این ربات یافت نشد (برای امنیت، فعال‌سازی فقط با کد یکتا مجاز است)")
 	}
 	if en != 1 {
+		s.mu.Unlock()
 		return nil, errors.New("این حساب ادمین توسط مدیریت غیرفعال شده است")
 	}
 	if existingTG > 0 && existingTG != tgID {
+		s.mu.Unlock()
 		return nil, errors.New("این کد/ایمیل قبلاً به یک حساب تلگرام دیگر متصل شده است")
 	}
 	if existingTG == 0 {
-		if _, err := s.db.Exec("UPDATE admin_bot_users SET telegram_id=? WHERE id=?", tgID, id); err != nil {
-			return nil, err
+		res, uerr := s.db.Exec("UPDATE admin_bot_users SET telegram_id=? WHERE id=? AND bot_id=? AND enabled=1 AND telegram_id=0", tgID, id, botID)
+		if uerr != nil {
+			s.mu.Unlock()
+			return nil, uerr
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			s.mu.Unlock()
+			return nil, errors.New("این کد/ایمیل قبلاً به یک حساب تلگرام دیگر متصل شده است")
 		}
 	}
+	s.mu.Unlock()
 	op, ok := s.GetAdminBotOperatorByTG(botID, tgID)
 	if !ok {
 		return nil, errors.New("خطا در بارگذاری دسترسی ادمین")
@@ -533,7 +544,7 @@ func (s *Store) SearchOrdersAdmin(botID int64, query string, limit int) ([]Order
 	}
 	pat := "%" + q + "%"
 	rows, err := s.db.Query(`SELECT o.id, o.bot_id, o.order_code, o.user_id, COALESCE(u.username,''), o.product_id, o.product_name, o.product_kind, o.server_id,
-		o.amount_irr, o.amount_usd, o.status, o.client_email, o.client_uuid, o.sub_id, o.sub_url, o.delivered_data, o.expires_at, o.created_at
+		o.amount_irr, o.amount_usd, o.status, o.client_email, o.client_uuid, o.sub_id, o.sub_url, o.delivered_data, o.expires_at, COALESCE(o.created_by_admin_id,0), o.created_at
 		FROM orders o LEFT JOIN users u ON u.bot_id = o.bot_id AND u.id = o.user_id
 		WHERE o.bot_id = ? AND (
 			LOWER(o.order_code) LIKE ? OR
@@ -554,7 +565,7 @@ func (s *Store) SearchOrdersAdmin(botID int64, query string, limit int) ([]Order
 	for rows.Next() {
 		var o Order
 		if rows.Scan(&o.ID, &o.BotID, &o.OrderCode, &o.UserID, &o.Username, &o.ProductID, &o.ProductName, &o.ProductKind, &o.ServerID,
-			&o.AmountIRR, &o.AmountUSD, &o.Status, &o.ClientEmail, &o.ClientUUID, &o.SubID, &o.SubURL, &o.DeliveredData, &o.ExpiresAt, &o.CreatedAt) == nil {
+			&o.AmountIRR, &o.AmountUSD, &o.Status, &o.ClientEmail, &o.ClientUUID, &o.SubID, &o.SubURL, &o.DeliveredData, &o.ExpiresAt, &o.CreatedByAdminID, &o.CreatedAt) == nil {
 			out = append(out, o)
 		}
 	}

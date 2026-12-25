@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"math"
 	"math/big"
 	"os"
 	"path/filepath"
@@ -58,9 +59,17 @@ func (s *Store) ReadConsistentDBBytes() ([]byte, error) {
 }
 
 func (s *Store) UpdatePaymentReceiptMedia(id int64, note, fileID, receiptType, status string) error {
-	_, err := s.db.Exec("UPDATE payments SET receipt_note=?, receipt_file_id=?, receipt_type=?, status=?, updated_at=? WHERE id=?",
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	res, err := s.db.Exec("UPDATE payments SET receipt_note=?, receipt_file_id=?, receipt_type=?, status=?, updated_at=? WHERE id=? AND status IN ('pending','waiting')",
 		note, strings.TrimSpace(fileID), strings.TrimSpace(receiptType), status, time.Now().Unix(), id)
-	return err
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return errors.New("payment is no longer awaiting receipt")
+	}
+	return nil
 }
 
 func (s *Store) UpdatePaymentAdminMsgRefs(id int64, refsJSON string) error {
@@ -339,6 +348,9 @@ func (s *Store) ClaimWalletTopupPaid(payID int64, adminNote string) (bool, int64
 		var curBal int64
 		if err := tx.QueryRow("SELECT balance_irr FROM users WHERE bot_id=? AND id=?", normBotID(botID), userID).Scan(&curBal); err != nil {
 			return false, 0, err
+		}
+		if amountIRR > 0 && curBal > math.MaxInt64-amountIRR {
+			return false, 0, errors.New("balance overflow")
 		}
 		nextBal = curBal + amountIRR
 		if nextBal < 0 {

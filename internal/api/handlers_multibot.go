@@ -115,7 +115,7 @@ func (s *Server) handleUpdateBot(w http.ResponseWriter, r *http.Request) {
 		OwnerAdminID int64    `json:"owner_admin_id"`
 		WebAdminIDs  []int64  `json:"web_admin_ids"`
 		SyncWebAdms  bool     `json:"sync_web_admins"`
-		Enabled      bool     `json:"enabled"`
+		Enabled      *bool    `json:"enabled"`
 		LiteMode     *bool    `json:"lite_mode"`
 		LiteFeatures []string `json:"lite_features"`
 	}
@@ -132,7 +132,13 @@ func (s *Server) handleUpdateBot(w http.ResponseWriter, r *http.Request) {
 		webIDs = []int64{req.OwnerAdminID}
 		hasWeb = true
 	}
-	if err := s.store.UpdateBotMeta(id, req.Name, req.BrandName, req.BotToken, tgIDs, webIDs, hasWeb, req.Enabled); err != nil {
+	en := true
+	if req.Enabled != nil {
+		en = *req.Enabled
+	} else if cur, cerr := s.store.GetBot(id, false); cerr == nil && cur != nil {
+		en = cur.Enabled
+	}
+	if err := s.store.UpdateBotMeta(id, req.Name, req.BrandName, req.BotToken, tgIDs, webIDs, hasWeb, en); err != nil {
 		fail(w, 400, err.Error())
 		return
 	}
@@ -173,6 +179,12 @@ func (s *Server) handleCreatePreset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p.BotID = s.resolveBotID(r)
+	if p.ServerID > 0 {
+		if sv, err := s.store.GetServer(p.ServerID, false); err != nil || sv.BotID != p.BotID {
+			fail(w, 400, "invalid server_id for this bot")
+			return
+		}
+	}
 	id, err := s.store.CreatePreset(&p)
 	if err != nil {
 		fail(w, 400, err.Error())
@@ -220,6 +232,12 @@ func (s *Server) handleCreateUserGroup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	g.BotID = s.resolveBotID(r)
+	if g.DefaultPresetID > 0 {
+		if _, err := s.store.GetPreset(g.BotID, g.DefaultPresetID); err != nil {
+			fail(w, 400, "invalid default_preset_id for this bot")
+			return
+		}
+	}
 	id, err := s.store.CreateUserGroup(&g)
 	if err != nil {
 		fail(w, 400, err.Error())

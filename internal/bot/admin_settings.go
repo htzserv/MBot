@@ -430,7 +430,7 @@ func (b *Bot) execAdminBtnAction(token string, uid, msgID int64, scope string, i
 	case "action":
 		acts := []string{"ab_miniapp", "ab_search", "ab_create", "ab_clone", "ab_list", "ab_tutorials", "ab_credit", "ab_payments", "ab_mystats", "ab_stats", "ab_settings", "ab_backup", "ab_lang", "custom_text", "custom_url"}
 		if scope == "client" {
-			acts = []string{"shop", "orders", "wallet", "profile", "topup_card", "custom_plan", "trial", "quick_app", "help", "invite", "referral", "wheel", "status", "agent", "gift_redeem", "coupons", "welcome", "rules", "support", "lang", "custom_text", "custom_url"}
+			acts = []string{"shop", "lookup", "orders", "wallet", "profile", "topup_card", "custom_plan", "trial", "quick_app", "help", "invite", "referral", "wheel", "status", "agent", "gift_redeem", "coupons", "welcome", "rules", "support", "lang", "custom_text", "custom_url"}
 		}
 		btns[idx].Action = cycleStr(btns[idx].Action, acts)
 		st = b.saveBtnsByScope(scope, btns, st)
@@ -615,12 +615,15 @@ func (b *Bot) handleAdminSettingsWizardInput(token string, u *db.User, w *adminW
 		if w.SetIdx >= 0 && w.SetIdx < len(btns) {
 			if val == "-" {
 				btns[w.SetIdx].Icon = ""
+				btns[w.SetIdx].CustomEmojiID = ""
 				btns[w.SetIdx].ShowIcon = false
 			} else {
 				btns[w.SetIdx].Icon = val
 				btns[w.SetIdx].ShowIcon = val != ""
 				if len(customEmoIDs) > 0 {
 					btns[w.SetIdx].CustomEmojiID = customEmoIDs[0]
+				} else {
+					btns[w.SetIdx].CustomEmojiID = ""
 				}
 			}
 			st = b.saveBtnsByScope(w.SetScope, btns, st)
@@ -689,42 +692,55 @@ func (b *Bot) handleAdminSettingsWizardInput(token string, u *db.User, w *adminW
 		_ = b.saveBotSettingsAndRefresh(st)
 		b.showAdminAppearMenu(token, uid, w.MenuMsgID, st)
 	case "welcome":
-		st.WelcomeText = val
-		_ = b.saveBotSettingsAndRefresh(st)
+		if val != "" {
+			st.WelcomeText = val
+			_ = b.saveBotSettingsAndRefresh(st)
+		}
 		b.showAdminBehavMenu(token, uid, w.MenuMsgID, st)
 	case "profile_text":
 		if val == "-" {
 			st.ProfileText = ""
-		} else {
+			_ = b.saveBotSettingsAndRefresh(st)
+		} else if val != "" {
 			st.ProfileText = val
+			_ = b.saveBotSettingsAndRefresh(st)
 		}
-		_ = b.saveBotSettingsAndRefresh(st)
 		b.showAdminBehavMenu(token, uid, w.MenuMsgID, st)
 	case "ab_welcome":
-		st.AdminBotWelcome = val
-		_ = b.saveBotSettingsAndRefresh(st)
+		if val != "" {
+			st.AdminBotWelcome = val
+			_ = b.saveBotSettingsAndRefresh(st)
+		}
 		b.showAdminBehavMenu(token, uid, w.MenuMsgID, st)
 	case "fj_chan":
 		if val == "-" {
-			val = ""
+			st.ForceJoinChannel = ""
+			_ = b.saveBotSettingsAndRefresh(st)
+		} else if val != "" {
+			st.ForceJoinChannel = val
+			_ = b.saveBotSettingsAndRefresh(st)
 		}
-		st.ForceJoinChannel = val
-		_ = b.saveBotSettingsAndRefresh(st)
 		b.showAdminBehavMenu(token, uid, w.MenuMsgID, st)
 	case "miniapp_url":
 		if val == "-" {
-			val = ""
+			st.MiniAppURL = ""
+			_ = b.saveBotSettingsAndRefresh(st)
+		} else if strings.HasPrefix(strings.ToLower(val), "https://") {
+			st.MiniAppURL = val
+			_ = b.saveBotSettingsAndRefresh(st)
 		}
-		st.MiniAppURL = val
-		_ = b.saveBotSettingsAndRefresh(st)
 		b.showAdminBehavMenu(token, uid, w.MenuMsgID, st)
 	case "help":
-		st.HelpText = val
-		_ = b.saveBotSettingsAndRefresh(st)
+		if val != "" {
+			st.HelpText = val
+			_ = b.saveBotSettingsAndRefresh(st)
+		}
 		b.showAdminBehavMenu(token, uid, w.MenuMsgID, st)
 	case "rules_txt":
-		st.RulesText = val
-		_ = b.saveBotSettingsAndRefresh(st)
+		if val != "" {
+			st.RulesText = val
+			_ = b.saveBotSettingsAndRefresh(st)
+		}
 		b.showAdminBehavMenu(token, uid, w.MenuMsgID, st)
 	case "ab_pfx":
 		if val != "" {
@@ -767,13 +783,13 @@ func (b *Bot) handleAdminSettingsWizardInput(token string, u *db.User, w *adminW
 		}
 		b.showAdminCfgMenu(token, uid, w.MenuMsgID, "client", st)
 	case "p_gb":
-		if n, err := strconv.ParseInt(normalizeDigits(val), 10, 64); err == nil && n >= 0 {
+		if n, err := strconv.ParseInt(normalizeDigits(val), 10, 64); err == nil && n > 0 {
 			st.PricePerGBIRR = n
 			_ = b.saveBotSettingsAndRefresh(st)
 		}
 		b.showAdminPriceMenu(token, uid, w.MenuMsgID, st)
 	case "p_day":
-		if n, err := strconv.ParseInt(normalizeDigits(val), 10, 64); err == nil && n >= 0 {
+		if n, err := strconv.ParseInt(normalizeDigits(val), 10, 64); err == nil && n > 0 {
 			st.PricePerDayIRR = n
 			_ = b.saveBotSettingsAndRefresh(st)
 		}

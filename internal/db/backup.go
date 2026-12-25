@@ -53,10 +53,22 @@ func (s *Store) ExportBotBackupJSON(botID int64) ([]byte, error) {
 	if pkg.Products, err = s.ListProducts(botID, 0, false); err != nil {
 		return nil, fmt.Errorf("export products: %w", err)
 	}
-	for _, p := range pkg.Products {
-		if items, ierr := s.ListStockItems(p.ID); ierr == nil {
-			pkg.StockItems = append(pkg.StockItems, items...)
+	pkg.StockItems = nil
+	if sRows, serr := s.db.Query(`SELECT si.id, si.product_id, si.payload_enc, si.note, si.sold, si.order_id, si.sold_to_user, si.created_at, si.sold_at
+		FROM stock_items si INNER JOIN products p ON p.id = si.product_id WHERE p.bot_id = ? ORDER BY si.id ASC`, botID); serr == nil {
+		for sRows.Next() {
+			var it StockItem
+			var pEnc string
+			var soldInt int
+			if sRows.Scan(&it.ID, &it.ProductID, &pEnc, &it.Note, &soldInt, &it.OrderID, &it.SoldToUser, &it.CreatedAt, &it.SoldAt) == nil {
+				it.Payload = s.Decrypt(pEnc)
+				it.Sold = soldInt == 1
+				pkg.StockItems = append(pkg.StockItems, it)
+			}
 		}
+		sRows.Close()
+	} else {
+		return nil, fmt.Errorf("export stock items: %w", serr)
 	}
 	if pkg.Users, _, err = s.ListUsers(botID, "", 100000, 0); err != nil {
 		return nil, fmt.Errorf("export users: %w", err)
@@ -64,14 +76,45 @@ func (s *Store) ExportBotBackupJSON(botID int64) ([]byte, error) {
 	if pkg.Orders, err = s.ListOrders(botID, 0, 100000); err != nil {
 		return nil, fmt.Errorf("export orders: %w", err)
 	}
-	if pkg.Payments, err = s.ListPayments(botID, "", 100000); err != nil {
-		return nil, fmt.Errorf("export payments: %w", err)
+	pkg.Payments = nil
+	if pRows, perr := s.db.Query(`SELECT p.id, p.bot_id, p.ref_code, p.user_id, COALESCE(u.username,''), p.order_id, p.method, p.amount_irr, p.amount_usd, p.status, p.external_id, p.pay_url, p.receipt_note, COALESCE(p.receipt_file_id,''), COALESCE(p.receipt_type,''), COALESCE(p.admin_msg_refs,''), p.admin_note, p.created_at, p.updated_at
+		FROM payments p LEFT JOIN users u ON u.bot_id = p.bot_id AND u.id = p.user_id WHERE p.bot_id = ? ORDER BY p.id DESC`, botID); perr == nil {
+		for pRows.Next() {
+			var p Payment
+			if pRows.Scan(&p.ID, &p.BotID, &p.RefCode, &p.UserID, &p.Username, &p.OrderID, &p.Method, &p.AmountIRR, &p.AmountUSD, &p.Status, &p.ExternalID, &p.PayURL, &p.ReceiptNote, &p.ReceiptFileID, &p.ReceiptType, &p.AdminMsgRefs, &p.AdminNote, &p.CreatedAt, &p.UpdatedAt) == nil {
+				pkg.Payments = append(pkg.Payments, p)
+			}
+		}
+		pRows.Close()
+	} else {
+		return nil, fmt.Errorf("export payments: %w", perr)
 	}
 	pkg.Coupons, _ = s.ListCoupons(botID)
-	pkg.Tickets, _ = s.ListTickets(botID, "", 1000)
+	pkg.Tickets = nil
+	if tRows, terr := s.db.Query(`SELECT t.id, t.bot_id, t.user_id, COALESCE(u.username,''), COALESCE(u.full_name,''), t.subject, t.message, t.admin_reply, t.status, COALESCE(t.group_chat_id,0), COALESCE(t.group_msg_id,0), t.created_at, t.updated_at
+		FROM tickets t LEFT JOIN users u ON u.bot_id = t.bot_id AND u.id = t.user_id WHERE t.bot_id = ? ORDER BY t.id DESC`, botID); terr == nil {
+		for tRows.Next() {
+			var t Ticket
+			if tRows.Scan(&t.ID, &t.BotID, &t.UserID, &t.Username, &t.FullName, &t.Subject, &t.Message, &t.AdminReply, &t.Status, &t.GroupChatID, &t.GroupMsgID, &t.CreatedAt, &t.UpdatedAt) == nil {
+				pkg.Tickets = append(pkg.Tickets, t)
+			}
+		}
+		tRows.Close()
+	}
 	pkg.TGAdmins, _ = s.ListTGAdmins(botID)
 	pkg.AdminOps, _ = s.ListAdminBotOperators(botID)
-	pkg.GiftCards, _ = s.ListGiftCards(botID)
+	pkg.GiftCards = nil
+	if gRows, gerr := s.db.Query(`SELECT id, bot_id, code, amount_irr, note, used, used_by, used_at, created_at FROM gift_cards WHERE bot_id = ? ORDER BY id DESC`, botID); gerr == nil {
+		for gRows.Next() {
+			var g GiftCard
+			var uInt int
+			if gRows.Scan(&g.ID, &g.BotID, &g.Code, &g.AmountIRR, &g.Note, &uInt, &g.UsedBy, &g.UsedAt, &g.CreatedAt) == nil {
+				g.Used = uInt == 1
+				pkg.GiftCards = append(pkg.GiftCards, g)
+			}
+		}
+		gRows.Close()
+	}
 	pkg.Tutorials, _ = s.ListTutorials(botID, "", false)
 
 	return json.MarshalIndent(pkg, "", "  ")
@@ -293,28 +336,33 @@ func (s *Store) RestoreBotBackupJSON(botID int64, raw []byte) (map[string]int, e
 		if code == "" {
 			code = genAdminActCode()
 		}
-		_, err := tx.Exec(`INSERT OR IGNORE INTO admin_bot_users(
+		// Never import raw web_admin_id from JSON backup to prevent cross-tenant web admin takeover.
+		res, err := tx.Exec(`INSERT OR IGNORE INTO admin_bot_users(
 			bot_id, name, panel_name, panel_url, assigned_server_id, telegram_id, email, web_admin_id, activation_code, auto_open,
 			billing_mode, balance_irr, price_per_gb_irr, price_per_day_irr, base_create_fee_irr,
 			super_admin, can_create_users, can_manage_clients,
 			can_add_volume, can_add_days, can_reset_traffic, can_rotate_creds, can_delete_clients,
 			can_payments, can_orders, can_users, can_broadcast, enabled, lite_mode, created_at)
 			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			botID, op.Name, op.PanelName, op.PanelURL, srvMap[op.AssignedServerID], op.TelegramID, op.Email, op.WebAdminID, code, b2i(op.AutoOpen),
+			botID, op.Name, op.PanelName, op.PanelURL, srvMap[op.AssignedServerID], op.TelegramID, op.Email, 0, code, b2i(op.AutoOpen),
 			normBillingMode(op.BillingMode), op.BalanceIRR, op.PricePerGBIRR, op.PricePerDayIRR, op.BaseCreateFeeIRR,
 			b2i(op.SuperAdmin), b2i(op.CanCreateUsers), b2i(op.CanManageClients),
 			b2i(op.CanAddVolume), b2i(op.CanAddDays), b2i(op.CanResetTraffic), b2i(op.CanRotateCreds), b2i(op.CanDeleteClients),
 			b2i(op.CanPayments), b2i(op.CanOrders), b2i(op.CanUsers), b2i(op.CanBroadcast), b2i(op.Enabled), b2i(op.LiteMode), op.CreatedAt)
 		if err == nil {
-			counts["admin_ops"]++
+			if n, _ := res.RowsAffected(); n > 0 {
+				counts["admin_ops"]++
+			}
 		}
 	}
 
 	for _, g := range pkg.GiftCards {
-		_, err := tx.Exec("INSERT OR IGNORE INTO gift_cards(bot_id, code, amount_irr, note, used, used_by, used_at, created_at) VALUES(?,?,?,?,?,?,?,?)",
+		res, err := tx.Exec("INSERT OR IGNORE INTO gift_cards(bot_id, code, amount_irr, note, used, used_by, used_at, created_at) VALUES(?,?,?,?,?,?,?,?)",
 			botID, g.Code, g.AmountIRR, g.Note, b2i(g.Used), g.UsedBy, g.UsedAt, g.CreatedAt)
 		if err == nil {
-			counts["gift_cards"]++
+			if n, _ := res.RowsAffected(); n > 0 {
+				counts["gift_cards"]++
+			}
 		}
 	}
 

@@ -135,7 +135,7 @@ func ParseVPNURI(uri string) *ParsedConfig {
 			}
 			port, _ := strconv.Atoi(pu.Port())
 			q := pu.Query()
-			remark, _ := url.QueryUnescape(pu.Fragment)
+			remark := pu.Fragment
 			uid := ""
 			if pu.User != nil {
 				uid = strings.TrimSpace(pu.User.Username())

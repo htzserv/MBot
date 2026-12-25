@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/htzserv/MBot/internal/db"
+	"github.com/htzserv/MBot/internal/netutil"
 	"github.com/htzserv/MBot/internal/xui"
 )
 
@@ -130,6 +131,11 @@ func (s *Server) handleGetAdminBotLiveTraffic(w http.ResponseWriter, r *http.Req
 		return
 	}
 	srvCache := map[int64]*xui.Client{}
+	stBot := s.store.GetBotSettings(opBotID)
+	px := ""
+	if netutil.IsProxyReachable(stBot.SocksProxy) {
+		px = stBot.SocksProxy
+	}
 	var totalUsedBytes, totalQuotaBytes int64
 	items := make([]map[string]any, 0, len(ords))
 
@@ -138,16 +144,33 @@ func (s *Server) handleGetAdminBotLiveTraffic(w http.ResponseWriter, r *http.Req
 			continue
 		}
 		cli, exists := srvCache[o.ServerID]
+		var srv *db.Server3XUI
 		if !exists {
-			if srv, serr := s.store.GetServer(o.ServerID, true); serr == nil {
-				cli = xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
+			if sv, serr := s.store.GetServer(o.ServerID, true); serr == nil && sv.BotID == opBotID {
+				srv = sv
+				cli = xui.NewClientWithMode(sv.PanelURL, sv.AuthMode, sv.Username, sv.Password, sv.APIToken, "")
 			}
 			srvCache[o.ServerID] = cli
 		}
 		if cli == nil {
 			continue
 		}
-		if tr, terr := cli.GetClientTraffic(o.ClientEmail); terr == nil && tr != nil {
+		tr, terr := cli.GetClientTraffic(o.ClientEmail)
+		if terr != nil && px != "" {
+			if srv == nil {
+				if sv, serr := s.store.GetServer(o.ServerID, true); serr == nil && sv.BotID == opBotID {
+					srv = sv
+				}
+			}
+			if srv != nil {
+				cliP := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, px)
+				if tr2, terr2 := cliP.GetClientTraffic(o.ClientEmail); terr2 == nil {
+					tr, terr = tr2, nil
+					srvCache[o.ServerID] = cliP
+				}
+			}
+		}
+		if terr == nil && tr != nil {
 			used := tr.Up + tr.Down
 			totalUsedBytes += used
 			totalQuotaBytes += tr.Total
@@ -279,6 +302,10 @@ func (s *Server) handleCreateAdminBotOp(w http.ResponseWriter, r *http.Request) 
 			}
 			targetBot = newBID
 		} else if req.TargetBotID > 0 {
+			if _, berr := s.store.GetBot(req.TargetBotID, false); berr != nil {
+				fail(w, 400, "ربات مقصد یافت نشد")
+				return
+			}
 			targetBot = req.TargetBotID
 		}
 	}
@@ -287,6 +314,21 @@ func (s *Server) handleCreateAdminBotOp(w http.ResponseWriter, r *http.Request) 
 	op.BotID = targetBot
 	op.Enabled = true
 
+	if op.AssignedServerID > 0 {
+		sv, serr := s.store.GetServer(op.AssignedServerID, false)
+		if serr != nil || sv.BotID != targetBot {
+			fail(w, 400, "سرور انتخاب‌شده متعلق به این ربات نیست")
+			return
+		}
+		if op.PanelName == "" {
+			op.PanelName = sv.Name
+		}
+		if op.PanelURL == "" {
+			op.PanelURL = sv.PanelURL
+		}
+	}
+
+	var createdWebID int64
 	if wu := strings.TrimSpace(req.WebUsername); wu != "" {
 		if len(req.WebPassword) < 6 {
 			fail(w, 400, "رمز عبور پنل وب ادمین باید حداقل ۶ کاراکتر باشد")
@@ -297,21 +339,15 @@ func (s *Server) handleCreateAdminBotOp(w http.ResponseWriter, r *http.Request) 
 			fail(w, 400, "خطا در ساخت یوزر پنل وب (ممکن است نام کاربری تکراری باشد): "+werr.Error())
 			return
 		}
+		createdWebID = webID
 		op.WebAdminID = webID
-	}
-	if op.AssignedServerID > 0 && (op.PanelName == "" || op.PanelURL == "") {
-		if sv, serr := s.store.GetServer(op.AssignedServerID, false); serr == nil {
-			if op.PanelName == "" {
-				op.PanelName = sv.Name
-			}
-			if op.PanelURL == "" {
-				op.PanelURL = sv.PanelURL
-			}
-		}
 	}
 
 	id, code, err := s.store.CreateAdminBotOperator(&op)
 	if err != nil {
+		if createdWebID > 0 {
+			_ = s.store.DeleteWebAdmin(createdWebID)
+		}
 		fail(w, 400, err.Error())
 		return
 	}
@@ -346,11 +382,14 @@ func (s *Server) handleUpdateAdminBotOp(w http.ResponseWriter, r *http.Request) 
 		fail(w, 404, "ادمین یافت نشد")
 		return
 	}
-	var req struct {
+	// Decode on top of existing operator so partial updates don't wipe omitted fields.
+	req := struct {
 		db.AdminBotOperator
 		TargetBotID int64  `json:"target_bot_id"`
 		WebUsername string `json:"web_username"`
 		WebPassword string `json:"web_password"`
+	}{
+		AdminBotOperator: *existing,
 	}
 	if !readJSON(w, r, &req) {
 		return
@@ -359,10 +398,40 @@ func (s *Server) handleUpdateAdminBotOp(w http.ResponseWriter, r *http.Request) 
 	op.ID = id
 	op.BotID = curBotID
 	op.WebAdminID = existing.WebAdminID
-	if r.Header.Get("X-MB-Role") == "superadmin" && req.TargetBotID > 0 {
+	isSuper := r.Header.Get("X-MB-Role") == "superadmin"
+	if isSuper && req.TargetBotID > 0 {
+		if _, berr := s.store.GetBot(req.TargetBotID, false); berr != nil {
+			fail(w, 400, "ربات مقصد یافت نشد")
+			return
+		}
 		op.BotID = req.TargetBotID
 	}
+	if op.AssignedServerID > 0 {
+		sv, serr := s.store.GetServer(op.AssignedServerID, false)
+		if serr != nil || sv.BotID != op.BotID {
+			fail(w, 400, "سرور انتخاب‌شده متعلق به این ربات نیست")
+			return
+		}
+	}
 	if op.WebAdminID > 0 {
+		if !isSuper {
+			webAdms, _ := s.store.ListWebAdmins()
+			var targetWA *db.WebAdmin
+			for i := range webAdms {
+				if webAdms[i].ID == op.WebAdminID {
+					targetWA = &webAdms[i]
+					break
+				}
+			}
+			allowedOnlyThisBot := targetWA != nil && targetWA.Role != "superadmin" && targetWA.BotID == curBotID
+			if targetWA != nil && targetWA.Role != "superadmin" && len(targetWA.BotIDs) > 0 {
+				allowedOnlyThisBot = len(targetWA.BotIDs) == 1 && targetWA.BotIDs[0] == curBotID
+			}
+			if !allowedOnlyThisBot {
+				fail(w, http.StatusForbidden, "اکانت وب ادمین متصل‌شده متعلق به این ربات نیست")
+				return
+			}
+		}
 		if err := s.store.UpdateWebAdmin(op.WebAdminID, "bot_admin", op.BotID, strings.TrimSpace(req.WebPassword)); err != nil {
 			fail(w, 400, "خطا در بروزرسانی اکانت وب ادمین: "+err.Error())
 			return

@@ -32,6 +32,7 @@ func (b *Bot) startStarsPayment(token string, u *db.User, msgID, pid int64, cust
 	}
 	finalIRR, ac := b.effectivePrice(u, p)
 	if finalIRR <= 0 {
+		b.buyWithWallet(token, u, msgID, pid, customName)
 		return
 	}
 	clientEmail := ""

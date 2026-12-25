@@ -96,9 +96,6 @@ func (s *Server) handleSaveSettings(w http.ResponseWriter, r *http.Request) {
 	if strings.TrimSpace(st.MLicenseBundle) == "" {
 		st.MLicenseBundle = prev.MLicenseBundle
 	}
-	if strings.TrimSpace(st.AdminIDs) == "" {
-		st.AdminIDs = prev.AdminIDs
-	}
 	if strings.TrimSpace(st.BotToken) == "" {
 		st.BotToken = prev.BotToken
 	}
@@ -114,19 +111,29 @@ func (s *Server) handleSaveSettings(w http.ResponseWriter, r *http.Request) {
 	if strings.TrimSpace(st.BotToken) != "" && strings.TrimSpace(prev.BotToken) == "" && !st.BotEnabled {
 		st.BotEnabled = true
 	}
-	// Always preserve SMTP config unless explicitly sent (managed in Security/Recovery pane)
-	if strings.TrimSpace(st.SMTPHost) == "" {
+	if r.Header.Get("X-MB-Role") != "superadmin" {
+		// Prevent non-superadmin bot_admin from escalating privileges or hijacking global SMTP/Updater/AdminIDs.
+		st.AdminIDs = prev.AdminIDs
 		st.SMTPHost = prev.SMTPHost
 		st.SMTPPort = prev.SMTPPort
 		st.SMTPUser = prev.SMTPUser
 		st.SMTPPass = prev.SMTPPass
 		st.SMTPFrom = prev.SMTPFrom
-	}
-	// Preserve Updater repo/token unless explicitly set by superadmin
-	if r.Header.Get("X-MB-Role") != "superadmin" {
 		st.UpdaterRepo = prev.UpdaterRepo
 		st.UpdaterToken = prev.UpdaterToken
 	} else {
+		if strings.TrimSpace(st.AdminIDs) == "" {
+			st.AdminIDs = prev.AdminIDs
+		}
+		if strings.TrimSpace(st.SMTPHost) == "" {
+			st.SMTPHost = prev.SMTPHost
+			st.SMTPPort = prev.SMTPPort
+			st.SMTPUser = prev.SMTPUser
+			st.SMTPPass = prev.SMTPPass
+			st.SMTPFrom = prev.SMTPFrom
+		} else if strings.TrimSpace(st.SMTPPass) == "" {
+			st.SMTPPass = prev.SMTPPass
+		}
 		if strings.TrimSpace(st.UpdaterRepo) == "" {
 			st.UpdaterRepo = prev.UpdaterRepo
 		}
@@ -156,7 +163,11 @@ func (s *Server) handleBotPushMenu(w http.ResponseWriter, r *http.Request) {
 		Scope  string `json:"scope"`
 		ChatID int64  `json:"chat_id"`
 	}
-	_ = readJSON(w, r, &req)
+	if r.Body != nil && r.ContentLength != 0 {
+		if !readJSON(w, r, &req) {
+			return
+		}
+	}
 	chatID := req.ChatID
 	if chatID <= 0 {
 		u := strings.TrimSpace(r.Header.Get("X-MB-User"))
@@ -615,14 +626,47 @@ func (s *Server) handleListTGAdmins(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleSaveTGAdmin(w http.ResponseWriter, r *http.Request) {
-	var req db.TGAdmin
+	botID := s.resolveBotID(r)
+	isSuper := r.Header.Get("X-MB-Role") == "superadmin"
+	var req struct {
+		TelegramID   int64  `json:"telegram_id"`
+		Name         string `json:"name"`
+		SuperAdmin   bool   `json:"super_admin"`
+		CanPayments  bool   `json:"can_payments"`
+		CanOrders    bool   `json:"can_orders"`
+		CanUsers     bool   `json:"can_users"`
+		CanBroadcast bool   `json:"can_broadcast"`
+		Enabled      *bool  `json:"enabled"`
+	}
 	if !readJSON(w, r, &req) {
 		return
 	}
-	if !req.Enabled && req.CreatedAt == 0 {
-		req.Enabled = true
+	if req.TelegramID <= 0 {
+		fail(w, 400, "invalid telegram_id")
+		return
 	}
-	if err := s.store.UpsertTGAdmin(s.resolveBotID(r), req); err != nil {
+	if !isSuper {
+		if req.SuperAdmin {
+			fail(w, http.StatusForbidden, "فقط مالک کل می‌تواند دسترسی super_admin تعریف کند")
+			return
+		}
+		if bi, berr := s.store.GetBot(botID, false); (berr == nil && bi != nil && bi.IsMaster) || botID == 1 {
+			fail(w, http.StatusForbidden, "تغییر ادمین‌های تلگرام ربات مستر فقط مجاز برای مالک کل است")
+			return
+		}
+	}
+	adm := db.TGAdmin{
+		BotID:        botID,
+		TelegramID:   req.TelegramID,
+		Name:         strings.TrimSpace(req.Name),
+		SuperAdmin:   req.SuperAdmin,
+		CanPayments:  req.CanPayments,
+		CanOrders:    req.CanOrders,
+		CanUsers:     req.CanUsers,
+		CanBroadcast: req.CanBroadcast,
+		Enabled:      db.BoolVal(req.Enabled, true),
+	}
+	if err := s.store.UpsertTGAdmin(botID, adm); err != nil {
 		fail(w, 400, err.Error())
 		return
 	}
@@ -678,6 +722,10 @@ func (s *Server) handleMControlStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	if stP == 401 || stP == 403 {
 		fail(w, http.StatusBadGateway, "توکن API پنل MControl نامعتبر است (HTTP "+strconv.Itoa(stP)+")")
+		return
+	}
+	if stP < 200 || stP >= 300 {
+		fail(w, http.StatusBadGateway, "خطا در پاسخ پنل MControl (HTTP "+strconv.Itoa(stP)+")")
 		return
 	}
 	var pingsResp struct {

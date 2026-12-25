@@ -579,6 +579,9 @@ func (s *Service) AddOrderVolume(orderID int64, addGB int) (*db.Order, error) {
 		curExpMs = tr.ExpiryTime
 	}
 	newTotal := curTotal + int64(addGB)*1024*1024*1024
+	if addGB <= 0 {
+		return nil, fmt.Errorf("مقدار حجم اضافی باید بزرگ‌تر از صفر باشد")
+	}
 	st := s.Store.GetBotSettings(ord.BotID)
 	if err := s.xuiCall(ord.BotID, srv, func(cli *xui.Client) error {
 		return cli.ModifyClientParams(inbIDs, ord.ClientUUID, ord.ClientEmail, ord.SubID, newTotal, curExpMs, 0, xui.ResetDaysFromPolicy(st.TrafficResetPolicy), false, "MBot +"+strconv.Itoa(addGB)+"GB")
@@ -595,6 +598,9 @@ func (s *Service) AddOrderVolume(orderID int64, addGB int) (*db.Order, error) {
 
 // AddOrderDays adds extra days onto an existing active 3X-UI order.
 func (s *Service) AddOrderDays(orderID int64, addDays int) (*db.Order, error) {
+	if addDays <= 0 {
+		return nil, fmt.Errorf("تعداد روز اضافی باید بزرگ‌تر از صفر باشد")
+	}
 	ord, err := s.Store.GetOrder(orderID)
 	if err != nil {
 		return nil, err
@@ -609,19 +615,25 @@ func (s *Service) AddOrderDays(orderID int64, addDays int) (*db.Order, error) {
 			inbIDs = ParseInboundIDs(prod.InboundIDs, srv.InboundsJSON)
 		}
 	}
+	var curTotal int64 = -1
 	baseTime := time.Now()
 	if ord.ExpiresAt > baseTime.Unix() {
 		baseTime = time.Unix(ord.ExpiresAt, 0)
 	}
-	newExp := baseTime.Add(time.Duration(addDays) * 24 * time.Hour).Unix()
-	var curTotal int64 = -1
-	_ = s.xuiCall(ord.BotID, srv, func(cli *xui.Client) error {
-		tr, terr := cli.GetClientTraffic(ord.ClientEmail)
-		if terr == nil && tr != nil {
-			curTotal = tr.Total
-		}
-		return terr
+	var tr *xui.ClientTraffic
+	terr := s.xuiCall(ord.BotID, srv, func(cli *xui.Client) error {
+		var e error
+		tr, e = cli.GetClientTraffic(ord.ClientEmail)
+		return e
 	})
+	if terr != nil || tr == nil {
+		return nil, fmt.Errorf("خطا در خواندن وضعیت فعلی سرویس از 3X-UI: %w", terr)
+	}
+	curTotal = tr.Total
+	if tr.ExpiryTime > baseTime.Unix()*1000 {
+		baseTime = time.Unix(tr.ExpiryTime/1000, 0)
+	}
+	newExp := baseTime.Add(time.Duration(addDays) * 24 * time.Hour).Unix()
 	st := s.Store.GetBotSettings(ord.BotID)
 	if err := s.xuiCall(ord.BotID, srv, func(cli *xui.Client) error {
 		return cli.ModifyClientParams(inbIDs, ord.ClientUUID, ord.ClientEmail, ord.SubID, curTotal, newExp*1000, 0, xui.ResetDaysFromPolicy(st.TrafficResetPolicy), false, "MBot +"+strconv.Itoa(addDays)+"d")
@@ -654,24 +666,27 @@ func (s *Service) RevokeOrderSub(orderID int64) (*db.Order, error) {
 	}
 	var curTotal int64 = -1
 	var curExpMs int64 = ord.ExpiresAt * 1000
-	_ = s.xuiCall(ord.BotID, srv, func(cli *xui.Client) error {
-		tr, terr := cli.GetClientTraffic(ord.ClientEmail)
-		if terr == nil && tr != nil {
-			if tr.Total > 0 {
-				rem := tr.Total - (tr.Up + tr.Down)
-				if rem < 1024*1024 {
-					rem = 1024 * 1024
-				}
-				curTotal = rem
-			} else {
-				curTotal = 0
-			}
-			if tr.ExpiryTime > 0 {
-				curExpMs = tr.ExpiryTime
-			}
-		}
-		return terr
+	var tr *xui.ClientTraffic
+	terr := s.xuiCall(ord.BotID, srv, func(cli *xui.Client) error {
+		var e error
+		tr, e = cli.GetClientTraffic(ord.ClientEmail)
+		return e
 	})
+	if terr != nil || tr == nil {
+		return nil, fmt.Errorf("خطا در خواندن وضعیت فعلی سرویس از 3X-UI: %w", terr)
+	}
+	if tr.Total > 0 {
+		rem := tr.Total - (tr.Up + tr.Down)
+		if rem < 0 {
+			rem = 0
+		}
+		curTotal = rem
+	} else {
+		curTotal = 0
+	}
+	if tr.ExpiryTime > 0 {
+		curExpMs = tr.ExpiryTime
+	}
 	// Rotate BOTH UUID and SubID so previously issued configs stop working.
 	var newUUID, newSubID string
 	err = s.xuiCall(ord.BotID, srv, func(cli *xui.Client) error {
@@ -686,7 +701,9 @@ func (s *Service) RevokeOrderSub(orderID int64) (*db.Order, error) {
 	if subBase == "" {
 		subBase = strings.TrimRight(srv.PanelURL, "/") + "/sub"
 	}
-	_ = s.Store.UpdateOrderCredentials(ord.ID, newUUID, newSubID, subBase+"/"+newSubID)
+	if uerr := s.Store.UpdateOrderCredentials(ord.ID, newUUID, newSubID, subBase+"/"+newSubID); uerr != nil {
+		return nil, fmt.Errorf("خطا در ذخیره اطلاعات جدید سفارش: %w", uerr)
+	}
 	s.logTopic(ord.BotID, "services", fmt.Sprintf(
 		"📌 <b>جزئیات تغییر لینک اشتراک ثبت شد</b>\n────────────────────\n▪ کاربر: %s\n▪ کانفیگ: <code>%s</code> | سرور: <b>%s</b>\n▪ کد سفارش: <code>%s</code>",
 		s.userLabel(ord.BotID, ord.UserID), html.EscapeString(ord.ClientEmail), html.EscapeString(srv.Name), html.EscapeString(ord.OrderCode),
@@ -766,6 +783,14 @@ func (s *Service) fulfillOrderOpts(orderID int64, sendNotify bool, customName st
 		if ord.Status == "active" && ord.ClientUUID != "" {
 			return ord, nil
 		}
+		if claimed, cerr := s.Store.ClaimOrderForFulfillment(ord.ID); cerr != nil {
+			return nil, cerr
+		} else if !claimed {
+			if fresh, ferr := s.Store.GetOrder(ord.ID); ferr == nil {
+				return fresh, nil
+			}
+			return ord, nil
+		}
 		var srv *db.Server3XUI
 		if prod.ServerID > 0 {
 			srv, err = s.Store.GetServer(prod.ServerID, true)
@@ -795,7 +820,10 @@ func (s *Service) fulfillOrderOpts(orderID int64, sendNotify bool, customName st
 		if prod.DurationDays > 0 {
 			dur = time.Duration(prod.DurationDays) * 24 * time.Hour
 		}
-		ipLim := 0
+		ipLim := prod.IPLimit
+		if ipLim < 0 {
+			ipLim = 0
+		}
 		resetDays := xui.ResetDaysFromPolicy(st.TrafficResetPolicy)
 		var created *xui.CreatedClient
 		err = s.xuiCall(ord.BotID, srv, func(cli *xui.Client) error {
@@ -817,7 +845,9 @@ func (s *Service) fulfillOrderOpts(orderID int64, sendNotify bool, customName st
 		}
 		subURL := subBase + "/" + created.SubID
 		summary := fmt.Sprintf("Subscription: %s\nUUID: %s\nServer: %s", subURL, created.UUID, srv.Name)
-		_ = s.Store.UpdateOrderDelivery(ord.ID, "active", created.Email, created.UUID, created.SubID, subURL, summary, created.ExpiresAt)
+		if uerr := s.Store.UpdateOrderDelivery(ord.ID, "active", created.Email, created.UUID, created.SubID, subURL, summary, created.ExpiresAt); uerr != nil {
+			return nil, fmt.Errorf("failed to persist VPN order delivery: %w", uerr)
+		}
 		updated, _ := s.Store.GetOrder(ord.ID)
 		s.logTopic(ord.BotID, "purchases", fmt.Sprintf(
 			"🛍️ <b>جزئیات ساخت اکانت جدید</b>\n────────────────────\n▪ کاربر: %s\n▪ محصول: <b>%s</b>\n▪ سرور: <b>%s</b> | کانفیگ: <code>%s</code>\n▪ مبلغ: <b>%d تومان</b> | کد: <code>%s</code>",
@@ -837,6 +867,14 @@ func (s *Service) fulfillOrderOpts(orderID int64, sendNotify bool, customName st
 
 	case "mlicense":
 		if ord.Status == "active" && ord.SubID != "" && ord.ClientUUID != "" {
+			return ord, nil
+		}
+		if claimed, cerr := s.Store.ClaimOrderForFulfillment(ord.ID); cerr != nil {
+			return nil, cerr
+		} else if !claimed {
+			if fresh, ferr := s.Store.GetOrder(ord.ID); ferr == nil {
+				return fresh, nil
+			}
 			return ord, nil
 		}
 		proxy := ""
@@ -873,7 +911,9 @@ func (s *Service) fulfillOrderOpts(orderID int64, sendNotify bool, customName st
 			sealed = lic.Token
 		}
 		licIDStr := strconv.FormatInt(lic.ID, 10)
-		_ = s.Store.UpdateOrderDelivery(ord.ID, "active", lic.PlanName, lic.Token, licIDStr, "", sealed, lic.ExpiresAt)
+		if uerr := s.Store.UpdateOrderDelivery(ord.ID, "active", lic.PlanName, lic.Token, licIDStr, "", sealed, lic.ExpiresAt); uerr != nil {
+			return nil, fmt.Errorf("failed to persist MLicense order delivery: %w", uerr)
+		}
 		updated, _ := s.Store.GetOrder(ord.ID)
 		s.logTopic(ord.BotID, "purchases", fmt.Sprintf(
 			"🛍️ <b>صدور لایسنس MLicense جدید</b>\n────────────────────\n▪ کاربر: %s\n▪ محصول: <b>%s</b> | پلن: <code>%s</code>\n▪ مبلغ: <b>%d تومان</b> | کد: <code>%s</code>",
@@ -896,6 +936,14 @@ func (s *Service) fulfillOrderOpts(orderID int64, sendNotify bool, customName st
 		if ord.Status == "delivered" && ord.DeliveredData != "" {
 			return ord, nil
 		}
+		if claimed, cerr := s.Store.ClaimOrderForFulfillment(ord.ID); cerr != nil {
+			return nil, cerr
+		} else if !claimed {
+			if fresh, ferr := s.Store.GetOrder(ord.ID); ferr == nil {
+				return fresh, nil
+			}
+			return ord, nil
+		}
 		payload, err := s.Store.ClaimOneStockItem(prod.ID, ord.ID, ord.UserID)
 		if err != nil {
 			_ = s.Store.UpdateOrderDelivery(ord.ID, "failed", "", "", "", "", "out of stock", 0)
@@ -905,7 +953,9 @@ func (s *Service) fulfillOrderOpts(orderID int64, sendNotify bool, customName st
 			))
 			return nil, err
 		}
-		_ = s.Store.UpdateOrderDelivery(ord.ID, "delivered", "", "", "", "", payload, 0)
+		if uerr := s.Store.UpdateOrderDelivery(ord.ID, "delivered", "", "", "", "", payload, 0); uerr != nil {
+			return nil, fmt.Errorf("failed to persist digital stock order delivery: %w", uerr)
+		}
 		updated, _ := s.Store.GetOrder(ord.ID)
 		s.logTopic(ord.BotID, "purchases", fmt.Sprintf(
 			"🛍️ <b>تحویل محصول دیجیتال جدید</b>\n────────────────────\n▪ کاربر: %s\n▪ محصول: <b>%s</b>\n▪ مبلغ: <b>%d تومان</b> | کد: <code>%s</code>",

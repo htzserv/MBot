@@ -31,8 +31,9 @@ type Server struct {
 	onRestart  func()
 	mlv2       *mlicense.MLV2Client
 
-	rlMu sync.Mutex
-	rl   map[string][]time.Time
+	rlMu    sync.Mutex
+	rl      map[string][]time.Time
+	setupMu sync.Mutex
 }
 
 func NewServer(store *db.Store, botMgr *bot.Manager, fulfiller *fulfill.Service, webFS embed.FS, listenPort string, useTLS bool, onRestart func()) *Server {
@@ -69,7 +70,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/overview", s.auth(s.handleOverview))
 	mux.HandleFunc("GET /api/analytics", s.auth(s.handleAnalytics))
 	mux.HandleFunc("GET /api/audit", s.authBotAdmin(s.handleListAuditLogs))
-	mux.HandleFunc("GET /api/giftcards", s.auth(s.handleListGiftCards))
+	mux.HandleFunc("GET /api/giftcards", s.authBotAdmin(s.handleListGiftCards))
 	mux.HandleFunc("POST /api/giftcards", s.authBotAdmin(s.handleCreateGiftCards))
 	mux.HandleFunc("DELETE /api/giftcards/{id}", s.authBotAdmin(s.handleDeleteGiftCard))
 	mux.HandleFunc("GET /api/export/orders.csv", s.authBotAdmin(s.handleExportOrdersCSV))
@@ -90,7 +91,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/servers/wizard/analyze", s.authBotAdmin(s.handleServerWizardAnalyze))
 	mux.HandleFunc("POST /api/servers/wizard/save", s.authBotAdmin(s.handleServerWizardSave))
 	mux.HandleFunc("POST /api/servers/{id}/toggle", s.authBotAdmin(s.handleToggleServer))
-	mux.HandleFunc("POST /api/servers/{id}/test", s.auth(s.handleTestServer))
+	mux.HandleFunc("POST /api/servers/{id}/test", s.authBotAdmin(s.handleTestServer))
 	mux.HandleFunc("DELETE /api/servers/{id}", s.authBotAdmin(s.handleDeleteServer))
 
 	// Catalog: Categories, Products & Digital Stock (scoped to active bot)
@@ -158,7 +159,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/texts/reset", s.authBotAdmin(s.handleResetBotTexts))
 
 	// Bot Operations, Welcome Photo & Branded QR Background (scoped to active bot)
-	mux.HandleFunc("POST /api/bot/test", s.auth(s.handleBotTest))
+	mux.HandleFunc("POST /api/bot/test", s.authBotAdmin(s.handleBotTest))
 	mux.HandleFunc("POST /api/bot/push-menu", s.authBotAdmin(s.handleBotPushMenu))
 	mux.HandleFunc("POST /api/bot/broadcast", s.authBotAdmin(s.handleBotBroadcast))
 	mux.HandleFunc("GET /api/bot/profile", s.authBotAdmin(s.handleBotGetProfile))
@@ -387,8 +388,12 @@ func (s *Server) verifyToken(tok string) (string, string, int64, bool) {
 			return "", "", 0, false
 		}
 		role := "bot_admin"
-		if isSuper && c.B == 1 {
-			role = "superadmin"
+		if isSuper {
+			if bi, berr := s.store.GetBot(c.B, false); berr == nil && bi != nil && bi.IsMaster {
+				role = "superadmin"
+			} else if c.B == 1 {
+				role = "superadmin"
+			}
 		}
 		return c.U, role, c.B, true
 	}
@@ -401,7 +406,11 @@ func (s *Server) verifyToken(tok string) (string, string, int64, bool) {
 
 func (s *Server) auth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		tok := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+		authHdr := strings.TrimSpace(r.Header.Get("Authorization"))
+		tok := ""
+		if len(authHdr) > 7 && strings.EqualFold(authHdr[:7], "Bearer ") {
+			tok = strings.TrimSpace(authHdr[7:])
+		}
 		user, role, assignedBotID, ok := s.verifyToken(tok)
 		if !ok {
 			writeJSON(w, http.StatusUnauthorized, map[string]any{"ok": false, "error": "unauthorized"})
@@ -567,6 +576,8 @@ func (s *Server) handleMeta(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) {
+	s.setupMu.Lock()
+	defer s.setupMu.Unlock()
 	if s.store.HasAdmin() {
 		fail(w, http.StatusForbidden, "initial setup is already complete")
 		return

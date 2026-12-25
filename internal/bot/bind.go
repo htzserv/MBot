@@ -483,16 +483,37 @@ func (b *Bot) completeServiceBind(token string, u *db.User, msgID int64, bindTok
 		return
 	}
 
+	// Claim token atomically first to prevent concurrent hijacking or duplicate order creation.
+	claimed, _ := b.store.ClaimServiceBindToken(b.botID, bt.Token, u.ID, 0)
+	if !claimed {
+		if latest, lerr := b.store.GetServiceBindToken(b.botID, bt.Token); lerr == nil && latest != nil && latest.ClaimedByTGID == u.ID && latest.ClaimedOrderID > 0 {
+			b.showOrderDetail(token, u.ID, msgID, latest.ClaimedOrderID, true)
+			return
+		}
+		b.render(token, u.ID, msgID, b.bt(st, u, "bind_already_used"), [][]map[string]string{{btn(backBtn, "mb:home")}})
+		return
+	}
+
 	var boundOrderID int64
 	if bt.OrderID > 0 {
 		if err := b.store.ReassignOrderOwner(b.botID, bt.OrderID, u.ID); err == nil {
 			boundOrderID = bt.OrderID
+		} else {
+			b.render(token, u.ID, msgID, b.bt(st, u, "bind_invalid"), [][]map[string]string{{btn(backBtn, "mb:home")}})
+			return
 		}
 	}
 	if boundOrderID == 0 && bt.ClientEmail != "" {
 		if existing, ferr := b.store.FindOrderByServerEmail(b.botID, bt.ServerID, bt.ClientEmail); ferr == nil && existing != nil {
+			if existing.UserID != 0 && existing.UserID != u.ID {
+				b.render(token, u.ID, msgID, b.bt(st, u, "bind_already_used"), [][]map[string]string{{btn(backBtn, "mb:home")}})
+				return
+			}
 			if err := b.store.UpdateOrderLiveSync(b.botID, existing.ID, u.ID, bt.ClientUUID, bt.SubID, bt.SubURL, bt.ExpiresAtService, "active"); err == nil {
 				boundOrderID = existing.ID
+			} else {
+				b.render(token, u.ID, msgID, b.bt(st, u, "bind_invalid"), [][]map[string]string{{btn(backBtn, "mb:home")}})
+				return
 			}
 		}
 	}
@@ -527,16 +548,7 @@ func (b *Bot) completeServiceBind(token string, u *db.User, msgID int64, bindTok
 		}
 		boundOrderID = oid
 	}
-
-	claimed, _ := b.store.ClaimServiceBindToken(b.botID, bt.Token, u.ID, boundOrderID)
-	if !claimed {
-		if latest, lerr := b.store.GetServiceBindToken(b.botID, bt.Token); lerr == nil && latest != nil && latest.ClaimedByTGID == u.ID && latest.ClaimedOrderID > 0 {
-			b.showOrderDetail(token, u.ID, msgID, latest.ClaimedOrderID, true)
-			return
-		}
-		b.render(token, u.ID, msgID, b.bt(st, u, "bind_already_used"), [][]map[string]string{{btn(backBtn, "mb:home")}})
-		return
-	}
+	_, _ = b.store.ClaimServiceBindToken(b.botID, bt.Token, u.ID, boundOrderID)
 
 	if !u.LangChosen {
 		lang := st.Language

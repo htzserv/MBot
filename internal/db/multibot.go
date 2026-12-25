@@ -246,36 +246,64 @@ func (s *Store) UpdateBotUsername(id int64, username string) {
 }
 
 func (s *Store) DeleteSubBot(id int64) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var isMaster int
+	if err := s.db.QueryRow("SELECT is_master FROM bots WHERE id=?", id).Scan(&isMaster); err != nil {
+		return errors.New("ربات مورد نظر یافت نشد")
+	}
+	if isMaster == 1 || id == 1 {
+		return errors.New("ربات اصلی (Master) قابل حذف نیست")
+	}
 	var total int
 	_ = s.db.QueryRow("SELECT COUNT(*) FROM bots").Scan(&total)
 	if total <= 1 {
 		return errors.New("حداقل یک ربات باید در سیستم وجود داشته باشد")
 	}
-	_, _ = s.db.Exec("DELETE FROM stock_items WHERE product_id IN (SELECT id FROM products WHERE bot_id=?)", id)
-	_, _ = s.db.Exec("DELETE FROM servers_3xui WHERE bot_id=?", id)
-	_, _ = s.db.Exec("DELETE FROM categories WHERE bot_id=?", id)
-	_, _ = s.db.Exec("DELETE FROM products WHERE bot_id=?", id)
-	_, _ = s.db.Exec("DELETE FROM users WHERE bot_id=?", id)
-	_, _ = s.db.Exec("DELETE FROM orders WHERE bot_id=?", id)
-	_, _ = s.db.Exec("DELETE FROM payments WHERE bot_id=?", id)
-	_, _ = s.db.Exec("DELETE FROM coupon_uses WHERE coupon_id IN (SELECT id FROM coupons WHERE bot_id=?)", id)
-	_, _ = s.db.Exec("DELETE FROM coupons WHERE bot_id=?", id)
-	_, _ = s.db.Exec("DELETE FROM sms_webhook_dedup WHERE bot_id=?", id)
-	_, _ = s.db.Exec("DELETE FROM tickets WHERE bot_id=?", id)
-	_, _ = s.db.Exec("DELETE FROM presets WHERE bot_id=?", id)
-	_, _ = s.db.Exec("DELETE FROM user_groups WHERE bot_id=?", id)
-	_, _ = s.db.Exec("DELETE FROM bot_tg_admins WHERE bot_id=?", id)
-	_, _ = s.db.Exec("DELETE FROM admin_bot_users WHERE bot_id=?", id)
-	_, _ = s.db.Exec("DELETE FROM admin_activities WHERE bot_id=?", id)
-	_, _ = s.db.Exec("DELETE FROM gift_cards WHERE bot_id=?", id)
-	_, _ = s.db.Exec("DELETE FROM audit_logs WHERE bot_id=?", id)
-	_, _ = s.db.Exec("DELETE FROM bot_web_admins WHERE bot_id=?", id)
-	_, err := s.db.Exec("DELETE FROM bots WHERE id=?", id)
-	if err == nil {
-		defID := s.GetDefaultBotID()
-		_, _ = s.db.Exec("UPDATE admins SET bot_id=? WHERE bot_id=? AND role <> 'superadmin'", defID, id)
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
 	}
-	return err
+	stmts := []string{
+		"DELETE FROM stock_items WHERE product_id IN (SELECT id FROM products WHERE bot_id=?)",
+		"DELETE FROM servers_3xui WHERE bot_id=?",
+		"DELETE FROM categories WHERE bot_id=?",
+		"DELETE FROM products WHERE bot_id=?",
+		"DELETE FROM users WHERE bot_id=?",
+		"DELETE FROM orders WHERE bot_id=?",
+		"DELETE FROM payments WHERE bot_id=?",
+		"DELETE FROM coupon_uses WHERE coupon_id IN (SELECT id FROM coupons WHERE bot_id=?)",
+		"DELETE FROM coupons WHERE bot_id=?",
+		"DELETE FROM sms_webhook_dedup WHERE bot_id=?",
+		"DELETE FROM tickets WHERE bot_id=?",
+		"DELETE FROM tutorials WHERE bot_id=?",
+		"DELETE FROM service_bind_tokens WHERE bot_id=?",
+		"DELETE FROM agents WHERE bot_id=?",
+		"DELETE FROM presets WHERE bot_id=?",
+		"DELETE FROM user_groups WHERE bot_id=?",
+		"DELETE FROM bot_tg_admins WHERE bot_id=?",
+		"DELETE FROM admin_bot_users WHERE bot_id=?",
+		"DELETE FROM admin_activities WHERE bot_id=?",
+		"DELETE FROM gift_cards WHERE bot_id=?",
+		"DELETE FROM audit_logs WHERE bot_id=?",
+		"DELETE FROM bot_web_admins WHERE bot_id=?",
+		"DELETE FROM bots WHERE id=?",
+	}
+	for _, q := range stmts {
+		if _, err := tx.Exec(q, id); err != nil {
+			_ = tx.Rollback()
+			return err
+		}
+	}
+	var defID int64
+	if err := tx.QueryRow("SELECT id FROM bots ORDER BY is_master DESC, id ASC LIMIT 1").Scan(&defID); err != nil || defID <= 0 {
+		defID = 1
+	}
+	if _, err := tx.Exec("UPDATE admins SET bot_id=? WHERE bot_id=? AND role <> 'superadmin'", defID, id); err != nil {
+		_ = tx.Rollback()
+		return err
+	}
+	return tx.Commit()
 }
 
 // FindBotBySMSKey locates which bot owns an incoming SMS webhook key.

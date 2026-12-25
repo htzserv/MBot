@@ -15,8 +15,11 @@ var (
 		"ي", "ی", "ك", "ک",
 		"٬", ",", "،", ",", "٫", ".",
 	)
-	smsDepositAmtRe = regexp.MustCompile(`(?i)(?:مبلغ|واریز|بستانکار|افزایش|credit|deposit|\+)\s*[:：]?\s*([0-9]{1,3}(?:,[0-9]{3})+|[0-9]{4,12})`)
+	smsDepositAmtRe = regexp.MustCompile(`(?i)(?:مبلغ|واریز|بستانکار|افزایش|credit|deposit)\s*[:：]?\s*([0-9]{1,3}(?:,[0-9]{3})+|[0-9]{4,12})`)
 	smsCommaAmtRe   = regexp.MustCompile(`\b([0-9]{1,3}(?:,[0-9]{3})+)\b`)
+	smsIRRRe        = regexp.MustCompile(`\b(?:irr|rial)\b`)
+	smsTomanRe      = regexp.MustCompile(`\btoman\b`)
+	smsBalanceKwRe  = regexp.MustCompile(`(?:مانده|موجودی|balance)\s*[:：]?\s*$`)
 	smsDepositKws   = []string{"واریز", "بستانکار", "افزایش", "دریافت", "credit", "deposit"}
 	smsWithdrawKws  = []string{"برداشت", "خرید", "کسر", "بدهکار", "انتقال از", "پرداخت قبض", "debit", "withdraw"}
 )
@@ -48,20 +51,28 @@ func ParseBankSMSDepositToman(text string) (int64, bool) {
 		// Reject withdrawals and ambiguous dual-keyword messages (e.g. "برداشت برای واریز")
 		return 0, false
 	}
-	if !hasDeposit && !strings.Contains(norm, "+") {
+	if !hasDeposit {
 		return 0, false
 	}
 
 	var rawNum string
 	matchEnd := -1
-	if loc := smsDepositAmtRe.FindStringSubmatchIndex(norm); len(loc) == 4 {
-		rawNum = norm[loc[2]:loc[3]]
+	if loc := smsDepositAmtRe.FindStringSubmatchIndex(low); len(loc) == 4 {
+		rawNum = low[loc[2]:loc[3]]
 		matchEnd = loc[3]
-	} else if hasDeposit {
-		// Only fallback to formatted comma-separated numbers (avoids grabbing card/ref digits)
-		if loc := smsCommaAmtRe.FindStringSubmatchIndex(norm); len(loc) == 4 {
-			rawNum = norm[loc[2]:loc[3]]
+	} else {
+		// Fallback to formatted comma-separated numbers, skipping account balance amounts (e.g. "مانده: 5,000,000").
+		for _, loc := range smsCommaAmtRe.FindAllStringSubmatchIndex(low, -1) {
+			prefixStart := loc[0] - 24
+			if prefixStart < 0 {
+				prefixStart = 0
+			}
+			if smsBalanceKwRe.MatchString(low[prefixStart:loc[0]]) {
+				continue
+			}
+			rawNum = low[loc[2]:loc[3]]
 			matchEnd = loc[3]
+			break
 		}
 	}
 	if rawNum == "" {
@@ -73,8 +84,8 @@ func ParseBankSMSDepositToman(text string) (int64, bool) {
 		return 0, false
 	}
 
-	isToman := strings.Contains(low, "تومان") || strings.Contains(low, "تومن") || strings.Contains(low, "toman")
-	isRial := strings.Contains(low, "ریال") || strings.Contains(low, "rial") || strings.Contains(low, "irr")
+	isToman := strings.Contains(low, "تومان") || strings.Contains(low, "تومن") || smsTomanRe.MatchString(low)
+	isRial := strings.Contains(low, "ریال") || smsIRRRe.MatchString(low)
 
 	if isToman && isRial && matchEnd > 0 {
 		// Inspect the window immediately after the matched number to determine its exact unit

@@ -504,8 +504,9 @@ type MenuButton struct {
 	Action    string `json:"action"`     // shop | orders | wallet | custom_plan | trial | referral | wheel | gift_redeem | coupons | support | help | rules | custom_text | custom_url | admin
 	Payload   string `json:"payload"`    // custom text or URL for custom_text / custom_url
 	FullWidth bool   `json:"full_width"` // render on its own full-width row
-	AdminOnly bool   `json:"admin_only"` // only visible to bot admins
-	Enabled   bool   `json:"enabled"`
+	AdminOnly     bool         `json:"admin_only"`         // only visible to bot admins
+	Enabled       bool         `json:"enabled"`
+	Children      []MenuButton `json:"children,omitempty"` // optional submenu items when Action == "submenu"
 }
 
 type WebAdmin struct {

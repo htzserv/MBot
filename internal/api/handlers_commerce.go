@@ -49,6 +49,20 @@ func (s *Server) handleUpdateUser(w http.ResponseWriter, r *http.Request) {
 		LiteMode   *bool  `json:"lite_mode"`
 	}
 	if !readJSON(w, r, &req) { return }
+	if req.GroupID > 0 {
+		groups, _ := s.store.ListUserGroups(botID)
+		found := false
+		for _, g := range groups {
+			if g.ID == req.GroupID {
+				found = true
+				break
+			}
+		}
+		if !found {
+			fail(w, 400, "invalid group_id for this bot")
+			return
+		}
+	}
 	if err := s.store.UpdateUser(botID, id, req.FullName, req.Username, req.BalanceIRR, req.GroupID, req.TrialUsed, req.Blocked); err != nil {
 		fail(w, 500, err.Error()); return
 	}
@@ -204,7 +218,10 @@ func (s *Server) handleManualDeliverOrder(w http.ResponseWriter, r *http.Request
 		fail(w, 400, "delivery data is required")
 		return
 	}
-	_ = s.store.UpdateOrderDelivery(id, "delivered", ord.ClientEmail, ord.ClientUUID, ord.SubID, ord.SubURL, data, ord.ExpiresAt)
+	if err := s.store.UpdateOrderDelivery(id, "delivered", ord.ClientEmail, ord.ClientUUID, ord.SubID, ord.SubURL, data, ord.ExpiresAt); err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
 	s.bots.SendMessage(ord.BotID, ord.UserID, fmt.Sprintf("✓ <b>سفارش %s تحویل داده شد</b>\n────────────────────\n<pre>%s</pre>", escapeHTML(ord.OrderCode), escapeHTML(data)))
 	writeJSON(w, 200, map[string]any{"ok": true})
 }
@@ -230,6 +247,14 @@ func (s *Server) handleApprovePayment(w http.ResponseWriter, r *http.Request) {
 		fail(w, 404, "payment not found")
 		return
 	}
+	if existing.Status == "paid" {
+		fail(w, http.StatusBadRequest, "این تراکنش قبلاً تایید و پرداخت شده است")
+		return
+	}
+	if existing.Status == "rejected" {
+		fail(w, http.StatusBadRequest, "این تراکنش قبلاً رد شده است")
+		return
+	}
 	pay, err := s.fulfiller.SettlePayment(id, "Approved via Web Dashboard")
 	if err != nil {
 		fail(w, 500, err.Error())
@@ -248,6 +273,7 @@ func (s *Server) handleRejectPayment(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Note string `json:"note"`
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	_ = json.NewDecoder(r.Body).Decode(&req)
 	pay, err := s.store.GetPayment(id)
 	if err != nil || pay.BotID != botID {

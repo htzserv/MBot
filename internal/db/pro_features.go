@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"math"
 	"strings"
 	"time"
 )
@@ -137,6 +138,11 @@ func (s *Store) RedeemGiftCard(botID, userID int64, code string) (int64, int64, 
 		_ = tx.Rollback()
 		s.mu.Unlock()
 		return 0, 0, err
+	}
+	if amt > 0 && bal > math.MaxInt64-amt {
+		_ = tx.Rollback()
+		s.mu.Unlock()
+		return 0, 0, errors.New("balance overflow")
 	}
 	nextBal := bal + amt
 	if nextBal < 0 {

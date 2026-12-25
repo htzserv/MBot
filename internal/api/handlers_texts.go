@@ -76,7 +76,11 @@ func (s *Server) handleResetBotTexts(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Category string `json:"category"`
 	}
-	_ = readJSON(w, r, &req)
+	if r.Body != nil && r.ContentLength != 0 {
+		if !readJSON(w, r, &req) {
+			return
+		}
+	}
 	cat := strings.TrimSpace(req.Category)
 	botID := s.resolveBotID(r)
 	st := s.store.GetBotSettings(botID)

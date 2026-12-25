@@ -410,6 +410,8 @@ func (b *Bot) handleAdminTutorialWizardInput(token string, u *db.User, w *adminW
 			}
 		} else if strings.TrimSpace(text) != "" {
 			existing.Body = strings.TrimSpace(text)
+			existing.MediaFileID = ""
+			existing.MediaType = ""
 		}
 		_ = b.store.UpdateTutorial(existing)
 		b.showAdminTutorialDetail(token, uid, w.MenuMsgID, existing.ID, st)

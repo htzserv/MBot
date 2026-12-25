@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -64,7 +65,11 @@ func (s *Server) handleDeleteGiftCard(w http.ResponseWriter, r *http.Request) {
 }
 
 func csvSafe(v string) string {
-	if len(v) > 0 && (v[0] == '=' || v[0] == '+' || v[0] == '-' || v[0] == '@' || v[0] == '\t' || v[0] == '\r') {
+	trimmed := strings.TrimLeft(v, " ")
+	if len(v) > 0 && (v[0] == '=' || v[0] == '+' || v[0] == '-' || v[0] == '@' || v[0] == '\t' || v[0] == '\r' || v[0] == '\n') {
+		return "'" + v
+	}
+	if len(trimmed) > 0 && (trimmed[0] == '=' || trimmed[0] == '+' || trimmed[0] == '-' || trimmed[0] == '@') {
 		return "'" + v
 	}
 	return v
@@ -85,8 +90,8 @@ func (s *Server) handleExportOrdersCSV(w http.ResponseWriter, r *http.Request) {
 	_ = cw.Write([]string{"OrderCode", "UserID", "Username", "Product", "Kind", "AmountIRR", "Status", "ClientEmail", "SubURL", "CreatedAt"})
 	for _, o := range ords {
 		_ = cw.Write([]string{
-			o.OrderCode, strconv.FormatInt(o.UserID, 10), csvSafe(o.Username), csvSafe(o.ProductName), o.ProductKind,
-			strconv.FormatInt(o.AmountIRR, 10), o.Status, o.ClientEmail, o.SubURL,
+			csvSafe(o.OrderCode), strconv.FormatInt(o.UserID, 10), csvSafe(o.Username), csvSafe(o.ProductName), o.ProductKind,
+			strconv.FormatInt(o.AmountIRR, 10), o.Status, csvSafe(o.ClientEmail), csvSafe(o.SubURL),
 			time.Unix(o.CreatedAt, 0).Format("2006-01-02 15:04:05"),
 		})
 	}

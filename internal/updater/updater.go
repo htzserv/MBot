@@ -191,6 +191,14 @@ func CheckGitHub(repo, ghToken, socksProxy string) ReleaseInfo {
 		return info
 	}
 	hc := netutil.MakeHTTPClient(15*time.Second, socksProxy, false)
+	isGitHubHost := func(rawURL string) bool {
+		pu, perr := url.Parse(rawURL)
+		if perr != nil || !strings.EqualFold(pu.Scheme, "https") {
+			return false
+		}
+		h := strings.ToLower(pu.Hostname())
+		return h == "api.github.com" || h == "github.com"
+	}
 	fetch := func(u string) ([]byte, int, error) {
 		req, err := http.NewRequest("GET", u, nil)
 		if err != nil {
@@ -198,10 +206,20 @@ func CheckGitHub(repo, ghToken, socksProxy string) ReleaseInfo {
 		}
 		req.Header.Set("User-Agent", "MBot-Updater/"+version.Current)
 		req.Header.Set("Accept", "application/vnd.github+json")
-		if strings.TrimSpace(ghToken) != "" {
+		if strings.TrimSpace(ghToken) != "" && isGitHubHost(u) {
 			req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(ghToken))
 		}
-		resp, err := hc.Do(req)
+		hcSafe := *hc
+		hcSafe.CheckRedirect = func(r *http.Request, via []*http.Request) error {
+			if len(via) >= 10 {
+				return errors.New("too many redirects")
+			}
+			if !isGitHubHost(r.URL.String()) {
+				r.Header.Del("Authorization")
+			}
+			return nil
+		}
+		resp, err := hcSafe.Do(req)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -383,10 +401,14 @@ func ApplyUploadedBytes(data []byte) error {
 		if err != nil {
 			return err
 		}
-		binBytes, err = io.ReadAll(io.LimitReader(rc, 120<<20))
+		const maxBinSize = 120 << 20
+		binBytes, err = io.ReadAll(io.LimitReader(rc, maxBinSize+1))
 		rc.Close()
 		if err != nil {
 			return err
+		}
+		if len(binBytes) > maxBinSize {
+			return fmt.Errorf("binary inside ZIP exceeds %d MB limit", maxBinSize>>20)
 		}
 	}
 

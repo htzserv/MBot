@@ -127,10 +127,11 @@ func (s *Store) GetServiceBindToken(botID int64, token string) (*ServiceBindToke
 }
 
 func (s *Store) ClaimServiceBindToken(botID int64, token string, claimedByTGID, claimedOrderID int64) (bool, error) {
+	now := time.Now().Unix()
 	res, err := s.db.Exec(`UPDATE service_bind_tokens
 		SET claimed_by_tg_id=?, claimed_order_id=?, claimed_at=?
-		WHERE bot_id=? AND token=? AND claimed_by_tg_id=0`,
-		claimedByTGID, claimedOrderID, time.Now().Unix(), normBotID(botID), strings.TrimSpace(token))
+		WHERE bot_id=? AND token=? AND claimed_by_tg_id=0 AND (token_expires_at = 0 OR token_expires_at >= ?)`,
+		claimedByTGID, claimedOrderID, now, normBotID(botID), strings.TrimSpace(token), now)
 	if err != nil {
 		return false, err
 	}

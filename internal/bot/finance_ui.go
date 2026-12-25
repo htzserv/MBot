@@ -320,6 +320,7 @@ func (b *Bot) handleActiveSMSMatchCheck(token string, u *db.User, msgID, payID i
 		return
 	}
 	dedupKey := ""
+	note := "MLicense SMS Bridge"
 	if msg != nil && msg.ID > 0 {
 		dedupKey = fmt.Sprintf("mlid:%d:%d", b.botID, msg.ID)
 		if !b.store.RecordSMSDedup(dedupKey, b.botID, pay.ID) {
@@ -328,8 +329,8 @@ func (b *Bot) handleActiveSMSMatchCheck(token string, u *db.User, msgID, payID i
 			})
 			return
 		}
+		note = fmt.Sprintf("MLicense SMS Bridge #%d (ref:%s)", msg.ID, msg.RefCode)
 	}
-	note := fmt.Sprintf("MLicense SMS Bridge #%d (ref:%s)", msg.ID, msg.RefCode)
 	settled, serr := b.fulfiller.SettlePayment(pay.ID, note)
 	if serr != nil {
 		if dedupKey != "" && (settled == nil || settled.Status != "paid") {

@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -42,6 +43,12 @@ type FullBackupSummary struct {
 //   - .hwid, .mlv2_lease.json
 //   - bots-export/bot-<id>.json (complete decrypted JSON export per bot with panel URLs, creds & tokens)
 //   - manifest.json & README.txt
+var safeDomainRe = regexp.MustCompile(`^[a-zA-Z0-9.-]+$`)
+
+func isSafeLEDirName(dom string) bool {
+	return dom != "" && !strings.Contains(dom, "..") && !strings.ContainsAny(dom, `/\`) && safeDomainRe.MatchString(dom)
+}
+
 func (s *Store) BuildFullBackupZip(ver, commit string) ([]byte, FullBackupSummary, error) {
 	sum := FullBackupSummary{
 		FormatVersion: 2,
@@ -123,6 +130,9 @@ func (s *Store) BuildFullBackupZip(ver, commit string) ([]byte, FullBackupSummar
 		}
 	}
 	for dom := range leDomains {
+		if !isSafeLEDirName(dom) {
+			continue
+		}
 		liveDir := filepath.Join("/etc/letsencrypt/live", dom)
 		if entries, lerr := os.ReadDir(liveDir); lerr == nil {
 			for _, e := range entries {
@@ -177,6 +187,9 @@ func (s *Store) BuildFullBackupZip(ver, commit string) ([]byte, FullBackupSummar
 	for _, bi := range botsList {
 		raw, perr := s.ExportBotBackupJSON(bi.ID)
 		if perr != nil || len(raw) == 0 {
+			if perr != nil {
+				return nil, sum, fmt.Errorf("export bot #%d failed: %w", bi.ID, perr)
+			}
 			continue
 		}
 		addFile(fmt.Sprintf("bots-export/bot-%d.json", bi.ID), raw)

@@ -275,21 +275,34 @@ func (c *MLV2Client) Status() map[string]any {
 }
 
 func (c *MLV2Client) loadCache() {
-	b, err := os.ReadFile(filepath.Join(c.dataDir, ".mlv2_lease.json"))
-	if err != nil {
-		return
-	}
-	var lp LeasePayload
-	if json.Unmarshal(b, &lp) == nil {
-		c.lease = &lp
-	}
+	// Cached lease is only trusted after signature & HWID verification in Heartbeat.
+	c.lease = nil
 }
 
-func (c *MLV2Client) saveCache(lp *LeasePayload) {
-	if lp == nil {
+func (c *MLV2Client) loadVerifiedCache(edPubHex string) *LeasePayload {
+	if strings.TrimSpace(edPubHex) == "" {
+		return nil
+	}
+	b, err := os.ReadFile(filepath.Join(c.dataDir, ".mlv2_lease.json"))
+	if err != nil {
+		return nil
+	}
+	var env SignedEnvelope
+	if json.Unmarshal(b, &env) != nil || env.PayloadB64 == "" || env.SigB64 == "" {
+		return nil
+	}
+	lp, verr := VerifyEnvelope(&env, edPubHex)
+	if verr != nil || lp == nil || (c.hwid != "" && lp.HWID != "" && lp.HWID != c.hwid) {
+		return nil
+	}
+	return lp
+}
+
+func (c *MLV2Client) saveCache(env *SignedEnvelope) {
+	if env == nil {
 		return
 	}
-	if raw, err := json.Marshal(lp); err == nil {
+	if raw, err := json.Marshal(env); err == nil {
 		_ = os.WriteFile(filepath.Join(c.dataDir, ".mlv2_lease.json"), raw, 0o600)
 	}
 }
@@ -345,14 +358,18 @@ func (c *MLV2Client) Heartbeat(bundleCode, fallbackURL, proxy string, req Heartb
 		if !strings.HasSuffix(target, "/v2/blob") {
 			target += "/v2/blob"
 		}
-		lp, err := c.sendBlobOnce(target, proxy, srvXPub, sb.EdPub, plainReq)
+		lp, env, err := c.sendBlobOnce(target, proxy, srvXPub, sb.EdPub, plainReq)
 		if err == nil && lp != nil {
+			if c.hwid != "" && lp.HWID != "" && lp.HWID != c.hwid {
+				lastErr = errors.New("شناسه سخت‌افزاری (HWID) لایسنس با این سرور همخوانی ندارد")
+				continue
+			}
 			c.mu.Lock()
 			c.lease = lp
 			c.lastOK = time.Now().Unix()
 			c.lastErr = ""
 			c.mu.Unlock()
-			c.saveCache(lp)
+			c.saveCache(env)
 			return lp, nil
 		}
 		lastErr = err
@@ -363,28 +380,31 @@ func (c *MLV2Client) Heartbeat(bundleCode, fallbackURL, proxy string, req Heartb
 	}
 	cached := c.lease
 	c.mu.Unlock()
+	if cached == nil {
+		cached = c.loadVerifiedCache(sb.EdPub)
+	}
 	if cached != nil && !cached.StrictLease && time.Now().Unix() < cached.LeaseUntil+3600 {
 		return cached, lastErr
 	}
 	return nil, lastErr
 }
 
-func (c *MLV2Client) sendBlobOnce(urlStr, proxy string, srvXPub *ecdh.PublicKey, edPubHex string, plainReq []byte) (*LeasePayload, error) {
+func (c *MLV2Client) sendBlobOnce(urlStr, proxy string, srvXPub *ecdh.PublicKey, edPubHex string, plainReq []byte) (*LeasePayload, *SignedEnvelope, error) {
 	salt := make([]byte, mlv2SaltSize)
 	if _, err := rand.Read(salt); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	ephPriv, err := ecdh.X25519().GenerateKey(rand.Reader)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	shared, err := ephPriv.ECDH(srvXPub)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	reqAEAD, respAEAD, reqNonce, respNonce, err := deriveSessionAEAD(shared, salt)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	pubMask := deriveMask("mlv2-pub-mask:", salt)
 	ephPub := ephPriv.PublicKey().Bytes()
@@ -400,39 +420,43 @@ func (c *MLV2Client) sendBlobOnce(urlStr, proxy string, srvXPub *ecdh.PublicKey,
 
 	httpReq, err := http.NewRequest(http.MethodPost, urlStr, bytes.NewReader(blob))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	httpReq.Header.Set("Content-Type", "application/octet-stream")
 	hc := netutil.MakeHTTPClient(12*time.Second, proxy, false)
 	resp, err := hc.Do(httpReq)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("MLV2 HTTP %d", resp.StatusCode)
+		return nil, nil, fmt.Errorf("MLV2 HTTP %d", resp.StatusCode)
 	}
 	respCT, err := io.ReadAll(io.LimitReader(resp.Body, 128<<10))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	paddedResp, err := respAEAD.Open(nil, respNonce, respCT, salt)
 	if err != nil {
-		return nil, errors.New("MLV2 response decryption failed")
+		return nil, nil, errors.New("MLV2 response decryption failed")
 	}
 	plainResp, err := unpadPayload(paddedResp)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var hbResp struct {
 		OK       bool            `json:"ok"`
 		Envelope *SignedEnvelope `json:"envelope"`
 	}
 	if err := json.Unmarshal(plainResp, &hbResp); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if !hbResp.OK || hbResp.Envelope == nil {
-		return nil, errors.New("MLV2 server returned invalid envelope")
+		return nil, nil, errors.New("MLV2 server returned invalid envelope")
 	}
-	return VerifyEnvelope(hbResp.Envelope, edPubHex)
+	lp, verr := VerifyEnvelope(hbResp.Envelope, edPubHex)
+	if verr != nil {
+		return nil, nil, verr
+	}
+	return lp, hbResp.Envelope, nil
 }

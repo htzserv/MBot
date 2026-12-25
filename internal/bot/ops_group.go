@@ -152,6 +152,15 @@ func (b *Bot) handleMyChatMember(token string, st db.Settings, mcm map[string]an
 	status, _ := ncm["status"].(string)
 	if status == "left" || status == "kicked" {
 		b.removeDetectedGroup(chatID)
+		st := b.store.GetBotSettings(b.botID)
+		if st.OpsGroupChatID == chatID {
+			st.OpsGroupChatID = 0
+			st.TopicSupportID = 0
+			st.TopicReceiptsID = 0
+			st.TopicBackupID = 0
+			st.OpsTopics = nil
+			_ = b.store.SaveBotSettings(b.botID, st)
+		}
 		return
 	}
 	isAdmin := status == "administrator" || status == "creator"

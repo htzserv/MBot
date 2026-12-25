@@ -110,21 +110,35 @@ func (s *Store) ConsumeCoupon(couponID, userID, orderID int64) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	var usedByUser int
-	_ = s.db.QueryRow("SELECT COUNT(*) FROM coupon_uses WHERE coupon_id=? AND user_id=?", couponID, userID).Scan(&usedByUser)
-	if usedByUser > 0 {
-		return errors.New("شما قبلاً از این کد تخفیف استفاده کرده‌اید")
-	}
-	res, err := s.db.Exec("UPDATE coupons SET used_count = used_count + 1 WHERE id=? AND enabled=1 AND (max_uses <= 0 OR used_count < max_uses)", couponID)
+	now := time.Now().Unix()
+	tx, err := s.db.Begin()
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return errors.New("coupon usage limit reached")
+	var usedByUser int
+	if err := tx.QueryRow("SELECT COUNT(*) FROM coupon_uses WHERE coupon_id=? AND user_id=?", couponID, userID).Scan(&usedByUser); err != nil {
+		_ = tx.Rollback()
+		return err
 	}
-	_, _ = s.db.Exec("INSERT INTO coupon_uses(coupon_id, user_id, order_id, created_at) VALUES(?,?,?,?)",
-		couponID, userID, orderID, time.Now().Unix())
-	return nil
+	if usedByUser > 0 {
+		_ = tx.Rollback()
+		return errors.New("شما قبلاً از این کد تخفیف استفاده کرده‌اید")
+	}
+	res, err := tx.Exec("UPDATE coupons SET used_count = used_count + 1 WHERE id=? AND enabled=1 AND (max_uses <= 0 OR used_count < max_uses) AND (expires_at = 0 OR expires_at >= ?)", couponID, now)
+	if err != nil {
+		_ = tx.Rollback()
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		_ = tx.Rollback()
+		return errors.New("coupon expired or usage limit reached")
+	}
+	if _, err := tx.Exec("INSERT INTO coupon_uses(coupon_id, user_id, order_id, created_at) VALUES(?,?,?,?)",
+		couponID, userID, orderID, now); err != nil {
+		_ = tx.Rollback()
+		return err
+	}
+	return tx.Commit()
 }
 
 func (s *Store) RefundCoupon(couponID, userID, orderID int64) {

@@ -213,6 +213,8 @@ func (b *Bot) matchAdminBotButton(text string, u *db.User, op *db.AdminBotOperat
 			return "mb:adm:backup"
 		case "ab_lang":
 			return "mb:lang:pick"
+		case "submenu":
+			return fmt.Sprintf("ab:sub:%d", idx)
 		case "custom_url":
 			return ""
 		default:
@@ -287,22 +289,29 @@ func (b *Bot) isMiniAppAuthorized(uid int64, op *db.AdminBotOperator, st db.Sett
 }
 
 func (b *Bot) resolveMiniAppURL(st db.Settings) string {
-	appendBotID := func(u string) string {
-		if b.botID <= 0 || strings.Contains(u, "bot_id=") {
-			return u
+	appendBotID := func(rawURL string) string {
+		if b.botID <= 0 {
+			return rawURL
 		}
-		sep := "?"
-		if strings.Contains(u, "?") {
-			sep = "&"
+		pu, err := url.Parse(rawURL)
+		if err != nil {
+			return rawURL
 		}
-		return fmt.Sprintf("%s%sbot_id=%d", u, sep, b.botID)
+		q := pu.Query()
+		if q.Get("bot_id") == "" {
+			q.Set("bot_id", strconv.FormatInt(b.botID, 10))
+			pu.RawQuery = q.Encode()
+		}
+		return pu.String()
 	}
-	custom := strings.TrimRight(strings.TrimSpace(st.MiniAppURL), "/")
+	custom := strings.TrimSpace(st.MiniAppURL)
 	if strings.HasPrefix(strings.ToLower(custom), "https://") {
-		if !strings.Contains(strings.ToLower(custom), "/miniapp") {
-			custom += "/miniapp"
+		if pu, err := url.Parse(custom); err == nil {
+			if !strings.Contains(strings.ToLower(pu.Path), "/miniapp") {
+				pu.Path = strings.TrimRight(pu.Path, "/") + "/miniapp"
+			}
+			return appendBotID(pu.String())
 		}
-		return appendBotID(custom)
 	}
 	dom := strings.TrimSpace(b.store.GetSettingRaw("ssl_domain"))
 	if dom == "" {
@@ -357,11 +366,13 @@ func (b *Bot) resolveMiniAppURLForAdmin(st db.Settings, tgID int64, isSuper bool
 	if tok == "" {
 		return u
 	}
-	sep := "?"
-	if strings.Contains(u, "?") {
-		sep = "&"
+	if pu, err := url.Parse(u); err == nil {
+		q := pu.Query()
+		q.Set("k", tok)
+		pu.RawQuery = q.Encode()
+		return pu.String()
 	}
-	return u + sep + "k=" + tok
+	return u
 }
 
 func (b *Bot) setAdminChatMiniAppButton(token string, chatID int64, miniURL string) {
@@ -380,6 +391,140 @@ func (b *Bot) setAdminChatMiniAppButton(token string, chatID int64, miniURL stri
 			},
 		}, 10*time.Second)
 	}()
+}
+
+func (b *Bot) showAdminSubmenu(token string, u *db.User, msgID int64, parentIdx int, parent db.MenuButton, op *db.AdminBotOperator, st db.Settings) {
+	colOn := db.BoolVal(st.ColoredButtons, true)
+	canMiniApp := b.isMiniAppAuthorized(u.ID, op, st)
+	miniAppURL := ""
+	if canMiniApp {
+		miniAppURL = b.resolveMiniAppURLForAdmin(st, u.ID, op.SuperAdmin)
+	}
+	ds := b.store.GetDashboardStats(b.botID)
+	cols := 2
+	if st.MenuLayout == "grid3" || st.MenuLayout == "hero3" {
+		cols = 3
+	}
+	var kb [][]map[string]string
+	var curRow []map[string]string
+	flush := func() {
+		if len(curRow) > 0 {
+			kb = append(kb, curRow)
+			curRow = nil
+		}
+	}
+	for cIdx, ch := range parent.Children {
+		if !ch.Enabled || ch.Action == "submenu" || (ch.AdminOnly && !op.SuperAdmin) {
+			continue
+		}
+		cb, btnURL, btnWebApp := "", "", ""
+		switch ch.Action {
+		case "ab_miniapp":
+			if !canMiniApp {
+				continue
+			}
+			if miniAppURL != "" {
+				btnWebApp = miniAppURL
+			} else {
+				cb = "ab:miniapp"
+			}
+		case "ab_search":
+			if !op.SuperAdmin && !op.CanManageClients && !op.CanOrders {
+				continue
+			}
+			cb = "ab:search"
+		case "ab_create":
+			if !op.SuperAdmin && !op.CanCreateUsers {
+				continue
+			}
+			cb = "ab:create"
+		case "ab_clone":
+			if !op.SuperAdmin && !op.CanCreateUsers {
+				continue
+			}
+			cb = "ab:clone"
+		case "ab_list":
+			if !op.SuperAdmin && !op.CanManageClients && !op.CanOrders {
+				continue
+			}
+			cb = "ab:list:0"
+		case "ab_tutorials":
+			if !op.SuperAdmin && !op.CanOrders && !op.CanUsers {
+				continue
+			}
+			cb = "ab:tut"
+		case "ab_credit":
+			if !op.SuperAdmin && !op.CanPayments && !op.CanUsers {
+				continue
+			}
+			cb = "ab:credit"
+		case "ab_payments":
+			if !op.SuperAdmin && !op.CanPayments {
+				continue
+			}
+			cb = "mb:adm:pays"
+		case "ab_mystats":
+			if op.ID <= 0 {
+				continue
+			}
+			cb = "ab:mystats"
+		case "ab_stats":
+			cb = "ab:stats"
+		case "ab_settings":
+			if !op.SuperAdmin {
+				continue
+			}
+			cb = "ab:set"
+		case "ab_backup":
+			if !op.SuperAdmin {
+				continue
+			}
+			cb = "mb:adm:backup"
+		case "ab_lang":
+			cb = "mb:lang:pick"
+		case "custom_url":
+			if strings.TrimSpace(ch.Payload) == "" {
+				continue
+			}
+			btnURL = strings.TrimSpace(ch.Payload)
+		default:
+			cb = fmt.Sprintf("ab:sub:%d:%d", parentIdx, cIdx)
+		}
+		lbl := strings.TrimSpace(ch.Label)
+		if ch.Action == "ab_payments" && ds.PaymentsWait > 0 {
+			lbl = fmt.Sprintf("%s (%d)", lbl, ds.PaymentsWait)
+		}
+		if icon := strings.TrimSpace(ch.Icon); ch.ShowIcon && icon != "" && !strings.HasPrefix(lbl, icon) {
+			lbl = icon + " " + lbl
+		}
+		var m map[string]string
+		if btnWebApp != "" {
+			m = wbtnS(lbl, btnWebApp, ch.Color, colOn)
+		} else if btnURL != "" {
+			m = ubtnS(lbl, btnURL, ch.Color, colOn)
+		} else {
+			m = btnS(lbl, cb, ch.Color, colOn)
+		}
+		if ce := strings.TrimSpace(ch.CustomEmojiID); ce != "" {
+			m["icon_custom_emoji_id"] = ce
+		}
+		if ch.FullWidth {
+			flush()
+			kb = append(kb, []map[string]string{m})
+		} else {
+			curRow = append(curRow, m)
+			if len(curRow) >= cols {
+				flush()
+			}
+		}
+	}
+	flush()
+	kb = append(kb, []map[string]string{btn(b.tr(u, "‹ منوی ربات ادمین", "‹ Admin Menu"), "ab:home")})
+	hdr := fmt.Sprintf("<b>%s</b>", esc(strings.TrimSpace(parent.Label)))
+	if pTxt := strings.TrimSpace(parent.Payload); pTxt != "" {
+		hdr += "\n────────────────────\n" + b.expandVars(pTxt, u, st)
+	}
+	b.render(token, u.ID, msgID, hdr, kb)
 }
 
 func (b *Bot) showAdminBotHome(token string, u *db.User, msgID int64, op *db.AdminBotOperator, st db.Settings) {
@@ -547,6 +692,8 @@ func (b *Bot) showAdminBotHomeOpts(token string, u *db.User, msgID int64, op *db
 			cb = "mb:adm:backup"
 		case "ab_lang":
 			cb = "mb:lang:pick"
+		case "submenu":
+			cb = fmt.Sprintf("ab:sub:%d", idx)
 		case "custom_url":
 			if strings.TrimSpace(mb.Payload) == "" {
 				continue
@@ -653,10 +800,42 @@ func (b *Bot) handleAdminBotCallback(token string, u *db.User, msgID int64, data
 	case data == "ab:custview":
 		b.showAdminBotHome(token, u, msgID, op, st)
 
+	case strings.HasPrefix(data, "ab:sub:"):
+		parts := strings.Split(strings.TrimPrefix(data, "ab:sub:"), ":")
+		if len(parts) == 1 {
+			pIdx, _ := strconv.Atoi(parts[0])
+			if pIdx >= 0 && pIdx < len(st.AdminBotButtons) && st.AdminBotButtons[pIdx].Action == "submenu" && st.AdminBotButtons[pIdx].Enabled {
+				b.showAdminSubmenu(token, u, msgID, pIdx, st.AdminBotButtons[pIdx], op, st)
+				return true
+			}
+		} else if len(parts) == 2 {
+			pIdx, _ := strconv.Atoi(parts[0])
+			cIdx, _ := strconv.Atoi(parts[1])
+			if pIdx >= 0 && pIdx < len(st.AdminBotButtons) && st.AdminBotButtons[pIdx].Action == "submenu" && st.AdminBotButtons[pIdx].Enabled {
+				parent := st.AdminBotButtons[pIdx]
+				if cIdx >= 0 && cIdx < len(parent.Children) {
+					ch := parent.Children[cIdx]
+					if !ch.Enabled || (ch.AdminOnly && !op.SuperAdmin) {
+						return true
+					}
+					txt := strings.TrimSpace(ch.Payload)
+					if txt == "" {
+						txt = ch.Label
+					}
+					b.render(token, uid, msgID, b.expandVars(txt, u, st), [][]map[string]string{{btn(b.tr(u, "‹ بازگشت", "‹ Back"), fmt.Sprintf("ab:sub:%d", pIdx))}})
+					return true
+				}
+			}
+		}
+		b.showAdminBotHome(token, u, msgID, op, st)
+
 	case strings.HasPrefix(data, "ab:btn:"):
 		idx, _ := strconv.Atoi(strings.TrimPrefix(data, "ab:btn:"))
 		if idx >= 0 && idx < len(st.AdminBotButtons) {
 			mb := st.AdminBotButtons[idx]
+			if !mb.Enabled || (mb.AdminOnly && !op.SuperAdmin) {
+				return true
+			}
 			txt := strings.TrimSpace(mb.Payload)
 			if txt == "" {
 				txt = mb.Label
@@ -665,10 +844,18 @@ func (b *Bot) handleAdminBotCallback(token string, u *db.User, msgID int64, data
 		}
 
 	case strings.HasPrefix(data, "ab:live:"):
+		if !op.SuperAdmin && !op.CanManageClients && !op.CanOrders {
+			b.render(token, uid, msgID, "✕ دسترسی مدیریت کلاینت برای شما فعال نیست.", [][]map[string]string{{btn("‹ منوی ربات ادمین", "ab:home")}})
+			return true
+		}
 		idx, _ := strconv.Atoi(strings.TrimPrefix(data, "ab:live:"))
 		cache := b.getAdminClientsCache(uid)
 		if idx >= 0 && idx < len(cache) {
 			t := cache[idx]
+			if !op.SuperAdmin && op.AssignedServerID > 0 && t.ServerID != op.AssignedServerID {
+				b.render(token, uid, msgID, "✕ شما فقط به سرور اختصاص‌یافته خود دسترسی دارید.", [][]map[string]string{{btn("‹ منوی ربات ادمین", "ab:home")}})
+				return true
+			}
 			b.setAdminTarget(uid, t)
 			b.renderAdminTargetCard(token, uid, msgID, t, op, st)
 		} else {
@@ -710,6 +897,10 @@ func (b *Bot) handleAdminBotCallback(token string, u *db.User, msgID int64, data
 		b.startAdminCreateFlow(token, uid, msgID, sug, st)
 
 	case strings.HasPrefix(data, "ab:csrv:"):
+		if !op.SuperAdmin && !op.CanCreateUsers {
+			b.render(token, uid, msgID, "✕ دسترسی ساخت کاربر برای شما فعال نیست.", [][]map[string]string{{btn("‹ منوی ربات ادمین", "ab:home")}})
+			return true
+		}
 		sid, _ := strconv.ParseInt(strings.TrimPrefix(data, "ab:csrv:"), 10, 64)
 		if !op.SuperAdmin && op.AssignedServerID > 0 && sid != op.AssignedServerID {
 			b.render(token, uid, msgID, "✕ شما فقط به سرور اختصاص‌یافته خود دسترسی دارید.", [][]map[string]string{{btn("‹ منوی ربات ادمین", "ab:home")}})
@@ -737,10 +928,18 @@ func (b *Bot) handleAdminBotCallback(token string, u *db.User, msgID int64, data
 			[][]map[string]string{{btn("× انصراف", "ab:home")}})
 
 	case strings.HasPrefix(data, "ab:list:"):
+		if !op.SuperAdmin && !op.CanManageClients && !op.CanOrders {
+			b.render(token, uid, msgID, "✕ دسترسی مشاهده لیست کاربران برای شما فعال نیست.", [][]map[string]string{{btn("‹ منوی ربات ادمین", "ab:home")}})
+			return true
+		}
 		page, _ := strconv.Atoi(strings.TrimPrefix(data, "ab:list:"))
 		b.showAdminOrdersList(token, u, msgID, page, op, st)
 
 	case strings.HasPrefix(data, "ab:ord:"):
+		if !op.SuperAdmin && !op.CanManageClients && !op.CanOrders {
+			b.render(token, uid, msgID, "✕ دسترسی مشاهده سفارش‌ها برای شما فعال نیست.", [][]map[string]string{{btn("‹ منوی ربات ادمین", "ab:home")}})
+			return true
+		}
 		oid, _ := strconv.ParseInt(strings.TrimPrefix(data, "ab:ord:"), 10, 64)
 		b.openAdminOrderTarget(token, uid, msgID, oid, op, st)
 
@@ -751,6 +950,9 @@ func (b *Bot) handleAdminBotCallback(token string, u *db.User, msgID int64, data
 		b.showAdminMyStats(token, uid, msgID, op, st)
 
 	case data == "ab:cl:refresh":
+		if !op.SuperAdmin && !op.CanManageClients && !op.CanOrders {
+			return true
+		}
 		t := b.getAdminTarget(uid)
 		if t == nil {
 			b.showAdminBotHome(token, u, msgID, op, st)
@@ -1028,8 +1230,15 @@ func (b *Bot) runAdminSearchOrClone(token string, uid, msgID int64, raw string, 
 	var matchedOrders []db.Order
 	for _, term := range searchTerms {
 		if list, err := b.store.SearchOrdersAdmin(b.botID, term, 8); err == nil && len(list) > 0 {
-			matchedOrders = list
-			break
+			for _, o := range list {
+				if !op.SuperAdmin && op.AssignedServerID > 0 && o.ServerID != op.AssignedServerID {
+					continue
+				}
+				matchedOrders = append(matchedOrders, o)
+			}
+			if len(matchedOrders) > 0 {
+				break
+			}
 		}
 	}
 	if len(matchedOrders) == 1 {
@@ -1184,6 +1393,10 @@ func (b *Bot) openAdminOrderTarget(token string, uid, msgID, oid int64, op *db.A
 	o, err := b.store.GetOrder(oid)
 	if err != nil || o.BotID != b.botID {
 		b.render(token, uid, msgID, "✕ سفارش یافت نشد.", [][]map[string]string{{btn("‹ منوی ربات ادمین", "ab:home")}})
+		return
+	}
+	if !op.SuperAdmin && op.AssignedServerID > 0 && o.ServerID != op.AssignedServerID {
+		b.render(token, uid, msgID, "✕ شما فقط به سرور اختصاص‌یافته خود دسترسی دارید.", [][]map[string]string{{btn("‹ منوی ربات ادمین", "ab:home")}})
 		return
 	}
 	t := &adminClientTarget{
@@ -1401,8 +1614,21 @@ func (b *Bot) adminActionAddVolume(token string, uid, msgID int64, addGB int, op
 		return
 	}
 	srv, err := b.store.GetServer(t.ServerID, true)
-	if err != nil {
-		b.render(token, uid, msgID, "✕ سرور یافت نشد.", [][]map[string]string{{btn("‹ بازگشت", "ab:cl:refresh")}})
+	if err != nil || srv.BotID != b.botID || (!op.SuperAdmin && op.AssignedServerID > 0 && srv.ID != op.AssignedServerID) {
+		b.render(token, uid, msgID, "✕ سرور یافت نشد یا مجاز نیست.", [][]map[string]string{{btn("‹ بازگشت", "ab:cl:refresh")}})
+		return
+	}
+	if addGB < 0 && t.Total == 0 {
+		b.render(token, uid, msgID, "✕ این سرویس نامحدود است و امکان کسر حجم از آن وجود ندارد.", [][]map[string]string{{btn("‹ بازگشت", "ab:cl:refresh")}})
+		return
+	}
+	if addGB > 0 && t.Total == 0 {
+		b.render(token, uid, msgID, "✕ این سرویس در حال حاضر نامحدود است.", [][]map[string]string{{btn("‹ بازگشت", "ab:cl:refresh")}})
+		return
+	}
+	newTotal := t.Total + int64(addGB)*1024*1024*1024
+	if addGB < 0 && newTotal <= 0 {
+		b.render(token, uid, msgID, "✕ مقدار کسرشده نباید کل حجم را صفر (نامحدود) کند.", [][]map[string]string{{btn("‹ بازگشت", "ab:cl:refresh")}})
 		return
 	}
 	var cost int64
@@ -1414,11 +1640,7 @@ func (b *Bot) adminActionAddVolume(token string, uid, msgID int64, addGB int, op
 		}
 	}
 	cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
-	newTotal := t.Total + int64(addGB)*1024*1024*1024
-	if newTotal < 0 {
-		newTotal = 0
-	}
-	if err := cli.ModifyClientParams(t.InboundIDs, t.UUID, t.Email, t.SubID, newTotal, t.ExpiryMs, 0, t.ResetDays, false, "AdminBot Volume"); err != nil {
+	if err := cli.ModifyClientParams(t.InboundIDs, t.UUID, t.Email, t.SubID, newTotal, t.ExpiryMs, t.IPLimit, t.ResetDays, false, "AdminBot Volume"); err != nil {
 		if cost > 0 && op.ID > 0 {
 			_, _ = b.store.AdjustAdminBalance(b.botID, op.ID, cost, "system", "برگشت وجه خطای 3X-UI")
 		}
@@ -1442,7 +1664,7 @@ func (b *Bot) adminActionAddDays(token string, uid, msgID int64, addDays int, op
 		return
 	}
 	srv, err := b.store.GetServer(t.ServerID, true)
-	if err != nil {
+	if err != nil || srv.BotID != b.botID || (!op.SuperAdmin && op.AssignedServerID > 0 && srv.ID != op.AssignedServerID) {
 		return
 	}
 	var cost int64
@@ -1459,7 +1681,7 @@ func (b *Bot) adminActionAddDays(token string, uid, msgID int64, addDays int, op
 		base = time.Unix(t.ExpiryMs/1000, 0)
 	}
 	newExpUnix := base.Add(time.Duration(addDays) * 24 * time.Hour).Unix()
-	if err := cli.ModifyClientParams(t.InboundIDs, t.UUID, t.Email, t.SubID, t.Total, newExpUnix*1000, 0, t.ResetDays, false, "AdminBot Days"); err != nil {
+	if err := cli.ModifyClientParams(t.InboundIDs, t.UUID, t.Email, t.SubID, t.Total, newExpUnix*1000, t.IPLimit, t.ResetDays, false, "AdminBot Days"); err != nil {
 		if cost > 0 && op.ID > 0 {
 			_, _ = b.store.AdjustAdminBalance(b.botID, op.ID, cost, "system", "برگشت وجه خطای 3X-UI")
 		}
@@ -1486,11 +1708,11 @@ func (b *Bot) adminActionResetTraffic(token string, uid, msgID int64, op *db.Adm
 		return
 	}
 	srv, err := b.store.GetServer(t.ServerID, true)
-	if err != nil {
+	if err != nil || srv.BotID != b.botID || (!op.SuperAdmin && op.AssignedServerID > 0 && srv.ID != op.AssignedServerID) {
 		return
 	}
 	cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
-	if err := cli.ModifyClientParams(t.InboundIDs, t.UUID, t.Email, "", -1, -1, 0, -1, true, "AdminBot Reset"); err != nil {
+	if err := cli.ModifyClientParams(t.InboundIDs, t.UUID, t.Email, "", -1, -1, t.IPLimit, -1, true, "AdminBot Reset"); err != nil {
 		b.render(token, uid, msgID, "✕ خطا در ریست حجم:\n<code>"+esc(err.Error())+"</code>", [][]map[string]string{{btn("‹ بازگشت", "ab:cl:refresh")}})
 		return
 	}
@@ -1507,11 +1729,11 @@ func (b *Bot) adminActionRotateCreds(token string, uid, msgID int64, op *db.Admi
 		return
 	}
 	srv, err := b.store.GetServer(t.ServerID, true)
-	if err != nil {
+	if err != nil || srv.BotID != b.botID || (!op.SuperAdmin && op.AssignedServerID > 0 && srv.ID != op.AssignedServerID) {
 		return
 	}
 	cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
-	newUUID, newSubID, err := cli.RotateClientCredentials(t.InboundIDs, t.UUID, t.Email, t.Total, t.ExpiryMs, 0, t.ResetDays, t.Enable, "AdminBot Rotate")
+	newUUID, newSubID, err := cli.RotateClientCredentials(t.InboundIDs, t.UUID, t.Email, t.Total, t.ExpiryMs, t.IPLimit, t.ResetDays, t.Enable, "AdminBot Rotate")
 	if err != nil {
 		b.render(token, uid, msgID, "✕ خطا در تعویض UUID و ساب:\n<code>"+esc(err.Error())+"</code>", [][]map[string]string{{btn("‹ بازگشت", "ab:cl:refresh")}})
 		return
@@ -1539,12 +1761,12 @@ func (b *Bot) adminActionToggleEnable(token string, uid, msgID int64, op *db.Adm
 		return
 	}
 	srv, err := b.store.GetServer(t.ServerID, true)
-	if err != nil {
+	if err != nil || srv.BotID != b.botID || (!op.SuperAdmin && op.AssignedServerID > 0 && srv.ID != op.AssignedServerID) {
 		return
 	}
 	nextEn := !t.Enable
 	cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
-	if err := cli.SetClientEnabled(t.InboundIDs, t.UUID, t.Email, t.SubID, t.Total, t.ExpiryMs, 0, t.ResetDays, nextEn); err != nil {
+	if err := cli.SetClientEnabled(t.InboundIDs, t.UUID, t.Email, t.SubID, t.Total, t.ExpiryMs, t.IPLimit, t.ResetDays, nextEn); err != nil {
 		b.render(token, uid, msgID, "✕ خطا در تغییر وضعیت:\n<code>"+esc(err.Error())+"</code>", [][]map[string]string{{btn("‹ بازگشت", "ab:cl:refresh")}})
 		return
 	}
@@ -1604,15 +1826,21 @@ func (b *Bot) adminActionDeleteClient(token string, uid, msgID int64, op *db.Adm
 	if t == nil {
 		return
 	}
+	if !op.SuperAdmin && op.AssignedServerID > 0 && t.ServerID != op.AssignedServerID {
+		b.render(token, uid, msgID, "✕ شما فقط به سرور اختصاص‌یافته خود دسترسی دارید.", [][]map[string]string{{btn("‹ منوی ربات ادمین", "ab:home")}})
+		return
+	}
 	var delErr error
 	if t.OrderID > 0 {
 		delErr = b.fulfiller.DeleteOrderService(b.botID, t.OrderID)
 	} else if t.ServerID > 0 {
-		if srv, err := b.store.GetServer(t.ServerID, true); err == nil {
+		if srv, err := b.store.GetServer(t.ServerID, true); err == nil && srv.BotID == b.botID {
 			cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
 			delErr = cli.DeleteClient(t.InboundIDs, t.UUID, t.Email)
-		} else {
+		} else if err != nil {
 			delErr = err
+		} else {
+			delErr = fmt.Errorf("server does not belong to this bot")
 		}
 	}
 	if delErr != nil {

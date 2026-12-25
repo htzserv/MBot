@@ -268,8 +268,11 @@ func GeneratePNG(content string, opt Options) ([]byte, error) {
 	tpl := strings.ToLower(strings.TrimSpace(opt.Template))
 	if (tpl == "" || tpl == "custom") && strings.TrimSpace(opt.BgPath) != "" {
 		if rawBg, err := os.ReadFile(opt.BgPath); err == nil && len(rawBg) >= 32 {
-			if dec, _, derr := image.Decode(bytes.NewReader(rawBg)); derr == nil {
-				bgImg = dec
+			const maxPixels = 25_000_000
+			if cfg, _, cerr := image.DecodeConfig(bytes.NewReader(rawBg)); cerr == nil && cfg.Width > 0 && cfg.Height > 0 && int64(cfg.Width)*int64(cfg.Height) <= maxPixels {
+				if dec, _, derr := image.Decode(bytes.NewReader(rawBg)); derr == nil {
+					bgImg = dec
+				}
 			}
 		}
 	}
@@ -282,6 +285,9 @@ func GeneratePNG(content string, opt Options) ([]byte, error) {
 
 	b := bgImg.Bounds()
 	bw, bh := b.Dx(), b.Dy()
+	if bw <= 0 || bh <= 0 {
+		return qrcode.Encode(content, qrcode.Medium, 380)
+	}
 	if bw > 1080 || bh > 1080 {
 		if bw >= bh {
 			bh = (bh * 1080) / bw
@@ -289,6 +295,12 @@ func GeneratePNG(content string, opt Options) ([]byte, error) {
 		} else {
 			bw = (bw * 1080) / bh
 			bh = 1080
+		}
+		if bw < 1 {
+			bw = 1
+		}
+		if bh < 1 {
+			bh = 1
 		}
 		bgImg = resizeNearest(bgImg, bw, bh)
 		b = bgImg.Bounds()

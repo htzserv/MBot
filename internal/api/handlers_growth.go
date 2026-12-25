@@ -109,6 +109,10 @@ func (s *Server) handleReplyTicket(w http.ResponseWriter, r *http.Request) {
 	if st == "" {
 		st = "answered"
 	}
+	if st != "open" && st != "answered" && st != "closed" {
+		fail(w, 400, "invalid ticket status")
+		return
+	}
 	if err := s.store.ReplyTicket(id, reply, st); err != nil {
 		fail(w, 500, err.Error())
 		return

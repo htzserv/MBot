@@ -240,19 +240,21 @@ func (b *Bot) SyncProfile() error {
 			errs = append(errs, "setMyName: "+err.Error())
 		}
 	}
-	desc := strings.TrimSpace(st.BotDescription)
-	if len([]rune(desc)) > 512 {
-		desc = string([]rune(desc)[:512])
+	if desc := strings.TrimSpace(st.BotDescription); desc != "" {
+		if len([]rune(desc)) > 512 {
+			desc = string([]rune(desc)[:512])
+		}
+		if _, _, err := b.tgAPI(tok, "setMyDescription", map[string]any{"description": desc}, 12*time.Second); err != nil {
+			errs = append(errs, "setMyDescription: "+err.Error())
+		}
 	}
-	if _, _, err := b.tgAPI(tok, "setMyDescription", map[string]any{"description": desc}, 12*time.Second); err != nil {
-		errs = append(errs, "setMyDescription: "+err.Error())
-	}
-	about := strings.TrimSpace(st.BotShortAbout)
-	if len([]rune(about)) > 120 {
-		about = string([]rune(about)[:120])
-	}
-	if _, _, err := b.tgAPI(tok, "setMyShortDescription", map[string]any{"short_description": about}, 12*time.Second); err != nil {
-		errs = append(errs, "setMyShortDescription: "+err.Error())
+	if about := strings.TrimSpace(st.BotShortAbout); about != "" {
+		if len([]rune(about)) > 120 {
+			about = string([]rune(about)[:120])
+		}
+		if _, _, err := b.tgAPI(tok, "setMyShortDescription", map[string]any{"short_description": about}, 12*time.Second); err != nil {
+			errs = append(errs, "setMyShortDescription: "+err.Error())
+		}
 	}
 	if _, _, err := b.tgAPI(tok, "setMyCommands", map[string]any{"commands": b.resolveBotCommands(st)}, 12*time.Second); err != nil {
 		errs = append(errs, "setMyCommands: "+err.Error())

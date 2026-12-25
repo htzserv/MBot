@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/htzserv/MBot/internal/db"
 	"github.com/htzserv/MBot/internal/version"
@@ -77,28 +78,6 @@ func parseInitDataPairs(raw string, usePathUnescape bool) (map[string]string, bo
 	return out, len(out) > 0
 }
 
-func extractUserFromInitData(rawInitData string) *tgMiniAppUser {
-	raw := unwrapTGInitData(rawInitData)
-	if raw == "" {
-		return nil
-	}
-	for _, pathMode := range []bool{false, true} {
-		pairs, ok := parseInitDataPairs(raw, pathMode)
-		if !ok {
-			continue
-		}
-		userRaw := strings.TrimSpace(pairs["user"])
-		if userRaw == "" {
-			continue
-		}
-		var u tgMiniAppUser
-		if json.Unmarshal([]byte(userRaw), &u) == nil && u.ID > 0 {
-			return &u
-		}
-	}
-	return nil
-}
-
 // verifyTelegramInitData validates Telegram WebApp initData using HMAC-SHA256
 // without failing on VPS clock drift or URL '+' decoding differences.
 func verifyTelegramInitData(rawInitData, botToken string) (*tgMiniAppUser, bool) {
@@ -120,6 +99,14 @@ func verifyTelegramInitData(rawInitData, botToken string) (*tgMiniAppUser, bool)
 		gotHash := strings.ToLower(strings.TrimSpace(pairs["hash"]))
 		if gotHash == "" {
 			continue
+		}
+		if adStr := strings.TrimSpace(pairs["auth_date"]); adStr != "" {
+			if ad, perr := strconv.ParseInt(adStr, 10, 64); perr == nil && ad > 0 {
+				now := time.Now().Unix()
+				if ad > now+600 || now-ad > 72*3600 {
+					continue
+				}
+			}
 		}
 		keys := make([]string, 0, len(pairs))
 		for k := range pairs {
@@ -192,15 +179,14 @@ func (s *Server) resolveTelegramMiniAppAdmin(botID, tgID int64) (string, bool, b
 }
 
 // handleMiniAppAuth authenticates the Telegram Admin Mini App via:
-// 1) Server-signed launch token (?k=...),
-// 2) Verified Telegram WebApp initData HMAC-SHA256,
-// 3) Fallback by Telegram Admin ID from initData / initDataUnsafe (so clock drift or client encoding never locks out admins).
+// 1) Server-signed launch token (?k=...), or
+// 2) Cryptographically verified Telegram WebApp initData HMAC-SHA256.
+// Unverified initData / raw tg_user_id fallbacks are strictly rejected.
 func (s *Server) handleMiniAppAuth(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		InitData    string `json:"init_data"`
 		LaunchToken string `json:"launch_token"`
 		BotID       int64  `json:"bot_id"`
-		TGUserID    int64  `json:"tg_user_id"`
 	}
 	if !readJSON(w, r, &req) {
 		return
@@ -278,43 +264,9 @@ func (s *Server) handleMiniAppAuth(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// 3. Fallback: extract Telegram User ID from initData or initDataUnsafe and match against registered Admins/Owners
 	if matchedBot == nil || tgUser == nil {
-		candUser := extractUserFromInitData(initData)
-		if candUser == nil && req.TGUserID > 0 {
-			candUser = &tgMiniAppUser{ID: req.TGUserID}
-		}
-		if candUser != nil && candUser.ID > 0 {
-			tryBotIDs := make([]int64, 0, len(botsList)+1)
-			if req.BotID > 0 {
-				tryBotIDs = append(tryBotIDs, req.BotID)
-			}
-			for _, bi := range botsList {
-				if bi.ID != req.BotID {
-					tryBotIDs = append(tryBotIDs, bi.ID)
-				}
-			}
-			for _, bid := range tryBotIDs {
-				if _, _, allowed := s.resolveTelegramMiniAppAdmin(bid, candUser.ID); allowed {
-					for i := range botsList {
-						if botsList[i].ID == bid {
-							matchedBot = &botsList[i]
-							break
-						}
-					}
-					if matchedBot == nil {
-						matchedBot = &db.BotInstance{ID: bid}
-					}
-					tgUser = candUser
-					log.Printf("[miniapp] admin tg_id=%d authenticated on bot#%d via fallback", candUser.ID, bid)
-					break
-				}
-			}
-		}
-	}
-
-	if matchedBot == nil || tgUser == nil {
-		fail(w, http.StatusUnauthorized, "شناسه ادمین تلگرام شناسایی نشد؛ یک‌بار /start را در ربات بزنید و دوباره مینی‌اپ را باز کنید.")
+		log.Printf("[miniapp] rejected unverified initData (bot_hint=%d, has_init=%v)", req.BotID, initData != "")
+		fail(w, http.StatusUnauthorized, "تایید امضای تلگرام ناموفق بود؛ یک‌بار /start را در ربات بزنید و دوباره مینی‌اپ را باز کنید.")
 		return
 	}
 
@@ -363,7 +315,7 @@ func (s *Server) handleMiniAppBootstrap(w http.ResponseWriter, r *http.Request) 
 	ops, _ := s.store.ListAdminBotOperators(botID)
 	stats := s.store.GetDashboardStats(botID)
 	ords, _ := s.store.ListOrders(botID, 0, 40)
-	pays, _ := s.store.ListPayments(botID, "", 40)
+	pays, _ := s.store.ListPayments(botID, "waiting", 40)
 	tuts, _ := s.store.ListTutorials(botID, "", false)
 	coupons, _ := s.store.ListCoupons(botID)
 	agents, _ := s.store.ListAgents(botID)

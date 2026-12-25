@@ -1615,8 +1615,20 @@ func (b *Bot) buildMainMenu(u *db.User, st db.Settings, isAdmin, isWelcome bool)
 		if !mb.Enabled {
 			continue
 		}
-		if liteActive && !isAdmin && !liteActionAllowed(mb.Action, st) {
+		if liteActive && !isAdmin && mb.Action != "submenu" && !liteActionAllowed(mb.Action, st) {
 			continue
+		}
+		if liteActive && !isAdmin && mb.Action == "submenu" {
+			hasVisibleChild := false
+			for _, ch := range mb.Children {
+				if ch.Enabled && !ch.AdminOnly && ch.Action != "admin" && ch.Action != "submenu" && liteActionAllowed(ch.Action, st) {
+					hasVisibleChild = true
+					break
+				}
+			}
+			if !hasVisibleChild {
+				continue
+			}
 		}
 		if (mb.AdminOnly || mb.Action == "admin") && !isAdmin {
 			continue
@@ -1765,6 +1777,69 @@ func (b *Bot) buildMainMenu(u *db.User, st db.Settings, isAdmin, isWelcome bool)
 	}
 	flush()
 	return hdr, inlineKB, replyKB
+}
+
+func (b *Bot) showClientSubmenu(token string, u *db.User, msgID int64, parentIdx int, parent db.MenuButton, isAdmin bool, st db.Settings) {
+	colored := db.BoolVal(st.ColoredButtons, true)
+	liteActive := st.LiteMode || (u != nil && u.LiteMode)
+	cols := 2
+	if st.MenuLayout == "grid3" || st.MenuLayout == "hero3" {
+		cols = 3
+	}
+	var kb [][]map[string]string
+	var cur []map[string]string
+	flush := func() {
+		if len(cur) > 0 {
+			kb = append(kb, cur)
+			cur = nil
+		}
+	}
+	for cIdx, ch := range parent.Children {
+		if !ch.Enabled || ch.Action == "submenu" {
+			continue
+		}
+		if (ch.AdminOnly || ch.Action == "admin") && !isAdmin {
+			continue
+		}
+		if liteActive && !isAdmin && !liteActionAllowed(ch.Action, st) {
+			continue
+		}
+		lbl := menuBtnDisplay(ch)
+		if lbl == "" {
+			continue
+		}
+		var m map[string]string
+		if ch.Action == "custom_url" && strings.TrimSpace(ch.Payload) != "" {
+			m = ubtnS(lbl, strings.TrimSpace(ch.Payload), ch.Color, colored)
+		} else if ch.Action == "support" {
+			if supURL := supportDirectURL(st.SupportUser); supURL != "" {
+				m = ubtnS(lbl, supURL, ch.Color, colored)
+			} else {
+				m = btnS(lbl, fmt.Sprintf("mb:sub:%d:%d", parentIdx, cIdx), ch.Color, colored)
+			}
+		} else {
+			m = btnS(lbl, fmt.Sprintf("mb:sub:%d:%d", parentIdx, cIdx), ch.Color, colored)
+		}
+		if ce := strings.TrimSpace(ch.CustomEmojiID); ce != "" {
+			m["icon_custom_emoji_id"] = ce
+		}
+		if ch.FullWidth {
+			flush()
+			kb = append(kb, []map[string]string{m})
+		} else {
+			cur = append(cur, m)
+			if len(cur) >= cols {
+				flush()
+			}
+		}
+	}
+	flush()
+	kb = append(kb, []map[string]string{btn(b.btRaw(st, "back_to_menu_btn"), "mb:home")})
+	hdr := fmt.Sprintf("<b>%s</b>", esc(menuBtnDisplay(parent)))
+	if pTxt := strings.TrimSpace(parent.Payload); pTxt != "" {
+		hdr += "\n────────────────────\n" + b.expandVars(pTxt, u, st)
+	}
+	b.render(token, u.ID, msgID, hdr, kb)
 }
 
 func (b *Bot) execMenuButton(token string, u *db.User, msgID int64, mb db.MenuButton, admObj *db.TGAdmin, st db.Settings) {
@@ -2067,8 +2142,13 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 			}
 			if strings.HasPrefix(data, "mb:adm:ok:") {
 				pid, _ := strconv.ParseInt(strings.TrimPrefix(data, "mb:adm:ok:"), 10, 64)
-				if existingPay, gerr := b.store.GetPayment(pid); gerr != nil || existingPay.BotID != b.botID {
+				existingPay, gerr := b.store.GetPayment(pid)
+				if gerr != nil || existingPay.BotID != b.botID {
 					b.answerCB(token, cbID, "تراکنش یافت نشد.")
+					return
+				}
+				if existingPay.Status != "pending" && existingPay.Status != "waiting" {
+					b.answerCB(token, cbID, "این تراکنش قبلاً تعیین تکلیف شده است.")
 					return
 				}
 				pay, err := b.fulfiller.SettlePayment(pid, "Approved via Ops Group Topic by "+actorName)
@@ -2711,13 +2791,45 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 		if idx >= 0 && idx < len(st.MenuButtons) {
 			mb := st.MenuButtons[idx]
 			liteActive := st.LiteMode || (u != nil && u.LiteMode)
-			if !mb.Enabled || ((mb.AdminOnly || mb.Action == "admin") && !isAdmin) || (liteActive && !isAdmin && !liteActionAllowed(mb.Action, st)) {
+			if !mb.Enabled || ((mb.AdminOnly || mb.Action == "admin") && !isAdmin) || (mb.Action != "submenu" && liteActive && !isAdmin && !liteActionAllowed(mb.Action, st)) {
 				b.sendMainMenu(token, u, msgID, st, isAdmin)
 				return
 			}
 			b.setState(uid, nil)
+			if mb.Action == "submenu" {
+				b.showClientSubmenu(token, u, msgID, idx, mb, isAdmin, st)
+				return
+			}
 			b.execMenuButton(token, u, msgID, mb, adm, st)
 			return
+		}
+		b.sendMainMenu(token, u, msgID, st, isAdmin)
+
+	case strings.HasPrefix(data, "mb:sub:"):
+		parts := strings.Split(strings.TrimPrefix(data, "mb:sub:"), ":")
+		if len(parts) == 1 {
+			pIdx, _ := strconv.Atoi(parts[0])
+			if pIdx >= 0 && pIdx < len(st.MenuButtons) && st.MenuButtons[pIdx].Action == "submenu" && st.MenuButtons[pIdx].Enabled {
+				b.showClientSubmenu(token, u, msgID, pIdx, st.MenuButtons[pIdx], isAdmin, st)
+				return
+			}
+		} else if len(parts) == 2 {
+			pIdx, _ := strconv.Atoi(parts[0])
+			cIdx, _ := strconv.Atoi(parts[1])
+			if pIdx >= 0 && pIdx < len(st.MenuButtons) && st.MenuButtons[pIdx].Action == "submenu" && st.MenuButtons[pIdx].Enabled {
+				parent := st.MenuButtons[pIdx]
+				if cIdx >= 0 && cIdx < len(parent.Children) {
+					ch := parent.Children[cIdx]
+					liteActive := st.LiteMode || (u != nil && u.LiteMode)
+					if !ch.Enabled || ch.Action == "submenu" || ((ch.AdminOnly || ch.Action == "admin") && !isAdmin) || (liteActive && !isAdmin && !liteActionAllowed(ch.Action, st)) {
+						b.showClientSubmenu(token, u, msgID, pIdx, parent, isAdmin, st)
+						return
+					}
+					b.setState(uid, nil)
+					b.execMenuButton(token, u, msgID, ch, adm, st)
+					return
+				}
+			}
 		}
 		b.sendMainMenu(token, u, msgID, st, isAdmin)
 
@@ -2749,12 +2861,6 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 
 	case data == "mb:shop":
 		b.setState(uid, nil)
-
-	case data == "mb:shop:vpn":
-		b.showCategoriesByGroup(token, u, msgID, "vpn", st)
-
-	case data == "mb:shop:other":
-		b.showCategoriesByGroup(token, u, msgID, "other", st)
 		if b.hasOtherProducts(u) {
 			b.showShopSections(token, u, msgID, st)
 			return
@@ -2763,11 +2869,11 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 
 	case data == "mb:shop:vpn":
 		b.setState(uid, nil)
-		b.showCategories(token, u, msgID, st)
+		b.showCategoriesByGroup(token, u, msgID, "vpn", st)
 
 	case data == "mb:shop:other":
 		b.setState(uid, nil)
-		b.showOtherProducts(token, u, msgID, st)
+		b.showCategoriesByGroup(token, u, msgID, "other", st)
 
 	case strings.HasPrefix(data, "mb:cat:"):
 		parts := strings.Split(strings.TrimPrefix(data, "mb:cat:"), ":")
@@ -2826,6 +2932,9 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 
 	case strings.HasPrefix(data, "mb:coupon:"):
 		pid, _ := strconv.ParseInt(strings.TrimPrefix(data, "mb:coupon:"), 10, 64)
+		if p, perr := b.store.GetProduct(pid); perr != nil || p.BotID != b.botID || !p.Enabled || (p.GroupID > 0 && p.GroupID != u.GroupID) {
+			return
+		}
 		b.setState(uid, &tgState{Step: "coupon_code", ProductID: pid, MenuMsgID: msgID})
 		b.render(token, uid, msgID, b.bt(st, u, "coupon_prompt"), [][]map[string]string{
 			{btn("‹ بازگشت به محصول", fmt.Sprintf("mb:prod:%d", pid))},
@@ -2851,7 +2960,7 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 
 	case strings.HasPrefix(data, "mb:buy:wallet:"):
 		pid, _ := strconv.ParseInt(strings.TrimPrefix(data, "mb:buy:wallet:"), 10, 64)
-		if p, perr := b.store.GetProduct(pid); perr == nil && p.Kind == "vpn_3xui" && b.needsCustomName(st) {
+		if p, perr := b.store.GetProduct(pid); perr == nil && p.BotID == b.botID && p.Enabled && (p.GroupID == 0 || p.GroupID == u.GroupID) && p.Kind == "vpn_3xui" && b.needsCustomName(st) {
 			b.setState(uid, &tgState{Step: "custom_name", ProductID: pid, BuyMethod: "wallet", MenuMsgID: msgID})
 			b.render(token, uid, msgID, "<b>▸ نام دلخواه کانفیگ</b>\n────────────────────\nنام انگلیسی دلخواه برای سرویس خود ارسال کنید (مثلاً <code>myvpn</code>):", b.customNamePromptKB(st, fmt.Sprintf("mb:prod:%d", pid)))
 			return
@@ -3333,7 +3442,7 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 		}
 		oid, _ := strconv.ParseInt(strings.TrimPrefix(data, "mb:delord:ask:"), 10, 64)
 		o, err := b.store.GetOrder(oid)
-		if err != nil || o.UserID != uid {
+		if err != nil || o.BotID != b.botID || o.UserID != uid {
 			return
 		}
 		b.render(token, uid, msgID, b.bt(st, u, "delete_service_confirm", "{service}", esc(o.ProductName), "{code}", esc(o.OrderCode)), [][]map[string]string{
@@ -3347,7 +3456,7 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 		}
 		oid, _ := strconv.ParseInt(strings.TrimPrefix(data, "mb:delord:yes:"), 10, 64)
 		o, err := b.store.GetOrder(oid)
-		if err != nil || o.UserID != uid {
+		if err != nil || o.BotID != b.botID || o.UserID != uid {
 			return
 		}
 		if derr := b.fulfiller.DeleteOrderService(b.botID, oid); derr != nil {
@@ -3364,7 +3473,7 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 		}
 		oid, _ := strconv.ParseInt(strings.TrimPrefix(data, "mb:resettr:"), 10, 64)
 		o, err := b.store.GetOrder(oid)
-		if err != nil || o.UserID != uid {
+		if err != nil || o.BotID != b.botID || o.UserID != uid {
 			return
 		}
 		if _, rerr := b.fulfiller.ResetOrderTraffic(oid); rerr != nil {
@@ -3530,8 +3639,13 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 			return
 		}
 		pid, _ := strconv.ParseInt(strings.TrimPrefix(data, "mb:adm:ok:"), 10, 64)
-		if existingPay, gerr := b.store.GetPayment(pid); gerr != nil || existingPay.BotID != b.botID {
+		existingPay, gerr := b.store.GetPayment(pid)
+		if gerr != nil || existingPay.BotID != b.botID {
 			b.render(token, uid, msgID, "✕ تراکنش یافت نشد.", [][]map[string]string{{btn("‹ لیست انتظار", "mb:adm:pays")}})
+			return
+		}
+		if existingPay.Status != "pending" && existingPay.Status != "waiting" {
+			b.render(token, uid, msgID, "ℹ️ این تراکنش قبلاً تعیین تکلیف شده است.", [][]map[string]string{{btn("‹ لیست انتظار", "mb:adm:pays")}})
 			return
 		}
 		pay, err := b.fulfiller.SettlePayment(pid, "Approved via Telegram Admin")
@@ -3796,7 +3910,7 @@ func (b *Bot) applyGroupDiscount(u *db.User, priceIRR int64) int64 {
 	}
 	pct := 0
 	if u.GroupID > 0 {
-		if g, err := b.store.GetUserGroup(u.GroupID); err == nil && g.DiscountPercent > 0 {
+		if g, err := b.store.GetUserGroup(u.GroupID); err == nil && g.BotID == b.botID && g.DiscountPercent > 0 {
 			pct = g.DiscountPercent
 		}
 	}
@@ -3884,7 +3998,7 @@ func (b *Bot) showProductDetail(token string, u *db.User, msgID, pid int64, st d
 			kb = append(kb, []map[string]string{btnS(fmt.Sprintf("◈ شارژ کیف پول و خرید (کسری: %d ت)", diff), "mb:wallet", "success", colOn)})
 		}
 		hasGateway := false
-		if finalIRR > 0 && st.CardEnabled && strings.TrimSpace(st.CardNumber) != "" {
+		if finalIRR > 0 && st.CardEnabled && strings.TrimSpace(st.CardNumber) != "" && (st.SMSAutoApprove || db.BoolVal(st.CardSupportApprove, true)) {
 			hasGateway = true
 			kb = append(kb, []map[string]string{btnS("▪ خرید با کارت‌به‌کارت", fmt.Sprintf("mb:buy:card:%d", p.ID), "primary", colOn)})
 		}
@@ -3996,6 +4110,12 @@ func (b *Bot) startCardPayment(token string, u *db.User, msgID, pid, customAmoun
 }
 
 func (b *Bot) startCardPaymentMode(token string, u *db.User, msgID, pid, customAmountIRR int64, customName, mode string, st db.Settings) {
+	autoMode := mode == "card_auto" || (mode == "" && st.SMSAutoApprove)
+	supMode := mode == "card_support" || (mode == "" && db.BoolVal(st.CardSupportApprove, true))
+	if !autoMode && !supMode {
+		b.render(token, u.ID, msgID, "✕ هیچ روش تایید کارت‌به‌کارت (اتوماتیک یا پشتیبان) در حال حاضر فعال نیست.", [][]map[string]string{{btn("‹ منوی اصلی", "mb:home")}})
+		return
+	}
 	var orderID int64
 	amount := customAmountIRR
 	desc := "افزایش اعتبار کیف پول"
@@ -4044,8 +4164,6 @@ func (b *Bot) startCardPaymentMode(token string, u *db.User, msgID, pid, customA
 	if ref == "" {
 		ref = randCode("PAY-")
 	}
-	autoMode := mode == "card_auto" || (mode == "" && st.SMSAutoApprove)
-	supMode := mode == "card_support" || (mode == "" && db.BoolVal(st.CardSupportApprove, true))
 	payID, uniqueAmount, err := b.store.CreateCardPaymentUnique(&db.Payment{
 		BotID:     b.botID,
 		RefCode:   ref,
@@ -4092,16 +4210,24 @@ func (b *Bot) startCryptoPayment(token string, u *db.User, msgID, pid, customAmo
 	amountIRR := customAmountIRR
 	amountUSD := "0"
 	desc := "Wallet Top-up"
+	usdRate := st.USDToIRRRate
+	if usdRate <= 0 {
+		usdRate = 75000
+	}
 	if pid > 0 {
 		p, err := b.store.GetProduct(pid)
-		if err != nil || p.BotID != b.botID {
+		if err != nil || p.BotID != b.botID || !p.Enabled || (p.GroupID > 0 && p.GroupID != u.GroupID) {
 			return
 		}
 		finalIRR, ac := b.effectivePrice(u, p)
+		if finalIRR <= 0 {
+			b.buyWithWallet(token, u, msgID, pid, customName)
+			return
+		}
 		amountIRR = finalIRR
 		amountUSD = p.PriceUSD
 		if ac != nil || amountUSD == "" || amountUSD == "0" {
-			amountUSD = fmt.Sprintf("%.2f", float64(finalIRR)/float64(st.USDToIRRRate))
+			amountUSD = fmt.Sprintf("%.2f", float64(finalIRR)/float64(usdRate))
 		}
 		desc = p.Name
 		clientEmail := ""
@@ -4130,7 +4256,7 @@ func (b *Bot) startCryptoPayment(token string, u *db.User, msgID, pid, customAmo
 		}
 		orderID = oid
 	} else {
-		amountUSD = fmt.Sprintf("%.2f", float64(amountIRR)/float64(st.USDToIRRRate))
+		amountUSD = fmt.Sprintf("%.2f", float64(amountIRR)/float64(usdRate))
 	}
 
 	ref := b.store.NewInvoiceCode()
@@ -4144,7 +4270,7 @@ func (b *Bot) startCryptoPayment(token string, u *db.User, msgID, pid, customAmo
 		}
 		inv, err := payment.CreateNOWPaymentsInvoice(st.NOWPaymentsAPIKey, ref, amountUSD, st.CryptoPayCurrency, ipnURL, desc, b.activeProxy(st))
 		if err == nil {
-			_, _ = b.store.CreatePayment(&db.Payment{
+			if _, perr := b.store.CreatePayment(&db.Payment{
 				BotID:      b.botID,
 				RefCode:    ref,
 				UserID:     u.ID,
@@ -4155,7 +4281,11 @@ func (b *Bot) startCryptoPayment(token string, u *db.User, msgID, pid, customAmo
 				Status:     "pending",
 				ExternalID: inv.ID,
 				PayURL:     inv.InvoiceURL,
-			})
+			}); perr != nil {
+				log.Printf("[bot#%d] CreatePayment(nowpayments) failed: %v", b.botID, perr)
+				b.render(token, u.ID, msgID, "✕ خطا در ثبت فاکتور پرداخت ارزی. لطفاً مجدداً تلاش کنید.", [][]map[string]string{{btn("‹ منوی اصلی", "mb:home")}})
+				return
+			}
 			txt := fmt.Sprintf(
 				"<b>◈ پرداخت ارزی خودکار (NOWPayments)</b>\n────────────────────\n▪ بابت: <b>%s</b>\n▪ مبلغ: <code>$%s</code>\n▪ کد پیگیری: <code>%s</code>\n\nروی دکمه زیر بزنید؛ پس از تایید شبکه، سرویس به صورت خودکار ارسال می‌شود:",
 				esc(desc), esc(amountUSD), esc(ref),
@@ -4170,7 +4300,7 @@ func (b *Bot) startCryptoPayment(token string, u *db.User, msgID, pid, customAmo
 	}
 
 	if st.ManualCryptoEnabled && st.ManualCryptoWallet != "" {
-		payID, _ := b.store.CreatePayment(&db.Payment{
+		payID, perr := b.store.CreatePayment(&db.Payment{
 			BotID:     b.botID,
 			RefCode:   ref,
 			UserID:    u.ID,
@@ -4180,6 +4310,11 @@ func (b *Bot) startCryptoPayment(token string, u *db.User, msgID, pid, customAmo
 			AmountUSD: amountUSD,
 			Status:    "pending",
 		})
+		if perr != nil || payID <= 0 {
+			log.Printf("[bot#%d] CreatePayment(manual_crypto) failed: %v", b.botID, perr)
+			b.render(token, u.ID, msgID, "✕ خطا در ثبت فاکتور پرداخت ارزی. لطفاً مجدداً تلاش کنید.", [][]map[string]string{{btn("‹ منوی اصلی", "mb:home")}})
+			return
+		}
 		b.setState(u.ID, &tgState{Step: "card_receipt", PaymentID: payID, MenuMsgID: msgID})
 		txt := fmt.Sprintf(
 			"<b>◈ پرداخت ارزی مستقیم (%s)</b>\n────────────────────\n▪ بابت: <b>%s</b>\n▪ مبلغ: <code>$%s USDT</code>\n▪ آدرس ولت:\n<code>%s</code>\n▪ کد پیگیری: <code>%s</code>\n\nپس از انتقال، <b>هش تراکنش (TXID)</b> را ارسال کنید:",
@@ -4324,7 +4459,7 @@ func (b *Bot) handleWizardInput(token string, u *db.User, userMsgID int64, activ
 	case "coupon_code":
 		b.deleteMsg(token, u.ID, userMsgID)
 		p, err := b.store.GetProduct(active.ProductID)
-		if err != nil {
+		if err != nil || p.BotID != b.botID || !p.Enabled || (p.GroupID > 0 && p.GroupID != u.GroupID) {
 			b.setState(u.ID, nil)
 			return
 		}
@@ -4374,11 +4509,18 @@ func (b *Bot) handleWizardInput(token string, u *db.User, userMsgID int64, activ
 		}
 		b.setState(u.ID, nil)
 		pay, perr := b.store.GetPayment(active.PaymentID)
-		if perr != nil || pay == nil || pay.BotID != b.botID {
+		if perr != nil || pay == nil || pay.BotID != b.botID || pay.UserID != u.ID {
 			b.render(token, u.ID, active.MenuMsgID, "✕ فاکتور پرداخت یافت نشد.", [][]map[string]string{{btn("‹ منوی اصلی", "mb:home")}})
 			return
 		}
-		_ = b.store.UpdatePaymentReceiptMedia(pay.ID, note, receiptFileID, receiptType, "waiting")
+		if pay.Status != "pending" && pay.Status != "waiting" {
+			b.render(token, u.ID, active.MenuMsgID, "ℹ️ این فاکتور قبلاً تعیین تکلیف شده است.", [][]map[string]string{{btn(b.btRaw(st, "back_to_menu_btn"), "mb:home")}})
+			return
+		}
+		if uerr := b.store.UpdatePaymentReceiptMedia(pay.ID, note, receiptFileID, receiptType, "waiting"); uerr != nil {
+			b.render(token, u.ID, active.MenuMsgID, "ℹ️ این فاکتور قبلاً تعیین تکلیف شده یا قابل ثبت رسید نیست.", [][]map[string]string{{btn(b.btRaw(st, "back_to_menu_btn"), "mb:home")}})
+			return
+		}
 		b.render(token, u.ID, active.MenuMsgID, b.bt(st, u, "receipt_submitted", "{ref}", esc(pay.RefCode)), [][]map[string]string{{btn(b.btRaw(st, "back_to_menu_btn"), "mb:home")}})
 
 		b.notifyFinanceAdminsReceipt(token, st, pay, u, note, receiptFileID, receiptType)
@@ -4661,7 +4803,7 @@ func (b *Bot) showOrderDetail(token string, uid, msgID, oid int64, refresh bool)
 
 func (b *Bot) renewOrderWithWallet(token string, u *db.User, msgID, oid int64) {
 	o, err := b.store.GetOrder(oid)
-	if err != nil || o.UserID != u.ID || o.ProductID <= 0 {
+	if err != nil || o.BotID != b.botID || o.UserID != u.ID || o.ProductID <= 0 {
 		return
 	}
 	p, err := b.store.GetProduct(o.ProductID)
@@ -5014,7 +5156,7 @@ func (b *Bot) handleInlineQuery(token string, st db.Settings, iq map[string]any)
 	}
 
 	var liveMatches []inlineLiveMatch
-	if len(matches) == 0 && len(terms) > 0 {
+	if len(matches) == 0 && len(terms) > 0 && (!isOp || admOp == nil || admOp.SuperAdmin || admOp.AssignedServerID > 0 || (admObj != nil && admObj.SuperAdmin)) {
 		liveMatches = b.findLiveClientsForInline(st, admOp, terms, pastedSubURL)
 	}
 
@@ -5055,13 +5197,13 @@ func liteActionAllowed(action string, st db.Settings) bool {
 
 func liteCallbackFeature(data string) string {
 	switch {
-	case data == "mb:home" || data == "mb:noop" || data == "mb:fj:check" || data == "mb:rules:accept" || strings.HasPrefix(data, "mb:op:") || strings.HasPrefix(data, "mb:cname:") || strings.HasPrefix(data, "mb:pay:check:"):
+	case data == "mb:home" || data == "mb:noop" || data == "mb:fj:check" || data == "mb:rules:accept" || strings.HasPrefix(data, "mb:op:") || strings.HasPrefix(data, "mb:sub:") || strings.HasPrefix(data, "mb:cname:") || strings.HasPrefix(data, "mb:pay:check:"):
 		return ""
 	case data == "mb:lookup":
 		return "lookup"
 	case data == "mb:shop" || strings.HasPrefix(data, "mb:shop:") || strings.HasPrefix(data, "mb:cat:") || strings.HasPrefix(data, "mb:prod:") || strings.HasPrefix(data, "mb:buy:"):
 		return "shop"
-	case data == "mb:orders" || strings.HasPrefix(data, "mb:ord:"):
+	case data == "mb:orders" || strings.HasPrefix(data, "mb:ord:") || strings.HasPrefix(data, "mb:ordref:") || strings.HasPrefix(data, "mb:cfgs:") || strings.HasPrefix(data, "mb:renew:") || strings.HasPrefix(data, "mb:addvol:") || strings.HasPrefix(data, "mb:adddays:") || strings.HasPrefix(data, "mb:revoke:") || strings.HasPrefix(data, "mb:delord:") || strings.HasPrefix(data, "mb:resettr:") || strings.HasPrefix(data, "mb:mlic:"):
 		return "orders"
 	case data == "mb:wallet" || strings.HasPrefix(data, "mb:topup:"):
 		return "wallet"
@@ -5075,7 +5217,7 @@ func liteCallbackFeature(data string) string {
 		return "quick_app"
 	case data == "mb:support" || strings.HasPrefix(data, "mb:ticket:"):
 		return "support"
-	case data == "mb:help" || strings.HasPrefix(data, "mb:tut:"):
+	case data == "mb:help" || strings.HasPrefix(data, "mb:tut:") || strings.HasPrefix(data, "mb:tutid:"):
 		return "help"
 	case data == "mb:rules":
 		return "rules"

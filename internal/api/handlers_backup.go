@@ -63,11 +63,23 @@ func (s *Server) handleRestoreBotBackup(w http.ResponseWriter, r *http.Request) 
 			base := filepath.Base(nm)
 			lowBase := strings.ToLower(base)
 			if strings.HasPrefix(lowBase, "welcome_banner") || strings.HasPrefix(lowBase, "qr_bg") {
-				if rc, oerr := zf.Open(); oerr == nil {
-					if ab, _ := io.ReadAll(io.LimitReader(rc, 20<<20)); len(ab) > 0 {
-						botAssets[base] = ab
+				// Scope restored image assets strictly to the active botID (prevent cross-tenant overwrite).
+				dstName := ""
+				if strings.HasPrefix(lowBase, "welcome_banner") {
+					dstName = fmt.Sprintf("welcome_banner_%d.img", botID)
+				} else if strings.HasPrefix(lowBase, "qr_bg") {
+					dstName = fmt.Sprintf("qr_bg_%d.img", botID)
+				}
+				if dstName != "" {
+					if rc, oerr := zf.Open(); oerr == nil {
+						if ab, _ := io.ReadAll(io.LimitReader(rc, 20<<20)); len(ab) > 0 {
+							ct := http.DetectContentType(ab)
+							if ct == "image/png" || ct == "image/jpeg" || ct == "image/webp" {
+								botAssets[dstName] = ab
+							}
+						}
+						rc.Close()
 					}
-					rc.Close()
 				}
 				continue
 			}
@@ -266,12 +278,28 @@ func (s *Server) handleRestoreFullBackup(w http.ResponseWriter, r *http.Request)
 	_ = os.Remove(dbPath + "-wal")
 	_ = os.Remove(dbPath + "-shm")
 	if err := os.Rename(tmpDB, dbPath); err != nil {
+		_ = os.Remove(tmpDB)
 		_ = os.Remove(tmpKey)
 		fail(w, 500, "جایگزینی فایل دیتابیس ناموفق بود: "+err.Error())
+		go func() {
+			time.Sleep(500 * time.Millisecond)
+			if s.onRestart != nil {
+				s.onRestart()
+			}
+		}()
 		return
 	}
 	if len(keyData) >= 32 {
-		_ = os.Rename(tmpKey, filepath.Join(dataDir, ".secret.key"))
+		if kerr := os.Rename(tmpKey, filepath.Join(dataDir, ".secret.key")); kerr != nil {
+			fail(w, 500, "جایگزینی کلید رمزنگاری ناموفق بود: "+kerr.Error())
+			go func() {
+				time.Sleep(500 * time.Millisecond)
+				if s.onRestart != nil {
+					s.onRestart()
+				}
+			}()
+			return
+		}
 	}
 	for nm, ab := range assets {
 		_ = os.WriteFile(filepath.Join(dataDir, filepath.Base(nm)), ab, 0640)

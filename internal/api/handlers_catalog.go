@@ -17,17 +17,28 @@ func (s *Server) handleListCategories(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleCreateCategory(w http.ResponseWriter, r *http.Request) {
-	var c db.Category
-	if !readJSON(w, r, &c) {
+	var req struct {
+		Name          string `json:"name"`
+		Description   string `json:"description"`
+		CustomEmojiID string `json:"custom_emoji_id"`
+		SortOrder     int    `json:"sort_order"`
+		Enabled       *bool  `json:"enabled"`
+	}
+	if !readJSON(w, r, &req) {
 		return
 	}
-	c.BotID = s.resolveBotID(r)
-	c.Name = strings.TrimSpace(c.Name)
+	c := db.Category{
+		BotID:         s.resolveBotID(r),
+		Name:          strings.TrimSpace(req.Name),
+		Description:   req.Description,
+		CustomEmojiID: strings.TrimSpace(req.CustomEmojiID),
+		SortOrder:     req.SortOrder,
+		Enabled:       db.BoolVal(req.Enabled, true),
+	}
 	if c.Name == "" {
 		fail(w, 400, "category name is required")
 		return
 	}
-	c.Enabled = true
 	id, err := s.store.AddCategory(&c)
 	if err != nil {
 		fail(w, 500, err.Error())
@@ -90,11 +101,50 @@ func (s *Server) handleListProducts(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"ok": true, "products": list})
 }
 
+func (s *Server) validateProductRefs(botID, serverID, categoryID, groupID int64) string {
+	if serverID > 0 {
+		if sv, err := s.store.GetServer(serverID, false); err != nil || sv.BotID != botID {
+			return "invalid server_id for this bot"
+		}
+	}
+	if categoryID > 0 {
+		cats, _ := s.store.ListCategories(botID, false)
+		ok := false
+		for _, c := range cats {
+			if c.ID == categoryID {
+				ok = true
+				break
+			}
+		}
+		if !ok {
+			return "invalid category_id for this bot"
+		}
+	}
+	if groupID > 0 {
+		grps, _ := s.store.ListUserGroups(botID)
+		ok := false
+		for _, g := range grps {
+			if g.ID == groupID {
+				ok = true
+				break
+			}
+		}
+		if !ok {
+			return "invalid group_id for this bot"
+		}
+	}
+	return ""
+}
+
 func (s *Server) handleCreateProduct(w http.ResponseWriter, r *http.Request) {
-	var p db.Product
-	if !readJSON(w, r, &p) {
+	var req struct {
+		db.Product
+		Enabled *bool `json:"enabled"`
+	}
+	if !readJSON(w, r, &req) {
 		return
 	}
+	p := req.Product
 	p.BotID = s.resolveBotID(r)
 	p.Name = strings.TrimSpace(p.Name)
 	if p.Name == "" {
@@ -108,16 +158,14 @@ func (s *Server) handleCreateProduct(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "price cannot be negative")
 		return
 	}
-	if p.ServerID > 0 {
-		if sv, err := s.store.GetServer(p.ServerID, false); err != nil || sv.BotID != p.BotID {
-			fail(w, 400, "invalid server_id for this bot")
-			return
-		}
+	if msg := s.validateProductRefs(p.BotID, p.ServerID, p.CategoryID, p.GroupID); msg != "" {
+		fail(w, 400, msg)
+		return
 	}
 	if p.PriceUSD == "" {
 		p.PriceUSD = "0"
 	}
-	p.Enabled = true
+	p.Enabled = db.BoolVal(req.Enabled, true)
 	id, err := s.store.AddProduct(&p)
 	if err != nil {
 		fail(w, 500, err.Error())
@@ -131,12 +179,19 @@ func (s *Server) handleUpdateProduct(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var p db.Product
+	botID := s.resolveBotID(r)
+	existing, err := s.store.GetProduct(id)
+	if err != nil || existing.BotID != botID {
+		fail(w, 404, "product not found")
+		return
+	}
+	// Decode on top of existing product so omitted optional fields (e.g. mlicense_plan_json, custom_emoji_id, sort_order) are preserved.
+	p := *existing
 	if !readJSON(w, r, &p) {
 		return
 	}
 	p.ID = id
-	p.BotID = s.resolveBotID(r)
+	p.BotID = botID
 	p.Name = strings.TrimSpace(p.Name)
 	if p.Name == "" {
 		fail(w, 400, "product name is required")
@@ -149,11 +204,9 @@ func (s *Server) handleUpdateProduct(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "price cannot be negative")
 		return
 	}
-	if p.ServerID > 0 {
-		if sv, err := s.store.GetServer(p.ServerID, false); err != nil || sv.BotID != p.BotID {
-			fail(w, 400, "invalid server_id for this bot")
-			return
-		}
+	if msg := s.validateProductRefs(p.BotID, p.ServerID, p.CategoryID, p.GroupID); msg != "" {
+		fail(w, 400, msg)
+		return
 	}
 	if err := s.store.UpdateProduct(&p); err != nil {
 		fail(w, 500, err.Error())

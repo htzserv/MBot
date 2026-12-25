@@ -89,6 +89,10 @@ func (s *Server) handleSaveOpsGroup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.OpsGroupChatID != nil {
+		if *req.OpsGroupChatID > 0 {
+			fail(w, 400, "آیدی عددی سوپرگروه باید منفی باشد (مثلاً -1001234567890) یا ۰ برای غیرفعال‌سازی.")
+			return
+		}
 		if *req.OpsGroupChatID != st.OpsGroupChatID {
 			st.TopicSupportID = 0
 			st.TopicReceiptsID = 0
@@ -142,6 +146,7 @@ func (s *Server) handleDeleteOpsGroup(w http.ResponseWriter, r *http.Request) {
 		RemoveDetected *bool `json:"remove_detected"`
 	}
 	if r.Body != nil {
+		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 		_ = json.NewDecoder(r.Body).Decode(&req)
 	}
 	if req.ChatID == 0 {

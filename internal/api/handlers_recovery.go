@@ -17,11 +17,19 @@ import (
 type recoveryOTP struct {
 	Code      string
 	ExpiresAt time.Time
+	Fails     int
+}
+
+type recoveryFail struct {
+	Count   int
+	ResetAt time.Time
 }
 
 var (
-	otpMu    sync.Mutex
-	otpStore = map[string]recoveryOTP{}
+	otpMu      sync.Mutex
+	otpStore   = map[string]recoveryOTP{}
+	secQFailMu sync.Mutex
+	secQFail   = map[string]recoveryFail{}
 )
 
 func gen6DigitOTP() (string, error) {
@@ -76,7 +84,9 @@ func sendSMTPEmail(host string, port int, user, pass, from, to, subject, body st
 			return err
 		}
 		defer c.Quit()
-		if auth != nil {
+		from = sanitizeHdr(from)
+	to = sanitizeHdr(to)
+	if auth != nil {
 			if err := c.Auth(auth); err != nil {
 				return err
 			}
@@ -102,7 +112,7 @@ func sendSMTPEmail(host string, port int, user, pass, from, to, subject, body st
 
 // POST /api/auth/forgot/init — Returns available recovery methods & security questions for username
 func (s *Server) handleForgotInit(w http.ResponseWriter, r *http.Request) {
-	if !s.checkRateLimit(r.RemoteAddr) {
+	if !s.checkRateLimit(clientIPKey(r)) {
 		fail(w, http.StatusTooManyRequests, "تعداد تلاش‌ها زیاد است؛ لطفاً ۱۵ دقیقه صبر کنید")
 		return
 	}
@@ -134,7 +144,7 @@ func (s *Server) handleForgotInit(w http.ResponseWriter, r *http.Request) {
 
 // POST /api/auth/forgot/send-otp — Sends 6-digit OTP via Telegram Bot or SMTP Email
 func (s *Server) handleForgotSendOTP(w http.ResponseWriter, r *http.Request) {
-	if !s.checkRateLimit(r.RemoteAddr) {
+	if !s.checkRateLimit(clientIPKey(r)) {
 		fail(w, http.StatusTooManyRequests, "تعداد تلاش‌ها زیاد است؛ لطفاً ۱۵ دقیقه صبر کنید")
 		return
 	}
@@ -183,13 +193,13 @@ func (s *Server) handleForgotSendOTP(w http.ResponseWriter, r *http.Request) {
 		}
 		st := s.store.GetBotSettings(1)
 		body := fmt.Sprintf("MBot Password Recovery\n\nUsername: %s\nVerification Code (valid 10 minutes): %s\n", adm.Username, code)
-		otpMu.Lock()
-		otpStore[strings.ToLower(adm.Username)] = recoveryOTP{Code: code, ExpiresAt: time.Now().Add(10 * time.Minute)}
-		otpMu.Unlock()
 		if err := sendSMTPEmail(st.SMTPHost, st.SMTPPort, st.SMTPUser, st.SMTPPass, st.SMTPFrom, adm.RecoveryEmail, "MBot Password Recovery Code", body); err != nil {
 			fail(w, http.StatusBadGateway, "ارسال ایمیل ناموفق بود: "+err.Error())
 			return
 		}
+		otpMu.Lock()
+		otpStore[strings.ToLower(adm.Username)] = recoveryOTP{Code: code, ExpiresAt: time.Now().Add(10 * time.Minute)}
+		otpMu.Unlock()
 		writeJSON(w, 200, map[string]any{"ok": true, "message": "کد ۶ رقمی بازیابی به ایمیل شما ارسال شد."})
 
 	default:
@@ -199,7 +209,7 @@ func (s *Server) handleForgotSendOTP(w http.ResponseWriter, r *http.Request) {
 
 // POST /api/auth/forgot/reset — Verifies Security Questions OR OTP and sets new password
 func (s *Server) handleForgotReset(w http.ResponseWriter, r *http.Request) {
-	if !s.checkRateLimit(r.RemoteAddr) {
+	if !s.checkRateLimit(clientIPKey(r)) {
 		fail(w, http.StatusTooManyRequests, "تعداد تلاش‌ها زیاد است؛ لطفاً ۱۵ دقیقه صبر کنید")
 		return
 	}
@@ -226,10 +236,29 @@ func (s *Server) handleForgotReset(w http.ResponseWriter, r *http.Request) {
 
 	switch strings.ToLower(strings.TrimSpace(req.Method)) {
 	case "questions":
+		key := strings.ToLower(adm.Username)
+		secQFailMu.Lock()
+		fr := secQFail[key]
+		if time.Now().After(fr.ResetAt) {
+			fr = recoveryFail{ResetAt: time.Now().Add(15 * time.Minute)}
+		}
+		if fr.Count >= 5 {
+			secQFailMu.Unlock()
+			fail(w, http.StatusTooManyRequests, "تعداد تلاش‌های اشتباه زیاد است؛ لطفاً ۱۵ دقیقه صبر کنید")
+			return
+		}
+		secQFailMu.Unlock()
 		if !s.store.VerifyAdminSecurityAnswers(adm.Username, req.Answer1, req.Answer2) {
+			secQFailMu.Lock()
+			fr.Count++
+			secQFail[key] = fr
+			secQFailMu.Unlock()
 			fail(w, http.StatusUnauthorized, "پاسخ سوالات امنیتی اشتباه است")
 			return
 		}
+		secQFailMu.Lock()
+		delete(secQFail, key)
+		secQFailMu.Unlock()
 	case "otp":
 		key := strings.ToLower(adm.Username)
 		otpMu.Lock()
@@ -239,6 +268,14 @@ func (s *Server) handleForgotReset(w http.ResponseWriter, r *http.Request) {
 			delete(otpStore, key)
 			otpMu.Unlock()
 		} else {
+			if ok {
+				rec.Fails++
+				if rec.Fails >= 5 || time.Now().After(rec.ExpiresAt) {
+					delete(otpStore, key)
+				} else {
+					otpStore[key] = rec
+				}
+			}
 			otpMu.Unlock()
 			fail(w, http.StatusUnauthorized, "کد تایید اشتباه یا منقضی شده است")
 			return
@@ -311,7 +348,9 @@ func (s *Server) handleSaveAccountRecovery(w http.ResponseWriter, r *http.Reques
 		st.SMTPHost = strings.TrimSpace(req.SMTPHost)
 		st.SMTPPort = req.SMTPPort
 		st.SMTPUser = strings.TrimSpace(req.SMTPUser)
-		st.SMTPPass = req.SMTPPass
+		if req.SMTPPass != "" {
+			st.SMTPPass = req.SMTPPass
+		}
 		st.SMTPFrom = strings.TrimSpace(req.SMTPFrom)
 		_ = s.store.SaveBotSettings(1, st)
 	}
