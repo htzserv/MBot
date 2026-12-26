@@ -3,8 +3,8 @@
   "short_name": "MBot",
   "start_url": "/app",
   "display": "standalone",
-  "background_color": "#2C1205",
-  "theme_color": "#2C1205",
+  "background_color": "#0c1017",
+  "theme_color": "#0c1017",
   "dir": "rtl",
   "lang": "fa",
   "icons": [
