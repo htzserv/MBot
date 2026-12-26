@@ -3525,7 +3525,9 @@ const WA_SVC_CARD_BTNS = [
   { key: 'order_revoke',   label: 'تغییر لینک (Revoke)',    labelEn: 'Revoke Sub Link',  toggle: 'client_can_revoke_sub',     defOn: true,  style: 'danger' },
   { key: 'order_resettr',  label: 'ریست حجم',               labelEn: 'Reset Traffic',    toggle: 'client_can_reset_traffic',  defOn: false, style: '' },
   { key: 'order_delete',   label: 'حذف سرویس',              labelEn: 'Delete Service',   toggle: 'client_can_delete_service', defOn: true,  style: 'danger' },
-  { key: 'order_quickapp', label: 'افزودن سریع به برنامه',  labelEn: 'Quick App Import', toggle: 'quick_app_enabled',         defOn: true,  style: 'primary' }
+  { key: 'order_quickapp', label: 'افزودن سریع به برنامه',  labelEn: 'Quick App Import', toggle: 'quick_app_enabled',         defOn: true,  style: 'primary' },
+  { key: 'back_orders',    label: 'لیست سفارش‌ها',          labelEn: 'Orders List',      toggle: null,                        defOn: true,  style: '' },
+  { key: 'back_menu',      label: 'منوی اصلی',              labelEn: 'Main Menu',        toggle: null,                        defOn: true,  style: '' }
 ];
 const WA_EXTRA_EMOJI_GROUPS = [
   ['فروشگاه و پرداخت', 'Shop & Payment', [
@@ -3546,8 +3548,33 @@ const WA_EXTRA_EMOJI_GROUPS = [
 ];
 
 function waSvcBtnOn(st, item) {
-  if (!item.toggle) return true;
+  if (!item || !item.toggle) return true;
   return item.defOn ? st[item.toggle] !== false : !!st[item.toggle];
+}
+function waFindSvcBtnMeta(key) {
+  const f = WA_SVC_CARD_BTNS.find(x => x.key === key);
+  if (f) return f;
+  for (const [, , pairs] of WA_EXTRA_EMOJI_GROUPS) {
+    for (const [k, lbl] of pairs) {
+      if (k === key) return { key: k, label: lbl, labelEn: lbl, toggle: null, defOn: true, style: '' };
+    }
+  }
+  return { key, label: key, labelEn: key, toggle: null, defOn: true, style: '' };
+}
+function waResolveSvcBtnStyle(st, item) {
+  const styles = (st && st.button_styles && typeof st.button_styles === 'object') ? st.button_styles : {};
+  if (Object.prototype.hasOwnProperty.call(styles, item.key)) {
+    const v = String(styles[item.key] || '').trim().toLowerCase();
+    if (v === 'default' || v === 'none' || v === '') return '';
+    return waResolveTgNativeStyle(v);
+  }
+  return waResolveTgNativeStyle(item.style || '');
+}
+function waResolveSvcBtnLabel(st, item) {
+  const labels = (st && st.button_labels && typeof st.button_labels === 'object') ? st.button_labels : {};
+  const custom = String(labels[item.key] || '').trim();
+  if (custom) return custom;
+  return WA.lang === 'en' ? (item.labelEn || item.label) : item.label;
 }
 function waMutSvcToggle(field, val) {
   if (!WA.data || !WA.data.settings) return;
@@ -3564,13 +3591,85 @@ function waMutBtnEmoji(key, val) {
   const pv = $('wa-svc-preview');
   if (pv) pv.innerHTML = buildSvcCardPreviewHTML(WA.data.settings);
 }
+function waMutBtnStyle(key, val) {
+  if (!WA.data || !WA.data.settings) return;
+  if (!WA.data.settings.button_styles || typeof WA.data.settings.button_styles !== 'object') WA.data.settings.button_styles = {};
+  const v = String(val || '').trim().toLowerCase();
+  if (!v) WA.data.settings.button_styles[key] = 'default';
+  else WA.data.settings.button_styles[key] = v;
+  const pv = $('wa-svc-preview');
+  if (pv) pv.innerHTML = buildSvcCardPreviewHTML(WA.data.settings);
+}
+function waMutBtnLabel(key, val) {
+  if (!WA.data || !WA.data.settings) return;
+  if (!WA.data.settings.button_labels || typeof WA.data.settings.button_labels !== 'object') WA.data.settings.button_labels = {};
+  const v = String(val || '').trim();
+  if (v) WA.data.settings.button_labels[key] = v;
+  else delete WA.data.settings.button_labels[key];
+  const pv = $('wa-svc-preview');
+  if (pv) pv.innerHTML = buildSvcCardPreviewHTML(WA.data.settings);
+}
+function waPickSvcBtnColor(key, ck) {
+  waMutBtnStyle(key, ck);
+  document.querySelectorAll('#sbe-cgrid .wa-copt').forEach(el => {
+    el.classList.toggle('active', (el.dataset.ck || '') === (ck || ''));
+  });
+  waHaptic('selection');
+}
+function waResetSvcBtn(key) {
+  const st = WA.data && WA.data.settings;
+  if (!st) return;
+  if (st.button_styles) delete st.button_styles[key];
+  if (st.button_labels) delete st.button_labels[key];
+  if (st.button_emojis) delete st.button_emojis[key];
+  waHaptic('light');
+  renderButtons();
+  openSvcBtnEditorModal(key);
+}
+function openSvcBtnEditorModal(key) {
+  const st = (WA.data && WA.data.settings) || {};
+  const item = waFindSvcBtnMeta(key);
+  const isOn = waSvcBtnOn(st, item);
+  const curStyle = waResolveSvcBtnStyle(st, item);
+  const curLabel = (st.button_labels && st.button_labels[key]) ? st.button_labels[key] : '';
+  const curEmoji = (st.button_emojis && st.button_emojis[key]) ? st.button_emojis[key] : '';
+  const defLabel = WA.lang === 'en' ? (item.labelEn || item.label) : item.label;
+  waOpenModal(L('ویرایش دکمه: ', 'Edit Button: ') + defLabel, `
+    ${item.toggle ? `<label class="wa-check-row"><span>${L('نمایش دکمه (روشن / خاموش)', 'Visible (Enabled)')}</span><input type="checkbox" ${isOn ? 'checked' : ''} onchange="waMutSvcToggle('${escJS(item.toggle)}',this.checked);renderButtons()"></label>` : ''}
+    <div class="wa-field">
+      <label>${L('عنوان دلخواه دکمه (خالی = پیش‌فرض)', 'Custom Label (empty = default)')}</label>
+      <input id="sbe-lbl" class="wa-inp" value="${esc(curLabel)}" placeholder="${esc(defLabel)}" oninput="waMutBtnLabel('${escJS(key)}',this.value);const r=$('sbm-inp-${escJS(key)}');if(r)r.value=this.value;">
+    </div>
+
+    <div style="font-size:.76rem;font-weight:800;color:var(--accent);margin:8px 0 4px;">${L('رنگ واقعی دکمه در تلگرام', 'Telegram Native Button Color')}</div>
+    <div class="wa-cgrid" id="sbe-cgrid">
+      ${WA_TG_NATIVE_COLORS.map(([ck, clFa, clEn, ch]) => `
+        <button type="button" class="wa-copt ${curStyle === ck ? 'active' : ''}" data-ck="${esc(ck)}" onclick="waPickSvcBtnColor('${escJS(key)}','${escJS(ck)}')">
+          <span class="cdot" style="background:${ch};"></span>
+          <span style="overflow:hidden;text-overflow:ellipsis;">${esc(WA.lang === 'en' ? clEn : clFa)}</span>
+        </button>`).join('')}
+    </div>
+
+    <div class="wa-field" style="margin-top:10px;">
+      <label>Custom Emoji ID (${L('ایموجی پریمیوم اختیاری', 'Optional Premium Emoji')})</label>
+      <input id="sbe-emo" class="wa-inp mono" value="${esc(curEmoji)}" placeholder="5368324170671202286" oninput="waMutBtnEmoji('${escJS(key)}',this.value)">
+    </div>
+
+    <div class="wa-row" style="gap:8px;margin-top:12px;">
+      <button type="button" class="wa-btn" style="flex:1;" onclick="waResetSvcBtn('${escJS(key)}')">↺ ${L('پیش‌فرض', 'Reset')}</button>
+      <button type="button" class="wa-btn pri" style="flex:2;" onclick="waCloseModal();renderButtons()">✓ ${L('تایید', 'Done')}</button>
+    </div>
+  `);
+}
 function buildSvcCardPreviewHTML(st) {
   const colored = st.colored_buttons !== false;
   const em = (st.button_emojis && typeof st.button_emojis === 'object') ? st.button_emojis : {};
   const mk = (item) => {
-    const cls = (colored && item.style) ? ('c-' + item.style) : '';
+    const effStyle = waResolveSvcBtnStyle(st, item);
+    const cls = (colored && effStyle) ? ('c-' + effStyle) : '';
     const hasE = !!(em[item.key] || '').trim();
-    return `<div class="wa-tg-btn ${cls}" style="pointer-events:none;">${hasE ? '<span style="font-size:.7rem;">💎</span>' : ''}<span>${esc(WA.lang === 'en' ? item.labelEn : item.label)}</span></div>`;
+    const lbl = waResolveSvcBtnLabel(st, item);
+    return `<button type="button" class="wa-tg-btn is-interactive ${cls}" onclick="openSvcBtnEditorModal('${escJS(item.key)}')">${hasE ? '<span style="font-size:.7rem;">💎</span>' : ''}<span>${esc(lbl)}</span></button>`;
   };
   const on = (k) => waSvcBtnOn(st, WA_SVC_CARD_BTNS.find(x => x.key === k));
   const byK = (k) => WA_SVC_CARD_BTNS.find(x => x.key === k);
@@ -3589,11 +3688,12 @@ function buildSvcCardPreviewHTML(st) {
   if (on('order_delete')) r3.push(mk(byK('order_delete')));
   if (r3.length) rows.push(r3);
   if (on('order_quickapp')) rows.push([mk(byK('order_quickapp'))]);
+  rows.push([mk(byK('back_orders')), mk(byK('back_menu'))]);
   return `
     <div class="wa-tg-prev">
       <div class="wa-between" style="margin-bottom:8px;">
-        <span style="font-size:.73rem;font-weight:800;color:var(--accent);">${L('پیش‌نمایش زنده دکمه‌های کارت سرویس مشتری', 'Live Service Card Preview')}</span>
-        <span class="wa-pill sky mono">💎 ${L('ایموجی پریمیوم', 'Premium Emoji')}</span>
+        <span style="font-size:.73rem;font-weight:800;color:var(--accent);">${L('برای ویرایش رنگ، نام و ایموجی روی هر دکمه بزنید', 'Tap any button to edit color, label & emoji')}</span>
+        <span class="wa-pill sky mono">💎 ${L('قابل ویرایش', 'Interactive')}</span>
       </div>
       <div class="wa-tg-bubble"><b>${esc(st.brand_name || 'MBot')}</b> — ${L('جزئیات سرویس مشتری (مصرف و لینک اشتراک)', 'Customer service details (usage & sub link)')}</div>
       <div class="wa-tg-kb">${rows.map(r => `<div class="wa-tg-row">${r.join('')}</div>`).join('')}</div>
@@ -3606,6 +3706,16 @@ async function saveServiceButtonsAndEmojis() {
     const tv = String(v || '').trim();
     if (tv) cleanEm[k] = tv;
   });
+  const cleanSt = {};
+  Object.entries(st.button_styles || {}).forEach(([k, v]) => {
+    const tv = String(v || '').trim().toLowerCase();
+    if (tv) cleanSt[k] = tv;
+  });
+  const cleanLbl = {};
+  Object.entries(st.button_labels || {}).forEach(([k, v]) => {
+    const tv = String(v || '').trim();
+    if (tv) cleanLbl[k] = tv;
+  });
   const payload = {
     client_can_renew: st.client_can_renew !== false,
     client_can_add_volume: st.client_can_add_volume !== false,
@@ -3617,12 +3727,14 @@ async function saveServiceButtonsAndEmojis() {
     quick_app_enabled: st.quick_app_enabled !== false,
     msg_header_custom_emoji_id: (st.msg_header_custom_emoji_id || '').trim(),
     msg_bullet_custom_emoji_id: (st.msg_bullet_custom_emoji_id || '').trim(),
-    button_emojis: cleanEm
+    button_emojis: cleanEm,
+    button_styles: cleanSt,
+    button_labels: cleanLbl
   };
   const r = await api('/api/settings', 'POST', payload);
   if (!r.ok) { toast(r.error || L('خطا در ذخیره', 'Save failed'), 'err'); return; }
   if (r.settings) WA.data.settings = r.settings;
-  toast(L('دکمه‌های کارت سرویس و ایموجی‌های پریمیوم ذخیره شد', 'Service buttons & custom emojis saved'), 'ok');
+  toast(L('دکمه‌های کارت سرویس، رنگ‌ها و ایموجی‌ها ذخیره شد', 'Service buttons, colors & emojis saved'), 'ok');
   renderButtons();
 }
 
@@ -3762,18 +3874,32 @@ function renderButtons() {
       </div>
 
       <div class="wa-card">
-        <div style="font-size:.8rem;font-weight:900;color:var(--accent);margin-bottom:8px;">${L('دکمه‌های کارت سرویس مشتری (روشن/خاموش + ایموجی پریمیوم)', 'Customer Service Card Buttons')}</div>
+        <div style="font-size:.8rem;font-weight:900;color:var(--accent);margin-bottom:8px;">${L('دکمه‌های کارت سرویس مشتری (انتخاب، رنگ، عنوان و ایموجی)', 'Customer Service Card Buttons')}</div>
+        <div class="wa-bm-list">
         ${WA_SVC_CARD_BTNS.map(it => {
           const isOn = waSvcBtnOn(st, it);
+          const effCol = waResolveSvcBtnStyle(st, it);
+          const colMeta = WA_TG_NATIVE_COLORS.find(([ck]) => ck === effCol) || WA_TG_NATIVE_COLORS[0];
+          const curLbl = (st.button_labels && st.button_labels[it.key]) ? st.button_labels[it.key] : '';
+          const defLbl = WA.lang === 'en' ? it.labelEn : it.label;
           return `
-            <div class="wa-bm-row ${isOn ? '' : 'is-off'}" style="margin-bottom:7px;">
+            <div class="wa-bm-row ${isOn ? '' : 'is-off'}">
               <div class="wa-bm-top">
                 ${it.toggle ? `<label class="wa-switch"><input type="checkbox" ${isOn ? 'checked' : ''} onchange="waMutSvcToggle('${it.toggle}',this.checked);renderButtons()"><span class="wa-switch-sl"></span></label>` : `<span class="wa-pill ok">${L('ثابت', 'Fixed')}</span>`}
-                <strong style="font-size:.82rem;flex:1;">${esc(WA.lang === 'en' ? it.labelEn : it.label)}</strong>
+                <input type="text" id="sbm-inp-${esc(it.key)}" class="wa-bm-inp" value="${esc(curLbl)}" placeholder="${esc(defLbl)}" oninput="waMutBtnLabel('${escJS(it.key)}',this.value)">
               </div>
-              <input class="wa-inp mono" style="font-size:.74rem;padding:7px 9px;" value="${esc(em[it.key] || '')}" placeholder="Custom Emoji ID (${L('اختیاری', 'optional')})" oninput="waMutBtnEmoji('${it.key}',this.value)">
+              <div class="wa-bm-bot">
+                <div class="wa-row" style="gap:5px;">
+                  <span class="wa-pill" style="display:inline-flex;align-items:center;gap:4px;"><span class="cdot" style="width:8px;height:8px;border-radius:50%;background:${colMeta[3]};display:inline-block;"></span>${esc(WA.lang === 'en' ? colMeta[2] : colMeta[1])}</span>
+                  ${(em[it.key] || '').trim() ? '<span class="wa-pill ok mono" title="Telegram Custom Emoji ID">💎</span>' : ''}
+                </div>
+                <div class="wa-bm-acts">
+                  <button type="button" class="wa-btn xs" onclick="openSvcBtnEditorModal('${escJS(it.key)}')">${waIcon('edit', 13)}<span>${L('ویرایش', 'Edit')}</span></button>
+                </div>
+              </div>
             </div>`;
         }).join('')}
+        </div>
       </div>
 
       <div class="wa-card">
@@ -3787,10 +3913,26 @@ function renderButtons() {
       ${WA_EXTRA_EMOJI_GROUPS.map(([grpFa, grpEn, pairs]) => `
         <div class="wa-card">
           <div style="font-size:.78rem;font-weight:900;color:var(--accent);margin-bottom:8px;">💎 ${WA.lang === 'en' ? grpEn : grpFa}</div>
-          <div class="wa-grid2">
-            ${pairs.map(([k, lbl]) => `
-              <div class="wa-field"><label>${esc(lbl)}</label><input class="wa-inp mono" style="font-size:.73rem;padding:7px 9px;" value="${esc(em[k] || '')}" placeholder="Emoji ID" oninput="waMutBtnEmoji('${k}',this.value)"></div>
-            `).join('')}
+          <div class="wa-bm-list">
+            ${pairs.filter(([k]) => k !== 'back_menu' && k !== 'back_orders').map(([k, lbl]) => {
+              const effCol = waResolveSvcBtnStyle(st, { key: k, style: '' });
+              const colMeta = WA_TG_NATIVE_COLORS.find(([ck]) => ck === effCol) || WA_TG_NATIVE_COLORS[0];
+              const curLbl = (st.button_labels && st.button_labels[k]) ? st.button_labels[k] : '';
+              return `
+                <div class="wa-bm-row">
+                  <div class="wa-bm-top">
+                    <input type="text" id="sbm-inp-${esc(k)}" class="wa-bm-inp" value="${esc(curLbl)}" placeholder="${esc(lbl)}" oninput="waMutBtnLabel('${escJS(k)}',this.value)">
+                    <button type="button" class="wa-btn xs" onclick="openSvcBtnEditorModal('${escJS(k)}')">${waIcon('edit', 13)}<span>${L('ویرایش', 'Edit')}</span></button>
+                  </div>
+                  <div class="wa-bm-bot">
+                    <div class="wa-row" style="gap:5px;">
+                      <span class="wa-pill" style="display:inline-flex;align-items:center;gap:4px;"><span class="cdot" style="width:8px;height:8px;border-radius:50%;background:${colMeta[3]};display:inline-block;"></span>${esc(WA.lang === 'en' ? colMeta[2] : colMeta[1])}</span>
+                      ${(em[k] || '').trim() ? '<span class="wa-pill ok mono">💎</span>' : ''}
+                    </div>
+                    <span class="mono" style="font-size:.66rem;color:var(--muted);">${esc(k)}</span>
+                  </div>
+                </div>`;
+            }).join('')}
           </div>
         </div>`).join('')}
 

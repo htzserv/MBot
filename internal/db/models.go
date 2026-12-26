@@ -287,6 +287,8 @@ type Settings struct {
 	MsgHeaderIcon          string            `json:"msg_header_icon"`            // ◆ | 🚀 | 💎 | ✨ | 🛡️
 	MsgHeaderCustomEmojiID string            `json:"msg_header_custom_emoji_id,omitempty"`
 	ButtonEmojis           map[string]string `json:"button_emojis,omitempty"`    // key -> Telegram custom_emoji_id for service/shop/nav/tutorial buttons
+	ButtonStyles           map[string]string `json:"button_styles,omitempty"`    // key -> Telegram native style ("default" | "primary" | "success" | "danger")
+	ButtonLabels           map[string]string `json:"button_labels,omitempty"`    // key -> custom button label override
 	MsgEffectWelcome    string `json:"msg_effect_welcome"` // Telegram message_effect_id (fire/party/heart/thumbs/star)
 	MsgEffectOrder      string `json:"msg_effect_order"`
 	MsgEffectWheel      string `json:"msg_effect_wheel"`

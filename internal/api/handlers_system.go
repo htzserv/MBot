@@ -86,8 +86,26 @@ func (s *Server) handleSaveSettings(w http.ResponseWriter, r *http.Request) {
 	botID := s.resolveBotID(r)
 	prev := s.store.GetBotSettings(botID)
 	// Decode ON TOP OF existing settings so partial updates never wipe omitted fields.
+	rawBody, err := io.ReadAll(io.LimitReader(r.Body, 4<<20))
+	if err != nil {
+		writeJSON(w, 400, map[string]any{"ok": false, "error": "invalid request body"})
+		return
+	}
 	st := prev
-	if !readJSON(w, r, &st) {
+	var rawKeys map[string]json.RawMessage
+	if json.Unmarshal(rawBody, &rawKeys) == nil {
+		if _, has := rawKeys["button_emojis"]; has {
+			st.ButtonEmojis = nil
+		}
+		if _, has := rawKeys["button_styles"]; has {
+			st.ButtonStyles = nil
+		}
+		if _, has := rawKeys["button_labels"]; has {
+			st.ButtonLabels = nil
+		}
+	}
+	if err := json.Unmarshal(rawBody, &st); err != nil {
+		writeJSON(w, 400, map[string]any{"ok": false, "error": "invalid JSON: " + err.Error()})
 		return
 	}
 	if strings.TrimSpace(st.SMSWebhookKey) == "" {

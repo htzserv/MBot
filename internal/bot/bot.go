@@ -1401,13 +1401,32 @@ func cleanBtnLabelForCustomEmoji(text string) string {
 }
 
 func withBtnEmoji(m map[string]string, st db.Settings, key string) map[string]string {
-	if m == nil || len(st.ButtonEmojis) == 0 {
+	if m == nil {
 		return m
 	}
-	if ce := strings.TrimSpace(st.ButtonEmojis[key]); ce != "" {
-		m["icon_custom_emoji_id"] = ce
-		if cleaned := cleanBtnLabelForCustomEmoji(m["text"]); cleaned != "" {
-			m["text"] = cleaned
+	if len(st.ButtonLabels) > 0 {
+		if lbl := strings.TrimSpace(st.ButtonLabels[key]); lbl != "" {
+			m["text"] = lbl
+		}
+	}
+	if len(st.ButtonStyles) > 0 {
+		if rawStyle, ok := st.ButtonStyles[key]; ok {
+			cs := strings.ToLower(strings.TrimSpace(rawStyle))
+			if cs == "default" || cs == "none" {
+				delete(m, "style")
+			} else if db.BoolVal(st.ColoredButtons, true) {
+				if ns := normBtnStyle(cs); ns != "" {
+					m["style"] = ns
+				}
+			}
+		}
+	}
+	if len(st.ButtonEmojis) > 0 {
+		if ce := strings.TrimSpace(st.ButtonEmojis[key]); ce != "" {
+			m["icon_custom_emoji_id"] = ce
+			if cleaned := cleanBtnLabelForCustomEmoji(m["text"]); cleaned != "" {
+				m["text"] = cleaned
+			}
 		}
 	}
 	return m

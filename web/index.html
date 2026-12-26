@@ -3057,23 +3057,24 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
                   <label class="chk" style="margin:0;"><span>حذف سرویس توسط کلاینت</span><input type="checkbox" id="pv-c-del" checked></label>
                 </div>
                 <div style="border-top:1px solid var(--bd);margin:12px 0;padding-top:10px;">
-                  <div style="font-size:12px;font-weight:800;color:var(--ac);margin-bottom:8px;">💎 ایموجی پریمیوم دکمه‌های کارت سرویس و سیستم (Custom Emoji ID اختیاری)</div>
-                  <div class="grid3" style="gap:8px;">
-                    <div class="field"><label>بروزرسانی مصرف</label><input class="inp mono idx-bemo" data-bk="order_refresh" placeholder="Emoji ID"></div>
-                    <div class="field"><label>تمدید سریع</label><input class="inp mono idx-bemo" data-bk="order_renew" placeholder="Emoji ID"></div>
-                    <div class="field"><label>+ حجم اضافه</label><input class="inp mono idx-bemo" data-bk="order_addvol" placeholder="Emoji ID"></div>
-                    <div class="field"><label>+ زمان اضافه</label><input class="inp mono idx-bemo" data-bk="order_adddays" placeholder="Emoji ID"></div>
-                    <div class="field"><label>کانفیگ‌های تکی</label><input class="inp mono idx-bemo" data-bk="order_cfgs" placeholder="Emoji ID"></div>
-                    <div class="field"><label>تغییر لینک</label><input class="inp mono idx-bemo" data-bk="order_revoke" placeholder="Emoji ID"></div>
-                    <div class="field"><label>ریست حجم</label><input class="inp mono idx-bemo" data-bk="order_resettr" placeholder="Emoji ID"></div>
-                    <div class="field"><label>حذف سرویس</label><input class="inp mono idx-bemo" data-bk="order_delete" placeholder="Emoji ID"></div>
-                    <div class="field"><label>افزودن سریع به اپ</label><input class="inp mono idx-bemo" data-bk="order_quickapp" placeholder="Emoji ID"></div>
+                  <div style="font-size:12px;font-weight:800;color:var(--ac);margin-bottom:8px;">🎨 رنگ، عنوان و ایموجی پریمیوم دکمه‌های کارت سرویس و سیستم</div>
+                  <div id="idx-svc-btns-grid" class="grid3" style="gap:8px;">
+                    <div class="field"><label>بروزرسانی مصرف</label><input class="inp idx-blbl" data-bk="order_refresh" placeholder="عنوان دلخواه" style="margin-bottom:4px;"><select class="inp idx-bst" data-bk="order_refresh" style="margin-bottom:4px;"><option value="">رنگ پیش‌فرض</option><option value="default">عادی / شفاف</option><option value="primary">آبی (Primary)</option><option value="success">سبز (Success)</option><option value="danger">قرمز (Danger)</option></select><input class="inp mono idx-bemo" data-bk="order_refresh" placeholder="Emoji ID"></div>
+                    <div class="field"><label>تمدید سریع</label><input class="inp idx-blbl" data-bk="order_renew" placeholder="عنوان دلخواه" style="margin-bottom:4px;"><select class="inp idx-bst" data-bk="order_renew" style="margin-bottom:4px;"><option value="">رنگ پیش‌فرض (سبز)</option><option value="default">عادی / شفاف</option><option value="primary">آبی (Primary)</option><option value="success">سبز (Success)</option><option value="danger">قرمز (Danger)</option></select><input class="inp mono idx-bemo" data-bk="order_renew" placeholder="Emoji ID"></div>
+                    <div class="field"><label>+ حجم اضافه</label><input class="inp idx-blbl" data-bk="order_addvol" placeholder="عنوان دلخواه" style="margin-bottom:4px;"><select class="inp idx-bst" data-bk="order_addvol" style="margin-bottom:4px;"><option value="">رنگ پیش‌فرض</option><option value="default">عادی / شفاف</option><option value="primary">آبی (Primary)</option><option value="success">سبز (Success)</option><option value="danger">قرمز (Danger)</option></select><input class="inp mono idx-bemo" data-bk="order_addvol" placeholder="Emoji ID"></div>
+                    <div class="field"><label>+ زمان اضافه</label><input class="inp idx-blbl" data-bk="order_adddays" placeholder="عنوان دلخواه" style="margin-bottom:4px;"><select class="inp idx-bst" data-bk="order_adddays" style="margin-bottom:4px;"><option value="">رنگ پیش‌فرض</option><option value="default">عادی / شفاف</option><option value="primary">آبی (Primary)</option><option value="success">سبز (Success)</option><option value="danger">قرمز (Danger)</option></select><input class="inp mono idx-bemo" data-bk="order_adddays" placeholder="Emoji ID"></div>
+                    <div class="field"><label>کانفیگ‌های تکی</label><input class="inp idx-blbl" data-bk="order_cfgs" placeholder="عنوان دلخواه" style="margin-bottom:4px;"><select class="inp idx-bst" data-bk="order_cfgs" style="margin-bottom:4px;"><option value="">رنگ پیش‌فرض</option><option value="default">عادی / شفاف</option><option value="primary">آبی (Primary)</option><option value="success">سبز (Success)</option><option value="danger">قرمز (Danger)</option></select><input class="inp mono idx-bemo" data-bk="order_cfgs" placeholder="Emoji ID"></div>
+                    <div class="field"><label>تغییر لینک</label><input class="inp idx-blbl" data-bk="order_revoke" placeholder="عنوان دلخواه" style="margin-bottom:4px;"><select class="inp idx-bst" data-bk="order_revoke" style="margin-bottom:4px;"><option value="">رنگ پیش‌فرض (قرمز)</option><option value="default">عادی / شفاف</option><option value="primary">آبی (Primary)</option><option value="success">سبز (Success)</option><option value="danger">قرمز (Danger)</option></select><input class="inp mono idx-bemo" data-bk="order_revoke" placeholder="Emoji ID"></div>
+                    <div class="field"><label>ریست حجم</label><input class="inp idx-blbl" data-bk="order_resettr" placeholder="عنوان دلخواه" style="margin-bottom:4px;"><select class="inp idx-bst" data-bk="order_resettr" style="margin-bottom:4px;"><option value="">رنگ پیش‌فرض</option><option value="default">عادی / شفاف</option><option value="primary">آبی (Primary)</option><option value="success">سبز (Success)</option><option value="danger">قرمز (Danger)</option></select><input class="inp mono idx-bemo" data-bk="order_resettr" placeholder="Emoji ID"></div>
+                    <div class="field"><label>حذف سرویس</label><input class="inp idx-blbl" data-bk="order_delete" placeholder="عنوان دلخواه" style="margin-bottom:4px;"><select class="inp idx-bst" data-bk="order_delete" style="margin-bottom:4px;"><option value="">رنگ پیش‌فرض (قرمز)</option><option value="default">عادی / شفاف</option><option value="primary">آبی (Primary)</option><option value="success">سبز (Success)</option><option value="danger">قرمز (Danger)</option></select><input class="inp mono idx-bemo" data-bk="order_delete" placeholder="Emoji ID"></div>
+                    <div class="field"><label>افزودن سریع به اپ</label><input class="inp idx-blbl" data-bk="order_quickapp" placeholder="عنوان دلخواه" style="margin-bottom:4px;"><select class="inp idx-bst" data-bk="order_quickapp" style="margin-bottom:4px;"><option value="">رنگ پیش‌فرض (آبی)</option><option value="default">عادی / شفاف</option><option value="primary">آبی (Primary)</option><option value="success">سبز (Success)</option><option value="danger">قرمز (Danger)</option></select><input class="inp mono idx-bemo" data-bk="order_quickapp" placeholder="Emoji ID"></div>
+                    <div class="field"><label>لیست سفارش‌ها</label><input class="inp idx-blbl" data-bk="back_orders" placeholder="عنوان دلخواه" style="margin-bottom:4px;"><select class="inp idx-bst" data-bk="back_orders" style="margin-bottom:4px;"><option value="">رنگ پیش‌فرض</option><option value="default">عادی / شفاف</option><option value="primary">آبی (Primary)</option><option value="success">سبز (Success)</option><option value="danger">قرمز (Danger)</option></select><input class="inp mono idx-bemo" data-bk="back_orders" placeholder="Emoji ID"></div>
+                    <div class="field"><label>بازگشت به منو</label><input class="inp idx-blbl" data-bk="back_menu" placeholder="عنوان دلخواه" style="margin-bottom:4px;"><select class="inp idx-bst" data-bk="back_menu" style="margin-bottom:4px;"><option value="">رنگ پیش‌فرض</option><option value="default">عادی / شفاف</option><option value="primary">آبی (Primary)</option><option value="success">سبز (Success)</option><option value="danger">قرمز (Danger)</option></select><input class="inp mono idx-bemo" data-bk="back_menu" placeholder="Emoji ID"></div>
                     <div class="field"><label>پرداخت کیف پول</label><input class="inp mono idx-bemo" data-bk="pay_wallet" placeholder="Emoji ID"></div>
                     <div class="field"><label>کارت‌به‌کارت</label><input class="inp mono idx-bemo" data-bk="pay_card" placeholder="Emoji ID"></div>
                     <div class="field"><label>درگاه ارزی</label><input class="inp mono idx-bemo" data-bk="pay_crypto" placeholder="Emoji ID"></div>
                     <div class="field"><label>استارز تلگرام</label><input class="inp mono idx-bemo" data-bk="pay_stars" placeholder="Emoji ID"></div>
                     <div class="field"><label>کد تخفیف</label><input class="inp mono idx-bemo" data-bk="coupon" placeholder="Emoji ID"></div>
-                    <div class="field"><label>بازگشت به منو</label><input class="inp mono idx-bemo" data-bk="back_menu" placeholder="Emoji ID"></div>
                   </div>
                 </div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
@@ -5394,7 +5395,11 @@ async function loadSettings() {
   if ($('st-msg-hic')) $('st-msg-hic').value = s.msg_header_icon || '◆';
   if ($('st-msg-hic-cemo')) $('st-msg-hic-cemo').value = s.msg_header_custom_emoji_id || '';
   window._LAST_BTN_EMOJIS = Object.assign({}, (s.button_emojis && typeof s.button_emojis === 'object') ? s.button_emojis : {});
+  window._LAST_BTN_STYLES = Object.assign({}, (s.button_styles && typeof s.button_styles === 'object') ? s.button_styles : {});
+  window._LAST_BTN_LABELS = Object.assign({}, (s.button_labels && typeof s.button_labels === 'object') ? s.button_labels : {});
   document.querySelectorAll('.idx-bemo[data-bk]').forEach(el => { el.value = window._LAST_BTN_EMOJIS[el.dataset.bk] || ''; });
+  document.querySelectorAll('.idx-bst[data-bk]').forEach(el => { el.value = window._LAST_BTN_STYLES[el.dataset.bk] || ''; });
+  document.querySelectorAll('.idx-blbl[data-bk]').forEach(el => { el.value = window._LAST_BTN_LABELS[el.dataset.bk] || ''; });
   if ($('st-eff-wel')) $('st-eff-wel').value = s.msg_effect_welcome || '';
   if ($('st-eff-ord')) $('st-eff-ord').value = s.msg_effect_order || '';
   if ($('st-eff-whl')) $('st-eff-whl').value = s.msg_effect_wheel || '';
@@ -5541,6 +5546,24 @@ async function saveSettings() {
     button_emojis: (() => {
       const m = Object.assign({}, window._LAST_BTN_EMOJIS || {});
       document.querySelectorAll('.idx-bemo[data-bk]').forEach(el => {
+        const v = (el.value || '').trim();
+        if (v) m[el.dataset.bk] = v;
+        else delete m[el.dataset.bk];
+      });
+      return m;
+    })(),
+    button_styles: (() => {
+      const m = Object.assign({}, window._LAST_BTN_STYLES || {});
+      document.querySelectorAll('.idx-bst[data-bk]').forEach(el => {
+        const v = (el.value || '').trim().toLowerCase();
+        if (v) m[el.dataset.bk] = v;
+        else delete m[el.dataset.bk];
+      });
+      return m;
+    })(),
+    button_labels: (() => {
+      const m = Object.assign({}, window._LAST_BTN_LABELS || {});
+      document.querySelectorAll('.idx-blbl[data-bk]').forEach(el => {
         const v = (el.value || '').trim();
         if (v) m[el.dataset.bk] = v;
         else delete m[el.dataset.bk];
