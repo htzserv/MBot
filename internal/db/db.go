@@ -2707,6 +2707,15 @@ func (s *Store) ClaimPaymentPaid(id int64, adminNote string) (bool, error) {
 	return n > 0, nil
 }
 
+func (s *Store) UpdateOrderStatus(id int64, status string) error {
+	status = strings.TrimSpace(status)
+	if id <= 0 || status == "" {
+		return nil
+	}
+	_, err := s.db.Exec("UPDATE orders SET status=?, updated_at=? WHERE id=?", status, time.Now().Unix(), id)
+	return err
+}
+
 func (s *Store) RejectPayment(id int64, adminNote string) error {
 	_, err := s.db.Exec("UPDATE payments SET status='rejected', admin_note=?, updated_at=? WHERE id=? AND status <> 'paid'", adminNote, time.Now().Unix(), id)
 	return err

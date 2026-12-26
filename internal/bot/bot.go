@@ -474,7 +474,7 @@ func (b *Bot) tgAPI(token, method string, payload any, timeout time.Duration) (m
 		viaPx = false
 	}
 	if err != nil {
-		return nil, viaPx, fmt.Errorf("%s", netutil.RedactSecrets(err.Error(), token))
+		return nil, viaPx, fmt.Errorf("%s", netutil.RedactSecrets(err, token))
 	}
 	var out map[string]any
 	if err := json.Unmarshal(raw, &out); err != nil {
@@ -519,12 +519,12 @@ func (b *Bot) sendDocumentTo(token string, chatID, threadID int64, filename stri
 	hc := netutil.MakeHTTPClient(45*time.Second, b.activeProxy(st), false)
 	req, err := http.NewRequest("POST", u, bytes.NewReader(body.Bytes()))
 	if err != nil {
-		return fmt.Errorf("%s", netutil.RedactSecrets(err.Error(), token))
+		return fmt.Errorf("%s", netutil.RedactSecrets(err, token))
 	}
 	req.Header.Set("Content-Type", mw.FormDataContentType())
 	resp, err := hc.Do(req)
 	if err != nil {
-		return fmt.Errorf("%s", netutil.RedactSecrets(err.Error(), token))
+		return fmt.Errorf("%s", netutil.RedactSecrets(err, token))
 	}
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
@@ -1246,12 +1246,12 @@ func (b *Bot) sendPhotoMarkup(token string, chatID int64, filename string, imgBy
 	hc := netutil.MakeHTTPClient(30*time.Second, b.activeProxy(st), false)
 	req, err := http.NewRequest("POST", u, bytes.NewReader(body.Bytes()))
 	if err != nil {
-		return 0, fmt.Errorf("%s", netutil.RedactSecrets(err.Error(), token))
+		return 0, fmt.Errorf("%s", netutil.RedactSecrets(err, token))
 	}
 	req.Header.Set("Content-Type", mw.FormDataContentType())
 	resp, err := hc.Do(req)
 	if err != nil {
-		return 0, fmt.Errorf("%s", netutil.RedactSecrets(err.Error(), token))
+		return 0, fmt.Errorf("%s", netutil.RedactSecrets(err, token))
 	}
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
@@ -1789,7 +1789,7 @@ func (b *Bot) Start() {
 				b.mu.Lock()
 				if err != nil {
 					b.connected = false
-					b.lastError = netutil.RedactSecrets(err.Error(), st.BotToken)
+					b.lastError = netutil.RedactSecrets(err, st.BotToken)
 					b.viaProxy = viaPx
 				} else {
 					b.connected = true
@@ -1807,7 +1807,7 @@ func (b *Bot) Start() {
 					if wait > 60*time.Second {
 						wait = 60 * time.Second
 					}
-					log.Printf("[bot#%d] getMe failed (via_proxy=%v, retry=%s): %s", b.botID, viaPx, wait, netutil.RedactSecrets(err.Error(), st.BotToken))
+					log.Printf("[bot#%d] getMe failed (via_proxy=%v, retry=%s): %s", b.botID, viaPx, wait, netutil.RedactSecrets(err, st.BotToken))
 					select {
 					case <-b.reloadCh:
 						errStreak = 0
@@ -1835,7 +1835,7 @@ func (b *Bot) Start() {
 			}, 35*time.Second)
 			if err != nil {
 				errStreak++
-				redErr := netutil.RedactSecrets(err.Error(), st.BotToken)
+				redErr := netutil.RedactSecrets(err, st.BotToken)
 				lowErr := strings.ToLower(redErr)
 				wait := time.Duration(5*errStreak) * time.Second
 				if strings.Contains(lowErr, "conflict") || strings.Contains(lowErr, "unauthorized") {
