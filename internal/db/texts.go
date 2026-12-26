@@ -3,6 +3,7 @@ package db
 import (
 	"fmt"
 	"strings"
+	"sync"
 )
 
 type BotTextCategory struct {
@@ -526,13 +527,21 @@ func BotTextCatalog() []BotTextDef {
 	}
 }
 
+var (
+	botTextCatalogOnce sync.Once
+	botTextCatalogMap  map[string]BotTextDef
+)
+
 func findBotTextDef(key string) (BotTextDef, bool) {
-	for _, d := range BotTextCatalog() {
-		if d.Key == key {
-			return d, true
+	botTextCatalogOnce.Do(func() {
+		cat := BotTextCatalog()
+		botTextCatalogMap = make(map[string]BotTextDef, len(cat))
+		for _, d := range cat {
+			botTextCatalogMap[d.Key] = d
 		}
-	}
-	return BotTextDef{}, false
+	})
+	d, ok := botTextCatalogMap[key]
+	return d, ok
 }
 
 func getLegacyTextField(st Settings, field string) string {
@@ -626,10 +635,20 @@ func ResolveBotText(st Settings, key string) string {
 	if d.LegacyField != "" {
 		v := getLegacyTextField(st, d.LegacyField)
 		if d.AllowEmpty {
+			if v == "" && st.BotTexts != nil {
+				if ov, exists := st.BotTexts[key]; exists {
+					return ov
+				}
+			}
 			return v
 		}
 		if strings.TrimSpace(v) != "" {
 			return v
+		}
+		if st.BotTexts != nil {
+			if ov, exists := st.BotTexts[key]; exists && strings.TrimSpace(ov) != "" {
+				return ov
+			}
 		}
 		return d.Default
 	}

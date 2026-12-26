@@ -75,9 +75,25 @@ func (s *Store) GetTutorial(id int64) (*Tutorial, error) {
 	return &t, nil
 }
 
+func validateTutorialURL(raw string) (string, error) {
+	u := strings.TrimSpace(raw)
+	if u == "" {
+		return "", nil
+	}
+	low := strings.ToLower(u)
+	if !strings.HasPrefix(low, "https://") && !strings.HasPrefix(low, "http://") {
+		return "", errors.New("لینک آموزش باید با https:// یا http:// شروع شود")
+	}
+	return u, nil
+}
+
 func (s *Store) CreateTutorial(t *Tutorial) (int64, error) {
 	if t == nil || strings.TrimSpace(t.Title) == "" {
 		return 0, errors.New("عنوان آموزش الزامی است")
+	}
+	vURL, err := validateTutorialURL(t.VideoURL)
+	if err != nil {
+		return 0, err
 	}
 	now := time.Now().Unix()
 	cat := normTutorialCategory(t.Category)
@@ -90,7 +106,7 @@ func (s *Store) CreateTutorial(t *Tutorial) (int64, error) {
 		strings.TrimSpace(t.Body),
 		mt,
 		strings.TrimSpace(t.MediaFileID),
-		strings.TrimSpace(t.VideoURL),
+		vURL,
 		strings.TrimSpace(t.ButtonLabel),
 		strings.TrimSpace(t.CustomEmojiID),
 		t.SortOrder,
@@ -108,8 +124,12 @@ func (s *Store) UpdateTutorial(t *Tutorial) error {
 	if t == nil || t.ID <= 0 || strings.TrimSpace(t.Title) == "" {
 		return errors.New("شناسه یا عنوان آموزش نامعتبر است")
 	}
+	vURL, err := validateTutorialURL(t.VideoURL)
+	if err != nil {
+		return err
+	}
 	now := time.Now().Unix()
-	_, err := s.db.Exec(`UPDATE tutorials
+	_, err = s.db.Exec(`UPDATE tutorials
 		SET title=?, category=?, body=?, media_type=?, media_file_id=?, video_url=?, button_label=?, custom_emoji_id=?, sort_order=?, enabled=?, updated_at=?
 		WHERE id=? AND bot_id=?`,
 		strings.TrimSpace(t.Title),
@@ -117,7 +137,7 @@ func (s *Store) UpdateTutorial(t *Tutorial) error {
 		strings.TrimSpace(t.Body),
 		normTutorialMediaType(t.MediaType),
 		strings.TrimSpace(t.MediaFileID),
-		strings.TrimSpace(t.VideoURL),
+		vURL,
 		strings.TrimSpace(t.ButtonLabel),
 		strings.TrimSpace(t.CustomEmojiID),
 		t.SortOrder,

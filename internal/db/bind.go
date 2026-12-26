@@ -28,6 +28,9 @@ func (s *Store) GetOrCreateServiceBindToken(bt *ServiceBindToken) (*ServiceBindT
 	exp := now + 7*86400
 	email := strings.TrimSpace(bt.ClientEmail)
 
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
 	var existing ServiceBindToken
 	found := false
 	if bt.OrderID > 0 {
@@ -62,10 +65,12 @@ func (s *Store) GetOrCreateServiceBindToken(bt *ServiceBindToken) (*ServiceBindT
 	}
 
 	if found {
-		_, _ = s.db.Exec(`UPDATE service_bind_tokens
+		if _, err := s.db.Exec(`UPDATE service_bind_tokens
 			SET client_uuid=?, sub_id=?, sub_url=?, expires_at_service=?, product_name=?, token_expires_at=?, created_by_tg_id=?, created_by_admin_id=?
 			WHERE id=?`,
-			bt.ClientUUID, bt.SubID, bt.SubURL, bt.ExpiresAtService, bt.ProductName, exp, bt.CreatedByTGID, bt.CreatedByAdminID, existing.ID)
+			bt.ClientUUID, bt.SubID, bt.SubURL, bt.ExpiresAtService, bt.ProductName, exp, bt.CreatedByTGID, bt.CreatedByAdminID, existing.ID); err != nil {
+			return nil, err
+		}
 		existing.ClientUUID = bt.ClientUUID
 		existing.SubID = bt.SubID
 		existing.SubURL = bt.SubURL
@@ -127,6 +132,11 @@ func (s *Store) GetServiceBindToken(botID int64, token string) (*ServiceBindToke
 }
 
 func (s *Store) ClaimServiceBindToken(botID int64, token string, claimedByTGID, claimedOrderID int64) (bool, error) {
+	if claimedByTGID <= 0 {
+		return false, errors.New("invalid claiming telegram id")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	now := time.Now().Unix()
 	res, err := s.db.Exec(`UPDATE service_bind_tokens
 		SET claimed_by_tg_id=?, claimed_order_id=?, claimed_at=?
@@ -137,6 +147,15 @@ func (s *Store) ClaimServiceBindToken(botID int64, token string, claimedByTGID, 
 	}
 	aff, err := res.RowsAffected()
 	return aff > 0, err
+}
+
+// ReleaseServiceBindToken unclaims a token if subsequent order creation/reassignment failed.
+func (s *Store) ReleaseServiceBindToken(botID int64, token string, claimedByTGID int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, _ = s.db.Exec(`UPDATE service_bind_tokens SET claimed_by_tg_id=0, claimed_order_id=0, claimed_at=0
+		WHERE bot_id=? AND token=? AND claimed_by_tg_id=? AND claimed_order_id=0`,
+		normBotID(botID), strings.TrimSpace(token), claimedByTGID)
 }
 
 func (s *Store) SetServiceBindTokenOrder(botID int64, token string, claimedByTGID, claimedOrderID int64) error {

@@ -1,14 +1,21 @@
 package api
 
 import (
+	"compress/gzip"
 	"crypto/hmac"
 	"crypto/sha256"
 	"embed"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"html"
+	"io"
 	"io/fs"
 	"net"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -31,9 +38,12 @@ type Server struct {
 	onRestart  func()
 	mlv2       *mlicense.MLV2Client
 
-	rlMu    sync.Mutex
-	rl      map[string][]time.Time
-	setupMu sync.Mutex
+	rlMu        sync.Mutex
+	rl          map[string][]time.Time
+	rlLastPrune time.Time
+	setupMu     sync.Mutex
+	sslMu       sync.Mutex
+	restoreMu   sync.Mutex
 }
 
 func NewServer(store *db.Store, botMgr *bot.Manager, fulfiller *fulfill.Service, webFS embed.FS, listenPort string, useTLS bool, onRestart func()) *Server {
@@ -54,9 +64,12 @@ func (s *Server) Routes() http.Handler {
 	mux := http.NewServeMux()
 
 	// Public / Auth & Password Recovery endpoints
+	mux.HandleFunc("GET /healthz", s.handleHealthz)
+	mux.HandleFunc("GET /open", s.handleQuickAppRedirect)
 	mux.HandleFunc("GET /api/meta", s.handleMeta)
 	mux.HandleFunc("POST /api/setup", s.handleSetup)
 	mux.HandleFunc("POST /api/login", s.handleLogin)
+	mux.HandleFunc("POST /api/logout", s.auth(s.handleLogout))
 	mux.HandleFunc("POST /api/auth/forgot/init", s.handleForgotInit)
 	mux.HandleFunc("POST /api/auth/forgot/send-otp", s.handleForgotSendOTP)
 	mux.HandleFunc("POST /api/auth/forgot/reset", s.handleForgotReset)
@@ -228,6 +241,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/agents", s.auth(s.handleListAgents))
 	mux.HandleFunc("POST /api/agents", s.authBotAdmin(s.handleCreateAgent))
 	mux.HandleFunc("POST /api/agents/{id}", s.authBotAdmin(s.handleUpdateAgent))
+	mux.HandleFunc("PUT /api/agents/{id}", s.authBotAdmin(s.handleUpdateAgent))
 	mux.HandleFunc("DELETE /api/agents/{id}", s.authBotAdmin(s.handleDeleteAgent))
 	mux.HandleFunc("POST /api/coupons", s.authBotAdmin(s.handleCreateCoupon))
 	mux.HandleFunc("POST /api/coupons/{id}/toggle", s.authBotAdmin(s.handleToggleCoupon))
@@ -246,42 +260,33 @@ func (s *Server) Routes() http.Handler {
 	// Embedded Web Dashboard & Mobile Web App
 	subFS, _ := fs.Sub(s.webFS, "web")
 	fileSrv := http.FileServer(http.FS(subFS))
+	assetETag := fmt.Sprintf(`"mbot-%s-%s"`, version.Current, version.ShortCommit())
+	serveHTML := func(w http.ResponseWriter, r *http.Request, name string) {
+		b, err := fs.ReadFile(subFS, name)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-cache, must-revalidate")
+		w.Header().Set("ETag", assetETag)
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		if r.Header.Get("If-None-Match") == assetETag {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		_, _ = w.Write(b)
+	}
 	setNoCache := func(w http.ResponseWriter) {
 		w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
 		w.Header().Set("Pragma", "no-cache")
 		w.Header().Set("Expires", "0")
 	}
-	mux.HandleFunc("GET /app", func(w http.ResponseWriter, r *http.Request) {
-		b, err := fs.ReadFile(subFS, "app.html")
-		if err != nil {
-			http.NotFound(w, r)
-			return
-		}
-		setNoCache(w)
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = w.Write(b)
-	})
-	mux.HandleFunc("GET /ui2", func(w http.ResponseWriter, r *http.Request) {
-		b, err := fs.ReadFile(subFS, "ui2.html")
-		if err != nil {
-			http.NotFound(w, r)
-			return
-		}
-		setNoCache(w)
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = w.Write(b)
-	})
-	mux.HandleFunc("GET /miniapp", func(w http.ResponseWriter, r *http.Request) {
-		// Unified single-source-of-truth: /app and /miniapp ALWAYS serve the exact same mobile app!
-		b, err := fs.ReadFile(subFS, "app.html")
-		if err != nil {
-			http.NotFound(w, r)
-			return
-		}
-		setNoCache(w)
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = w.Write(b)
-	})
+	mux.HandleFunc("GET /app", func(w http.ResponseWriter, r *http.Request) { serveHTML(w, r, "app.html") })
+	mux.HandleFunc("GET /app/", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/app", http.StatusMovedPermanently) })
+	mux.HandleFunc("GET /ui2", func(w http.ResponseWriter, r *http.Request) { serveHTML(w, r, "ui2.html") })
+	mux.HandleFunc("GET /ui2/", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/ui2", http.StatusMovedPermanently) })
+	mux.HandleFunc("GET /miniapp", func(w http.ResponseWriter, r *http.Request) { serveHTML(w, r, "app.html") })
+	mux.HandleFunc("GET /miniapp/", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/miniapp", http.StatusMovedPermanently) })
 	mux.HandleFunc("GET /sw.js", func(w http.ResponseWriter, r *http.Request) {
 		b, err := fs.ReadFile(subFS, "sw.js")
 		if err != nil {
@@ -302,12 +307,12 @@ func (s *Server) Routes() http.Handler {
 		return false
 	}
 	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/" {
+		if r.URL.Path == "/" || r.URL.Path == "/index.html" {
 			q := r.URL.Query()
 			if q.Get("desktop") == "1" {
-				http.SetCookie(w, &http.Cookie{Name: "mbot_view", Value: "desktop", Path: "/", MaxAge: 86400 * 30, SameSite: http.SameSiteLaxMode})
+				http.SetCookie(w, &http.Cookie{Name: "mbot_view", Value: "desktop", Path: "/", MaxAge: 86400 * 30, HttpOnly: true, Secure: s.useTLS, SameSite: http.SameSiteLaxMode})
 			} else if q.Get("mobile") == "1" {
-				http.SetCookie(w, &http.Cookie{Name: "mbot_view", Value: "app", Path: "/", MaxAge: 86400 * 30, SameSite: http.SameSiteLaxMode})
+				http.SetCookie(w, &http.Cookie{Name: "mbot_view", Value: "app", Path: "/", MaxAge: 86400 * 30, HttpOnly: true, Secure: s.useTLS, SameSite: http.SameSiteLaxMode})
 				http.Redirect(w, r, "/app", http.StatusFound)
 				return
 			} else if isMobileUA(r.UserAgent()) {
@@ -320,20 +325,161 @@ func (s *Server) Routes() http.Handler {
 					return
 				}
 			}
-			b, err := fs.ReadFile(subFS, "index.html")
-			if err != nil {
-				http.NotFound(w, r)
-				return
-			}
-			setNoCache(w)
-			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			_, _ = w.Write(b)
+			serveHTML(w, r, "index.html")
+			return
+		}
+		if r.URL.Path == "/app.html" {
+			serveHTML(w, r, "app.html")
+			return
+		}
+		if r.URL.Path == "/ui2.html" {
+			serveHTML(w, r, "ui2.html")
 			return
 		}
 		fileSrv.ServeHTTP(w, r)
 	})
 
-	return mux
+	return s.withSecurityAndGzip(mux)
+}
+
+type gzipResponseWriter struct {
+	http.ResponseWriter
+	gw          *gzip.Writer
+	wroteHeader bool
+	statusCode  int
+}
+
+func (g *gzipResponseWriter) WriteHeader(code int) {
+	if g.wroteHeader {
+		return
+	}
+	g.wroteHeader = true
+	g.statusCode = code
+	if code == http.StatusNotModified || code == http.StatusNoContent {
+		g.Header().Del("Content-Encoding")
+		g.Header().Del("Content-Length")
+	} else {
+		g.Header().Set("Content-Encoding", "gzip")
+		g.Header().Del("Content-Length")
+	}
+	g.ResponseWriter.WriteHeader(code)
+}
+
+func (g *gzipResponseWriter) Write(b []byte) (int, error) {
+	if !g.wroteHeader {
+		g.WriteHeader(http.StatusOK)
+	}
+	if g.statusCode == http.StatusNotModified || g.statusCode == http.StatusNoContent {
+		return 0, nil
+	}
+	if g.gw == nil {
+		g.gw = gzip.NewWriter(g.ResponseWriter)
+	}
+	return g.gw.Write(b)
+}
+
+func (g *gzipResponseWriter) Close() {
+	if g.gw != nil {
+		_ = g.gw.Close()
+	}
+}
+
+func (s *Server) withSecurityAndGzip(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "no-referrer")
+		if s.useTLS {
+			h.Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+		}
+		p := r.URL.Path
+		if strings.HasPrefix(p, "/api/") {
+			h.Set("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
+			h.Set("Pragma", "no-cache")
+			h.Set("X-Frame-Options", "DENY")
+		} else if p == "/miniapp" || p == "/app" || p == "/app.html" {
+			h.Set("Content-Security-Policy", "frame-ancestors 'self' https://web.telegram.org https://*.telegram.org")
+		} else {
+			h.Set("X-Frame-Options", "DENY")
+			h.Set("Content-Security-Policy", "frame-ancestors 'none'")
+		}
+
+		// Compress text/HTML/JSON/SVG responses for clients supporting gzip (skip binary downloads)
+		skipGzip := strings.HasPrefix(p, "/api/backup/") ||
+			strings.HasPrefix(p, "/api/ssl/download") ||
+			strings.HasPrefix(p, "/api/bot/welcome-photo") ||
+			strings.HasPrefix(p, "/api/bot/qr-") ||
+			strings.HasPrefix(p, "/api/bot/avatar") ||
+			strings.HasSuffix(p, ".png") || strings.HasSuffix(p, ".jpg") || strings.HasSuffix(p, ".zip")
+		if !skipGzip && strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+			h.Add("Vary", "Accept-Encoding")
+			gzw := &gzipResponseWriter{ResponseWriter: w}
+			defer gzw.Close()
+			next.ServeHTTP(gzw, r)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) handleHealthz(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, 200, map[string]any{"ok": true, "version": version.Current})
+}
+
+// SignQuickAppURL generates an HTTPS redirect URL for Telegram inline buttons so custom VPN schemes
+// (v2rayng://, hiddify://, streisand://, v2box://, happ://) work inside Telegram without 400 Bad Request.
+func (s *Server) handleQuickAppRedirect(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	app := strings.ToLower(strings.TrimSpace(q.Get("app")))
+	sub := strings.TrimSpace(q.Get("sub"))
+	name := strings.TrimSpace(q.Get("name"))
+	sig := strings.ToLower(strings.TrimSpace(q.Get("sig")))
+	if app == "" || sub == "" || sig == "" {
+		http.Error(w, "invalid parameters", http.StatusBadRequest)
+		return
+	}
+	if !strings.HasPrefix(strings.ToLower(sub), "http://") && !strings.HasPrefix(strings.ToLower(sub), "https://") {
+		http.Error(w, "invalid subscription URL", http.StatusBadRequest)
+		return
+	}
+	mac := hmac.New(sha256.New, s.store.SignKey())
+	mac.Write([]byte("quickapp:" + app + "|" + sub + "|" + name))
+	want := hex.EncodeToString(mac.Sum(nil))[:24]
+	if !hmac.Equal([]byte(want), []byte(sig)) {
+		http.Error(w, "invalid signature", http.StatusForbidden)
+		return
+	}
+	encSub := url.QueryEscape(sub)
+	encName := url.QueryEscape(name)
+	var deepLink string
+	switch app {
+	case "v2rayng":
+		deepLink = "v2rayng://install-sub?url=" + encSub + "&name=" + encName
+	case "hiddify":
+		deepLink = "hiddify://import/" + sub + "#" + encName
+	case "streisand":
+		deepLink = "streisand://import/" + sub
+	case "v2box":
+		deepLink = "v2box://install-sub?url=" + encSub + "&name=" + encName
+	case "happ":
+		deepLink = "happ://add/" + sub
+	default:
+		http.Error(w, "unsupported app", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	escDeep := html.EscapeString(deepLink)
+	_, _ = fmt.Fprintf(w, `<!DOCTYPE html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="0;url=%s"><title>افزودن به برنامه</title><style>body{font-family:system-ui,sans-serif;background:#0b1120;color:#e2e8f0;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;text-align:center}.card{background:#111827;border:1px solid #1e293b;border-radius:16px;padding:24px;max-width:360px}a{display:inline-block;margin-top:16px;padding:12px 22px;border-radius:10px;background:#0284c7;color:#fff;text-decoration:none;font-weight:700}</style></head><body><div class="card"><h3>در حال باز کردن اپلیکیشن...</h3><p>اگر برنامه به صورت خودکار باز نشد روی دکمه زیر بزنید:</p><a href="%s">باز کردن در برنامه</a></div><script>window.location.href=%q;</script></body></html>`, escDeep, escDeep, deepLink)
+}
+
+func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
+	user := r.Header.Get("X-MB-User")
+	if user != "" && !strings.HasPrefix(user, "tg:") {
+		_ = s.store.RevokeAdminSessions(user)
+		s.store.AddAuditLog(s.resolveBotID(r), user, "auth.logout", "All web sessions revoked", r.RemoteAddr)
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "message": "خروج انجام شد و تمام نشست‌های قبلی باطل شدند."})
 }
 
 // ── Auth, Role & Multi-Bot Tenant Context Helpers ──
@@ -417,6 +563,21 @@ func (s *Server) auth(next http.HandlerFunc) http.HandlerFunc {
 			writeJSON(w, http.StatusUnauthorized, map[string]any{"ok": false, "error": "unauthorized"})
 			return
 		}
+		// Enforce multi-bot access for non-superadmin users immediately so revoked/orphaned sub-bot admins never fall back to Master Bot #1
+		if role != "superadmin" {
+			if strings.HasPrefix(user, "tg:") {
+				if assignedBotID <= 0 {
+					fail(w, http.StatusForbidden, "no bot assigned to this admin")
+					return
+				}
+			} else {
+				allowed := s.store.GetAdminAllowedBotIDs(user)
+				if len(allowed) == 0 {
+					fail(w, http.StatusForbidden, "no active bot access assigned to this account")
+					return
+				}
+			}
+		}
 		r.Header.Set("X-MB-User", user)
 		r.Header.Set("X-MB-Role", role)
 		r.Header.Set("X-MB-Assigned-Bot", strconv.FormatInt(assignedBotID, 10))
@@ -459,6 +620,13 @@ func (s *Server) resolveBotID(r *http.Request) int64 {
 	reqID, _ := strconv.ParseInt(reqStr, 10, 64)
 
 	if role != "superadmin" {
+		if strings.HasPrefix(user, "tg:") {
+			assigned, _ := strconv.ParseInt(r.Header.Get("X-MB-Assigned-Bot"), 10, 64)
+			if assigned > 0 {
+				return assigned
+			}
+			return 0
+		}
 		allowed := s.store.GetAdminAllowedBotIDs(user)
 		if reqID > 0 {
 			for _, id := range allowed {
@@ -470,11 +638,8 @@ func (s *Server) resolveBotID(r *http.Request) int64 {
 		if len(allowed) > 0 {
 			return allowed[0]
 		}
-		assigned, _ := strconv.ParseInt(r.Header.Get("X-MB-Assigned-Bot"), 10, 64)
-		if assigned > 0 {
-			return assigned
-		}
-		return s.store.GetDefaultBotID()
+		// Never fall back to Master Bot #1 for unauthorized/orphaned non-superadmin accounts
+		return 0
 	}
 	if reqID > 0 {
 		if _, err := s.store.GetBot(reqID, false); err == nil {
@@ -491,10 +656,19 @@ func clientIPKey(r *http.Request) string {
 	}
 	parsedRemote := net.ParseIP(remoteHost)
 	if parsedRemote != nil && (parsedRemote.IsLoopback() || parsedRemote.IsPrivate()) {
+		if realIP := strings.TrimSpace(r.Header.Get("CF-Connecting-IP")); realIP != "" && net.ParseIP(realIP) != nil {
+			return realIP
+		}
+		if realIP := strings.TrimSpace(r.Header.Get("X-Real-IP")); realIP != "" && net.ParseIP(realIP) != nil {
+			return realIP
+		}
+		// Use the RIGHTMOST non-private IP in X-Forwarded-For (set by our trusted reverse proxy, not spoofable leftmost IP)
 		if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
-			if first := strings.TrimSpace(strings.Split(xff, ",")[0]); first != "" {
-				if net.ParseIP(first) != nil {
-					return first
+			parts := strings.Split(xff, ",")
+			for i := len(parts) - 1; i >= 0; i-- {
+				cand := strings.TrimSpace(parts[i])
+				if ip := net.ParseIP(cand); ip != nil && !ip.IsLoopback() && !ip.IsPrivate() {
+					return cand
 				}
 			}
 		}
@@ -503,31 +677,48 @@ func clientIPKey(r *http.Request) string {
 }
 
 func (s *Server) checkRateLimit(remoteAddr string) bool {
+	return s.checkRateLimitBucket("default", remoteAddr, 12, 15*time.Minute)
+}
+
+func (s *Server) checkRateLimitBucket(bucket, remoteAddr string, maxHits int, window time.Duration) bool {
 	ip := remoteAddr
 	if h, _, err := net.SplitHostPort(strings.TrimSpace(remoteAddr)); err == nil && h != "" {
 		ip = h
 	}
+	key := bucket + ":" + ip
 	s.rlMu.Lock()
 	defer s.rlMu.Unlock()
 	now := time.Now()
-	for k, ts := range s.rl {
-		var kept []time.Time
-		for _, t := range ts {
-			if now.Sub(t) < 15*time.Minute {
-				kept = append(kept, t)
+	if now.Sub(s.rlLastPrune) > time.Minute || len(s.rl) > 2048 {
+		for k, ts := range s.rl {
+			var kept []time.Time
+			for _, t := range ts {
+				if now.Sub(t) < 15*time.Minute {
+					kept = append(kept, t)
+				}
+			}
+			if len(kept) == 0 {
+				delete(s.rl, k)
+			} else {
+				s.rl[k] = kept
 			}
 		}
-		if len(kept) == 0 {
-			delete(s.rl, k)
-		} else {
-			s.rl[k] = kept
+		if len(s.rl) > 4096 {
+			s.rl = map[string][]time.Time{}
+		}
+		s.rlLastPrune = now
+	}
+	var kept []time.Time
+	for _, t := range s.rl[key] {
+		if now.Sub(t) < window {
+			kept = append(kept, t)
 		}
 	}
-	kept := s.rl[ip]
-	if len(kept) >= 12 {
+	if len(kept) >= maxHits {
+		s.rl[key] = kept
 		return false
 	}
-	s.rl[ip] = append(kept, now)
+	s.rl[key] = append(kept, now)
 	return true
 }
 
@@ -548,6 +739,18 @@ func fail(w http.ResponseWriter, code int, msg string) {
 func readJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 	r.Body = http.MaxBytesReader(w, r.Body, 4<<20)
 	if err := json.NewDecoder(r.Body).Decode(dst); err != nil {
+		fail(w, http.StatusBadRequest, "invalid JSON payload")
+		return false
+	}
+	return true
+}
+
+func readOptionalJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
+	if r.Body == nil {
+		return true
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 4<<20)
+	if err := json.NewDecoder(r.Body).Decode(dst); err != nil && !errors.Is(err, io.EOF) {
 		fail(w, http.StatusBadRequest, "invalid JSON payload")
 		return false
 	}
@@ -577,6 +780,10 @@ func (s *Server) handleMeta(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) {
+	if !s.checkRateLimitBucket("setup", clientIPKey(r), 10, 15*time.Minute) {
+		fail(w, http.StatusTooManyRequests, "too many setup attempts; wait 15 minutes")
+		return
+	}
 	s.setupMu.Lock()
 	defer s.setupMu.Unlock()
 	if s.store.HasAdmin() {
@@ -654,7 +861,8 @@ func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
-	if !s.checkRateLimit(clientIPKey(r)) {
+	ipKey := clientIPKey(r)
+	if !s.checkRateLimitBucket("login_ip", ipKey, 12, 15*time.Minute) {
 		fail(w, http.StatusTooManyRequests, "too many login attempts; wait 15 minutes")
 		return
 	}
@@ -665,21 +873,31 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &req) {
 		return
 	}
-	ver, role, botID, ok := s.store.VerifyAdmin(req.Username, req.Password)
+	uname := strings.TrimSpace(req.Username)
+	if uname != "" && !s.checkRateLimitBucket("login_user", strings.ToLower(uname), 12, 15*time.Minute) {
+		fail(w, http.StatusTooManyRequests, "too many login attempts for this account; wait 15 minutes")
+		return
+	}
+	ver, role, botID, ok := s.store.VerifyAdmin(uname, req.Password)
 	if !ok {
+		s.store.AddAuditLog(1, uname, "auth.login_failed", "Invalid credentials from "+ipKey, r.RemoteAddr)
 		fail(w, http.StatusUnauthorized, "invalid username or password")
 		return
 	}
-	tok := s.signToken(strings.TrimSpace(req.Username), role, botID, ver)
 	activeBot := botID
-	if allowed := s.store.GetAdminAllowedBotIDs(strings.TrimSpace(req.Username)); len(allowed) > 0 && role != "superadmin" {
+	if role != "superadmin" {
+		allowed := s.store.GetAdminAllowedBotIDs(uname)
+		if len(allowed) == 0 {
+			fail(w, http.StatusForbidden, "no active bot access assigned to this account")
+			return
+		}
 		activeBot = allowed[0]
-	}
-	if activeBot <= 0 {
+	} else if activeBot <= 0 {
 		activeBot = s.store.GetDefaultBotID()
 	}
-	s.store.AddAuditLog(activeBot, strings.TrimSpace(req.Username), "auth.login", "Web dashboard login ("+role+")", r.RemoteAddr)
-	writeJSON(w, 200, map[string]any{"ok": true, "token": tok, "username": strings.TrimSpace(req.Username), "role": role, "bot_id": activeBot})
+	tok := s.signToken(uname, role, activeBot, ver)
+	s.store.AddAuditLog(activeBot, uname, "auth.login", "Web dashboard login ("+role+")", r.RemoteAddr)
+	writeJSON(w, 200, map[string]any{"ok": true, "token": tok, "username": uname, "role": role, "bot_id": activeBot})
 }
 
 func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {

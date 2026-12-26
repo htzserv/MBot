@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"html"
 	"io"
+	"math"
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/htzserv/MBot/internal/db"
@@ -25,6 +27,40 @@ type Service struct {
 	Notify     Notifier
 	DeliverVPN func(botID, orderID int64)
 	LogTopic   func(botID int64, topicKey, htmlText string)
+
+	ordMuGuard sync.Mutex
+	ordLocks   map[int64]*sync.Mutex
+}
+
+func (s *Service) lockOrder(orderID int64) func() {
+	s.ordMuGuard.Lock()
+	if s.ordLocks == nil {
+		s.ordLocks = map[int64]*sync.Mutex{}
+	}
+	if len(s.ordLocks) > 4096 {
+		s.ordLocks = map[int64]*sync.Mutex{}
+	}
+	m, ok := s.ordLocks[orderID]
+	if !ok {
+		m = &sync.Mutex{}
+		s.ordLocks[orderID] = m
+	}
+	s.ordMuGuard.Unlock()
+	m.Lock()
+	return m.Unlock
+}
+
+func (s *Service) resolveOrderIPLimit(botID, productID int64) int {
+	if productID > 0 {
+		if prod, err := s.Store.GetProduct(productID); err == nil && prod != nil && prod.IPLimit > 0 {
+			return prod.IPLimit
+		}
+	}
+	st := s.Store.GetBotSettings(botID)
+	if st.DefaultIPLimit > 0 {
+		return st.DefaultIPLimit
+	}
+	return 0
 }
 
 var cleanNameRe = regexp.MustCompile(`[^a-zA-Z0-9_-]+`)
@@ -472,6 +508,9 @@ func (s *Service) ProvisionCustomPlan(botID, userID int64, gb, days int, customN
 	if err != nil {
 		return nil, err
 	}
+	if gb < 0 || gb > 10000 || days < 0 || days > 3650 {
+		return nil, fmt.Errorf("مقادیر حجم یا مدت خارج از بازه مجاز است")
+	}
 	email := s.GenerateClientEmail(botID, userID, oid, customName)
 	var totalBytes int64
 	if gb > 0 {
@@ -481,11 +520,15 @@ func (s *Service) ProvisionCustomPlan(botID, userID int64, gb, days int, customN
 	if days > 0 {
 		dur = time.Duration(days) * 24 * time.Hour
 	}
+	ipLim := st.DefaultIPLimit
+	if ipLim < 0 {
+		ipLim = 0
+	}
 	resetDays := xui.ResetDaysFromPolicy(st.TrafficResetPolicy)
 	var created *xui.CreatedClient
 	err = s.xuiCall(botID, srv, func(cli *xui.Client) error {
 		var e error
-		created, e = cli.AddClientToInboundsFull(inbIDs, email, totalBytes, dur, 0, resetDays, "MBot Custom #"+ord.OrderCode)
+		created, e = cli.AddClientToInboundsFull(inbIDs, email, totalBytes, dur, ipLim, resetDays, "MBot Custom #"+ord.OrderCode)
 		return e
 	})
 	if err != nil {
@@ -502,7 +545,13 @@ func (s *Service) ProvisionCustomPlan(botID, userID int64, gb, days int, customN
 	}
 	subURL := subBase + "/" + created.SubID
 	summary := fmt.Sprintf("Subscription: %s\nUUID: %s\nServer: %s", subURL, created.UUID, srv.Name)
-	_ = s.Store.UpdateOrderDelivery(oid, "active", created.Email, created.UUID, created.SubID, subURL, summary, created.ExpiresAt)
+	if uerr := s.Store.UpdateOrderDelivery(oid, "active", created.Email, created.UUID, created.SubID, subURL, summary, created.ExpiresAt); uerr != nil {
+		_ = s.xuiCall(botID, srv, func(cli *xui.Client) error {
+			return cli.DeleteClient(inbIDs, created.UUID, created.Email)
+		})
+		_ = s.Store.UpdateOrderDelivery(oid, "failed", created.Email, "", "", "", uerr.Error(), 0)
+		return nil, fmt.Errorf("خطا در ذخیره سفارش دلخواه: %w", uerr)
+	}
 	s.logTopic(botID, "purchases", fmt.Sprintf(
 		"🛍️ <b>جزئیات ساخت اکانت دلخواه جدید</b>\n────────────────────\n▪ کاربر: %s\n▪ سرویس: <b>%s</b>\n▪ سرور: <b>%s</b> | کانفیگ: <code>%s</code>\n▪ مبلغ: <b>%d تومان</b> | کد: <code>%s</code>",
 		s.userLabel(botID, userID), html.EscapeString(ord.ProductName), html.EscapeString(srv.Name), html.EscapeString(created.Email), priceIRR, html.EscapeString(ord.OrderCode),
@@ -511,6 +560,8 @@ func (s *Service) ProvisionCustomPlan(botID, userID int64, gb, days int, customN
 }
 
 func (s *Service) RenewOrder(orderID int64) (*db.Order, error) {
+	unlock := s.lockOrder(orderID)
+	defer unlock()
 	ord, err := s.Store.GetOrder(orderID)
 	if err != nil {
 		return nil, err
@@ -527,16 +578,19 @@ func (s *Service) RenewOrder(orderID int64) (*db.Order, error) {
 		return nil, fmt.Errorf("سرور 3X-UI یافت نشد")
 	}
 	inbIDs := ParseInboundIDs(prod.InboundIDs, srv.InboundsJSON)
+	ipLim := s.resolveOrderIPLimit(ord.BotID, ord.ProductID)
 	var newExp int64
 	err = s.xuiCall(ord.BotID, srv, func(cli *xui.Client) error {
 		var e error
-		newExp, e = cli.RenewClient(inbIDs, ord.ClientUUID, ord.ClientEmail, ord.SubID, prod.TrafficGB, prod.DurationDays, 0, "MBot Renew #"+ord.OrderCode)
+		newExp, e = cli.RenewClient(inbIDs, ord.ClientUUID, ord.ClientEmail, ord.SubID, prod.TrafficGB, prod.DurationDays, ipLim, "MBot Renew #"+ord.OrderCode)
 		return e
 	})
 	if err != nil {
 		return nil, err
 	}
-	_ = s.Store.UpdateOrderExpiry(ord.ID, newExp)
+	if uerr := s.Store.UpdateOrderExpiry(ord.ID, newExp); uerr != nil {
+		return nil, fmt.Errorf("تمدید در پنل انجام شد اما ذخیره تاریخ جدید ناموفق بود: %w", uerr)
+	}
 	s.logTopic(ord.BotID, "services", fmt.Sprintf(
 		"📌 <b>تمدید سرویس ثبت شد</b>\n────────────────────\n▪ کاربر: %s\n▪ سرویس: <b>%s</b> (<code>%s</code>)\n▪ سرور: <b>%s</b> | پلن: <b>%dGB · %d روز</b>",
 		s.userLabel(ord.BotID, ord.UserID), html.EscapeString(ord.ProductName), html.EscapeString(ord.ClientEmail), html.EscapeString(srv.Name), prod.TrafficGB, prod.DurationDays,
@@ -546,9 +600,17 @@ func (s *Service) RenewOrder(orderID int64) (*db.Order, error) {
 
 // AddOrderVolume adds extra GB onto an existing active 3X-UI order.
 func (s *Service) AddOrderVolume(orderID int64, addGB int) (*db.Order, error) {
+	if addGB <= 0 || addGB > 10000 {
+		return nil, fmt.Errorf("مقدار حجم اضافی خارج از بازه مجاز است")
+	}
+	unlock := s.lockOrder(orderID)
+	defer unlock()
 	ord, err := s.Store.GetOrder(orderID)
 	if err != nil {
 		return nil, err
+	}
+	if ord.Status != "active" {
+		return nil, fmt.Errorf("افزایش حجم فقط برای سرویس‌های فعال ممکن است")
 	}
 	srv, err := s.Store.GetServer(ord.ServerID, true)
 	if err != nil {
@@ -578,13 +640,15 @@ func (s *Service) AddOrderVolume(orderID int64, addGB int) (*db.Order, error) {
 	if tr.ExpiryTime > 0 {
 		curExpMs = tr.ExpiryTime
 	}
-	newTotal := curTotal + int64(addGB)*1024*1024*1024
-	if addGB <= 0 {
-		return nil, fmt.Errorf("مقدار حجم اضافی باید بزرگ‌تر از صفر باشد")
+	addBytes := int64(addGB) * 1024 * 1024 * 1024
+	if curTotal > math.MaxInt64-addBytes {
+		return nil, fmt.Errorf("مقدار حجم بیش از سقف مجاز است")
 	}
+	newTotal := curTotal + addBytes
 	st := s.Store.GetBotSettings(ord.BotID)
+	ipLim := s.resolveOrderIPLimit(ord.BotID, ord.ProductID)
 	if err := s.xuiCall(ord.BotID, srv, func(cli *xui.Client) error {
-		return cli.ModifyClientParams(inbIDs, ord.ClientUUID, ord.ClientEmail, ord.SubID, newTotal, curExpMs, 0, xui.ResetDaysFromPolicy(st.TrafficResetPolicy), false, "MBot +"+strconv.Itoa(addGB)+"GB")
+		return cli.ModifyClientParams(inbIDs, ord.ClientUUID, ord.ClientEmail, ord.SubID, newTotal, curExpMs, ipLim, xui.ResetDaysFromPolicy(st.TrafficResetPolicy), false, "MBot +"+strconv.Itoa(addGB)+"GB")
 	}); err != nil {
 		return nil, err
 	}
@@ -598,12 +662,17 @@ func (s *Service) AddOrderVolume(orderID int64, addGB int) (*db.Order, error) {
 
 // AddOrderDays adds extra days onto an existing active 3X-UI order.
 func (s *Service) AddOrderDays(orderID int64, addDays int) (*db.Order, error) {
-	if addDays <= 0 {
-		return nil, fmt.Errorf("تعداد روز اضافی باید بزرگ‌تر از صفر باشد")
+	if addDays <= 0 || addDays > 3650 {
+		return nil, fmt.Errorf("تعداد روز اضافی خارج از بازه مجاز است")
 	}
+	unlock := s.lockOrder(orderID)
+	defer unlock()
 	ord, err := s.Store.GetOrder(orderID)
 	if err != nil {
 		return nil, err
+	}
+	if ord.Status != "active" && ord.Status != "expired" {
+		return nil, fmt.Errorf("افزایش زمان برای این وضعیت سفارش مجاز نیست")
 	}
 	srv, err := s.Store.GetServer(ord.ServerID, true)
 	if err != nil {
@@ -635,12 +704,15 @@ func (s *Service) AddOrderDays(orderID int64, addDays int) (*db.Order, error) {
 	}
 	newExp := baseTime.Add(time.Duration(addDays) * 24 * time.Hour).Unix()
 	st := s.Store.GetBotSettings(ord.BotID)
+	ipLim := s.resolveOrderIPLimit(ord.BotID, ord.ProductID)
 	if err := s.xuiCall(ord.BotID, srv, func(cli *xui.Client) error {
-		return cli.ModifyClientParams(inbIDs, ord.ClientUUID, ord.ClientEmail, ord.SubID, curTotal, newExp*1000, 0, xui.ResetDaysFromPolicy(st.TrafficResetPolicy), false, "MBot +"+strconv.Itoa(addDays)+"d")
+		return cli.ModifyClientParams(inbIDs, ord.ClientUUID, ord.ClientEmail, ord.SubID, curTotal, newExp*1000, ipLim, xui.ResetDaysFromPolicy(st.TrafficResetPolicy), false, "MBot +"+strconv.Itoa(addDays)+"d")
 	}); err != nil {
 		return nil, err
 	}
-	_ = s.Store.UpdateOrderExpiry(ord.ID, newExp)
+	if uerr := s.Store.UpdateOrderExpiry(ord.ID, newExp); uerr != nil {
+		return nil, fmt.Errorf("زمان در پنل اضافه شد اما ذخیره تاریخ جدید ناموفق بود: %w", uerr)
+	}
 	s.logTopic(ord.BotID, "services", fmt.Sprintf(
 		"📌 <b>افزایش زمان سرویس ثبت شد</b>\n────────────────────\n▪ کاربر: %s\n▪ کانفیگ: <code>%s</code> | سرور: <b>%s</b>\n▪ زمان اضافه‌شده: <b>+%d روز</b>",
 		s.userLabel(ord.BotID, ord.UserID), html.EscapeString(ord.ClientEmail), html.EscapeString(srv.Name), addDays,
@@ -650,9 +722,18 @@ func (s *Service) AddOrderDays(orderID int64, addDays int) (*db.Order, error) {
 
 // RevokeOrderSub rotates the SubID on 3X-UI and updates the order's subscription link.
 func (s *Service) RevokeOrderSub(orderID int64) (*db.Order, error) {
+	unlock := s.lockOrder(orderID)
+	defer unlock()
 	ord, err := s.Store.GetOrder(orderID)
 	if err != nil {
 		return nil, err
+	}
+	if ord.Status != "active" {
+		return nil, fmt.Errorf("لغو لینک فقط برای سرویس‌های فعال امکان‌پذیر است")
+	}
+	nowSec := time.Now().Unix()
+	if ord.ExpiresAt > 0 && nowSec >= ord.ExpiresAt {
+		return nil, fmt.Errorf("این سرویس منقضی شده است؛ ابتدا آن را تمدید کنید")
 	}
 	srv, err := s.Store.GetServer(ord.ServerID, true)
 	if err != nil {
@@ -675,23 +756,34 @@ func (s *Service) RevokeOrderSub(orderID int64) (*db.Order, error) {
 	if terr != nil || tr == nil {
 		return nil, fmt.Errorf("خطا در خواندن وضعیت فعلی سرویس از 3X-UI: %w", terr)
 	}
+	if tr.ExpiryTime > 0 {
+		if time.Now().UnixMilli() >= tr.ExpiryTime {
+			return nil, fmt.Errorf("زمان این سرویس به پایان رسیده است؛ ابتدا آن را تمدید کنید")
+		}
+		curExpMs = tr.ExpiryTime
+	}
 	if tr.Total > 0 {
 		rem := tr.Total - (tr.Up + tr.Down)
-		if rem < 0 {
-			rem = 0
+		if rem <= 0 {
+			// NEVER pass totalGB=0 for an exhausted finite plan (0 means unlimited in 3X-UI!)
+			return nil, fmt.Errorf("حجم این سرویس به پایان رسیده است؛ برای استفاده مجدد حجم اضافه یا تمدید کنید")
 		}
-		curTotal = rem
+		// Bearer mode updates in-place (keeping Up+Down), so preserve tr.Total; classic mode recreates with Up+Down=0, so pass remaining bytes.
+		isBearer := strings.EqualFold(srv.AuthMode, "token") || (strings.TrimSpace(srv.APIToken) != "" && !strings.EqualFold(srv.AuthMode, "password"))
+		if isBearer {
+			curTotal = tr.Total
+		} else {
+			curTotal = rem
+		}
 	} else {
 		curTotal = 0
 	}
-	if tr.ExpiryTime > 0 {
-		curExpMs = tr.ExpiryTime
-	}
+	ipLim := s.resolveOrderIPLimit(ord.BotID, ord.ProductID)
 	// Rotate BOTH UUID and SubID so previously issued configs stop working.
 	var newUUID, newSubID string
 	err = s.xuiCall(ord.BotID, srv, func(cli *xui.Client) error {
 		var e error
-		newUUID, newSubID, e = cli.RotateClientCredentials(inbIDs, ord.ClientUUID, ord.ClientEmail, curTotal, curExpMs, 0, -1, true, "MBot RevokeSub")
+		newUUID, newSubID, e = cli.RotateClientCredentials(inbIDs, ord.ClientUUID, ord.ClientEmail, curTotal, curExpMs, ipLim, -1, true, "MBot RevokeSub")
 		return e
 	})
 	if err != nil {
@@ -787,9 +879,12 @@ func (s *Service) fulfillOrderOpts(orderID int64, sendNotify bool, customName st
 			return nil, cerr
 		} else if !claimed {
 			if fresh, ferr := s.Store.GetOrder(ord.ID); ferr == nil {
-				return fresh, nil
+				if fresh.Status == "active" || fresh.Status == "delivered" {
+					return fresh, nil
+				}
+				return fresh, fmt.Errorf("سفارش در وضعیت %s قرار دارد", fresh.Status)
 			}
-			return ord, nil
+			return ord, fmt.Errorf("سفارش قابل تحویل نیست")
 		}
 		var srv *db.Server3XUI
 		if prod.ServerID > 0 {
@@ -846,6 +941,10 @@ func (s *Service) fulfillOrderOpts(orderID int64, sendNotify bool, customName st
 		subURL := subBase + "/" + created.SubID
 		summary := fmt.Sprintf("Subscription: %s\nUUID: %s\nServer: %s", subURL, created.UUID, srv.Name)
 		if uerr := s.Store.UpdateOrderDelivery(ord.ID, "active", created.Email, created.UUID, created.SubID, subURL, summary, created.ExpiresAt); uerr != nil {
+			_ = s.xuiCall(ord.BotID, srv, func(cli *xui.Client) error {
+				return cli.DeleteClient(inbIDs, created.UUID, created.Email)
+			})
+			_ = s.Store.UpdateOrderDelivery(ord.ID, "failed", created.Email, "", "", "", uerr.Error(), 0)
 			return nil, fmt.Errorf("failed to persist VPN order delivery: %w", uerr)
 		}
 		updated, _ := s.Store.GetOrder(ord.ID)
@@ -873,9 +972,12 @@ func (s *Service) fulfillOrderOpts(orderID int64, sendNotify bool, customName st
 			return nil, cerr
 		} else if !claimed {
 			if fresh, ferr := s.Store.GetOrder(ord.ID); ferr == nil {
-				return fresh, nil
+				if fresh.Status == "active" || fresh.Status == "delivered" {
+					return fresh, nil
+				}
+				return fresh, fmt.Errorf("سفارش در وضعیت %s قرار دارد", fresh.Status)
 			}
-			return ord, nil
+			return ord, fmt.Errorf("سفارش قابل تحویل نیست")
 		}
 		proxy := ""
 		if st.UseProxyTelegram {
@@ -912,6 +1014,8 @@ func (s *Service) fulfillOrderOpts(orderID int64, sendNotify bool, customName st
 		}
 		licIDStr := strconv.FormatInt(lic.ID, 10)
 		if uerr := s.Store.UpdateOrderDelivery(ord.ID, "active", lic.PlanName, lic.Token, licIDStr, "", sealed, lic.ExpiresAt); uerr != nil {
+			_ = mlc.LockLicense(lic.ID, true, "delivery persist rollback")
+			_ = s.Store.UpdateOrderDelivery(ord.ID, "failed", "", "", "", "", uerr.Error(), 0)
 			return nil, fmt.Errorf("failed to persist MLicense order delivery: %w", uerr)
 		}
 		updated, _ := s.Store.GetOrder(ord.ID)
@@ -940,9 +1044,12 @@ func (s *Service) fulfillOrderOpts(orderID int64, sendNotify bool, customName st
 			return nil, cerr
 		} else if !claimed {
 			if fresh, ferr := s.Store.GetOrder(ord.ID); ferr == nil {
-				return fresh, nil
+				if fresh.Status == "active" || fresh.Status == "delivered" {
+					return fresh, nil
+				}
+				return fresh, fmt.Errorf("سفارش در وضعیت %s قرار دارد", fresh.Status)
 			}
-			return ord, nil
+			return ord, fmt.Errorf("سفارش قابل تحویل نیست")
 		}
 		payload, err := s.Store.ClaimOneStockItem(prod.ID, ord.ID, ord.UserID)
 		if err != nil {
@@ -954,6 +1061,7 @@ func (s *Service) fulfillOrderOpts(orderID int64, sendNotify bool, customName st
 			return nil, err
 		}
 		if uerr := s.Store.UpdateOrderDelivery(ord.ID, "delivered", "", "", "", "", payload, 0); uerr != nil {
+			_ = s.Store.UpdateOrderDelivery(ord.ID, "failed", "", "", "", "", uerr.Error(), 0)
 			return nil, fmt.Errorf("failed to persist digital stock order delivery: %w", uerr)
 		}
 		updated, _ := s.Store.GetOrder(ord.ID)
@@ -970,6 +1078,14 @@ func (s *Service) fulfillOrderOpts(orderID int64, sendNotify bool, customName st
 		return updated, nil
 
 	default:
+		if claimed, cerr := s.Store.ClaimOrderForFulfillment(ord.ID); cerr != nil {
+			return nil, cerr
+		} else if !claimed {
+			if fresh, ferr := s.Store.GetOrder(ord.ID); ferr == nil {
+				return fresh, nil
+			}
+			return ord, nil
+		}
 		_ = s.Store.UpdateOrderDelivery(ord.ID, "pending", "", "", "", "", "Awaiting admin fulfillment", 0)
 		updated, _ := s.Store.GetOrder(ord.ID)
 		if sendNotify {
@@ -1035,12 +1151,14 @@ func (s *Service) SettlePayment(payID int64, note string) (*db.Payment, error) {
 	if _, ferr := s.FulfillOrder(pay.OrderID); ferr != nil {
 		refundNote := "مبلغ به کیف پول شما برگشت داده شد."
 		if pay.AmountIRR > 0 {
-			if _, rerr := s.Store.AdjustUserBalance(pay.BotID, pay.UserID, pay.AmountIRR); rerr != nil {
+			if _, rerr := s.Store.RefundFailedOrderPayment(pay.ID, pay.OrderID, pay.BotID, pay.UserID, pay.AmountIRR, "Auto-refund: fulfillment failed"); rerr != nil {
 				refundNote = "لطفاً برای بازگشت وجه با پشتیبانی تماس بگیرید."
 				s.logTopic(pay.BotID, "errors", fmt.Sprintf(
 					"🚨 <b>خطای بحرانی بازگشت وجه به کیف پول</b>\n▪ کاربر: %s | کد: <code>%s</code> | مبلغ: <b>%d تومان</b>\n▪ خطا: <code>%s</code>",
 					s.userLabel(pay.BotID, pay.UserID), html.EscapeString(pay.RefCode), pay.AmountIRR, html.EscapeString(rerr.Error()),
 				))
+			} else if fresh, gerr := s.Store.GetPayment(payID); gerr == nil && fresh != nil {
+				pay = fresh
 			}
 		}
 		s.notifyUser(pay.BotID, pay.UserID, fmt.Sprintf(
@@ -1057,8 +1175,12 @@ func (s *Service) SettlePayment(payID int64, note string) (*db.Payment, error) {
 		"💰 <b>پرداخت سفارش تایید شد</b>\n────────────────────\n▪ کاربر: %s\n▪ مبلغ: <b>%d تومان</b> | روش: <code>%s</code>\n▪ کد پیگیری: <code>%s</code>\n▪ شرح: <i>%s</i>",
 		s.userLabel(pay.BotID, pay.UserID), pay.AmountIRR, html.EscapeString(pay.Method), html.EscapeString(pay.RefCode), html.EscapeString(note),
 	))
-	if pay.AmountIRR > 0 {
-		s.RewardReferrer(pay.BotID, pay.UserID, pay.AmountIRR)
+	commBase := pay.AmountIRR
+	if ord, oerr := s.Store.GetOrder(pay.OrderID); oerr == nil && ord != nil && ord.AmountIRR > 0 {
+		commBase = ord.AmountIRR
+	}
+	if commBase > 0 {
+		s.RewardReferrer(pay.BotID, pay.UserID, commBase)
 	}
 	return pay, nil
 }
@@ -1084,6 +1206,11 @@ func (s *Service) DeleteOrderService(botID, orderID int64) error {
 					return fmt.Errorf("حذف از 3X-UI ناموفق بود: %w", derr)
 				}
 			}
+		}
+	}
+	if ord.ProductKind == "mlicense" {
+		if licID, perr := strconv.ParseInt(strings.TrimSpace(ord.SubID), 10, 64); perr == nil && licID > 0 {
+			_ = s.mlClientForBot(ord.BotID).LockLicense(licID, true, "order deleted")
 		}
 	}
 	return s.Store.DeleteOrder(botID, orderID)
@@ -1115,7 +1242,9 @@ func (s *Service) ExtendOrderLicense(orderID int64, days int) (*db.Order, error)
 	if lic != nil && lic.ExpiresAt > 0 {
 		newExp = lic.ExpiresAt
 	}
-	_ = s.Store.UpdateOrderExpiry(ord.ID, newExp)
+	if uerr := s.Store.UpdateOrderExpiry(ord.ID, newExp); uerr != nil {
+		return nil, fmt.Errorf("لایسنس تمدید شد اما ذخیره تاریخ جدید ناموفق بود: %w", uerr)
+	}
 	s.logTopic(ord.BotID, "services", fmt.Sprintf(
 		"📌 <b>تمدید لایسنس MLicense ثبت شد</b>\n────────────────────\n▪ کاربر: %s\n▪ سفارش: <code>%s</code> | مدت اضافه‌شده: <b>+%d روز</b>",
 		s.userLabel(ord.BotID, ord.UserID), html.EscapeString(ord.OrderCode), days,
@@ -1160,7 +1289,9 @@ func (s *Service) RotateOrderLicenseToken(orderID int64) (*db.Order, error) {
 	if serr != nil {
 		sealed = lic.Token
 	}
-	_ = s.Store.UpdateOrderDelivery(ord.ID, "active", ord.ClientEmail, lic.Token, ord.SubID, "", sealed, ord.ExpiresAt)
+	if uerr := s.Store.UpdateOrderDelivery(ord.ID, "active", ord.ClientEmail, lic.Token, ord.SubID, "", sealed, ord.ExpiresAt); uerr != nil {
+		return nil, fmt.Errorf("توکن جدید صادر شد اما ذخیره آن در دیتابیس ناموفق بود: %w", uerr)
+	}
 	s.logTopic(ord.BotID, "services", fmt.Sprintf(
 		"📌 <b>چرخش توکن لایسنس انجام شد</b>\n────────────────────\n▪ کاربر: %s\n▪ سفارش: <code>%s</code>",
 		s.userLabel(ord.BotID, ord.UserID), html.EscapeString(ord.OrderCode),
@@ -1170,12 +1301,20 @@ func (s *Service) RotateOrderLicenseToken(orderID int64) (*db.Order, error) {
 
 func (s *Service) DeleteUserAndServices(botID, userID int64, removeXUI bool) error {
 	if removeXUI {
-		if ords, err := s.Store.ListOrders(botID, userID, 10000); err == nil {
-			for _, o := range ords {
-				if o.ProductKind == "vpn_3xui" {
-					_ = s.DeleteOrderService(botID, o.ID)
+		ords, err := s.Store.ListOrders(botID, userID, 10000)
+		if err != nil {
+			return fmt.Errorf("خطا در دریافت لیست سفارش‌های کاربر: %w", err)
+		}
+		var failed []string
+		for _, o := range ords {
+			if o.ProductKind == "vpn_3xui" || o.ProductKind == "mlicense" {
+				if derr := s.DeleteOrderService(botID, o.ID); derr != nil {
+					failed = append(failed, fmt.Sprintf("#%d: %v", o.ID, derr))
 				}
 			}
+		}
+		if len(failed) > 0 {
+			return fmt.Errorf("حذف برخی سرویس‌ها ناموفق بود (%s)", strings.Join(failed, "; "))
 		}
 	}
 	return s.Store.DeleteUser(botID, userID)

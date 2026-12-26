@@ -125,9 +125,12 @@ func (s *Server) handleReplyTicket(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleSendBackupTelegram(w http.ResponseWriter, r *http.Request) {
-	if err := s.bots.SendDatabaseBackup(s.resolveBotID(r), "Dashboard Manual"); err != nil {
+	// Always send full system backup (mbot.db + .secret.key + SSL + all bots) ONLY via Master Bot #1
+	masterID := s.store.GetDefaultBotID()
+	if err := s.bots.SendDatabaseBackup(masterID, "Dashboard Manual"); err != nil {
 		fail(w, http.StatusBadGateway, "Telegram backup failed: "+err.Error())
 		return
 	}
+	s.store.AddAuditLog(masterID, r.Header.Get("X-MB-User"), "backup.telegram", "Sent full system backup to Master Bot Telegram", r.RemoteAddr)
 	writeJSON(w, 200, map[string]any{"ok": true, "message": "بکاپ کامل سیستم (mbot.db + .secret.key + گواهی SSL/certs + پنل‌ها/توکن‌ها + خروجی JSON) به تلگرام ارسال شد."})
 }

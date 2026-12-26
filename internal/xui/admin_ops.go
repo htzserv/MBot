@@ -730,6 +730,18 @@ func (c *Client) RotateClientCredentials(inboundIDs []int, oldUUID, email string
 	if oldUUID == "" {
 		return "", "", errors.New("old client UUID is required to rotate credentials on standard 3X-UI")
 	}
+	// Snapshot existing client objects (preserving VLESS Reality flow & extra fields) BEFORE deleting,
+	// so we can both preserve Reality flow AND roll back if addClient fails.
+	savedObjs := map[int]map[string]any{}
+	for idx, inbID := range inboundIDs {
+		clEmail := email
+		if idx > 0 && !strings.HasSuffix(email, fmt.Sprintf("_%d", inbID)) {
+			clEmail = fmt.Sprintf("%s_%d", email, inbID)
+		}
+		if ex := c.fetchExistingClientObj(inbID, oldUUID, clEmail, useBearer); ex != nil {
+			savedObjs[inbID] = ex
+		}
+	}
 	// Hard-revoke: DELETE the old UUID/password across all inbounds first so Xray
 	// immediately terminates every previously issued config/server, then ADD a fresh client
 	// with newUUID + newSubID + newPassword.
@@ -740,26 +752,15 @@ func (c *Client) RotateClientCredentials(inboundIDs []int, oldUUID, email string
 		}
 		delOK := false
 		delURL := fmt.Sprintf("%s/panel/api/inbounds/%d/delClient/%s", c.BaseURL, inbID, url.PathEscape(oldUUID))
-		if dreq, derr := http.NewRequest("POST", delURL, nil); derr == nil {
-			c.applyHeaders(dreq, useBearer)
-			if dresp, derr := c.HTTP.Do(dreq); derr == nil {
-				b, _ := io.ReadAll(io.LimitReader(dresp.Body, 1<<16))
-				dresp.Body.Close()
-				var dout struct{ Success bool `json:"success"` }
-				if json.Unmarshal(b, &dout) == nil && dout.Success {
-					delOK = true
-				}
+		if b, derr := c.doClassicPanelPost(delURL, nil, useBearer); derr == nil {
+			var dout struct{ Success bool `json:"success"` }
+			if json.Unmarshal(b, &dout) == nil && dout.Success {
+				delOK = true
 			}
 		}
 		if !delOK && clEmail != "" && clEmail != oldUUID {
 			delURL2 := fmt.Sprintf("%s/panel/api/inbounds/%d/delClient/%s", c.BaseURL, inbID, url.PathEscape(clEmail))
-			if dreq2, derr := http.NewRequest("POST", delURL2, nil); derr == nil {
-				c.applyHeaders(dreq2, useBearer)
-				if dresp2, derr := c.HTTP.Do(dreq2); derr == nil {
-					_, _ = io.ReadAll(io.LimitReader(dresp2.Body, 1<<16))
-					dresp2.Body.Close()
-				}
-			}
+			_, _ = c.doClassicPanelPost(delURL2, nil, useBearer)
 		}
 	}
 
@@ -780,6 +781,11 @@ func (c *Client) RotateClientCredentials(inboundIDs []int, oldUUID, email string
 			"subId":    newSubID,
 			"comment":  note,
 		}
+		if ex := savedObjs[inbID]; ex != nil {
+			if fl, ok := ex["flow"]; ok {
+				clientObj["flow"] = fl
+			}
+		}
 		if totalBytes >= 0 {
 			clientObj["totalGB"] = totalBytes
 		}
@@ -792,19 +798,11 @@ func (c *Client) RotateClientCredentials(inboundIDs []int, oldUUID, email string
 		settingsBytes, _ := json.Marshal(map[string]any{"clients": []any{clientObj}})
 		payload, _ := json.Marshal(map[string]any{"id": inbID, "settings": string(settingsBytes)})
 		addURL := fmt.Sprintf("%s/panel/api/inbounds/addClient", c.BaseURL)
-		req, err := http.NewRequest("POST", addURL, bytes.NewReader(payload))
+		body, err := c.doClassicPanelPost(addURL, payload, useBearer)
 		if err != nil {
 			lastErr = err
 			continue
 		}
-		c.applyHeaders(req, useBearer)
-		resp, err := c.HTTP.Do(req)
-		if err != nil {
-			lastErr = err
-			continue
-		}
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-		resp.Body.Close()
 		var out struct {
 			Success bool   `json:"success"`
 			Msg     string `json:"msg"`
@@ -816,6 +814,12 @@ func (c *Client) RotateClientCredentials(inboundIDs []int, oldUUID, email string
 		updated++
 	}
 	if updated == 0 {
+		// Best-effort rollback: restore original client objects so account is not permanently lost
+		for inbID, oldObj := range savedObjs {
+			sb, _ := json.Marshal(map[string]any{"clients": []any{oldObj}})
+			pl, _ := json.Marshal(map[string]any{"id": inbID, "settings": string(sb)})
+			_, _ = c.doClassicPanelPost(fmt.Sprintf("%s/panel/api/inbounds/addClient", c.BaseURL), pl, useBearer)
+		}
 		if lastErr == nil {
 			lastErr = errors.New("credential rotation failed on 3x-ui")
 		}
@@ -875,6 +879,9 @@ func (c *Client) SetClientEnabled(inboundIDs []int, uuid, email, subID string, t
 		}
 		useBearer = false
 	}
+	if len(inboundIDs) == 0 {
+		return errors.New("no inbound IDs provided to toggle client on classic 3x-ui")
+	}
 	updated := 0
 	var lastErr error
 	for idx, inbID := range inboundIDs {
@@ -891,6 +898,17 @@ func (c *Client) SetClientEnabled(inboundIDs []int, uuid, email, subID string, t
 			"tgId":     "",
 			"subId":    subID,
 		}
+		if existing := c.fetchExistingClientObj(inbID, uuid, clEmail, useBearer); existing != nil {
+			for k, v := range existing {
+				clientObj[k] = v
+			}
+			clientObj["id"] = uuid
+			clientObj["email"] = clEmail
+			clientObj["enable"] = enable
+			if subID != "" {
+				clientObj["subId"] = subID
+			}
+		}
 		if totalBytes >= 0 {
 			clientObj["totalGB"] = totalBytes
 		}
@@ -903,19 +921,11 @@ func (c *Client) SetClientEnabled(inboundIDs []int, uuid, email, subID string, t
 		settingsBytes, _ := json.Marshal(map[string]any{"clients": []any{clientObj}})
 		payload, _ := json.Marshal(map[string]any{"id": inbID, "settings": string(settingsBytes)})
 		updURL := fmt.Sprintf("%s/panel/api/inbounds/updateClient/%s", c.BaseURL, url.PathEscape(uuid))
-		req, err := http.NewRequest("POST", updURL, bytes.NewReader(payload))
+		body, err := c.doClassicPanelPost(updURL, payload, useBearer)
 		if err != nil {
 			lastErr = err
 			continue
 		}
-		c.applyHeaders(req, useBearer)
-		resp, err := c.HTTP.Do(req)
-		if err != nil {
-			lastErr = err
-			continue
-		}
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-		resp.Body.Close()
 		var out struct {
 			Success bool   `json:"success"`
 			Msg     string `json:"msg"`
@@ -926,7 +936,10 @@ func (c *Client) SetClientEnabled(inboundIDs []int, uuid, email, subID string, t
 		}
 		updated++
 	}
-	if updated == 0 && lastErr != nil {
+	if updated == 0 {
+		if lastErr == nil {
+			lastErr = errors.New("toggle client failed on 3x-ui")
+		}
 		return lastErr
 	}
 	return nil

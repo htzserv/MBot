@@ -37,10 +37,16 @@ func isASCIIDigits(s string) bool {
 }
 
 func (b *Bot) saveBotSettingsAndRefresh(st db.Settings) error {
+	prev := b.store.GetBotSettings(b.botID)
 	if err := b.store.SaveBotSettings(b.botID, st); err != nil {
 		return err
 	}
-	b.Reload()
+	if prev.MenuMode != st.MenuMode {
+		b.resetReplyKBCleared()
+	}
+	if prev.BotToken != st.BotToken || prev.BotEnabled != st.BotEnabled || prev.SocksProxy != st.SocksProxy || prev.UseProxyTelegram != st.UseProxyTelegram {
+		b.Reload()
+	}
 	return nil
 }
 
@@ -610,7 +616,10 @@ func (b *Bot) handleAdminSettingsWizardInput(token string, u *db.User, w *adminW
 	uid := u.ID
 	val := strings.TrimSpace(text)
 	b.setAdminWiz(uid, nil)
-	_ = op
+	if op == nil || !op.SuperAdmin {
+		b.render(token, uid, w.MenuMsgID, "✕ دسترسی تغییر تنظیمات سراسری فقط برای مدیر کل فعال است.", [][]map[string]string{{btn("‹ منوی ربات ادمین", "ab:home")}})
+		return
+	}
 
 	switch w.SetKey {
 	case "btn_label":

@@ -3,6 +3,7 @@ package updater
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -12,16 +13,29 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/htzserv/MBot/internal/netutil"
 	"github.com/htzserv/MBot/internal/version"
 )
+
+var (
+	validGHRepoRe = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
+	updateMu      sync.Mutex
+)
+
+// IsValidRepo validates a GitHub "owner/repo" slug without path traversal or query injection.
+func IsValidRepo(repo string) bool {
+	repo = strings.TrimSpace(repo)
+	return validGHRepoRe.MatchString(repo) && !strings.Contains(repo, "..")
+}
 
 type ReleaseInfo struct {
 	CurrentVersion     string `json:"current_version"`
@@ -142,6 +156,14 @@ func ValidateELFForHost(path string) error {
 	if !bytes.Equal(hdr[0:4], []byte{0x7f, 'E', 'L', 'F'}) {
 		return errors.New("file is not a valid Linux ELF executable")
 	}
+	// Require 64-bit (EI_CLASS=2), little-endian (EI_DATA=1), and executable/PIE (e_type=2 or 3)
+	if hdr[4] != 2 || hdr[5] != 1 {
+		return errors.New("unsupported ELF class or endianness (requires 64-bit little-endian Linux ELF)")
+	}
+	eType := uint16(hdr[16]) | uint16(hdr[17])<<8
+	if eType != 2 && eType != 3 {
+		return errors.New("file is not an executable ELF binary (ET_EXEC/ET_DYN required)")
+	}
 	want := wantELFMachine()
 	if hdr[18] != want[0] || hdr[19] != want[1] {
 		return fmt.Errorf("CPU architecture mismatch: this server requires linux/%s binary", hostArch())
@@ -185,8 +207,7 @@ func CheckGitHub(repo, ghToken, socksProxy string) ReleaseInfo {
 		ViaProxy:           strings.TrimSpace(socksProxy) != "",
 	}
 	repo = strings.TrimSpace(repo)
-	parts := strings.Split(repo, "/")
-	if len(parts) != 2 || strings.TrimSpace(parts[0]) == "" || strings.TrimSpace(parts[1]) == "" || strings.Contains(repo, "..") {
+	if !IsValidRepo(repo) {
 		info.Error = "invalid GitHub repo (expected owner/repo)"
 		return info
 	}
@@ -234,14 +255,29 @@ func CheckGitHub(repo, ghToken, socksProxy string) ReleaseInfo {
 		return info
 	}
 	if code != 200 {
-		raw, code, err = fetch("https://api.github.com/repos/" + repo + "/releases?per_page=1")
+		raw, code, err = fetch("https://api.github.com/repos/" + repo + "/releases?per_page=10")
 		if err != nil || code != 200 {
 			info.Error = fmt.Sprintf("GitHub release check failed (HTTP %d)", code)
 			return info
 		}
 		var arr []json.RawMessage
-		if json.Unmarshal(raw, &arr) == nil && len(arr) > 0 {
-			raw = arr[0]
+		if json.Unmarshal(raw, &arr) == nil {
+			picked := false
+			for _, item := range arr {
+				var meta struct {
+					Draft      bool `json:"draft"`
+					Prerelease bool `json:"prerelease"`
+				}
+				if json.Unmarshal(item, &meta) == nil && !meta.Draft && !meta.Prerelease {
+					raw = item
+					picked = true
+					break
+				}
+			}
+			if !picked {
+				info.Error = "no stable published GitHub release found"
+				return info
+			}
 		}
 	}
 	var rel struct {
@@ -305,11 +341,15 @@ func InstallFromGitHub(dlURL, shaURL, ghToken, socksProxy string) error {
 			return "", false
 		}
 	}
-	host, okHost := allowedHost(dlURL)
-	if !okHost {
+	if _, okHost := allowedHost(dlURL); !okHost {
 		return errors.New("download URL must be an HTTPS GitHub release URL")
 	}
-	_ = host
+	if strings.TrimSpace(shaURL) == "" {
+		return errors.New("missing SHA-256 checksum URL for release verification")
+	}
+	if _, okSHA := allowedHost(shaURL); !okSHA {
+		return errors.New("SHA-256 checksum URL must be an HTTPS GitHub release URL")
+	}
 	hc := netutil.MakeHTTPClient(120*time.Second, socksProxy, false)
 	hc.CheckRedirect = func(req *http.Request, via []*http.Request) error {
 		if len(via) >= 6 {
@@ -326,12 +366,14 @@ func InstallFromGitHub(dlURL, shaURL, ghToken, socksProxy string) error {
 		return nil
 	}
 	dlTo := func(u string) ([]byte, error) {
+		const maxDL = 120 << 20
 		req, err := http.NewRequest("GET", u, nil)
 		if err != nil {
 			return nil, err
 		}
 		req.Header.Set("User-Agent", "MBot-Updater/"+version.Current)
-		uHost, _ := allowedHost(u); if strings.TrimSpace(ghToken) != "" && (uHost == "github.com" || uHost == "api.github.com") {
+		uHost, _ := allowedHost(u)
+		if strings.TrimSpace(ghToken) != "" && (uHost == "github.com" || uHost == "api.github.com") {
 			req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(ghToken))
 		}
 		resp, err := hc.Do(req)
@@ -342,15 +384,19 @@ func InstallFromGitHub(dlURL, shaURL, ghToken, socksProxy string) error {
 		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 			return nil, fmt.Errorf("download HTTP %d", resp.StatusCode)
 		}
-		return io.ReadAll(io.LimitReader(resp.Body, 120<<20))
+		b, err := io.ReadAll(io.LimitReader(resp.Body, maxDL+1))
+		if err != nil {
+			return nil, err
+		}
+		if len(b) > maxDL {
+			return nil, fmt.Errorf("downloaded file exceeds %d MB limit", maxDL>>20)
+		}
+		return b, nil
 	}
 
 	data, err := dlTo(dlURL)
 	if err != nil {
 		return err
-	}
-	if strings.TrimSpace(shaURL) == "" {
-		return errors.New("missing SHA-256 checksum URL for release verification")
 	}
 	sb, serr := dlTo(shaURL)
 	if serr != nil {
@@ -412,6 +458,9 @@ func ApplyUploadedBytes(data []byte) error {
 		}
 	}
 
+	updateMu.Lock()
+	defer updateMu.Unlock()
+
 	exePath, err := os.Executable()
 	if err != nil {
 		return err
@@ -420,10 +469,22 @@ func ApplyUploadedBytes(data []byte) error {
 		exePath = realExe
 	}
 	dir := filepath.Dir(exePath)
-	tmpPath := filepath.Join(dir, fmt.Sprintf(".mbot-update-%d.tmp", time.Now().UnixNano()))
-	if err := os.WriteFile(tmpPath, binBytes, 0755); err != nil {
+	tf, err := os.CreateTemp(dir, ".mbot-update-*.tmp")
+	if err != nil {
+		return fmt.Errorf("cannot create update temp file: %w", err)
+	}
+	tmpPath := tf.Name()
+	if _, err := tf.Write(binBytes); err != nil {
+		_ = tf.Close()
+		_ = os.Remove(tmpPath)
 		return fmt.Errorf("cannot write update temp file: %w", err)
 	}
+	if err := tf.Sync(); err != nil {
+		_ = tf.Close()
+		_ = os.Remove(tmpPath)
+		return fmt.Errorf("cannot fsync update temp file: %w", err)
+	}
+	_ = tf.Close()
 	if err := ValidateELFForHost(tmpPath); err != nil {
 		_ = os.Remove(tmpPath)
 		return err
@@ -431,6 +492,20 @@ func ApplyUploadedBytes(data []byte) error {
 	if err := os.Chmod(tmpPath, 0755); err != nil {
 		_ = os.Remove(tmpPath)
 		return err
+	}
+	// Smoke-test the new binary on Linux before replacing the live executable
+	if runtime.GOOS == "linux" {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		out, serr := exec.CommandContext(ctx, tmpPath, "-version").CombinedOutput()
+		cancel()
+		if serr != nil || !strings.Contains(string(out), "MBot") {
+			_ = os.Remove(tmpPath)
+			return fmt.Errorf("new binary failed -version smoke test: %v", serr)
+		}
+	}
+	// Keep a rollback copy of the previous binary
+	if prevBytes, perr := os.ReadFile(exePath); perr == nil && len(prevBytes) > 0 {
+		_ = os.WriteFile(exePath+".bak", prevBytes, 0755)
 	}
 	if err := os.Rename(tmpPath, exePath); err != nil {
 		_ = os.Remove(tmpPath)

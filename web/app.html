@@ -2,7 +2,7 @@
 <html lang="fa" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" id="wa-meta-theme" content="#0c1017">
 <meta name="color-scheme" content="dark light">
 <meta name="mobile-web-app-capable" content="yes">
@@ -13,9 +13,17 @@
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="alternate icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <link rel="apple-touch-icon" sizes="192x192" href="/icon-192.png">
-<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/rastikerdar/iransansx@master/dist/font-face.css">
-<script async src="https://telegram.org/js/telegram-web-app.js" onload="window.waOnTGScriptLoad&&window.waOnTGScriptLoad()"></script>
+<script>
+(function(){
+  if (location.pathname.indexOf('/miniapp') === 0 || /tgWebApp/i.test(location.hash + location.search) || /[?&]k=/.test(location.search)) {
+    var s = document.createElement('script');
+    s.async = true;
+    s.src = 'https://telegram.org/js/telegram-web-app.js';
+    s.onload = function(){ if (window.waOnTGScriptLoad) window.waOnTGScriptLoad(); };
+    document.head.appendChild(s);
+  }
+})();
+</script>
 <title>MBot — Web App</title>
 <style>
 /* ═══════════════ 4-THEME DESIGN SYSTEM: LIGHT / DARK (MINIMAL) / AMOLED / SYSTEM ═══════════════ */
@@ -1088,6 +1096,7 @@ body.light .wa-tg-btn.c-amber, body.light .wa-tg-btn.c-yellow { background: colo
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const escJS = s => String(s ?? '').replace(/[&\\'"<>\r\n]/g, c => ({'&':'&amp;','\\':'\\\\',"'":"\\'",'"':'&quot;','<':'&lt;','>':'&gt;','\r':'','\n':'\\n'}[c]));
+const safeHref = u => /^https?:\/\//i.test(String(u || '').trim()) ? String(u).trim() : '';
 const fmt = n => Number(n || 0).toLocaleString();
 const fmtCompact = n => {
   const v = Number(n || 0), a = Math.abs(v);
@@ -1278,7 +1287,13 @@ function waInitTGWebApp() {
     if (WA.theme === 'system') waApplyTheme();
   } catch (_) {}
 }
-window.waOnTGScriptLoad = () => waInitTGWebApp();
+window.waOnTGScriptLoad = () => {
+  waInitTGWebApp();
+  if (!WA.token && (WA.isTG || WA.isMiniPath) && !WA._reauthing && $('wa-login')?.classList.contains('open')) {
+    WA._reauthing = true;
+    waAuthTelegram(true).finally(() => { WA._reauthing = false; });
+  }
+};
 
 function waApplyLang() {
   document.documentElement.lang = WA.lang;
@@ -1369,8 +1384,25 @@ function toast(msg, type = '') {
   t._tm = setTimeout(() => { t.className = ''; }, 3000);
 }
 function copyText(val) {
-  if (!val) return;
-  navigator.clipboard?.writeText(String(val)).then(() => toast(L('کپی شد', 'Copied'), 'ok')).catch(() => {});
+  const txt = String(val || '');
+  if (!txt) return;
+  const fallback = () => {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = txt;
+      ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0;';
+      document.body.appendChild(ta);
+      ta.focus(); ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      if (ok) toast(L('کپی شد', 'Copied'), 'ok');
+    } catch (_) {}
+  };
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(txt).then(() => toast(L('کپی شد', 'Copied'), 'ok')).catch(fallback);
+  } else {
+    fallback();
+  }
 }
 
 function waSyncModalLock() {
@@ -1474,7 +1506,12 @@ async function api(url, method = 'GET', body = null) {
     headers['Content-Type'] = 'application/json';
     opts.body = JSON.stringify(body);
   }
-  const r = await fetch(url, opts);
+  let r;
+  try {
+    r = await fetch(url, opts);
+  } catch (_) {
+    return { ok: false, error: L('خطا در برقراری ارتباط با سرور', 'Network error'), _status: 0 };
+  }
   const data = await r.json().catch(() => ({ ok: false, error: 'HTTP ' + r.status }));
   data._status = r.status;
   if (r.status === 401 && !url.includes('/api/miniapp/auth') && !url.includes('/api/login')) {
@@ -1522,7 +1559,11 @@ async function loadAuthImage(url, imgEl) {
     const r = await fetch(url, { headers });
     if (!r.ok) { imgEl.classList.add('hidden'); return; }
     const b = await r.blob();
+    if (imgEl.dataset.blobUrl) {
+      try { URL.revokeObjectURL(imgEl.dataset.blobUrl); } catch (_) {}
+    }
     const u = URL.createObjectURL(b);
+    imgEl.dataset.blobUrl = u;
     WA.blobUrls.push(u);
     imgEl.src = u;
     imgEl.classList.remove('hidden');
@@ -1829,9 +1870,16 @@ async function waDoSetup() {
   await waLoadBootstrap(true);
 }
 
-function waLogout() {
+async function waLogout() {
+  if (WA.token) {
+    try { await fetch('/api/logout', { method: 'POST', headers: { 'Authorization': 'Bearer ' + WA.token } }); } catch (_) {}
+  }
   WA.token = '';
   localStorage.removeItem('mb_token');
+  try {
+    sessionStorage.removeItem('mb_tg_launch_k');
+    sessionStorage.removeItem('mb_tg_init_data');
+  } catch (_) {}
   if (WA.isTG) {
     try { window.Telegram?.WebApp?.close(); } catch (_) {}
     waShowTGGate('MBot', L('خروج انجام شد. برای ورود مجدد مینی‌اپ را دوباره باز کنید.', 'Signed out. Reopen the Mini App from Telegram to sign in again.'), false);
@@ -2535,7 +2583,7 @@ function renderClients() {
     ` : `
       <div class="wa-card">
         <div class="wa-row">
-          <input id="qf-q" class="wa-inp mono" style="flex:1;" placeholder="${en ? 'Username, UUID, or Sub link...' : 'نام کاربری، UUID یا لینک ساب...'}" onkeydown="if(event.key==='Enter')waQuickFind()">
+          <input id="qf-q" class="wa-inp mono" style="flex:1;" value="${esc(WA.liveClientQuery || '')}" placeholder="${en ? 'Username, UUID, or Sub link...' : 'نام کاربری، UUID یا لینک ساب...'}" onkeydown="if(event.key==='Enter')waQuickFind()">
           <button type="button" class="wa-btn pri" onclick="waQuickFind()">${waIcon('search', 15)}</button>
         </div>
         <div id="qf-out" style="margin-top:12px;"></div>
@@ -2565,14 +2613,16 @@ async function waQuickCreate() {
     </div>`;
 }
 
-async function waQuickFind() {
-  const q = $('qf-q')?.value.trim();
+async function waQuickFind(overrideQ = '') {
+  const q = String(overrideQ || $('qf-q')?.value || WA.liveClientQuery || '').trim();
   if (!q) return;
-  $('qf-out').innerHTML = `<div class="wa-empty">${L('در حال جستجوی زنده...', 'Searching live...')}</div>`;
+  WA.liveClientQuery = q;
+  if ($('qf-q') && !$('qf-q').value.trim()) $('qf-q').value = q;
+  if ($('qf-out')) $('qf-out').innerHTML = `<div class="wa-empty">${L('در حال جستجوی زنده...', 'Searching live...')}</div>`;
   const r = await api('/api/webapp/clients/find?q=' + encodeURIComponent(q));
   if (!r.ok || !r.client) {
     WA.liveClient = null;
-    $('qf-out').innerHTML = `<div class="wa-empty">${esc(r.error || L('یافت نشد', 'Not found'))}</div>`;
+    if ($('qf-out')) $('qf-out').innerHTML = `<div class="wa-empty">${esc(r.error || L('یافت نشد', 'Not found'))}</div>`;
     return;
   }
   WA.liveClient = r.client;
@@ -2633,8 +2683,14 @@ async function waClientAct(action, value) {
   });
   toast(r.ok ? (r.message || L('انجام شد', 'Done')) : (r.error || L('خطا', 'Error')), r.ok ? 'ok' : 'err');
   if (r.ok) {
-    if (action === 'delete') { WA.liveClient = null; $('qf-out').innerHTML = ''; }
-    else waQuickFind();
+    if (action === 'delete') { WA.liveClient = null; WA.liveClientQuery = ''; if ($('qf-out')) $('qf-out').innerHTML = ''; }
+    else {
+      if (typeof r.total === 'number') c.total = r.total;
+      if (typeof r.expiry_ms === 'number') c.expiry_ms = r.expiry_ms;
+      if (typeof r.enable === 'boolean') c.enable = r.enable;
+      renderLiveClientCard();
+      waQuickFind(c.email || c.uuid || WA.liveClientQuery);
+    }
   }
 }
 
@@ -4076,13 +4132,13 @@ function renderTextsList() {
     <div class="wa-item-card">
       <div class="wa-between">
         <strong>${esc(it.title || it.key)}</strong>
-        ${it.customized ? `<span class="wa-pill sky">${L('ویرایش‌شده', 'Edited')}</span>` : `<span class="wa-pill">${L('پیش‌فرض', 'Default')}</span>`}
+        ${it.is_custom ? `<span class="wa-pill sky">${L('ویرایش‌شده', 'Edited')}</span>` : `<span class="wa-pill">${L('پیش‌فرض', 'Default')}</span>`}
       </div>
       <div class="mono" style="font-size:.69rem;color:var(--muted);margin:3px 0;">${esc(it.key)}</div>
       <div style="font-size:.76rem;color:var(--muted);max-height:54px;overflow:hidden;white-space:pre-wrap;">${esc(it.value || '')}</div>
       <div class="wa-tools">
         <button type="button" class="wa-btn xs pri" onclick="openEditText('${escJS(it.key)}')">${waIcon('edit', 13)}<span>${L('ویرایش', 'Edit')}</span></button>
-        ${it.customized ? `<button type="button" class="wa-btn xs warn" onclick="resetSingleText('${escJS(it.key)}')">${L('بازنشانی', 'Reset')}</button>` : ''}
+        ${it.is_custom ? `<button type="button" class="wa-btn xs warn" onclick="resetSingleText('${escJS(it.key)}')">${L('بازنشانی', 'Reset')}</button>` : ''}
       </div>
     </div>`).join('') || `<div class="wa-card"><div class="wa-empty">${L('موردی یافت نشد', 'No matching texts')}</div></div>`;
 }
@@ -4580,7 +4636,7 @@ async function renderOpsGroup() {
         <strong>${L('وضعیت اتصال', 'Connection Status')}</strong>
         <span class="wa-pill ${r.ops_group_chat_id ? 'ok' : 'warn'} mono">${r.ops_group_chat_id || L('متصل نیست', 'Not Connected')}</span>
       </div>
-      ${r.add_to_group_url ? `<a class="wa-btn sm ok" style="width:100%;margin-bottom:10px;" href="${esc(r.add_to_group_url)}" target="_blank">${L('افزودن ربات به سوپرگروه (با دسترسی ادمین)', 'Add Bot to Supergroup (as Admin)')}</a>` : ''}
+      ${safeHref(r.add_to_group_url) ? `<a class="wa-btn sm ok" style="width:100%;margin-bottom:10px;" href="${esc(safeHref(r.add_to_group_url))}" target="_blank" rel="noopener noreferrer">${L('افزودن ربات به سوپرگروه (با دسترسی ادمین)', 'Add Bot to Supergroup (as Admin)')}</a>` : ''}
       ${det.length ? `<div style="font-size:.75rem;font-weight:700;margin-bottom:6px;">${L('گروه‌های شناسایی‌شده:', 'Detected Groups:')}</div>${det.map(g => `
         <div class="wa-ov-row">
           <div><b>${esc(g.title || g.chat_id)}</b><div class="mono" style="font-size:.69rem;color:var(--muted);">${g.chat_id}</div></div>

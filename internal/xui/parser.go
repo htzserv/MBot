@@ -63,7 +63,7 @@ func ExtractSubBaseURL(raw string) string {
 	if len(parts) >= 2 {
 		return origin + "/" + strings.Join(parts[:len(parts)-1], "/")
 	}
-	if len(parts) == 1 && len(parts[0]) >= 8 {
+	if len(parts) == 1 && len(parts[0]) >= 16 {
 		return origin
 	}
 	return origin + "/" + parts[0]
@@ -129,17 +129,35 @@ func ParseVPNURI(uri string) *ParsedConfig {
 			if proto == "hy2" {
 				proto = "hysteria2"
 			}
-			pu, err := url.Parse(uri)
+			// Split off #fragment before url.Parse so raw '%' in remarks (e.g. "#50% Off") never breaks parsing
+			rawNoFrag := uri
+			rawFrag := ""
+			if hi := strings.IndexByte(uri, '#'); hi >= 0 {
+				rawNoFrag = uri[:hi]
+				rawFrag = uri[hi+1:]
+				if unesc, uerr := url.QueryUnescape(rawFrag); uerr == nil {
+					rawFrag = unesc
+				}
+			}
+			// Handle legacy Shadowsocks ss://base64(method:pass@host:port)#remark
+			if proto == "shadowsocks" && !strings.Contains(rawNoFrag[len(pfx):], "@") {
+				if dec, ok := decodeBase64Flexible(rawNoFrag[len(pfx):]); ok && strings.Contains(dec, "@") {
+					rawNoFrag = "ss://" + dec
+				}
+			}
+			pu, err := url.Parse(rawNoFrag)
 			if err != nil {
 				return nil
 			}
 			port, _ := strconv.Atoi(pu.Port())
 			q := pu.Query()
-			remark := pu.Fragment
+			remark := rawFrag
 			uid := ""
 			if pu.User != nil {
 				uid = strings.TrimSpace(pu.User.Username())
-				if proto == "shadowsocks" && uid != "" && !strings.Contains(uid, ":") {
+				if pwd, hasPwd := pu.User.Password(); hasPwd && proto == "shadowsocks" && pwd != "" {
+					uid = strings.TrimSpace(pwd)
+				} else if proto == "shadowsocks" && uid != "" && !strings.Contains(uid, ":") {
 					if dec, ok := decodeBase64Flexible(uid); ok {
 						if idx := strings.LastIndex(dec, ":"); idx >= 0 && idx+1 < len(dec) {
 							uid = strings.TrimSpace(dec[idx+1:])
@@ -220,6 +238,15 @@ func ParseSampleBlock(raw string) (subURLs []string, configs []ParsedConfig) {
 			}
 		}
 	}
+	// Handle MIME-wrapped multi-line Base64 subscription payloads
+	if len(configs) == 0 && len(subURLs) == 0 {
+		joined := strings.Join(lines, "")
+		if dec, ok := decodeBase64Flexible(joined); ok {
+			for _, dl := range strings.FieldsFunc(dec, func(r rune) bool { return r == '\n' || r == '\r' }) {
+				addURI(dl)
+			}
+		}
+	}
 	return subURLs, configs
 }
 
@@ -243,20 +270,18 @@ func MatchInbounds(live []InboundInfo, parsed []ParsedConfig) []InboundInfo {
 		}
 	}
 	out := make([]InboundInfo, len(live))
-	matchedAny := false
+	matchedStrong := false
 	for i, inb := range live {
 		cp := inb
 		hit := false
 		if cp.Port > 0 && ports[cp.Port] {
 			hit = true
 		}
-		if !hit && cp.Protocol != "" && protos[strings.ToLower(cp.Protocol)] {
-			hit = true
-		}
-		lowTag := strings.ToLower(cp.Remark + " " + cp.Tag)
-		if !hit && lowTag != "" {
+		if !hit && (cp.Remark != "" || cp.Tag != "") {
+			lowRem := strings.ToLower(cp.Remark)
+			lowTag := strings.ToLower(cp.Tag)
 			for _, rm := range remarks {
-				if strings.Contains(rm, strings.ToLower(cp.Remark)) && cp.Remark != "" {
+				if (lowRem != "" && strings.Contains(rm, lowRem)) || (lowTag != "" && strings.Contains(rm, lowTag)) {
 					hit = true
 					break
 				}
@@ -264,13 +289,23 @@ func MatchInbounds(live []InboundInfo, parsed []ParsedConfig) []InboundInfo {
 		}
 		cp.Selected = hit || len(parsed) == 0
 		if cp.Selected {
-			matchedAny = true
+			matchedStrong = true
 		}
 		out[i] = cp
 	}
-	if !matchedAny {
+	// Fall back to protocol match only if no port/remark matched
+	if !matchedStrong {
+		matchedAny := false
 		for i := range out {
-			out[i].Selected = out[i].Enable
+			if out[i].Protocol != "" && protos[strings.ToLower(out[i].Protocol)] {
+				out[i].Selected = true
+				matchedAny = true
+			}
+		}
+		if !matchedAny {
+			for i := range out {
+				out[i].Selected = out[i].Enable
+			}
 		}
 	}
 	return out

@@ -6,15 +6,18 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"math"
 	"strings"
 	"time"
 )
 
 func genAdminActCode() string {
-	b := make([]byte, 4)
-	_, _ = io.ReadFull(rand.Reader, b)
+	b := make([]byte, 8)
+	if _, err := io.ReadFull(rand.Reader, b); err != nil {
+		return "ADM-ERR-" + hex.EncodeToString([]byte{byte(time.Now().UnixNano())})
+	}
 	h := strings.ToUpper(hex.EncodeToString(b))
-	return "ADM-" + h[:4] + "-" + h[4:]
+	return "ADM-" + h[:4] + "-" + h[4:8] + "-" + h[8:12] + "-" + h[12:]
 }
 
 func normBillingMode(m string) string {
@@ -244,24 +247,34 @@ func (s *Store) DeleteAdminBotOperator(botID, id int64) error {
 	return err
 }
 
-// AdjustAdminBalance adds or deducts credit balance for an Admin Bot operator and records it in admin_activities.
+// AdjustAdminBalance adds or deducts credit balance for an Admin Bot operator and records it in admin_activities atomically.
 func (s *Store) AdjustAdminBalance(botID, adminID, deltaIRR int64, actor, note string) (int64, error) {
 	botID = normBotID(botID)
 	s.mu.Lock()
+	defer s.mu.Unlock()
+	tx, err := s.db.Begin()
+	if err != nil {
+		return 0, err
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			_ = tx.Rollback()
+		}
+	}()
 	var bal, tgID int64
 	var name string
-	err := s.db.QueryRow("SELECT COALESCE(balance_irr,0), telegram_id, name FROM admin_bot_users WHERE id=? AND bot_id=?", adminID, botID).Scan(&bal, &tgID, &name)
-	if err != nil {
-		s.mu.Unlock()
+	if err := tx.QueryRow("SELECT COALESCE(balance_irr,0), telegram_id, name FROM admin_bot_users WHERE id=? AND bot_id=?", adminID, botID).Scan(&bal, &tgID, &name); err != nil {
 		return 0, errors.New("ادمین یافت نشد")
+	}
+	if deltaIRR > 0 && bal > math.MaxInt64-deltaIRR {
+		return bal, errors.New("balance overflow")
 	}
 	next := bal + deltaIRR
 	if next < 0 {
 		next = 0
 	}
-	_, err = s.db.Exec("UPDATE admin_bot_users SET balance_irr=? WHERE id=? AND bot_id=?", next, adminID, botID)
-	s.mu.Unlock()
-	if err != nil {
+	if _, err := tx.Exec("UPDATE admin_bot_users SET balance_irr=? WHERE id=? AND bot_id=?", next, adminID, botID); err != nil {
 		return bal, err
 	}
 	act := "credit_charge"
@@ -273,21 +286,22 @@ func (s *Store) AdjustAdminBalance(botID, adminID, deltaIRR int64, actor, note s
 	if note == "" {
 		note = "تغییر موجودی توسط " + actor
 	}
-	s.RecordAdminActivity(AdminActivity{
-		BotID: botID, AdminID: adminID, AdminTGID: tgID, AdminName: name,
-		Action: act, CostIRR: amt, Note: note,
-	})
+	if _, err := tx.Exec(`INSERT INTO admin_activities(bot_id, admin_id, admin_tg_id, admin_name, action, target_email, server_id, server_name, volume_gb, days, cost_irr, note, created_at)
+		VALUES(?,?,?,?,?,'',0,'',0,0,?,?,?)`,
+		botID, adminID, tgID, name, act, amt, note, time.Now().Unix()); err != nil {
+		return bal, err
+	}
+	if err := tx.Commit(); err != nil {
+		return bal, err
+	}
+	committed = true
 	return next, nil
 }
 
 // DeductAdminBalanceAtomic atomically checks and deducts costIRR from a prepaid admin's wallet.
 func (s *Store) DeductAdminBalanceAtomic(botID, adminID, costIRR int64) (int64, error) {
-	if costIRR <= 0 {
-		op, err := s.GetAdminBotOperatorByID(botID, adminID)
-		if err != nil {
-			return 0, nil
-		}
-		return op.BalanceIRR, nil
+	if costIRR < 0 {
+		return 0, errors.New("مبلغ هزینه نامعتبر است")
 	}
 	botID = normBotID(botID)
 	s.mu.Lock()
@@ -295,6 +309,9 @@ func (s *Store) DeductAdminBalanceAtomic(botID, adminID, costIRR int64) (int64, 
 	var bal int64
 	if err := s.db.QueryRow("SELECT COALESCE(balance_irr,0) FROM admin_bot_users WHERE id=? AND bot_id=?", adminID, botID).Scan(&bal); err != nil {
 		return 0, errors.New("حساب ادمین یافت نشد")
+	}
+	if costIRR == 0 {
+		return bal, nil
 	}
 	if bal < costIRR {
 		return bal, errors.New("موجودی کیف پول ادمین کافی نیست")
@@ -312,36 +329,36 @@ func (s *Store) ActivateAdminOperator(botID int64, tokenOrEmail string, tgID int
 	}
 	upCode := strings.ToUpper(raw)
 
-	s.mu.Lock()
-	var id, existingTG int64
-	var en int
-	err := s.db.QueryRow(`SELECT id, telegram_id, enabled FROM admin_bot_users
-		WHERE bot_id=? AND activation_code<>'' AND UPPER(activation_code)=? LIMIT 1`,
-		botID, upCode).Scan(&id, &existingTG, &en)
-	if err != nil {
-		s.mu.Unlock()
-		return nil, errors.New("کد فعال‌سازی در لیست ادمین‌های این ربات یافت نشد (برای امنیت، فعال‌سازی فقط با کد یکتا مجاز است)")
-	}
-	if en != 1 {
-		s.mu.Unlock()
-		return nil, errors.New("این حساب ادمین توسط مدیریت غیرفعال شده است")
-	}
-	if existingTG > 0 && existingTG != tgID {
-		s.mu.Unlock()
-		return nil, errors.New("این کد/ایمیل قبلاً به یک حساب تلگرام دیگر متصل شده است")
-	}
-	if existingTG == 0 {
-		res, uerr := s.db.Exec("UPDATE admin_bot_users SET telegram_id=? WHERE id=? AND bot_id=? AND enabled=1 AND telegram_id=0", tgID, id, botID)
-		if uerr != nil {
-			s.mu.Unlock()
-			return nil, uerr
+	if err := func() error {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		var id, existingTG int64
+		var en int
+		err := s.db.QueryRow(`SELECT id, telegram_id, enabled FROM admin_bot_users
+			WHERE bot_id=? AND activation_code<>'' AND UPPER(activation_code)=? LIMIT 1`,
+			botID, upCode).Scan(&id, &existingTG, &en)
+		if err != nil {
+			return errors.New("کد فعال‌سازی در لیست ادمین‌های این ربات یافت نشد (برای امنیت، فعال‌سازی فقط با کد یکتا مجاز است)")
 		}
-		if n, _ := res.RowsAffected(); n == 0 {
-			s.mu.Unlock()
-			return nil, errors.New("این کد/ایمیل قبلاً به یک حساب تلگرام دیگر متصل شده است")
+		if en != 1 {
+			return errors.New("این حساب ادمین توسط مدیریت غیرفعال شده است")
 		}
+		if existingTG > 0 && existingTG != tgID {
+			return errors.New("این کد/ایمیل قبلاً به یک حساب تلگرام دیگر متصل شده است")
+		}
+		if existingTG == 0 {
+			res, uerr := s.db.Exec("UPDATE admin_bot_users SET telegram_id=? WHERE id=? AND bot_id=? AND enabled=1 AND telegram_id=0", tgID, id, botID)
+			if uerr != nil {
+				return uerr
+			}
+			if n, _ := res.RowsAffected(); n == 0 {
+				return errors.New("این کد/ایمیل قبلاً به یک حساب تلگرام دیگر متصل شده است")
+			}
+		}
+		return nil
+	}(); err != nil {
+		return nil, err
 	}
-	s.mu.Unlock()
 	op, ok := s.GetAdminBotOperatorByTG(botID, tgID)
 	if !ok {
 		return nil, errors.New("خطا در بارگذاری دسترسی ادمین")
@@ -433,6 +450,22 @@ func (s *Store) GetAdminOperatorReportRange(botID, adminID int64, rangeDays int,
 		args = append(args, cutoff)
 	}
 
+	// Compute exact aggregates over full range in SQL (not truncated by LIMIT 500)
+	_ = s.db.QueryRow(`SELECT
+		COALESCE(SUM(CASE WHEN action='create_user' THEN 1 ELSE 0 END), 0),
+		COALESCE(SUM(CASE WHEN action IN ('renew','add_days') THEN 1 ELSE 0 END), 0),
+		COALESCE(SUM(CASE WHEN action='add_volume' THEN 1 ELSE 0 END), 0),
+		COALESCE(SUM(CASE WHEN action='reset_traffic' THEN 1 ELSE 0 END), 0),
+		COALESCE(SUM(CASE WHEN action='rotate_creds' THEN 1 ELSE 0 END), 0),
+		COALESCE(SUM(CASE WHEN action='delete_client' THEN 1 ELSE 0 END), 0),
+		COALESCE(SUM(CASE WHEN action IN ('create_user','add_volume') AND volume_gb>0 THEN volume_gb ELSE 0 END), 0),
+		COALESCE(SUM(CASE WHEN action IN ('create_user','renew','add_days') AND days>0 THEN days ELSE 0 END), 0),
+		COALESCE(SUM(CASE WHEN action IN ('create_user','renew','add_days','add_volume') THEN cost_irr ELSE 0 END), 0),
+		COALESCE(SUM(CASE WHEN action='credit_charge' THEN cost_irr ELSE 0 END), 0)
+		FROM admin_activities WHERE `+where, args...).Scan(
+		&rep.UsersCreated, &rep.RenewalsCount, &rep.AddVolumeCount, &rep.ResetsCount, &rep.RotatesCount, &rep.DeletesCount,
+		&rep.TotalAssignedGB, &rep.TotalAddedDays, &rep.TotalSpentIRR, &rep.TotalChargedIRR)
+
 	rows, err := s.db.Query(`SELECT id, bot_id, admin_id, admin_tg_id, admin_name, action, target_email, server_id, server_name, volume_gb, days, cost_irr, note, created_at
 		FROM admin_activities WHERE `+where+` ORDER BY id DESC LIMIT 500`, args...)
 	if err == nil {
@@ -441,37 +474,6 @@ func (s *Store) GetAdminOperatorReportRange(botID, adminID int64, rangeDays int,
 			var a AdminActivity
 			if rows.Scan(&a.ID, &a.BotID, &a.AdminID, &a.AdminTGID, &a.AdminName, &a.Action, &a.TargetEmail, &a.ServerID, &a.ServerName, &a.VolumeGB, &a.Days, &a.CostIRR, &a.Note, &a.CreatedAt) == nil {
 				rep.Activities = append(rep.Activities, a)
-				switch a.Action {
-				case "create_user":
-					rep.UsersCreated++
-					if a.VolumeGB > 0 {
-						rep.TotalAssignedGB += a.VolumeGB
-					}
-					if a.Days > 0 {
-						rep.TotalAddedDays += a.Days
-					}
-					rep.TotalSpentIRR += a.CostIRR
-				case "renew", "add_days":
-					rep.RenewalsCount++
-					if a.Days > 0 {
-						rep.TotalAddedDays += a.Days
-					}
-					rep.TotalSpentIRR += a.CostIRR
-				case "add_volume":
-					rep.AddVolumeCount++
-					if a.VolumeGB > 0 {
-						rep.TotalAssignedGB += a.VolumeGB
-					}
-					rep.TotalSpentIRR += a.CostIRR
-				case "reset_traffic":
-					rep.ResetsCount++
-				case "rotate_creds":
-					rep.RotatesCount++
-				case "delete_client":
-					rep.DeletesCount++
-				case "credit_charge":
-					rep.TotalChargedIRR += a.CostIRR
-				}
 			}
 		}
 	}
@@ -510,16 +512,46 @@ func (s *Store) GetAdminOperatorReportRange(botID, adminID int64, rangeDays int,
 		endDay = todayStart
 		startDay = todayStart.AddDate(0, 0, -(chartDays - 1))
 	}
+	// Single-pass query for daily chart instead of 4*N queries
+	dailyMap := map[string]*AdminDailyStat{}
 	for d0 := startDay; !d0.After(endDay); d0 = d0.AddDate(0, 0, 1) {
-		d1 := d0.AddDate(0, 0, 1)
-		ts0, ts1 := d0.Unix(), d1.Unix()
-		var ds AdminDailyStat
-		ds.Day = d0.Format("01/02")
-		_ = s.db.QueryRow("SELECT COUNT(*) FROM admin_activities WHERE bot_id=? AND admin_id=? AND action='create_user' AND created_at>=? AND created_at<?", botID, adminID, ts0, ts1).Scan(&ds.Created)
-		_ = s.db.QueryRow("SELECT COUNT(*) FROM admin_activities WHERE bot_id=? AND admin_id=? AND action IN ('renew','add_days') AND created_at>=? AND created_at<?", botID, adminID, ts0, ts1).Scan(&ds.Renewals)
-		_ = s.db.QueryRow("SELECT COALESCE(SUM(volume_gb),0) FROM admin_activities WHERE bot_id=? AND admin_id=? AND action IN ('create_user','add_volume') AND volume_gb>0 AND created_at>=? AND created_at<?", botID, adminID, ts0, ts1).Scan(&ds.AssignedGB)
-		_ = s.db.QueryRow("SELECT COALESCE(SUM(cost_irr),0) FROM admin_activities WHERE bot_id=? AND admin_id=? AND action IN ('create_user','add_volume','add_days','renew') AND created_at>=? AND created_at<?", botID, adminID, ts0, ts1).Scan(&ds.SpentIRR)
-		rep.Daily = append(rep.Daily, ds)
+		k := d0.Format("2006-01-02")
+		dailyMap[k] = &AdminDailyStat{Day: d0.Format("01/02")}
+	}
+	if drows, derr := s.db.Query(`SELECT action, volume_gb, cost_irr, created_at FROM admin_activities
+		WHERE bot_id=? AND admin_id=? AND created_at>=? AND created_at<?`,
+		botID, adminID, startDay.Unix(), endDay.AddDate(0, 0, 1).Unix()); derr == nil {
+		for drows.Next() {
+			var act string
+			var vol, cost, ts int64
+			if drows.Scan(&act, &vol, &cost, &ts) == nil {
+				k := time.Unix(ts, 0).In(loc).Format("2006-01-02")
+				ds := dailyMap[k]
+				if ds == nil {
+					continue
+				}
+				switch act {
+				case "create_user":
+					ds.Created++
+					if vol > 0 {
+						ds.AssignedGB += int(vol)
+					}
+					ds.SpentIRR += cost
+				case "renew", "add_days":
+					ds.Renewals++
+					ds.SpentIRR += cost
+				case "add_volume":
+					if vol > 0 {
+						ds.AssignedGB += int(vol)
+					}
+					ds.SpentIRR += cost
+				}
+			}
+		}
+		drows.Close()
+	}
+	for d0 := startDay; !d0.After(endDay); d0 = d0.AddDate(0, 0, 1) {
+		rep.Daily = append(rep.Daily, *dailyMap[d0.Format("2006-01-02")])
 	}
 
 	ords, _ := s.ListOrdersByAdmin(botID, adminID, 120)
@@ -542,19 +574,19 @@ func (s *Store) SearchOrdersAdmin(botID int64, query string, limit int) ([]Order
 	if limit <= 0 || limit > 30 {
 		limit = 12
 	}
-	pat := "%" + q + "%"
+	pat := "%" + escapeLike(q) + "%"
 	rows, err := s.db.Query(`SELECT o.id, o.bot_id, o.order_code, o.user_id, COALESCE(u.username,''), o.product_id, o.product_name, o.product_kind, o.server_id,
 		o.amount_irr, o.amount_usd, o.status, o.client_email, o.client_uuid, o.sub_id, o.sub_url, o.delivered_data, o.expires_at, COALESCE(o.created_by_admin_id,0), o.created_at
 		FROM orders o LEFT JOIN users u ON u.bot_id = o.bot_id AND u.id = o.user_id
 		WHERE o.bot_id = ? AND (
-			LOWER(o.order_code) LIKE ? OR
-			LOWER(o.client_email) LIKE ? OR
-			LOWER(o.client_uuid) LIKE ? OR
-			LOWER(o.sub_id) LIKE ? OR
-			LOWER(o.sub_url) LIKE ? OR
-			LOWER(o.delivered_data) LIKE ? OR
-			LOWER(COALESCE(u.username,'')) LIKE ? OR
-			LOWER(COALESCE(u.full_name,'')) LIKE ? OR
+			LOWER(o.order_code) LIKE ? ESCAPE '\' OR
+			LOWER(o.client_email) LIKE ? ESCAPE '\' OR
+			LOWER(o.client_uuid) LIKE ? ESCAPE '\' OR
+			LOWER(o.sub_id) LIKE ? ESCAPE '\' OR
+			LOWER(o.sub_url) LIKE ? ESCAPE '\' OR
+			LOWER(o.delivered_data) LIKE ? ESCAPE '\' OR
+			LOWER(COALESCE(u.username,'')) LIKE ? ESCAPE '\' OR
+			LOWER(COALESCE(u.full_name,'')) LIKE ? ESCAPE '\' OR
 			LOWER(CAST(o.user_id AS TEXT)) = ?
 		) ORDER BY o.id DESC LIMIT ?`, botID, pat, pat, pat, pat, pat, pat, pat, pat, q, limit)
 	if err != nil {

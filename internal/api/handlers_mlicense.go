@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/htzserv/MBot/internal/db"
 	"github.com/htzserv/MBot/internal/mlicense"
@@ -101,7 +102,9 @@ func (s *Server) handleMLicenseStatus(w http.ResponseWriter, r *http.Request) {
 		"ok":         true,
 		"configured": strings.TrimSpace(st.MLicenseURL) != "" && strings.TrimSpace(st.MLicenseAPIKey) != "",
 		"enabled":    st.MLicenseEnabled,
-		"mlv2":       s.mlv2.Status(),
+	}
+	if r.Header.Get("X-MB-Role") == "superadmin" {
+		out["mlv2"] = s.mlv2.Status()
 	}
 	if st.MLicenseURL != "" && st.MLicenseAPIKey != "" {
 		mlc := mlicense.NewClient(st.MLicenseURL, st.MLicenseAPIKey, proxy)
@@ -145,12 +148,20 @@ func (s *Server) handleMLicenseHeartbeat(w http.ResponseWriter, r *http.Request)
 
 // handleMLicenseWebhook receives HMAC-signed outbound license lifecycle events from MLicense.
 func (s *Server) handleMLicenseWebhook(w http.ResponseWriter, r *http.Request) {
+	if !s.checkRateLimitBucket("mlicense_wh", clientIPKey(r), 60, time.Minute) {
+		fail(w, http.StatusTooManyRequests, "rate limit exceeded")
+		return
+	}
 	raw, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
 	if err != nil {
 		fail(w, 400, "read error")
 		return
 	}
 	sig := strings.TrimSpace(r.Header.Get("X-MLicense-Signature"))
+	if sig == "" {
+		fail(w, 403, "missing X-MLicense-Signature")
+		return
+	}
 	botsList, err := s.store.ListBots(false)
 	if err != nil {
 		fail(w, 500, "db error")
@@ -161,9 +172,6 @@ func (s *Server) handleMLicenseWebhook(w http.ResponseWriter, r *http.Request) {
 	for _, bi := range botsList {
 		st := s.store.GetBotSettings(bi.ID)
 		sec := strings.TrimSpace(st.MLicenseWebhookSecret)
-		if sec == "" {
-			sec = strings.TrimSpace(st.SMSWebhookKey)
-		}
 		if sec != "" && mlicense.VerifyHMACSignature(raw, sig, sec) {
 			matchedBotID = bi.ID
 			matched = true

@@ -57,7 +57,10 @@ func ParsePlanConfig(raw string, fallbackDays int) PlanConfig {
 		},
 	}
 	if strings.TrimSpace(raw) != "" {
-		_ = json.Unmarshal([]byte(raw), &cfg)
+		if err := json.Unmarshal([]byte(raw), &cfg); err != nil {
+			// Fail conservatively on malformed plan JSON rather than granting all Pro features
+			cfg.Features = FeatureFlags{}
+		}
 	}
 	if cfg.Product == "" {
 		cfg.Product = "mcontrol"
@@ -131,35 +134,58 @@ func (c *Client) doJSON(method, path string, body any, out any) error {
 	if !c.Configured() {
 		return errors.New("MLicense API URL یا API Key تنظیم نشده است")
 	}
-	var reader io.Reader
+	lowURL := strings.ToLower(c.BaseURL)
+	if !strings.HasPrefix(lowURL, "https://") && !strings.HasPrefix(lowURL, "http://") {
+		return errors.New("آدرس MLicense باید با https:// یا http:// شروع شود")
+	}
+	if strings.Contains(lowURL, "169.254.169.254") {
+		return errors.New("آدرس MLicense مجاز نیست")
+	}
+	var rawBody []byte
 	if body != nil {
-		raw, err := json.Marshal(body)
+		var err error
+		rawBody, err = json.Marshal(body)
 		if err != nil {
 			return err
 		}
-		reader = bytes.NewReader(raw)
 	}
-	req, err := http.NewRequest(method, c.BaseURL+path, reader)
+	buildReq := func() (*http.Request, error) {
+		var reader io.Reader
+		if rawBody != nil {
+			reader = bytes.NewReader(rawBody)
+		}
+		req, err := http.NewRequest(method, c.BaseURL+path, reader)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("X-API-Key", c.APIKey)
+		req.Header.Set("Accept", "application/json")
+		if rawBody != nil {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		return req, nil
+	}
+	req, err := buildReq()
 	if err != nil {
 		return err
 	}
-	req.Header.Set("X-API-Key", c.APIKey)
-	req.Header.Set("Accept", "application/json")
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
 	hc := netutil.MakeHTTPClient(15*time.Second, c.Proxy, false)
 	resp, err := hc.Do(req)
-	if err != nil && c.Proxy != "" {
-		// Direct fallback if SOCKS5 proxy is temporarily unavailable
-		hc = netutil.MakeHTTPClient(15*time.Second, "", false)
-		resp, err = hc.Do(req)
+	if err != nil && c.Proxy != "" && !netutil.IsProxyReachable(c.Proxy) {
+		// Only fall back to direct if the local SOCKS5 proxy itself is unreachable, using a fresh request body.
+		if req2, rerr := buildReq(); rerr == nil {
+			hc2 := netutil.MakeHTTPClient(15*time.Second, "", false)
+			resp, err = hc2.Do(req2)
+		}
 	}
 	if err != nil {
 		return err
 	}
 	defer resp.Body.Close()
-	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
+	if err != nil {
+		return err
+	}
 	if resp.StatusCode >= 400 {
 		var er struct {
 			Error string `json:"error"`

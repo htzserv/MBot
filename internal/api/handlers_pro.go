@@ -65,7 +65,7 @@ func (s *Server) handleDeleteGiftCard(w http.ResponseWriter, r *http.Request) {
 }
 
 func csvSafe(v string) string {
-	trimmed := strings.TrimLeft(v, " ")
+	trimmed := strings.TrimLeft(v, " \t\r\n")
 	if len(v) > 0 && (v[0] == '=' || v[0] == '+' || v[0] == '-' || v[0] == '@' || v[0] == '\t' || v[0] == '\r' || v[0] == '\n') {
 		return "'" + v
 	}

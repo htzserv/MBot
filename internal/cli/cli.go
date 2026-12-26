@@ -168,7 +168,7 @@ func RunUpdate(dataDir string) {
 		fmt.Printf("%s[ERR] cannot open DB: %v%s\n", cRed, err, cReset)
 		return
 	}
-	st := store.GetBotSettings(1)
+	st := store.GetBotSettings(store.GetDefaultBotID())
 	store.Close()
 
 	px := ""
@@ -231,7 +231,8 @@ func RunQuickConfig(dataDir string, r *bufio.Reader) {
 	}
 	defer store.Close()
 
-	st := store.GetBotSettings(1)
+	botID := store.GetDefaultBotID()
+	st := store.GetBotSettings(botID)
 	fmt.Printf("\n%sQuick Master Bot Settings (leave blank to keep current):%s\n", cCyan, cReset)
 	if tok := promptLine(r, "  Master Bot Token: "); tok != "" {
 		st.BotToken = tok
@@ -243,7 +244,7 @@ func RunQuickConfig(dataDir string, r *bufio.Reader) {
 	if pub := promptLine(r, fmt.Sprintf("  Public URL [%s]: ", st.PublicURL)); pub != "" {
 		st.PublicURL = strings.TrimRight(pub, "/")
 	}
-	if err := store.SaveBotSettings(1, st); err != nil {
+	if err := store.SaveBotSettings(botID, st); err != nil {
 		fmt.Printf("%s[ERR] %v%s\n", cRed, err, cReset)
 		return
 	}
@@ -263,6 +264,13 @@ func RunQuickConfig(dataDir string, r *bufio.Reader) {
 }
 
 func RunInstallService(port, dataDir string) {
+	port = strings.TrimSpace(port)
+	pNum, perr := strconv.Atoi(port)
+	if perr != nil || pNum < 1 || pNum > 65535 {
+		fmt.Printf("%s[ERR] Invalid port %q (must be 1..65535).%s\n", cRed, port, cReset)
+		return
+	}
+	port = strconv.Itoa(pNum)
 	exe, err := os.Executable()
 	if err != nil {
 		exe = "/usr/local/bin/mbot"
@@ -343,7 +351,11 @@ func RunUninstall(dataDir string, r *bufio.Reader) bool {
 	_ = exec.Command("systemctl", "reset-failed").Run()
 
 	cleanDir := filepath.Clean(strings.TrimSpace(dataDir))
-	if cleanDir != "" && cleanDir != "/" && cleanDir != "/var" && cleanDir != "/var/lib" && cleanDir != "/root" && cleanDir != "/home" {
+	blockedDirs := map[string]bool{
+		"": true, ".": true, "/": true, "/var": true, "/var/lib": true,
+		"/root": true, "/home": true, "/etc": true, "/usr": true, "/bin": true, "/sbin": true,
+	}
+	if !blockedDirs[cleanDir] && filepath.IsAbs(cleanDir) {
 		if err := os.RemoveAll(cleanDir); err != nil {
 			fmt.Printf("%s[WARN] Failed to remove %s: %v%s\n", cYellow, cleanDir, err, cReset)
 		} else {

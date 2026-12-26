@@ -302,6 +302,10 @@ func (s *Server) handleRejectPayment(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleNOWPaymentsIPN(w http.ResponseWriter, r *http.Request) {
+	if !s.checkRateLimitBucket("nowpayments_ipn", clientIPKey(r), 60, time.Minute) {
+		fail(w, http.StatusTooManyRequests, "rate limit exceeded")
+		return
+	}
 	raw, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
 	if err != nil {
 		fail(w, 400, "read error")
@@ -319,7 +323,8 @@ func (s *Server) handleNOWPaymentsIPN(w http.ResponseWriter, r *http.Request) {
 	}
 	pay, err := s.store.GetPaymentByRef(payload.OrderID)
 	if err != nil || pay.Method != "nowpayments" {
-		fail(w, 404, "payment not found")
+		// Uniform 403 prevents ref_code enumeration oracle
+		fail(w, 403, "invalid IPN signature")
 		return
 	}
 	st := s.store.GetBotSettings(pay.BotID)
@@ -328,7 +333,7 @@ func (s *Server) handleNOWPaymentsIPN(w http.ResponseWriter, r *http.Request) {
 		fail(w, 403, "invalid IPN signature")
 		return
 	}
-	if strings.ToLower(strings.TrimSpace(payload.PriceCurrency)) != "" && strings.ToLower(strings.TrimSpace(payload.PriceCurrency)) != "usd" {
+	if strings.ToLower(strings.TrimSpace(payload.PriceCurrency)) != "usd" {
 		fail(w, 400, "unexpected currency")
 		return
 	}
@@ -348,6 +353,10 @@ func (s *Server) handleNOWPaymentsIPN(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleBankSMSWebhook(w http.ResponseWriter, r *http.Request) {
+	if !s.checkRateLimitBucket("sms_webhook", clientIPKey(r), 60, time.Minute) {
+		fail(w, http.StatusTooManyRequests, "rate limit exceeded")
+		return
+	}
 	raw, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
 	if err != nil {
 		fail(w, 400, "read error")
@@ -497,7 +506,7 @@ func (s *Server) handleBankSMSWebhook(w http.ResponseWriter, r *http.Request) {
 		if settled == nil || settled.Status != "paid" {
 			s.store.DeleteSMSDedup(dedupKey)
 		}
-		writeJSON(w, 200, map[string]any{"ok": false, "matched": true, "bot_id": botID, "ref_code": pay.RefCode, "amount_irr": amt, "error": serr.Error()})
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "matched": true, "bot_id": botID, "ref_code": pay.RefCode, "amount_irr": amt, "error": serr.Error()})
 		return
 	}
 	writeJSON(w, 200, map[string]any{"ok": true, "matched": true, "bot_id": botID, "ref_code": pay.RefCode, "amount_irr": amt})

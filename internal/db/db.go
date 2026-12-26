@@ -3,6 +3,7 @@ package db
 import (
 	"crypto/aes"
 	"crypto/cipher"
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
@@ -12,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"math"
 	"math/big"
 	"os"
@@ -31,7 +33,19 @@ type Store struct {
 	dbPath  string
 	keyPath string
 	encKey  []byte
+	signKey []byte
 	mu      sync.Mutex
+}
+
+func deriveSubKey(master []byte, purpose string) []byte {
+	mac := hmac.New(sha256.New, master)
+	_, _ = mac.Write([]byte(purpose))
+	return mac.Sum(nil)
+}
+
+func escapeLike(q string) string {
+	r := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+	return r.Replace(q)
 }
 
 func Open(dataDir string) (*Store, error) {
@@ -44,7 +58,7 @@ func Open(dataDir string) (*Store, error) {
 		return nil, err
 	}
 	dbPath := filepath.Join(dataDir, "mbot.db")
-	dsn := dbPath + "?_pragma=journal_mode(WAL)&_pragma=busy_timeout(8000)&_pragma=foreign_keys(ON)"
+	dsn := dbPath + "?_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=busy_timeout(8000)&_pragma=foreign_keys(ON)"
 	sqlDB, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
@@ -56,6 +70,7 @@ func Open(dataDir string) (*Store, error) {
 		dbPath:  dbPath,
 		keyPath: keyPath,
 		encKey:  key,
+		signKey: deriveSubKey(key, "mbot-session-hmac-v1"),
 	}
 	if err := s.migrate(); err != nil {
 		_ = sqlDB.Close()
@@ -65,12 +80,17 @@ func Open(dataDir string) (*Store, error) {
 }
 
 func loadOrCreateKey(path string) ([]byte, error) {
-	if b, err := os.ReadFile(path); err == nil && len(b) >= 32 {
+	if b, err := os.ReadFile(path); err == nil {
+		if len(b) < 32 {
+			return nil, fmt.Errorf("secret key file %s exists but is corrupted/truncated (%d bytes); refusing to overwrite", path, len(b))
+		}
 		if dec, derr := hex.DecodeString(strings.TrimSpace(string(b))); derr == nil && len(dec) == 32 {
 			return dec, nil
 		}
 		h := sha256.Sum256(b)
 		return h[:], nil
+	} else if !os.IsNotExist(err) {
+		return nil, err
 	}
 	raw := make([]byte, 32)
 	if _, err := io.ReadFull(rand.Reader, raw); err != nil {
@@ -82,8 +102,12 @@ func loadOrCreateKey(path string) ([]byte, error) {
 	return raw, nil
 }
 
-func (s *Store) Close() error    { return s.db.Close() }
-func (s *Store) SignKey() []byte { return s.encKey }
+func (s *Store) Close() error { return s.db.Close() }
+func (s *Store) SignKey() []byte {
+	out := make([]byte, len(s.signKey))
+	copy(out, s.signKey)
+	return out
+}
 func (s *Store) DataDir() string { return s.dataDir }
 func (s *Store) DBPath() string  { return s.dbPath }
 
@@ -93,41 +117,52 @@ func (s *Store) Encrypt(plain string) string {
 	}
 	block, err := aes.NewCipher(s.encKey)
 	if err != nil {
-		return plain
+		log.Printf("[db] CRITICAL: aes.NewCipher failed: %v", err)
+		return ""
 	}
 	gcm, err := cipher.NewGCM(block)
 	if err != nil {
-		return plain
+		log.Printf("[db] CRITICAL: cipher.NewGCM failed: %v", err)
+		return ""
 	}
 	nonce := make([]byte, gcm.NonceSize())
 	if _, err := io.ReadFull(rand.Reader, nonce); err != nil {
-		return plain
+		log.Printf("[db] CRITICAL: CSPRNG nonce failed: %v", err)
+		return ""
 	}
 	out := gcm.Seal(nonce, nonce, []byte(plain), nil)
 	return "enc:" + base64.StdEncoding.EncodeToString(out)
 }
 
-func (s *Store) Decrypt(val string) string {
+func (s *Store) DecryptStrict(val string) (string, bool) {
 	if !strings.HasPrefix(val, "enc:") {
-		return val
+		return val, true
 	}
 	raw, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(val, "enc:"))
 	if err != nil {
-		return ""
+		return "", false
 	}
 	block, err := aes.NewCipher(s.encKey)
 	if err != nil {
-		return ""
+		return "", false
 	}
 	gcm, err := cipher.NewGCM(block)
 	if err != nil || len(raw) < gcm.NonceSize() {
-		return ""
+		return "", false
 	}
 	plain, err := gcm.Open(nil, raw[:gcm.NonceSize()], raw[gcm.NonceSize():], nil)
 	if err != nil {
+		return "", false
+	}
+	return string(plain), true
+}
+
+func (s *Store) Decrypt(val string) string {
+	plain, ok := s.DecryptStrict(val)
+	if !ok {
 		return ""
 	}
-	return string(plain)
+	return plain
 }
 
 func b2i(v bool) int {
@@ -681,11 +716,26 @@ func (s *Store) migrate() error {
 	// Create indexes safely after column migrations
 	_, _ = s.db.Exec("CREATE INDEX IF NOT EXISTS idx_stock_prod_sold ON stock_items(product_id, sold)")
 	_, _ = s.db.Exec("CREATE INDEX IF NOT EXISTS idx_orders_bot_user ON orders(bot_id, user_id, created_at)")
+	_, _ = s.db.Exec("CREATE INDEX IF NOT EXISTS idx_orders_srv_st ON orders(server_id, status)")
+	_, _ = s.db.Exec("CREATE INDEX IF NOT EXISTS idx_orders_st_kind_exp ON orders(status, product_kind, expires_at)")
+	_, _ = s.db.Exec("CREATE INDEX IF NOT EXISTS idx_orders_bot_adm ON orders(bot_id, created_by_admin_id)")
+	_, _ = s.db.Exec("CREATE INDEX IF NOT EXISTS idx_orders_bot_srv_email ON orders(bot_id, server_id, client_email)")
 	_, _ = s.db.Exec("CREATE INDEX IF NOT EXISTS idx_payments_bot_st ON payments(bot_id, status, created_at)")
+	_, _ = s.db.Exec("CREATE INDEX IF NOT EXISTS idx_payments_card_match ON payments(bot_id, method, status, amount_irr, created_at)")
 	_, _ = s.db.Exec("CREATE INDEX IF NOT EXISTS idx_tickets_bot_st ON tickets(bot_id, status, updated_at)")
+	_, _ = s.db.Exec("CREATE INDEX IF NOT EXISTS idx_tickets_bot_grp ON tickets(bot_id, group_chat_id, group_msg_id)")
 	_, _ = s.db.Exec("CREATE INDEX IF NOT EXISTS idx_users_bot_id ON users(bot_id, id)")
+	_, _ = s.db.Exec("CREATE INDEX IF NOT EXISTS idx_users_bot_ref ON users(bot_id, referred_by)")
+	_, _ = s.db.Exec("CREATE INDEX IF NOT EXISTS idx_users_bot_grp ON users(bot_id, group_id)")
 	_, _ = s.db.Exec("CREATE INDEX IF NOT EXISTS idx_adm_act_bot_adm ON admin_activities(bot_id, admin_id, created_at)")
 	_, _ = s.db.Exec("CREATE INDEX IF NOT EXISTS idx_tutorials_bot_cat ON tutorials(bot_id, category, sort_order)")
+	_, _ = s.db.Exec("CREATE INDEX IF NOT EXISTS idx_agents_bot_tg ON agents(bot_id, telegram_id)")
+	_, _ = s.db.Exec("CREATE INDEX IF NOT EXISTS idx_adm_users_bot_tg ON admin_bot_users(bot_id, telegram_id)")
+	_, _ = s.db.Exec("CREATE INDEX IF NOT EXISTS idx_sms_dedup_created ON sms_webhook_dedup(created_at)")
+	_, _ = s.db.Exec("CREATE INDEX IF NOT EXISTS idx_audit_logs_bot_id ON audit_logs(bot_id, id)")
+	// Deduplicate any legacy coupon_uses rows before creating unique index
+	_, _ = s.db.Exec("DELETE FROM coupon_uses WHERE id NOT IN (SELECT MIN(id) FROM coupon_uses GROUP BY coupon_id, user_id)")
+	_, _ = s.db.Exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_coupon_uses_uniq ON coupon_uses(coupon_id, user_id)")
 
 	// Backfill bot_web_admins from existing admins.bot_id and bots.owner_admin_id
 	_, _ = s.db.Exec("INSERT OR IGNORE INTO bot_web_admins(bot_id, admin_id) SELECT bot_id, id FROM admins WHERE bot_id > 0 AND role <> 'superadmin'")
@@ -747,11 +797,14 @@ func (s *Store) CreateAdminWithRoleID(username, password, role string, botID int
 	if username == "" || len(password) < 6 {
 		return 0, errors.New("نام کاربری الزامی و رمز عبور باید حداقل ۶ کاراکتر باشد")
 	}
+	if len(password) > 72 {
+		return 0, errors.New("رمز عبور نباید بیشتر از ۷۲ کاراکتر باشد")
+	}
 	r := normalizeAdminRole(role)
 	if r == "superadmin" {
 		botID = 0
 	} else if botID <= 0 {
-		botID = s.GetDefaultBotID()
+		return 0, errors.New("انتخاب ربات مجاز برای ادمین غیرکل الزامی است")
 	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), 11)
 	if err != nil {
@@ -840,8 +893,9 @@ func (s *Store) VerifyAdmin(username, password string) (int, string, int64, bool
 	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)) != nil {
 		return 0, "", 0, false
 	}
+	role = strings.TrimSpace(role)
 	if role == "" {
-		role = "superadmin"
+		return 0, "", 0, false
 	}
 	return ver, role, botID, true
 }
@@ -850,14 +904,21 @@ func (s *Store) AdminTokenInfo(username string) (int, string, int64, bool) {
 	var ver int
 	var role string
 	var botID int64
-	err := s.db.QueryRow("SELECT token_ver, role, bot_id FROM admins WHERE username = ?", username).Scan(&ver, &role, &botID)
+	err := s.db.QueryRow("SELECT token_ver, role, bot_id FROM admins WHERE username = ?", strings.TrimSpace(username)).Scan(&ver, &role, &botID)
 	if err != nil {
 		return 0, "", 0, false
 	}
+	role = strings.TrimSpace(role)
 	if role == "" {
-		role = "superadmin"
+		return 0, "", 0, false
 	}
 	return ver, role, botID, true
+}
+
+// RevokeAdminSessions increments token_ver for username so all active web JWTs are immediately invalidated.
+func (s *Store) RevokeAdminSessions(username string) error {
+	_, err := s.db.Exec("UPDATE admins SET token_ver = token_ver + 1 WHERE username = ?", strings.TrimSpace(username))
+	return err
 }
 
 func (s *Store) GetAdminRecoveryInfo(username string) (*WebAdmin, error) {
@@ -978,13 +1039,26 @@ func (s *Store) ListWebAdmins() ([]WebAdmin, error) {
 
 func (s *Store) UpdateWebAdmin(id int64, role string, botID int64, newPassword string) error {
 	r := normalizeAdminRole(role)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			_ = tx.Rollback()
+		}
+	}()
 	var curRole string
-	if err := s.db.QueryRow("SELECT role FROM admins WHERE id=?", id).Scan(&curRole); err != nil {
+	var curBotID int64
+	if err := tx.QueryRow("SELECT role, bot_id FROM admins WHERE id=?", id).Scan(&curRole, &curBotID); err != nil {
 		return err
 	}
 	if curRole == "superadmin" && r != "superadmin" {
 		var cnt int
-		_ = s.db.QueryRow("SELECT COUNT(*) FROM admins WHERE role='superadmin'").Scan(&cnt)
+		_ = tx.QueryRow("SELECT COUNT(*) FROM admins WHERE role='superadmin'").Scan(&cnt)
 		if cnt <= 1 {
 			return errors.New("cannot downgrade the last superadmin")
 		}
@@ -996,49 +1070,86 @@ func (s *Store) UpdateWebAdmin(id int64, role string, botID int64, newPassword s
 		if len(newPassword) < 6 {
 			return errors.New("password must be at least 6 characters")
 		}
+		if len(newPassword) > 72 {
+			return errors.New("password must be at most 72 characters")
+		}
 		hash, err := bcrypt.GenerateFromPassword([]byte(newPassword), 11)
 		if err != nil {
 			return err
 		}
-		if _, err := s.db.Exec("UPDATE admins SET role=?, bot_id=?, password_hash=?, token_ver=token_ver+1 WHERE id=?", r, botID, string(hash), id); err != nil {
+		if _, err := tx.Exec("UPDATE admins SET role=?, bot_id=?, password_hash=?, token_ver=token_ver+1 WHERE id=?", r, botID, string(hash), id); err != nil {
 			return err
 		}
 	} else {
-		if _, err := s.db.Exec("UPDATE admins SET role=?, bot_id=? WHERE id=?", r, botID, id); err != nil {
+		// Always bump token_ver on role/scope change so stale tokens cannot keep old permissions
+		if _, err := tx.Exec("UPDATE admins SET role=?, bot_id=?, token_ver=token_ver+1 WHERE id=?", r, botID, id); err != nil {
 			return err
 		}
 	}
 	if r == "superadmin" {
-		_, _ = s.db.Exec("DELETE FROM bot_web_admins WHERE admin_id=?", id)
-	} else if botID > 0 {
-		var curBotID int64
-		_ = s.db.QueryRow("SELECT bot_id FROM admins WHERE id=?", id).Scan(&curBotID)
-		if curRole == "superadmin" {
-			_, _ = s.db.Exec("DELETE FROM bot_web_admins WHERE admin_id=?", id)
+		if _, err := tx.Exec("DELETE FROM bot_web_admins WHERE admin_id=?", id); err != nil {
+			return err
 		}
-		_, _ = s.db.Exec("INSERT OR IGNORE INTO bot_web_admins(bot_id, admin_id) VALUES(?,?)", botID, id)
-		_ = curBotID
+	} else if botID > 0 {
+		if curRole == "superadmin" {
+			if _, err := tx.Exec("DELETE FROM bot_web_admins WHERE admin_id=?", id); err != nil {
+				return err
+			}
+		} else if curBotID > 0 && curBotID != botID {
+			if _, err := tx.Exec("DELETE FROM bot_web_admins WHERE admin_id=? AND bot_id=?", id, curBotID); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.Exec("INSERT OR IGNORE INTO bot_web_admins(bot_id, admin_id) VALUES(?,?)", botID, id); err != nil {
+			return err
+		}
 	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	committed = true
 	return nil
 }
 
 func (s *Store) DeleteWebAdmin(id int64) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			_ = tx.Rollback()
+		}
+	}()
 	var curRole string
-	if err := s.db.QueryRow("SELECT role FROM admins WHERE id=?", id).Scan(&curRole); err != nil {
+	if err := tx.QueryRow("SELECT role FROM admins WHERE id=?", id).Scan(&curRole); err != nil {
 		return err
 	}
 	if curRole == "superadmin" {
 		var cnt int
-		_ = s.db.QueryRow("SELECT COUNT(*) FROM admins WHERE role='superadmin'").Scan(&cnt)
+		_ = tx.QueryRow("SELECT COUNT(*) FROM admins WHERE role='superadmin'").Scan(&cnt)
 		if cnt <= 1 {
 			return errors.New("cannot delete the last superadmin")
 		}
 	}
-	_, _ = s.db.Exec("DELETE FROM bot_web_admins WHERE admin_id=?", id)
-	_, _ = s.db.Exec("UPDATE admin_bot_users SET web_admin_id=0 WHERE web_admin_id=?", id)
-	_, _ = s.db.Exec("UPDATE bots SET owner_admin_id=0 WHERE owner_admin_id=?", id)
-	_, err := s.db.Exec("DELETE FROM admins WHERE id=?", id)
-	return err
+	for _, q := range []string{
+		"DELETE FROM bot_web_admins WHERE admin_id=?",
+		"UPDATE admin_bot_users SET web_admin_id=0 WHERE web_admin_id=?",
+		"UPDATE bots SET owner_admin_id=0 WHERE owner_admin_id=?",
+		"DELETE FROM admins WHERE id=?",
+	} {
+		if _, err := tx.Exec(q, id); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	committed = true
+	return nil
 }
 
 // ── Telegram Admins (Per Bot) ──
@@ -1523,12 +1634,18 @@ func (s *Store) GetBotSettings(botID int64) Settings {
 	st := defaultSettings()
 	var enc, tokEnc, name string
 	var en int
+	decryptFailed := false
 	err := s.db.QueryRow("SELECT name, bot_token_enc, enabled, settings_enc FROM bots WHERE id=?", botID).Scan(&name, &tokEnc, &en, &enc)
 	if err == nil {
 		if enc != "" {
-			_ = json.Unmarshal([]byte(s.Decrypt(enc)), &st)
+			if dec, ok := s.DecryptStrict(enc); ok {
+				_ = json.Unmarshal([]byte(dec), &st)
+			} else {
+				decryptFailed = true
+				log.Printf("[db] WARNING: failed to decrypt settings_enc for bot #%d (key mismatch?); refusing to overwrite", botID)
+			}
 		}
-		if tok := s.Decrypt(tokEnc); tok != "" {
+		if tok, ok := s.DecryptStrict(tokEnc); ok && tok != "" {
 			st.BotToken = tok
 		}
 		st.BotEnabled = en == 1
@@ -1537,44 +1654,55 @@ func (s *Store) GetBotSettings(botID int64) Settings {
 		}
 	} else if botID == 1 {
 		if raw := s.GetSettingRaw("app_settings_json"); raw != "" {
-			_ = json.Unmarshal([]byte(s.Decrypt(raw)), &st)
+			if dec, ok := s.DecryptStrict(raw); ok {
+				_ = json.Unmarshal([]byte(dec), &st)
+			} else {
+				decryptFailed = true
+			}
 		}
 	}
-	if st.SMSWebhookKey == "" {
-		s.mu.Lock()
-		// Re-read inside lock to avoid concurrent regeneration
-		var enc2 string
-		_ = s.db.QueryRow("SELECT settings_enc FROM bots WHERE id=?", botID).Scan(&enc2)
-		var cur Settings
-		hasCur := false
-		if enc2 != "" {
-			if json.Unmarshal([]byte(s.Decrypt(enc2)), &cur) == nil {
-				hasCur = true
-				if cur.SMSWebhookKey != "" {
-					st.SMSWebhookKey = cur.SMSWebhookKey
+	if st.SMSWebhookKey == "" && !decryptFailed {
+		func() {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			var enc2, tok2 string
+			var en2 int
+			if qerr := s.db.QueryRow("SELECT bot_token_enc, enabled, settings_enc FROM bots WHERE id=?", botID).Scan(&tok2, &en2, &enc2); qerr != nil {
+				return
+			}
+			cur := defaultSettings()
+			if enc2 != "" {
+				dec2, ok := s.DecryptStrict(enc2)
+				if !ok {
+					return
+				}
+				if json.Unmarshal([]byte(dec2), &cur) != nil {
+					return
 				}
 			}
-		}
-		if st.SMSWebhookKey == "" {
-			b := make([]byte, 16)
-			_, _ = io.ReadFull(rand.Reader, b)
-			newKey := hex.EncodeToString(b)
-			if hasCur {
-				cur.SMSWebhookKey = newKey
-				_ = s.SaveBotSettings(botID, cur)
-				st = cur
-			} else {
-				st.SMSWebhookKey = newKey
-				_ = s.SaveBotSettings(botID, st)
+			if tok, ok := s.DecryptStrict(tok2); ok && tok != "" {
+				cur.BotToken = tok
 			}
-		}
-		s.mu.Unlock()
+			cur.BotEnabled = en2 == 1
+			if cur.SMSWebhookKey != "" {
+				st.SMSWebhookKey = cur.SMSWebhookKey
+				return
+			}
+			b := make([]byte, 16)
+			if _, rerr := io.ReadFull(rand.Reader, b); rerr != nil {
+				return
+			}
+			cur.SMSWebhookKey = hex.EncodeToString(b)
+			if s.saveBotSettingsLocked(botID, cur) == nil {
+				st = cur
+			}
+		}()
 	}
 	normalizeSettings(&st)
 	return st
 }
 
-func (s *Store) SaveBotSettings(botID int64, st Settings) error {
+func (s *Store) saveBotSettingsLocked(botID int64, st Settings) error {
 	botID = normBotID(botID)
 	normalizeSettings(&st)
 	b, err := json.Marshal(st)
@@ -1582,12 +1710,28 @@ func (s *Store) SaveBotSettings(botID int64, st Settings) error {
 		return err
 	}
 	enc := s.Encrypt(string(b))
+	if enc == "" {
+		return errors.New("failed to encrypt bot settings")
+	}
+	tokEnc := ""
+	if tok := strings.TrimSpace(st.BotToken); tok != "" {
+		tokEnc = s.Encrypt(tok)
+		if tokEnc == "" {
+			return errors.New("failed to encrypt bot token")
+		}
+	}
 	if botID == 1 {
 		_ = s.SetSettingRaw("app_settings_json", enc)
 	}
 	_, err = s.db.Exec("UPDATE bots SET bot_token_enc=?, enabled=?, settings_enc=? WHERE id=?",
-		s.Encrypt(strings.TrimSpace(st.BotToken)), b2i(st.BotEnabled), enc, botID)
+		tokEnc, b2i(st.BotEnabled), enc, botID)
 	return err
+}
+
+func (s *Store) SaveBotSettings(botID int64, st Settings) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.saveBotSettingsLocked(botID, st)
 }
 
 // ── 3X-UI Servers (Isolated by bot_id) ──
@@ -1690,6 +1834,11 @@ func (s *Store) UpdateServer(srv *Server3XUI) error {
 	if srv.APIToken != "" {
 		setCols = append(setCols, "api_token_enc=?")
 		args = append(args, s.Encrypt(srv.APIToken))
+	}
+	if srv.BotID > 0 {
+		args = append(args, srv.ID, srv.BotID)
+		_, err := s.db.Exec("UPDATE servers_3xui SET "+strings.Join(setCols, ", ")+" WHERE id=? AND bot_id=?", args...)
+		return err
 	}
 	args = append(args, srv.ID)
 	_, err := s.db.Exec("UPDATE servers_3xui SET "+strings.Join(setCols, ", ")+" WHERE id=?", args...)
@@ -1838,23 +1987,51 @@ func (s *Store) UpdateProduct(p *Product) error {
 
 func (s *Store) DeleteProduct(botID, id int64) error {
 	botID = normBotID(botID)
-	_, _ = s.db.Exec("DELETE FROM stock_items WHERE product_id=? AND sold=0 AND EXISTS (SELECT 1 FROM products WHERE id=? AND bot_id=?)", id, id, botID)
-	_, err := s.db.Exec("DELETE FROM products WHERE id=? AND bot_id=?", id, botID)
-	return err
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec("DELETE FROM stock_items WHERE product_id=? AND sold=0 AND EXISTS (SELECT 1 FROM products WHERE id=? AND bot_id=?)", id, id, botID); err != nil {
+		_ = tx.Rollback()
+		return err
+	}
+	if _, err := tx.Exec("DELETE FROM products WHERE id=? AND bot_id=?", id, botID); err != nil {
+		_ = tx.Rollback()
+		return err
+	}
+	return tx.Commit()
 }
 
 func (s *Store) AddStockItemsBulk(productID int64, lines []string, note string) (int, error) {
 	now := time.Now().Unix()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	tx, err := s.db.Begin()
+	if err != nil {
+		return 0, err
+	}
 	added := 0
 	for _, ln := range lines {
 		ln = strings.TrimSpace(ln)
 		if ln == "" {
 			continue
 		}
-		if _, err := s.db.Exec("INSERT INTO stock_items(product_id, payload_enc, note, sold, created_at) VALUES(?,?,?,0,?)",
-			productID, s.Encrypt(ln), note, now); err == nil {
-			added++
+		enc := s.Encrypt(ln)
+		if enc == "" {
+			_ = tx.Rollback()
+			return 0, errors.New("failed to encrypt stock item")
 		}
+		if _, err := tx.Exec("INSERT INTO stock_items(product_id, payload_enc, note, sold, created_at) VALUES(?,?,?,0,?)",
+			productID, enc, note, now); err != nil {
+			_ = tx.Rollback()
+			return 0, err
+		}
+		added++
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
 	}
 	return added, nil
 }
@@ -1880,6 +2057,8 @@ func (s *Store) ListStockItems(productID int64) ([]StockItem, error) {
 }
 
 func (s *Store) DeleteStockItem(botID, id int64) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	_, err := s.db.Exec("DELETE FROM stock_items WHERE id=? AND sold=0 AND product_id IN (SELECT id FROM products WHERE bot_id=?)", id, normBotID(botID))
 	return err
 }
@@ -1913,17 +2092,25 @@ func (s *Store) UpsertUser(botID, id int64, username, fullName, defaultLang stri
 
 func (s *Store) UpsertUserTracked(botID, id int64, username, fullName, defaultLang string) (*User, bool, error) {
 	botID = normBotID(botID)
-	var existing int
-	_ = s.db.QueryRow("SELECT COUNT(*) FROM users WHERE bot_id=? AND id=?", botID, id).Scan(&existing)
-	isNew := existing == 0
 	now := time.Now().Unix()
 	if defaultLang != "en" {
 		defaultLang = "fa"
 	}
-	_, err := s.db.Exec(`INSERT INTO users(bot_id, id, username, full_name, balance_irr, blocked, lang, group_id, created_at, last_seen_at)
-		VALUES(?,?,?,?,0,0,?,0,?,?)
-		ON CONFLICT(bot_id, id) DO UPDATE SET username=excluded.username, full_name=excluded.full_name, last_seen_at=excluded.last_seen_at`,
+	s.mu.Lock()
+	res, err := s.db.Exec(`INSERT OR IGNORE INTO users(bot_id, id, username, full_name, balance_irr, blocked, lang, group_id, created_at, last_seen_at)
+		VALUES(?,?,?,?,0,0,?,0,?,?)`,
 		botID, id, username, fullName, defaultLang, now, now)
+	if err != nil {
+		s.mu.Unlock()
+		return nil, false, err
+	}
+	n, _ := res.RowsAffected()
+	isNew := n > 0
+	if !isNew {
+		_, err = s.db.Exec(`UPDATE users SET username=?, full_name=?, last_seen_at=? WHERE bot_id=? AND id=?`,
+			username, fullName, now, botID, id)
+	}
+	s.mu.Unlock()
 	if err != nil {
 		return nil, false, err
 	}
@@ -1968,8 +2155,8 @@ func (s *Store) ListUsers(botID int64, query string, limit, offset int) ([]User,
 	where := " WHERE u.bot_id = ?"
 	args := []any{botID}
 	if q := strings.ToLower(strings.TrimSpace(query)); q != "" {
-		where += " AND (LOWER(CAST(u.id AS TEXT)) LIKE ? OR LOWER(u.username) LIKE ? OR LOWER(u.full_name) LIKE ?)"
-		pat := "%" + q + "%"
+		where += ` AND (LOWER(CAST(u.id AS TEXT)) LIKE ? ESCAPE '\' OR LOWER(u.username) LIKE ? ESCAPE '\' OR LOWER(u.full_name) LIKE ? ESCAPE '\')`
+		pat := "%" + escapeLike(q) + "%"
 		args = append(args, pat, pat, pat)
 	}
 	var total int
@@ -2056,8 +2243,12 @@ func (s *Store) SetUserReferrerIfEmpty(botID, userID, referrerID int64) (bool, e
 	if userID <= 0 || referrerID <= 0 || userID == referrerID {
 		return false, nil
 	}
-	var exists int
-	if err := s.db.QueryRow("SELECT COUNT(*) FROM users WHERE bot_id=? AND id=?", botID, referrerID).Scan(&exists); err != nil || exists == 0 {
+	var refOfRef int64
+	if err := s.db.QueryRow("SELECT COALESCE(referred_by,0) FROM users WHERE bot_id=? AND id=? AND blocked=0", botID, referrerID).Scan(&refOfRef); err != nil {
+		return false, nil
+	}
+	// Block circular / mutual referral loops (A <-> B)
+	if refOfRef == userID {
 		return false, nil
 	}
 	res, err := s.db.Exec("UPDATE users SET referred_by=? WHERE bot_id=? AND id=? AND referred_by=0", referrerID, botID, userID)
@@ -2075,31 +2266,45 @@ func (s *Store) CreditReferralCommission(botID, referrerID, amountIRR int64) (in
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	_, err := s.db.Exec("UPDATE users SET balance_irr = balance_irr + ?, referral_earnings_irr = referral_earnings_irr + ? WHERE bot_id=? AND id=?", amountIRR, amountIRR, botID, referrerID)
+	var bal, earn int64
+	var blocked int
+	if err := s.db.QueryRow("SELECT balance_irr, referral_earnings_irr, blocked FROM users WHERE bot_id=? AND id=?", botID, referrerID).Scan(&bal, &earn, &blocked); err != nil {
+		return 0, err
+	}
+	if blocked == 1 {
+		return bal, errors.New("referrer is blocked")
+	}
+	if bal > math.MaxInt64-amountIRR || earn > math.MaxInt64-amountIRR {
+		return bal, errors.New("balance overflow")
+	}
+	nextBal := bal + amountIRR
+	res, err := s.db.Exec("UPDATE users SET balance_irr = ?, referral_earnings_irr = ? WHERE bot_id=? AND id=? AND blocked=0", nextBal, earn+amountIRR, botID, referrerID)
 	if err != nil {
 		return 0, err
 	}
-	var bal int64
-	_ = s.db.QueryRow("SELECT balance_irr FROM users WHERE bot_id=? AND id=?", botID, referrerID).Scan(&bal)
-	return bal, nil
+	if n, _ := res.RowsAffected(); n == 0 {
+		return bal, errors.New("referrer not updated")
+	}
+	return nextBal, nil
 }
 
 func (s *Store) IncrementTrialUsed(botID, userID int64, maxAllowed int) error {
 	botID = normBotID(botID)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	var used int
-	if err := s.db.QueryRow("SELECT trial_used FROM users WHERE bot_id=? AND id=?", botID, userID).Scan(&used); err != nil {
+	res, err := s.db.Exec("UPDATE users SET trial_used = trial_used + 1 WHERE bot_id=? AND id=? AND (? <= 0 OR trial_used < ?)", botID, userID, maxAllowed, maxAllowed)
+	if err != nil {
 		return err
 	}
-	if maxAllowed > 0 && used >= maxAllowed {
+	if n, _ := res.RowsAffected(); n == 0 {
 		return errors.New("trial limit reached")
 	}
-	_, err := s.db.Exec("UPDATE users SET trial_used = trial_used + 1 WHERE bot_id=? AND id=?", botID, userID)
-	return err
+	return nil
 }
 
 func (s *Store) DecrementTrialUsed(botID, userID int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	_, _ = s.db.Exec("UPDATE users SET trial_used = CASE WHEN trial_used > 0 THEN trial_used - 1 ELSE 0 END WHERE bot_id=? AND id=?", normBotID(botID), userID)
 }
 
@@ -2189,12 +2394,27 @@ func (s *Store) DeleteUser(botID, id int64) error {
 		return err
 	}
 	for _, q := range []string{
+		"DELETE FROM coupon_uses WHERE user_id=? AND coupon_id IN (SELECT id FROM coupons WHERE bot_id=?)",
+		"DELETE FROM service_bind_tokens WHERE bot_id=? AND (claimed_by_tg_id=? OR created_by_tg_id=?)",
+		"UPDATE agents SET telegram_id=0 WHERE bot_id=? AND telegram_id=?",
+		"DELETE FROM bot_tg_admins WHERE bot_id=? AND telegram_id=?",
+		"DELETE FROM admin_bot_users WHERE bot_id=? AND telegram_id=?",
+		"UPDATE users SET referred_by=0 WHERE bot_id=? AND referred_by=?",
 		"DELETE FROM orders WHERE bot_id=? AND user_id=?",
 		"DELETE FROM payments WHERE bot_id=? AND user_id=?",
 		"DELETE FROM tickets WHERE bot_id=? AND user_id=?",
 		"DELETE FROM users WHERE bot_id=? AND id=?",
 	} {
-		if _, err := tx.Exec(q, botID, id); err != nil {
+		var err error
+		switch {
+		case strings.HasPrefix(q, "DELETE FROM coupon_uses"):
+			_, err = tx.Exec(q, id, botID)
+		case strings.HasPrefix(q, "DELETE FROM service_bind_tokens"):
+			_, err = tx.Exec(q, botID, id, id)
+		default:
+			_, err = tx.Exec(q, botID, id)
+		}
+		if err != nil {
 			_ = tx.Rollback()
 			return err
 		}
@@ -2307,9 +2527,81 @@ func (s *Store) ListOrders(botID, userID int64, limit int) ([]Order, error) {
 }
 
 func (s *Store) NextOrderSequence(botID int64) int64 {
+	botID = normBotID(botID)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key := fmt.Sprintf("order_seq_%d", botID)
+	var cur int64
+	if raw := s.GetSettingRaw(key); raw != "" {
+		cur, _ = strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
+	}
 	var cnt int64
-	_ = s.db.QueryRow("SELECT COUNT(*) FROM orders WHERE bot_id=?", normBotID(botID)).Scan(&cnt)
-	return cnt + 1
+	_ = s.db.QueryRow("SELECT COUNT(*) FROM orders WHERE bot_id=?", botID).Scan(&cnt)
+	if cnt > cur {
+		cur = cnt
+	}
+	next := cur + 1
+	_ = s.SetSettingRaw(key, strconv.FormatInt(next, 10))
+	return next
+}
+
+// ExpireOldOrders transitions active orders whose expires_at timestamp is in the past to 'expired'.
+func (s *Store) ExpireOldOrders() (int64, error) {
+	now := time.Now().Unix()
+	res, err := s.db.Exec("UPDATE orders SET status='expired' WHERE status='active' AND expires_at > 0 AND expires_at <= ?", now)
+	if err != nil {
+		return 0, err
+	}
+	n, _ := res.RowsAffected()
+	return n, nil
+}
+
+// RefundFailedOrderPayment atomically marks a failed fulfillment's payment & order as 'refunded'
+// and credits amountIRR back to the user's wallet.
+func (s *Store) RefundFailedOrderPayment(payID, orderID, botID, userID, amountIRR int64, note string) (int64, error) {
+	botID = normBotID(botID)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	tx, err := s.db.Begin()
+	if err != nil {
+		return 0, err
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			_ = tx.Rollback()
+		}
+	}()
+	now := time.Now().Unix()
+	if payID > 0 {
+		if _, err := tx.Exec("UPDATE payments SET status='refunded', admin_note=?, updated_at=? WHERE id=?", note, now, payID); err != nil {
+			return 0, err
+		}
+	}
+	if orderID > 0 {
+		if _, err := tx.Exec("UPDATE orders SET status='refunded' WHERE id=?", orderID); err != nil {
+			return 0, err
+		}
+	}
+	var nextBal int64
+	if amountIRR > 0 && userID > 0 {
+		var curBal int64
+		if err := tx.QueryRow("SELECT balance_irr FROM users WHERE bot_id=? AND id=?", botID, userID).Scan(&curBal); err != nil {
+			return 0, err
+		}
+		if curBal > math.MaxInt64-amountIRR {
+			return curBal, errors.New("balance overflow")
+		}
+		nextBal = curBal + amountIRR
+		if _, err := tx.Exec("UPDATE users SET balance_irr=? WHERE bot_id=? AND id=?", nextBal, botID, userID); err != nil {
+			return 0, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	committed = true
+	return nextBal, nil
 }
 
 // ── Payments (Isolated by bot_id) ──

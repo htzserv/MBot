@@ -43,7 +43,7 @@ type FullBackupSummary struct {
 //   - .hwid, .mlv2_lease.json
 //   - bots-export/bot-<id>.json (complete decrypted JSON export per bot with panel URLs, creds & tokens)
 //   - manifest.json & README.txt
-var safeDomainRe = regexp.MustCompile(`^[a-zA-Z0-9.-]+$`)
+var safeDomainRe = regexp.MustCompile(`^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$`)
 
 func isSafeLEDirName(dom string) bool {
 	return dom != "" && !strings.Contains(dom, "..") && !strings.ContainsAny(dom, `/\`) && safeDomainRe.MatchString(dom)
@@ -64,18 +64,27 @@ func (s *Store) BuildFullBackupZip(ver, commit string) ([]byte, FullBackupSummar
 
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
+	var firstZipErr error
+	seenZip := map[string]bool{}
 	addFile := func(zipPath string, data []byte) {
-		if len(data) == 0 {
+		if len(data) == 0 || firstZipErr != nil {
 			return
 		}
 		zipPath = filepath.ToSlash(strings.TrimLeft(zipPath, "/\\"))
-		fw, cerr := zw.Create(zipPath)
-		if cerr != nil {
+		if seenZip[zipPath] {
 			return
 		}
-		if _, werr := fw.Write(data); werr == nil {
-			sum.Files = append(sum.Files, zipPath)
+		fw, cerr := zw.Create(zipPath)
+		if cerr != nil {
+			firstZipErr = cerr
+			return
 		}
+		if _, werr := fw.Write(data); werr != nil {
+			firstZipErr = werr
+			return
+		}
+		seenZip[zipPath] = true
+		sum.Files = append(sum.Files, zipPath)
 	}
 
 	// 1. WAL-safe SQLite database
@@ -99,9 +108,9 @@ func (s *Store) BuildFullBackupZip(ver, commit string) ([]byte, FullBackupSummar
 	}
 	for _, sub := range []string{"certs", "cert"} {
 		subDir := filepath.Join(dataDir, sub)
-		if info, serr := os.Stat(subDir); serr == nil && info.IsDir() {
+		if info, serr := os.Lstat(subDir); serr == nil && info.IsDir() && info.Mode()&os.ModeSymlink == 0 {
 			_ = filepath.WalkDir(subDir, func(p string, d fs.DirEntry, werr error) error {
-				if werr != nil || d.IsDir() {
+				if werr != nil || d.IsDir() || d.Type()&os.ModeSymlink != 0 {
 					return nil
 				}
 				rel, rerr := filepath.Rel(subDir, p)
@@ -117,22 +126,9 @@ func (s *Store) BuildFullBackupZip(ver, commit string) ([]byte, FullBackupSummar
 		}
 	}
 
-	// 4. Let's Encrypt live certificates (dereference symlinks so real PEM bytes are archived)
-	leDomains := map[string]bool{}
-	if sum.SSLDomain != "" {
-		leDomains[sum.SSLDomain] = true
-	}
-	if entries, lerr := os.ReadDir("/etc/letsencrypt/live"); lerr == nil {
-		for _, e := range entries {
-			if e.IsDir() && !strings.HasPrefix(e.Name(), ".") {
-				leDomains[e.Name()] = true
-			}
-		}
-	}
-	for dom := range leDomains {
-		if !isSafeLEDirName(dom) {
-			continue
-		}
+	// 4. Let's Encrypt live certificates — strictly scoped to MBot's configured ssl_domain (never other host domains)
+	if isSafeLEDirName(sum.SSLDomain) {
+		dom := sum.SSLDomain
 		liveDir := filepath.Join("/etc/letsencrypt/live", dom)
 		if entries, lerr := os.ReadDir(liveDir); lerr == nil {
 			for _, e := range entries {
@@ -155,7 +151,7 @@ func (s *Store) BuildFullBackupZip(ver, commit string) ([]byte, FullBackupSummar
 	// 5. Assets (welcome banners, QR backgrounds) & MLicense state (.hwid, .mlv2_lease.json)
 	if entries, rerr := os.ReadDir(dataDir); rerr == nil {
 		for _, e := range entries {
-			if e.IsDir() {
+			if e.IsDir() || e.Type()&os.ModeSymlink != 0 {
 				continue
 			}
 			nm := e.Name()
@@ -215,6 +211,10 @@ func (s *Store) BuildFullBackupZip(ver, commit string) ([]byte, FullBackupSummar
 	)
 	addFile("README.txt", []byte(readme))
 
+	if firstZipErr != nil {
+		_ = zw.Close()
+		return nil, sum, fmt.Errorf("backup zip write failed: %w", firstZipErr)
+	}
 	if err := zw.Close(); err != nil {
 		return nil, sum, err
 	}

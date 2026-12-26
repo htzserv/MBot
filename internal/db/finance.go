@@ -18,13 +18,14 @@ import (
 func (s *Store) RecordSMSDedup(dedupKey string, botID, paymentID int64) bool {
 	dedupKey = strings.TrimSpace(dedupKey)
 	if dedupKey == "" {
-		return true
+		return false
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := time.Now().Unix()
-	// Opportunistically prune old keys (> 14 days)
-	_, _ = s.db.Exec("DELETE FROM sms_webhook_dedup WHERE created_at < ?", now-14*86400)
+	if now%17 == 0 {
+		_, _ = s.db.Exec("DELETE FROM sms_webhook_dedup WHERE created_at < ?", now-30*86400)
+	}
 	res, err := s.db.Exec("INSERT OR IGNORE INTO sms_webhook_dedup(dedup_key, bot_id, payment_id, created_at) VALUES(?,?,?,?)",
 		dedupKey, normBotID(botID), paymentID, now)
 	if err != nil {
@@ -34,27 +35,35 @@ func (s *Store) RecordSMSDedup(dedupKey string, botID, paymentID int64) bool {
 	return n > 0
 }
 
-// SnapshotToFile creates a consistent, WAL-safe SQLite snapshot via VACUUM INTO.
+// SnapshotToFile creates a consistent, WAL-safe SQLite snapshot via parameterized VACUUM INTO.
 func (s *Store) SnapshotToFile(dst string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	_ = os.Remove(dst)
-	q := "VACUUM INTO '" + strings.ReplaceAll(dst, "'", "''") + "'"
-	_, err := s.db.Exec(q)
+	_, err := s.db.Exec("VACUUM INTO ?", dst)
 	return err
 }
 
 // ReadConsistentDBBytes returns a consistent snapshot of the live SQLite database bytes (WAL-safe).
 func (s *Store) ReadConsistentDBBytes() ([]byte, error) {
-	b := make([]byte, 6)
-	_, _ = rand.Read(b)
-	tmp := filepath.Join(os.TempDir(), "mbot-snap-"+hex.EncodeToString(b)+".db")
+	b := make([]byte, 8)
+	if _, err := rand.Read(b); err != nil {
+		return nil, err
+	}
+	// Stage snapshot inside private dataDir (not world-readable /tmp)
+	tmp := filepath.Join(s.dataDir, ".mbot-snap-"+hex.EncodeToString(b)+".db")
 	defer os.Remove(tmp)
 	if err := s.SnapshotToFile(tmp); err != nil {
-		// Fallback: flush WAL checkpoint then read directly
-		_, _ = s.db.Exec("PRAGMA wal_checkpoint(FULL)")
+		// Safe WAL fallback under store mutex
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		var busy, logPages, ckpt int
+		if cerr := s.db.QueryRow("PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &logPages, &ckpt); cerr != nil || busy != 0 {
+			return nil, errors.New("database snapshot failed and WAL checkpoint is busy")
+		}
 		return os.ReadFile(s.dbPath)
 	}
+	_ = os.Chmod(tmp, 0600)
 	return os.ReadFile(tmp)
 }
 
@@ -129,11 +138,11 @@ func (s *Store) ListActiveUserIDsByServer(serverID int64) []int64 {
 	return out
 }
 
-// CountPaidOrders counts a user's successful (non-pending, non-failed) paid orders.
+// CountPaidOrders counts a user's successful paid orders.
 func (s *Store) CountPaidOrders(botID, userID int64) int {
 	var n int
 	_ = s.db.QueryRow(`SELECT COUNT(*) FROM orders WHERE bot_id=? AND user_id=? AND amount_irr>0
-		AND status NOT IN ('pending','failed','canceled','cancelled','rejected')`, normBotID(botID), userID).Scan(&n)
+		AND status IN ('active','delivered')`, normBotID(botID), userID).Scan(&n)
 	return n
 }
 
@@ -296,6 +305,8 @@ func (s *Store) CreateCardPaymentUnique(p *Payment, uniqueOffset bool, maxAgeSec
 		}
 		if chosen > 0 {
 			p.AmountIRR = chosen
+		} else {
+			return 0, p.AmountIRR, errors.New("در حال حاضر امکان رزرو مبلغ یکتا وجود ندارد؛ لطفاً چند دقیقه دیگر تلاش کنید")
 		}
 	}
 	res, err := s.db.Exec(`INSERT INTO payments(bot_id, ref_code, user_id, order_id, method, amount_irr, amount_usd, status, external_id, pay_url, receipt_note, receipt_file_id, receipt_type, admin_msg_refs, admin_note, created_at, updated_at)
@@ -334,6 +345,9 @@ func (s *Store) ClaimWalletTopupPaid(payID int64, adminNote string) (bool, int64
 	}
 	if orderID > 0 {
 		return false, 0, errors.New("payment is tied to an order, not a wallet top-up")
+	}
+	if amountIRR <= 0 {
+		return false, 0, errors.New("invalid non-positive top-up amount")
 	}
 	res, err := tx.Exec("UPDATE payments SET status='paid', admin_note=?, updated_at=? WHERE id=? AND status IN ('pending','waiting')",
 		adminNote, time.Now().Unix(), payID)

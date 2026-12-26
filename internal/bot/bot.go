@@ -3,7 +3,9 @@ package bot
 import (
 	"archive/zip"
 	"bytes"
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -71,7 +73,10 @@ type Bot struct {
 	admClients   map[int64][]*adminClientTarget
 	custView       map[int64]bool
 	pendingBinds   map[int64]string
+	pendingRef     map[int64]int64
 	replyKBCleared map[int64]bool
+	actionRL       map[string][]time.Time
+	updSem         chan struct{}
 }
 
 func New(botID int64, store *db.Store, fulfiller *fulfill.Service) *Bot {
@@ -92,8 +97,157 @@ func New(botID int64, store *db.Store, fulfiller *fulfill.Service) *Bot {
 		admClients:     map[int64][]*adminClientTarget{},
 		custView:       map[int64]bool{},
 		pendingBinds:   map[int64]string{},
+		pendingRef:     map[int64]int64{},
 		replyKBCleared: map[int64]bool{},
+		actionRL:       map[string][]time.Time{},
+		updSem:         make(chan struct{}, 64),
 	}
+}
+
+func (b *Bot) allowBotAction(id int64, bucket string, max int, window time.Duration) bool {
+	if max <= 0 || window <= 0 {
+		return true
+	}
+	key := fmt.Sprintf("%s:%d", bucket, id)
+	now := time.Now()
+	cut := now.Add(-window)
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.actionRL == nil {
+		b.actionRL = map[string][]time.Time{}
+	}
+	if len(b.actionRL) > 4096 {
+		for k, ts := range b.actionRL {
+			if len(ts) == 0 || now.Sub(ts[len(ts)-1]) > 30*time.Minute {
+				delete(b.actionRL, k)
+			}
+		}
+	}
+	prev := b.actionRL[key]
+	kept := prev[:0]
+	for _, t := range prev {
+		if t.After(cut) {
+			kept = append(kept, t)
+		}
+	}
+	if len(kept) >= max {
+		b.actionRL[key] = kept
+		return false
+	}
+	b.actionRL[key] = append(kept, now)
+	return true
+}
+
+func (b *Bot) cleanupInMemoryMaps() {
+	now := time.Now()
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for uid, st := range b.states {
+		if st == nil || now.Sub(st.Created) > 30*time.Minute {
+			delete(b.states, uid)
+		}
+	}
+	for uid, c := range b.coupons {
+		if c == nil || now.After(c.Expires) {
+			delete(b.coupons, uid)
+		}
+	}
+	for k, ts := range b.actionRL {
+		if len(ts) == 0 || now.Sub(ts[len(ts)-1]) > 30*time.Minute {
+			delete(b.actionRL, k)
+		}
+	}
+	if len(b.replyMap) > 5000 {
+		b.replyMap = map[int64]map[string]string{}
+	}
+	if len(b.replyKBCleared) > 5000 {
+		b.replyKBCleared = map[int64]bool{}
+	}
+	if len(b.admClients) > 200 {
+		b.admClients = map[int64][]*adminClientTarget{}
+	}
+	if len(b.pendingBinds) > 2000 {
+		b.pendingBinds = map[int64]string{}
+	}
+	if len(b.pendingRef) > 4000 {
+		b.pendingRef = map[int64]int64{}
+	}
+}
+
+func (b *Bot) setPendingRef(uid, refID int64) {
+	if uid <= 0 || refID <= 0 || uid == refID {
+		return
+	}
+	b.mu.Lock()
+	if b.pendingRef == nil {
+		b.pendingRef = map[int64]int64{}
+	}
+	b.pendingRef[uid] = refID
+	b.mu.Unlock()
+}
+
+func (b *Bot) popPendingRef(uid int64) int64 {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.pendingRef == nil {
+		return 0
+	}
+	refID := b.pendingRef[uid]
+	delete(b.pendingRef, uid)
+	return refID
+}
+
+func (b *Bot) applyPendingReferral(u *db.User, st db.Settings) {
+	if u == nil {
+		return
+	}
+	refID := b.popPendingRef(u.ID)
+	if refID <= 0 || refID == u.ID {
+		return
+	}
+	if linked, _ := b.store.SetUserReferrerIfEmpty(b.botID, u.ID, refID); linked && st.ReferralEnabled {
+		if st.ReferralBonusIRR > 0 {
+			_, _ = b.store.CreditReferralCommission(b.botID, refID, st.ReferralBonusIRR)
+			b.SendMessage(refID, b.bt(st, nil, "ref_bonus_received", "{bonus}", strconv.FormatInt(st.ReferralBonusIRR, 10)))
+			b.LogOpsTopic("referrals", fmt.Sprintf(
+				"🎁 <b>پاداش عضویت زیرمجموعه جدید</b>\n────────────────────\n▪ معرف: <code>%d</code>\n▪ کاربر جدید: <b>%s</b> (<code>%d</code>)\n▪ پاداش: <b>+%d تومان</b>",
+				refID, esc(u.FullName), u.ID, st.ReferralBonusIRR,
+			))
+		} else {
+			b.SendMessage(refID, b.bt(st, nil, "ref_joined_notice"))
+			b.LogOpsTopic("referrals", fmt.Sprintf(
+				"🎁 <b>زیرمجموعه جدید ثبت شد</b>\n────────────────────\n▪ معرف: <code>%d</code>\n▪ کاربر جدید: <b>%s</b> (<code>%d</code>)",
+				refID, esc(u.FullName), u.ID,
+			))
+		}
+	}
+}
+
+func (b *Bot) signQuickAppURL(st db.Settings, app, sub, name string) string {
+	base := strings.TrimRight(strings.TrimSpace(st.PublicURL), "/")
+	if base == "" {
+		if dom := strings.TrimSpace(b.store.GetSettingRaw("ssl_domain")); dom != "" {
+			port := strings.TrimSpace(b.store.GetSettingRaw("listen_port"))
+			if port == "" || port == "443" {
+				base = "https://" + dom
+			} else {
+				base = "https://" + dom + ":" + port
+			}
+		}
+	}
+	low := strings.ToLower(base)
+	if !strings.HasPrefix(low, "https://") && !strings.HasPrefix(low, "http://") {
+		return ""
+	}
+	mac := hmac.New(sha256.New, b.store.SignKey())
+	mac.Write([]byte("quickapp:" + app + "|" + sub + "|" + name))
+	sig := hex.EncodeToString(mac.Sum(nil))[:24]
+	q := url.Values{}
+	q.Set("app", app)
+	q.Set("sub", sub)
+	q.Set("name", name)
+	q.Set("sig", sig)
+	return base + "/open?" + q.Encode()
 }
 
 func (b *Bot) setReplyMap(chatID int64, m map[string]string) {
@@ -320,7 +474,7 @@ func (b *Bot) tgAPI(token, method string, payload any, timeout time.Duration) (m
 		viaPx = false
 	}
 	if err != nil {
-		return nil, viaPx, err
+		return nil, viaPx, fmt.Errorf("%s", netutil.RedactSecrets(err.Error(), token))
 	}
 	var out map[string]any
 	if err := json.Unmarshal(raw, &out); err != nil {
@@ -365,12 +519,12 @@ func (b *Bot) sendDocumentTo(token string, chatID, threadID int64, filename stri
 	hc := netutil.MakeHTTPClient(45*time.Second, b.activeProxy(st), false)
 	req, err := http.NewRequest("POST", u, bytes.NewReader(body.Bytes()))
 	if err != nil {
-		return err
+		return fmt.Errorf("%s", netutil.RedactSecrets(err.Error(), token))
 	}
 	req.Header.Set("Content-Type", mw.FormDataContentType())
 	resp, err := hc.Do(req)
 	if err != nil {
-		return err
+		return fmt.Errorf("%s", netutil.RedactSecrets(err.Error(), token))
 	}
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
@@ -971,6 +1125,10 @@ func (b *Bot) sendKBEff(token string, chatID int64, html string, kb [][]map[stri
 				res, _, err = b.tgAPI(token, "sendMessage", p, 15*time.Second)
 			}
 		}
+		if err != nil && strings.Contains(strings.ToLower(err.Error()), "parse") {
+			delete(p, "parse_mode")
+			res, _, err = b.tgAPI(token, "sendMessage", p, 15*time.Second)
+		}
 	}
 	if err != nil {
 		log.Printf("[bot#%d] sendMessage to %d failed: %v", b.botID, chatID, err)
@@ -1040,6 +1198,10 @@ func (b *Bot) sendReplyKBEff(token string, chatID int64, html string, kb [][]map
 				res, _, err = b.tgAPI(token, "sendMessage", p, 15*time.Second)
 			}
 		}
+		if err != nil && strings.Contains(strings.ToLower(err.Error()), "parse") {
+			delete(p, "parse_mode")
+			res, _, err = b.tgAPI(token, "sendMessage", p, 15*time.Second)
+		}
 	}
 	if err != nil {
 		log.Printf("[bot#%d] sendReplyKB to %d failed: %v", b.botID, chatID, err)
@@ -1084,12 +1246,12 @@ func (b *Bot) sendPhotoMarkup(token string, chatID int64, filename string, imgBy
 	hc := netutil.MakeHTTPClient(30*time.Second, b.activeProxy(st), false)
 	req, err := http.NewRequest("POST", u, bytes.NewReader(body.Bytes()))
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("%s", netutil.RedactSecrets(err.Error(), token))
 	}
 	req.Header.Set("Content-Type", mw.FormDataContentType())
 	resp, err := hc.Do(req)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("%s", netutil.RedactSecrets(err.Error(), token))
 	}
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
@@ -1160,6 +1322,10 @@ func (b *Bot) render(token string, chatID, msgID int64, html string, kb [][]map[
 					p["text"] = plainHTML
 					_, _, err = b.tgAPI(token, "editMessageText", p, 15*time.Second)
 				}
+			}
+			if err != nil && strings.Contains(strings.ToLower(err.Error()), "parse") {
+				delete(p, "parse_mode")
+				_, _, err = b.tgAPI(token, "editMessageText", p, 15*time.Second)
 			}
 		}
 		if err == nil || strings.Contains(strings.ToLower(err.Error()), "message is not modified") {
@@ -1412,13 +1578,17 @@ func (b *Bot) checkForceJoin(token string, uid int64, st db.Settings) bool {
 		"user_id": uid,
 	}, 8*time.Second)
 	if err != nil {
-		return true
+		log.Printf("[bot#%d] checkForceJoin getChatMember(%s, %d) failed: %v", b.botID, ch, uid, err)
+		return false
 	}
 	if rm, ok := res["result"].(map[string]any); ok {
 		status, _ := rm["status"].(string)
 		switch status {
-		case "member", "administrator", "creator", "restricted":
+		case "member", "administrator", "creator":
 			return true
+		case "restricted":
+			isMem, _ := rm["is_member"].(bool)
+			return isMem
 		}
 	}
 	return false
@@ -1486,11 +1656,21 @@ func (b *Bot) Broadcast(htmlText string) (int, error) {
 	}
 	ids := b.store.ListAllUserIDs(b.botID)
 	b.LogOpsTopic("notices", fmt.Sprintf(
-		"📝 <b>ارسال پیام همگانی آغاز شد</b>\n────────────────────\n▪ تعداد گیرندگان: <b>%d</b> کاربر\n▪ متن پیام:\n%s",
-		len(ids), truncateRunes(htmlText, 800),
+		"📝 <b>ارسال پیام همگانی آغاز شد</b>\n────────────────────\n▪ تعداد گیرندگان: <b>%d</b> کاربر\n▪ پیش‌نمایش:\n<pre>%s</pre>",
+		len(ids), esc(truncateRunes(htmlText, 600)),
 	))
 	go func(tok, msg string, targets []int64) {
+		defer func() {
+			if r := recover(); r != nil {
+				log.Printf("[bot#%d] recovered panic in Broadcast: %v", b.botID, r)
+			}
+		}()
 		for _, uid := range targets {
+			select {
+			case <-b.stopCh:
+				return
+			default:
+			}
 			b.sendKB(tok, uid, msg, nil)
 			time.Sleep(50 * time.Millisecond)
 		}
@@ -1511,8 +1691,18 @@ func (b *Bot) BroadcastCopyToTopic(fromChatID, threadID, messageID int64, actor 
 	}
 	b.store.AddAuditLog(b.botID, actor, "broadcast.topic", fmt.Sprintf("Announcement copy msg=%d -> %d users", messageID, len(ids)), "telegram")
 	go func(tok string, srcChat, srcThread, srcMsg int64, targets []int64) {
+		defer func() {
+			if r := recover(); r != nil {
+				log.Printf("[bot#%d] recovered panic in BroadcastCopyToTopic: %v", b.botID, r)
+			}
+		}()
 		okCnt, failCnt := 0, 0
 		for _, uid := range targets {
+			select {
+			case <-b.stopCh:
+				return
+			default:
+			}
 			_, _, err := b.tgAPI(tok, "copyMessage", map[string]any{
 				"chat_id":      uid,
 				"from_chat_id": srcChat,
@@ -1557,15 +1747,27 @@ func supportDirectURL(sup string) string {
 
 func (b *Bot) Start() {
 	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				log.Printf("[bot#%d] recovered panic in polling loop: %v", b.botID, r)
+			}
+		}()
 		var offset int64
+		var errStreak int
+		lastCleanup := time.Now()
 		for {
 			select {
 			case <-b.stopCh:
 				return
 			default:
 			}
+			if time.Since(lastCleanup) > 5*time.Minute {
+				b.cleanupInMemoryMaps()
+				lastCleanup = time.Now()
+			}
 			st := b.settings()
 			if !st.BotEnabled || strings.TrimSpace(st.BotToken) == "" {
+				errStreak = 0
 				b.mu.Lock()
 				b.connected = false
 				b.botUsername = ""
@@ -1587,7 +1789,7 @@ func (b *Bot) Start() {
 				b.mu.Lock()
 				if err != nil {
 					b.connected = false
-					b.lastError = err.Error()
+					b.lastError = netutil.RedactSecrets(err.Error(), st.BotToken)
 					b.viaProxy = viaPx
 				} else {
 					b.connected = true
@@ -1600,15 +1802,22 @@ func (b *Bot) Start() {
 				uname := b.botUsername
 				b.mu.Unlock()
 				if err != nil {
-					log.Printf("[bot#%d] getMe failed (via_proxy=%v): %v", b.botID, viaPx, err)
+					errStreak++
+					wait := time.Duration(8*errStreak) * time.Second
+					if wait > 60*time.Second {
+						wait = 60 * time.Second
+					}
+					log.Printf("[bot#%d] getMe failed (via_proxy=%v, retry=%s): %s", b.botID, viaPx, wait, netutil.RedactSecrets(err.Error(), st.BotToken))
 					select {
 					case <-b.reloadCh:
+						errStreak = 0
 					case <-b.stopCh:
 						return
-					case <-time.After(8 * time.Second):
+					case <-time.After(wait):
 					}
 					continue
 				}
+				errStreak = 0
 				if uname != "" {
 					b.store.UpdateBotUsername(b.botID, uname)
 				}
@@ -1625,23 +1834,35 @@ func (b *Bot) Start() {
 				"allowed_updates": []string{"message", "callback_query", "inline_query", "my_chat_member", "pre_checkout_query"},
 			}, 35*time.Second)
 			if err != nil {
-				log.Printf("[bot#%d] getUpdates failed (via_proxy=%v): %v", b.botID, viaPx, err)
-				if strings.Contains(strings.ToLower(err.Error()), "webhook") {
+				errStreak++
+				redErr := netutil.RedactSecrets(err.Error(), st.BotToken)
+				lowErr := strings.ToLower(redErr)
+				wait := time.Duration(5*errStreak) * time.Second
+				if strings.Contains(lowErr, "conflict") || strings.Contains(lowErr, "unauthorized") {
+					wait = 30 * time.Second
+				}
+				if wait > 60*time.Second {
+					wait = 60 * time.Second
+				}
+				log.Printf("[bot#%d] getUpdates failed (via_proxy=%v, retry=%s): %s", b.botID, viaPx, wait, redErr)
+				if strings.Contains(lowErr, "webhook") {
 					_, _, _ = b.tgAPI(st.BotToken, "deleteWebhook", map[string]any{"drop_pending_updates": false}, 10*time.Second)
 				}
 				b.mu.Lock()
 				b.connected = false
-				b.lastError = err.Error()
+				b.lastError = redErr
 				b.viaProxy = viaPx
 				b.mu.Unlock()
 				select {
 				case <-b.reloadCh:
+					errStreak = 0
 				case <-b.stopCh:
 					return
-				case <-time.After(5 * time.Second):
+				case <-time.After(wait):
 				}
 				continue
 			}
+			errStreak = 0
 			b.mu.Lock()
 			b.connected = true
 			b.lastError = ""
@@ -1654,7 +1875,17 @@ func (b *Bot) Start() {
 						if uid, ok := upd["update_id"].(float64); ok && int64(uid) >= offset {
 							offset = int64(uid) + 1
 						}
-						go b.handleUpdate(st.BotToken, upd)
+						tok := st.BotToken
+						uCopy := upd
+						select {
+						case b.updSem <- struct{}{}:
+							go func() {
+								defer func() { <-b.updSem }()
+								b.handleUpdate(tok, uCopy)
+							}()
+						case <-b.stopCh:
+							return
+						}
 					}
 				}
 			}
@@ -1677,11 +1908,15 @@ func (b *Bot) getState(uid int64) *tgState {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	s := b.states[uid]
-	if s != nil && time.Since(s.Created) > 20*time.Minute {
+	if s == nil {
+		return nil
+	}
+	if time.Since(s.Created) > 20*time.Minute {
 		delete(b.states, uid)
 		return nil
 	}
-	return s
+	cp := *s
+	return &cp
 }
 
 func (b *Bot) setCoupon(uid int64, c *activeCoupon) {
@@ -1706,39 +1941,54 @@ func (b *Bot) getCoupon(uid, prodID int64) *activeCoupon {
 }
 
 func (b *Bot) expandVars(tpl string, u *db.User, st db.Settings) string {
+	return b.expandVarsWithExtra(tpl, u, st)
+}
+
+func (b *Bot) expandVarsWithExtra(tpl string, u *db.User, st db.Settings, extraVars ...string) string {
 	brand := st.BrandName
 	if brand == "" {
 		brand = "MBot Store"
 	}
-	uname := u.Username
-	if uname != "" && !strings.HasPrefix(uname, "@") {
-		uname = "@" + uname
+	pairs := make([]string, 0, 24+len(extraVars))
+	// Put extraVars first so explicit template placeholders take precedence in a single pass
+	// without ever re-substituting placeholders inside user-controlled names or extra values.
+	if len(extraVars) >= 2 {
+		n := len(extraVars) - (len(extraVars) % 2)
+		pairs = append(pairs, extraVars[:n]...)
 	}
-	if uname == "" {
-		uname = "—"
-	}
-	activeSvcStr := "0"
-	if strings.Contains(tpl, "{active_services}") {
-		activeSvcStr = strconv.Itoa(b.store.CountUserActiveOrders(b.botID, u.ID))
-	}
-	grp := strings.TrimSpace(u.GroupName)
-	if grp == "" {
-		grp = "عادی"
-	}
-	r := strings.NewReplacer(
+	pairs = append(pairs,
 		"{brand}", esc(brand),
-		"{name}", esc(u.FullName),
-		"{username}", esc(uname),
-		"{id}", strconv.FormatInt(u.ID, 10),
-		"{balance}", formatCommas(u.BalanceIRR),
-		"{orders}", strconv.Itoa(u.OrderCount),
-		"{referrals}", strconv.Itoa(u.ReferralCount),
-		"{ref_earnings}", formatCommas(u.ReferralEarningsIRR),
-		"{active_services}", activeSvcStr,
-		"{group}", esc(grp),
 		"{support}", esc(st.SupportUser),
 	)
-	return r.Replace(tpl)
+	if u != nil {
+		uname := u.Username
+		if uname != "" && !strings.HasPrefix(uname, "@") {
+			uname = "@" + uname
+		}
+		if uname == "" {
+			uname = "—"
+		}
+		activeSvcStr := "0"
+		if strings.Contains(tpl, "{active_services}") {
+			activeSvcStr = strconv.Itoa(b.store.CountUserActiveOrders(b.botID, u.ID))
+		}
+		grp := strings.TrimSpace(u.GroupName)
+		if grp == "" {
+			grp = "عادی"
+		}
+		pairs = append(pairs,
+			"{name}", esc(u.FullName),
+			"{username}", esc(uname),
+			"{id}", strconv.FormatInt(u.ID, 10),
+			"{balance}", formatCommas(u.BalanceIRR),
+			"{orders}", strconv.Itoa(u.OrderCount),
+			"{referrals}", strconv.Itoa(u.ReferralCount),
+			"{ref_earnings}", formatCommas(u.ReferralEarningsIRR),
+			"{active_services}", activeSvcStr,
+			"{group}", esc(grp),
+		)
+	}
+	return strings.NewReplacer(pairs...).Replace(tpl)
 }
 
 func (b *Bot) isEn(u *db.User) bool {
@@ -2170,6 +2420,7 @@ func (b *Bot) continueOnboarding(token string, u *db.User, msgID int64, st db.Se
 		b.render(token, uid, msgID, b.bt(st, u, "rules"), [][]map[string]string{{btn(b.btRaw(st, "rules_accept_btn"), "mb:rules:accept")}})
 		return
 	}
+	b.applyPendingReferral(u, st)
 	if !isAdm && db.BoolVal(st.ShowLang, false) && !u.LangChosen && (!lite || liteActionAllowed("lang", st)) {
 		b.sendLanguagePicker(token, uid, msgID)
 		return
@@ -2404,6 +2655,57 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 			b.answerCB(token, cbID, "× تراکنش رد شد.")
 			return
 		}
+		if isGroupCB && (data == "mb:bcast:no" || strings.HasPrefix(data, "mb:bcast:go:")) {
+			admObjG, isAdmG := b.resolveAdmin(uid, st)
+			admOpG, isOpG := b.resolveAdminOperator(uid, st)
+			canBcast := b.isSuperAdminUser(uid, st) ||
+				(isAdmG && admObjG != nil && (admObjG.SuperAdmin || admObjG.CanBroadcast)) ||
+				(isOpG && admOpG != nil && (admOpG.SuperAdmin || admOpG.CanBroadcast))
+			if !canBcast {
+				b.answerCB(token, cbID, "✕ دسترسی ارسال همگانی ندارید.")
+				return
+			}
+			cbChatIDF, _ := cbChat["id"].(float64)
+			cbChatID := int64(cbChatIDF)
+			actorName := strings.TrimSpace(fname)
+			if actorName == "" {
+				actorName = strconv.FormatInt(uid, 10)
+			}
+			if data == "mb:bcast:no" {
+				_, _, _ = b.tgAPI(token, "editMessageText", map[string]any{
+					"chat_id":    cbChatID,
+					"message_id": msgID,
+					"parse_mode": "HTML",
+					"text":       fmt.Sprintf("× ارسال همگانی توسط <b>%s</b> لغو شد.", esc(actorName)),
+				}, 10*time.Second)
+				b.answerCB(token, cbID, "لغو شد.")
+				return
+			}
+			parts := strings.Split(strings.TrimPrefix(data, "mb:bcast:go:"), ":")
+			if len(parts) != 2 || cbChatID != st.OpsGroupChatID {
+				b.answerCB(token, cbID, "درخواست نامعتبر است.")
+				return
+			}
+			tID, _ := strconv.ParseInt(parts[0], 10, 64)
+			srcMsgID, _ := strconv.ParseInt(parts[1], 10, 64)
+			if tID <= 0 || srcMsgID <= 0 {
+				b.answerCB(token, cbID, "شناسه پیام نامعتبر است.")
+				return
+			}
+			cnt, berr := b.BroadcastCopyToTopic(cbChatID, tID, srcMsgID, actorName)
+			statusTxt := fmt.Sprintf("📢 <b>اطلاع‌رسانی در صف ارسال همگانی قرار گرفت...</b>\n▪ تعداد گیرندگان: <b>%d کاربر</b>\n▪ تایید توسط: <b>%s</b>", cnt, esc(actorName))
+			if berr != nil {
+				statusTxt = "✕ خطا در شروع ارسال همگانی: <code>" + esc(berr.Error()) + "</code>"
+			}
+			_, _, _ = b.tgAPI(token, "editMessageText", map[string]any{
+				"chat_id":    cbChatID,
+				"message_id": msgID,
+				"parse_mode": "HTML",
+				"text":       statusTxt,
+			}, 10*time.Second)
+			b.answerCB(token, cbID, "✓ ارسال همگانی شروع شد.")
+			return
+		}
 		if isGroupCB {
 			b.answerCB(token, cbID, "")
 			return
@@ -2587,23 +2889,9 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 				startBuyProdID = pid
 			}
 		} else if strings.HasPrefix(arg, "ref_") && isNewUser {
-			if refID, rerr := strconv.ParseInt(strings.TrimPrefix(arg, "ref_"), 10, 64); rerr == nil && refID > 0 {
-				if linked, _ := b.store.SetUserReferrerIfEmpty(b.botID, uid, refID); linked && st.ReferralEnabled {
-					if st.ReferralBonusIRR > 0 {
-						_, _ = b.store.CreditReferralCommission(b.botID, refID, st.ReferralBonusIRR)
-						b.SendMessage(refID, b.bt(st, nil, "ref_bonus_received", "{bonus}", strconv.FormatInt(st.ReferralBonusIRR, 10)))
-						b.LogOpsTopic("referrals", fmt.Sprintf(
-							"🎁 <b>پاداش عضویت زیرمجموعه جدید</b>\n────────────────────\n▪ معرف: <code>%d</code>\n▪ کاربر جدید: <b>%s</b> (<code>%d</code>)\n▪ پاداش: <b>+%d تومان</b>",
-							refID, esc(fname), uid, st.ReferralBonusIRR,
-						))
-					} else {
-						b.SendMessage(refID, b.bt(st, nil, "ref_joined_notice"))
-						b.LogOpsTopic("referrals", fmt.Sprintf(
-							"🎁 <b>زیرمجموعه جدید ثبت شد</b>\n────────────────────\n▪ معرف: <code>%d</code>\n▪ کاربر جدید: <b>%s</b> (<code>%d</code>)",
-							refID, esc(fname), uid,
-						))
-					}
-				}
+			if refID, rerr := strconv.ParseInt(strings.TrimPrefix(arg, "ref_"), 10, 64); rerr == nil && refID > 0 && refID != uid {
+				// Defer crediting referral bonus until force-join & rules gates are satisfied.
+				b.setPendingRef(uid, refID)
 			}
 		}
 	}
@@ -2623,6 +2911,7 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 		b.sendKB(token, uid, b.bt(st, u, "rules"), [][]map[string]string{{btn(b.btRaw(st, "rules_accept_btn"), "mb:rules:accept")}})
 		return
 	}
+	b.applyPendingReferral(u, st)
 
 	if pendingStartBind != "" {
 		b.setState(uid, nil)
@@ -2705,6 +2994,10 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 				b.sendKB(token, uid, "برای فعال‌سازی ربات ادمین، کد فعال‌سازی یکتای خود را همراه دستور ارسال کنید:\n<code>/activate ADM-XXXX-XXXX</code>", nil)
 				return
 			}
+			if !b.allowBotAction(uid, "adm_act", 5, 15*time.Minute) {
+				b.sendKB(token, uid, "✕ تعداد تلاش‌های فعال‌سازی بیش از حد مجاز است. لطفاً چند دقیقه دیگر دوباره تلاش کنید.", nil)
+				return
+			}
 			op, aerr := b.store.ActivateAdminOperator(b.botID, arg, uid)
 			if aerr != nil {
 				b.sendKB(token, uid, "✕ "+esc(aerr.Error()), nil)
@@ -2716,6 +3009,10 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 		case "/admin":
 			arg := strings.TrimSpace(strings.TrimPrefix(text, strings.Fields(text)[0]))
 			if arg != "" && admObj == nil {
+				if !b.allowBotAction(uid, "adm_act", 5, 15*time.Minute) {
+					b.sendKB(token, uid, "✕ تعداد تلاش‌های فعال‌سازی بیش از حد مجاز است.", nil)
+					return
+				}
 				if op, aerr := b.store.ActivateAdminOperator(b.botID, arg, uid); aerr == nil {
 					b.store.AddAuditLog(b.botID, op.Name, "adminbot.activate", fmt.Sprintf("TG %d activated via /admin", uid), "telegram")
 					b.showAdminBotHome(token, u, 0, op, st)
@@ -2918,10 +3215,12 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 
 	// Direct activation by pasting ADM-XXXX-XXXX code
 	if !isAdm && strings.HasPrefix(strings.ToUpper(text), "ADM-") && len(text) <= 24 {
-		if op, aerr := b.store.ActivateAdminOperator(b.botID, text, uid); aerr == nil {
-			b.store.AddAuditLog(b.botID, op.Name, "adminbot.activate", fmt.Sprintf("TG %d activated via code", uid), "telegram")
-			b.showAdminBotHome(token, u, 0, op, st)
-			return
+		if b.allowBotAction(uid, "adm_act", 5, 15*time.Minute) {
+			if op, aerr := b.store.ActivateAdminOperator(b.botID, text, uid); aerr == nil {
+				b.store.AddAuditLog(b.botID, op.Name, "adminbot.activate", fmt.Sprintf("TG %d activated via code", uid), "telegram")
+				b.showAdminBotHome(token, u, 0, op, st)
+				return
+			}
 		}
 	}
 
@@ -3160,7 +3459,15 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 		}
 		gb, _ := strconv.Atoi(parts[0])
 		days, _ := strconv.Atoi(parts[1])
-		if gb < 1 || days < 1 || (st.AllowCustomVolume && (gb < st.MinCustomGB || gb > st.MaxCustomGB)) || (st.AllowCustomDuration && (days < st.MinCustomDays || days > st.MaxCustomDays)) {
+		if !st.AllowCustomVolume {
+			gb = 50
+		}
+		if !st.AllowCustomDuration {
+			days = 30
+		}
+		if gb < 1 || gb > 10000 || days < 1 || days > 3650 ||
+			(st.AllowCustomVolume && (gb < st.MinCustomGB || gb > st.MaxCustomGB)) ||
+			(st.AllowCustomDuration && (days < st.MinCustomDays || days > st.MaxCustomDays)) {
 			b.render(token, uid, msgID, "✕ مقادیر حجم یا مدت انتخاب‌شده خارج از بازه مجاز است.", [][]map[string]string{{btn("‹ فروشگاه", "mb:shop")}})
 			return
 		}
@@ -3195,6 +3502,8 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 			b.startCardPayment(token, u, msgID, active.ProductID, 0, "", st)
 		case "crypto":
 			b.startCryptoPayment(token, u, msgID, active.ProductID, 0, "", st)
+		case "stars":
+			b.startStarsPayment(token, u, msgID, active.ProductID, "", st)
 		default:
 			b.buyWithWallet(token, u, msgID, active.ProductID, "")
 		}
@@ -3320,7 +3629,11 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 		if shareText == "" {
 			shareText = fmt.Sprintf("سرویس پرسرعت VPN در %s! با لینک من عضو شو:", st.BrandName)
 		}
-		shareText = b.expandVars(shareText, u, st)
+		shareText = strings.NewReplacer(
+			"{brand}", st.BrandName,
+			"{name}", u.FullName,
+			"{support}", st.SupportUser,
+		).Replace(shareText)
 		shareURL := "https://t.me/share/url?url=" + url.QueryEscape(link) + "&text=" + url.QueryEscape(shareText)
 		b.render(token, uid, msgID, txt, [][]map[string]string{
 			{ubtnS("📨 اشتراک‌گذاری مستقیم با دوستان", shareURL, "success", colOn)},
@@ -3391,11 +3704,15 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 		cdSec := int64(st.WheelCooldownHours) * 3600
 		rem := (lastAt + cdSec) - time.Now().Unix()
 		if st.WheelPurchaseMode {
-			if b.store.WheelSpinsAvailable(b.botID, uid, st.WheelEveryPurchases) <= 0 {
+			every := st.WheelEveryPurchases
+			if every <= 0 {
+				every = 2
+			}
+			if b.store.WheelSpinsAvailable(b.botID, uid, every) <= 0 {
 				paid := b.store.CountPaidOrders(b.botID, uid)
-				need := st.WheelEveryPurchases - (paid % st.WheelEveryPurchases)
+				need := every - (paid % every)
 				b.render(token, uid, msgID, b.formatCard(st, "گردونه شانس", []string{
-					fmt.Sprintf("▪ با هر <b>%d خرید موفق</b> یک شانس چرخش گردونه هدیه می‌گیرید.", st.WheelEveryPurchases),
+					fmt.Sprintf("▪ با هر <b>%d خرید موفق</b> یک شانس چرخش گردونه هدیه می‌گیرید.", every),
 					fmt.Sprintf("▪ <b>%d خرید</b> دیگر تا چرخش بعدی باقی مانده است.", need),
 				}), [][]map[string]string{{btnS("◆ رفتن به فروشگاه", "mb:shop", "primary", colOn)}, {btn(b.btRaw(st, "back_to_menu_btn"), "mb:home")}})
 				return
@@ -3433,7 +3750,11 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 		cdSec := int64(st.WheelCooldownHours) * 3600
 		var claimed bool
 		if st.WheelPurchaseMode {
-			claimed = b.store.TryClaimWheelPurchaseSpin(b.botID, uid, st.WheelEveryPurchases)
+			every := st.WheelEveryPurchases
+			if every <= 0 {
+				every = 2
+			}
+			claimed = b.store.TryClaimWheelPurchaseSpin(b.botID, uid, every)
 		} else {
 			claimed, _ = b.store.TryClaimWheelSpin(b.botID, uid, time.Now().Unix(), cdSec)
 		}
@@ -3467,8 +3788,10 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 			prizes = []wPrize{{Label: "۵٬۰۰۰ تومان شارژ کیف پول", Amt: 5000, Weight: 1}}
 			totalW = 1
 		}
-		rndN, _ := rand.Int(rand.Reader, big.NewInt(totalW))
-		pick := rndN.Int64()
+		var pick int64
+		if rndN, rerr := rand.Int(rand.Reader, big.NewInt(totalW)); rerr == nil && rndN != nil {
+			pick = rndN.Int64()
+		}
 		win := prizes[0]
 		var acc int64
 		for _, pr := range prizes {
@@ -3569,7 +3892,7 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 		}
 		oid, _ := strconv.ParseInt(strings.TrimPrefix(data, "mb:addvol:"), 10, 64)
 		o, err := b.store.GetOrder(oid)
-		if err != nil || o.BotID != b.botID || o.UserID != uid || o.ProductKind != "vpn_3xui" {
+		if err != nil || o.BotID != b.botID || o.UserID != uid || o.ProductKind != "vpn_3xui" || o.Status != "active" {
 			return
 		}
 		b.setState(uid, &tgState{Step: "add_vol", OrderID: oid, MenuMsgID: msgID})
@@ -3581,7 +3904,7 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 		}
 		oid, _ := strconv.ParseInt(strings.TrimPrefix(data, "mb:adddays:"), 10, 64)
 		o, err := b.store.GetOrder(oid)
-		if err != nil || o.BotID != b.botID || o.UserID != uid || o.ProductKind != "vpn_3xui" {
+		if err != nil || o.BotID != b.botID || o.UserID != uid || o.ProductKind != "vpn_3xui" || o.Status != "active" {
 			return
 		}
 		b.setState(uid, &tgState{Step: "add_days", OrderID: oid, MenuMsgID: msgID})
@@ -3593,7 +3916,7 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 		}
 		oid, _ := strconv.ParseInt(strings.TrimPrefix(data, "mb:revoke:"), 10, 64)
 		o, err := b.store.GetOrder(oid)
-		if err != nil || o.BotID != b.botID || o.UserID != uid {
+		if err != nil || o.BotID != b.botID || o.UserID != uid || o.Status != "active" {
 			return
 		}
 		if _, rerr := b.fulfiller.RevokeOrderSub(oid); rerr != nil {
@@ -3648,33 +3971,40 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 		if err != nil || o.UserID != uid || o.BotID != b.botID || o.SubURL == "" {
 			return
 		}
-		encSub := url.QueryEscape(o.SubURL)
-		encName := url.QueryEscape(st.BrandName + "-" + o.OrderCode)
+		subName := st.BrandName + "-" + o.OrderCode
 		var qkb [][]map[string]string
-		if db.BoolVal(st.QuickAppV2rayNG, true) {
-			qkb = append(qkb, []map[string]string{ubtnE(st, "quickapp_v2rayng", "🤖 افزودن به v2rayNG (اندروید)", "v2rayng://install-sub?url="+encSub+"&name="+encName)})
+		var fallbackLines []string
+		addAppBtn := func(enabled bool, app, key, label, rawDeep string) {
+			if !enabled {
+				return
+			}
+			if httpsURL := b.signQuickAppURL(st, app, o.SubURL, subName); httpsURL != "" {
+				qkb = append(qkb, []map[string]string{ubtnE(st, key, label, httpsURL)})
+			} else {
+				fallbackLines = append(fallbackLines, fmt.Sprintf("▪ %s:\n<code>%s</code>", esc(label), esc(rawDeep)))
+			}
 		}
-		if db.BoolVal(st.QuickAppHiddify, true) {
-			qkb = append(qkb, []map[string]string{ubtnE(st, "quickapp_hiddify", "🌐 افزودن به Hiddify (اندروید/آیفون/ویندوز/مک)", "hiddify://import/"+o.SubURL+"#"+encName)})
-		}
-		if db.BoolVal(st.QuickAppStreisand, true) {
-			qkb = append(qkb, []map[string]string{ubtnE(st, "quickapp_streisand", "🍎 افزودن به Streisand (آیفون)", "streisand://import/"+o.SubURL)})
-		}
-		if db.BoolVal(st.QuickAppV2Box, true) {
-			qkb = append(qkb, []map[string]string{ubtnE(st, "quickapp_v2box", "📦 افزودن به V2Box (آیفون / مک)", "v2box://install-sub?url="+encSub+"&name="+encName)})
-		}
-		if db.BoolVal(st.QuickAppHapp, true) {
-			qkb = append(qkb, []map[string]string{ubtnE(st, "quickapp_happ", "⚡ افزودن به Happ (اندروید / آیفون)", "happ://add/"+o.SubURL)})
-		}
+		encSub := url.QueryEscape(o.SubURL)
+		encName := url.QueryEscape(subName)
+		addAppBtn(db.BoolVal(st.QuickAppV2rayNG, true), "v2rayng", "quickapp_v2rayng", "🤖 افزودن به v2rayNG (اندروید)", "v2rayng://install-sub?url="+encSub+"&name="+encName)
+		addAppBtn(db.BoolVal(st.QuickAppHiddify, true), "hiddify", "quickapp_hiddify", "🌐 افزودن به Hiddify (اندروید/آیفون/ویندوز/مک)", "hiddify://import/"+o.SubURL+"#"+encName)
+		addAppBtn(db.BoolVal(st.QuickAppStreisand, true), "streisand", "quickapp_streisand", "🍎 افزودن به Streisand (آیفون)", "streisand://import/"+o.SubURL)
+		addAppBtn(db.BoolVal(st.QuickAppV2Box, true), "v2box", "quickapp_v2box", "📦 افزودن به V2Box (آیفون / مک)", "v2box://install-sub?url="+encSub+"&name="+encName)
+		addAppBtn(db.BoolVal(st.QuickAppHapp, true), "happ", "quickapp_happ", "⚡ افزودن به Happ (اندروید / آیفون)", "happ://add/"+o.SubURL)
 		qkb = append(qkb, []map[string]string{btnE(st, "back", "‹ بازگشت به سرویس", fmt.Sprintf("mb:ord:%d", o.ID)), btnE(st, "back_menu", b.btRaw(st, "back_to_menu_btn"), "mb:home")})
 		qIntro := strings.TrimSpace(st.QuickAppText)
 		if qIntro == "" {
 			qIntro = "برنامه نصب‌شده روی گوشی یا سیستم خود را انتخاب کنید تا لینک اشتراک خودکار وارد شود:"
 		}
-		b.sendKB(token, uid, b.formatCard(st, "افزودن سریع سرویس "+esc(o.OrderCode), []string{
+		cardLines := []string{
 			"▪ " + esc(qIntro),
 			fmt.Sprintf("▪ سرویس: <b>%s</b>", esc(o.ProductName)),
-		}), qkb)
+		}
+		if len(fallbackLines) > 0 {
+			cardLines = append(cardLines, fmt.Sprintf("▪ لینک اشتراک:\n<code>%s</code>", esc(o.SubURL)))
+			cardLines = append(cardLines, fallbackLines...)
+		}
+		b.sendKB(token, uid, b.formatCard(st, "افزودن سریع سرویس "+esc(o.OrderCode), cardLines), qkb)
 		return
 
 	case strings.HasPrefix(data, "mb:delord:ask:"):
@@ -3714,7 +4044,7 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 		}
 		oid, _ := strconv.ParseInt(strings.TrimPrefix(data, "mb:resettr:"), 10, 64)
 		o, err := b.store.GetOrder(oid)
-		if err != nil || o.BotID != b.botID || o.UserID != uid {
+		if err != nil || o.BotID != b.botID || o.UserID != uid || o.Status != "active" {
 			return
 		}
 		if _, rerr := b.fulfiller.ResetOrderTraffic(oid); rerr != nil {
@@ -4277,7 +4607,21 @@ func (b *Bot) showProductDetail(token string, u *db.User, msgID, pid int64, st d
 }
 
 func (b *Bot) finishCustomPlanBuy(token string, u *db.User, msgID int64, gb, days int, customName string, st db.Settings) {
+	if !st.AllowCustomVolume {
+		gb = 50
+	}
+	if !st.AllowCustomDuration {
+		days = 30
+	}
+	if gb < 1 || gb > 10000 || days < 1 || days > 3650 {
+		b.render(token, u.ID, msgID, "✕ مقادیر حجم یا مدت انتخاب‌شده نامعتبر است.", [][]map[string]string{{btn("‹ فروشگاه", "mb:shop")}})
+		return
+	}
 	priceIRR := int64(gb)*st.PricePerGBIRR + int64(days)*st.PricePerDayIRR
+	if priceIRR < 0 {
+		b.render(token, u.ID, msgID, "✕ محاسبه مبلغ سرویس نامعتبر است.", [][]map[string]string{{btn("‹ فروشگاه", "mb:shop")}})
+		return
+	}
 	priceIRR = b.applyGroupDiscount(u, priceIRR)
 	if _, err := b.store.DeductUserBalanceAtomic(b.botID, u.ID, priceIRR); err != nil {
 		b.render(token, u.ID, msgID, fmt.Sprintf("✕ موجودی کیف پول کافی نیست.\n▪ مبلغ سرویس دلخواه: <b>%d تومان</b>\n▪ موجودی شما: <b>%d تومان</b>", priceIRR, u.BalanceIRR), [][]map[string]string{
@@ -4335,7 +4679,15 @@ func (b *Bot) buyWithWallet(token string, u *db.User, msgID, pid int64, customNa
 		return
 	}
 	if ac != nil {
-		_ = b.store.ConsumeCoupon(ac.CouponID, u.ID, oid)
+		if cerr := b.store.ConsumeCoupon(ac.CouponID, u.ID, oid); cerr != nil {
+			_ = b.store.UpdateOrderStatus(oid, "failed")
+			if finalIRR > 0 {
+				_, _ = b.store.AdjustUserBalance(b.botID, u.ID, finalIRR)
+			}
+			b.setCoupon(u.ID, nil)
+			b.render(token, u.ID, msgID, "✕ کد تخفیف دیگر معتبر یا قابل استفاده نیست. لطفاً دوباره قیمت محصول را بررسی کنید.", [][]map[string]string{{btn("‹ بازگشت به محصول", fmt.Sprintf("mb:prod:%d", p.ID))}})
+			return
+		}
 		b.setCoupon(u.ID, nil)
 	}
 	st := b.settings()
@@ -4371,6 +4723,7 @@ func (b *Bot) startCardPaymentMode(token string, u *db.User, msgID, pid, customA
 	var orderID int64
 	amount := customAmountIRR
 	desc := "افزایش اعتبار کیف پول"
+	var consumedCouponID int64
 	if pid > 0 {
 		p, err := b.store.GetProduct(pid)
 		if err != nil || p.BotID != b.botID || !p.Enabled || (p.GroupID > 0 && p.GroupID != u.GroupID) {
@@ -4404,7 +4757,13 @@ func (b *Bot) startCardPaymentMode(token string, u *db.User, msgID, pid, customA
 			return
 		}
 		if ac != nil {
-			_ = b.store.ConsumeCoupon(ac.CouponID, u.ID, oid)
+			if cerr := b.store.ConsumeCoupon(ac.CouponID, u.ID, oid); cerr != nil {
+				_ = b.store.UpdateOrderStatus(oid, "failed")
+				b.setCoupon(u.ID, nil)
+				b.render(token, u.ID, msgID, "✕ کد تخفیف دیگر معتبر یا قابل استفاده نیست. لطفاً دوباره قیمت محصول را بررسی کنید.", [][]map[string]string{{btn("‹ بازگشت به محصول", fmt.Sprintf("mb:prod:%d", p.ID))}})
+				return
+			}
+			consumedCouponID = ac.CouponID
 			b.setCoupon(u.ID, nil)
 		}
 		orderID = oid
@@ -4426,6 +4785,13 @@ func (b *Bot) startCardPaymentMode(token string, u *db.User, msgID, pid, customA
 		Status:    "pending",
 	}, autoMode, 45*60)
 	if err != nil {
+		if consumedCouponID > 0 && orderID > 0 {
+			b.store.RefundCoupon(consumedCouponID, u.ID, orderID)
+		}
+		if orderID > 0 {
+			_ = b.store.UpdateOrderStatus(orderID, "failed")
+		}
+		b.render(token, u.ID, msgID, "✕ خطا در ایجاد فاکتور کارت‌به‌کارت. لطفاً چند لحظه بعد دوباره تلاش کنید.", [][]map[string]string{{btn("‹ منوی اصلی", "mb:home")}})
 		return
 	}
 	amount = uniqueAmount
@@ -4466,6 +4832,7 @@ func (b *Bot) startCryptoPayment(token string, u *db.User, msgID, pid, customAmo
 	if usdRate <= 0 {
 		usdRate = 75000
 	}
+	var consumedCouponID int64
 	if pid > 0 {
 		p, err := b.store.GetProduct(pid)
 		if err != nil || p.BotID != b.botID || !p.Enabled || (p.GroupID > 0 && p.GroupID != u.GroupID) {
@@ -4503,12 +4870,26 @@ func (b *Bot) startCryptoPayment(token string, u *db.User, msgID, pid, customAmo
 			return
 		}
 		if ac != nil {
-			_ = b.store.ConsumeCoupon(ac.CouponID, u.ID, oid)
+			if cerr := b.store.ConsumeCoupon(ac.CouponID, u.ID, oid); cerr != nil {
+				_ = b.store.UpdateOrderStatus(oid, "failed")
+				b.setCoupon(u.ID, nil)
+				b.render(token, u.ID, msgID, "✕ کد تخفیف دیگر معتبر یا قابل استفاده نیست. لطفاً دوباره قیمت محصول را بررسی کنید.", [][]map[string]string{{btn("‹ بازگشت به محصول", fmt.Sprintf("mb:prod:%d", p.ID))}})
+				return
+			}
+			consumedCouponID = ac.CouponID
 			b.setCoupon(u.ID, nil)
 		}
 		orderID = oid
 	} else {
 		amountUSD = fmt.Sprintf("%.2f", float64(amountIRR)/float64(usdRate))
+	}
+	rollbackCryptoOrder := func() {
+		if consumedCouponID > 0 && orderID > 0 {
+			b.store.RefundCoupon(consumedCouponID, u.ID, orderID)
+		}
+		if orderID > 0 {
+			_ = b.store.UpdateOrderStatus(orderID, "failed")
+		}
 	}
 
 	ref := b.store.NewInvoiceCode()
@@ -4534,6 +4915,7 @@ func (b *Bot) startCryptoPayment(token string, u *db.User, msgID, pid, customAmo
 				ExternalID: inv.ID,
 				PayURL:     inv.InvoiceURL,
 			}); perr != nil {
+				rollbackCryptoOrder()
 				log.Printf("[bot#%d] CreatePayment(nowpayments) failed: %v", b.botID, perr)
 				b.render(token, u.ID, msgID, "✕ خطا در ثبت فاکتور پرداخت ارزی. لطفاً مجدداً تلاش کنید.", [][]map[string]string{{btn("‹ منوی اصلی", "mb:home")}})
 				return
@@ -4563,6 +4945,7 @@ func (b *Bot) startCryptoPayment(token string, u *db.User, msgID, pid, customAmo
 			Status:    "pending",
 		})
 		if perr != nil || payID <= 0 {
+			rollbackCryptoOrder()
 			log.Printf("[bot#%d] CreatePayment(manual_crypto) failed: %v", b.botID, perr)
 			b.render(token, u.ID, msgID, "✕ خطا در ثبت فاکتور پرداخت ارزی. لطفاً مجدداً تلاش کنید.", [][]map[string]string{{btn("‹ منوی اصلی", "mb:home")}})
 			return
@@ -4576,6 +4959,7 @@ func (b *Bot) startCryptoPayment(token string, u *db.User, msgID, pid, customAmo
 		return
 	}
 
+	rollbackCryptoOrder()
 	b.render(token, u.ID, msgID, b.bt(st, u, "crypto_unavailable"), [][]map[string]string{{btn(b.btRaw(st, "back_to_menu_btn"), "mb:home")}})
 }
 
@@ -4823,7 +5207,13 @@ func usageBar(used, total int64) string {
 	if total <= 0 {
 		return "نامحدود"
 	}
+	if used < 0 {
+		used = 0
+	}
 	pct := int((float64(used) / float64(total)) * 100)
+	if pct < 0 {
+		pct = 0
+	}
 	if pct > 100 {
 		pct = 100
 	}
@@ -4890,7 +5280,14 @@ func (b *Bot) buildOrderCard(o *db.Order, refresh bool) (string, bool, [][]map[s
 		}
 		if o.ProductKind == "vpn_3xui" && srv != nil && o.ClientEmail != "" {
 			cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
-			if tr, terr := cli.GetClientTraffic(o.ClientEmail); terr == nil {
+			tr, terr := cli.GetClientTraffic(o.ClientEmail)
+			if terr != nil {
+				if px := b.activeProxy(st); px != "" {
+					cliPx := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, px)
+					tr, terr = cliPx.GetClientTraffic(o.ClientEmail)
+				}
+			}
+			if terr == nil && tr != nil {
 				used := tr.Up + tr.Down
 				totStr := "نامحدود"
 				if tr.Total > 0 {
@@ -5056,12 +5453,12 @@ func (b *Bot) showOrderDetail(token string, uid, msgID, oid int64, refresh bool)
 
 func (b *Bot) renewOrderWithWallet(token string, u *db.User, msgID, oid int64) {
 	o, err := b.store.GetOrder(oid)
-	if err != nil || o.BotID != b.botID || o.UserID != u.ID || o.ProductID <= 0 {
+	if err != nil || o.BotID != b.botID || o.UserID != u.ID || o.ProductID <= 0 || o.Status != "active" {
 		return
 	}
 	p, err := b.store.GetProduct(o.ProductID)
-	if err != nil {
-		b.render(token, u.ID, msgID, "✕ پلن اصلی این سرویس یافت نشد.", [][]map[string]string{{btn("‹ بازگشت", fmt.Sprintf("mb:ord:%d", oid))}})
+	if err != nil || p.BotID != b.botID || !p.Enabled || (p.GroupID > 0 && p.GroupID != u.GroupID) {
+		b.render(token, u.ID, msgID, "✕ پلن اصلی این سرویس دیگر برای تمدید در دسترس نیست.", [][]map[string]string{{btn("‹ بازگشت", fmt.Sprintf("mb:ord:%d", oid))}})
 		return
 	}
 	price := b.applyGroupDiscount(u, p.PriceIRR)
@@ -5196,6 +5593,16 @@ func (b *Bot) handleInlineQuery(token string, st db.Settings, iq map[string]any)
 
 	// Customer / non-admin inline mode: buy products + lookup own orders/sub links
 	if !isStaff {
+		cu, _ := b.store.GetUser(b.botID, uid)
+		if st.MaintenanceMode || (cu != nil && cu.Blocked) {
+			b.answerInlineQuery(token, iqID, nil, 5, "", "")
+			return
+		}
+		var userGroupID int64
+		if cu != nil {
+			userGroupID = cu.GroupID
+		}
+		allowShopInline := !b.isLiteFor(cu, st) || liteActionAllowed("shop", st)
 		results := make([]map[string]any, 0, 12)
 		shopLink := b.botDeepLink("shop")
 
@@ -5293,40 +5700,42 @@ func (b *Bot) handleInlineQuery(token string, st db.Settings, iq map[string]any)
 			}
 		}
 
-		// 3. Products catalog for buying
-		if prods, err := b.store.ListProducts(b.botID, 0, true); err == nil {
-			qLow := strings.ToLower(q)
-			for _, p := range prods {
-				if !p.Enabled {
-					continue
-				}
-				if qLow != "" && !strings.Contains(strings.ToLower(p.Name+" "+p.Description), qLow) {
-					continue
-				}
-				priceTxt := fmt.Sprintf("%d تومان", p.PriceIRR)
-				desc := fmt.Sprintf("%s | %d گیگ · %d روز", priceTxt, p.TrafficGB, p.DurationDays)
-				msgTxt := fmt.Sprintf("🛒 <b>%s</b>\n▪ قیمت: <b>%s</b>\n▪ حجم/مدت: <b>%d GB</b> · <b>%d روز</b>", esc(p.Name), esc(priceTxt), p.TrafficGB, p.DurationDays)
-				itemMap := map[string]any{
-					"type":        "article",
-					"id":          fmt.Sprintf("prod-%d", p.ID),
-					"title":       "🛒 خرید: " + p.Name,
-					"description": desc,
-					"input_message_content": map[string]any{
-						"message_text": msgTxt,
-						"parse_mode":   "HTML",
-					},
-				}
-				buyURL := b.botDeepLink(fmt.Sprintf("buy_%d", p.ID))
-				if buyURL != "" {
-					itemMap["reply_markup"] = map[string]any{
-						"inline_keyboard": [][]map[string]any{
-							{{"text": "💳 تکمیل خرید در ربات", "url": buyURL}},
+		// 3. Products catalog for buying (respecting VIP group visibility & Lite Mode)
+		if allowShopInline {
+			if prods, err := b.store.ListProducts(b.botID, 0, true); err == nil {
+				qLow := strings.ToLower(q)
+				for _, p := range prods {
+					if !p.Enabled || (p.GroupID > 0 && userGroupID != p.GroupID) {
+						continue
+					}
+					if qLow != "" && !strings.Contains(strings.ToLower(p.Name+" "+p.Description), qLow) {
+						continue
+					}
+					priceTxt := fmt.Sprintf("%d تومان", p.PriceIRR)
+					desc := fmt.Sprintf("%s | %d گیگ · %d روز", priceTxt, p.TrafficGB, p.DurationDays)
+					msgTxt := fmt.Sprintf("🛒 <b>%s</b>\n▪ قیمت: <b>%s</b>\n▪ حجم/مدت: <b>%d GB</b> · <b>%d روز</b>", esc(p.Name), esc(priceTxt), p.TrafficGB, p.DurationDays)
+					itemMap := map[string]any{
+						"type":        "article",
+						"id":          fmt.Sprintf("prod-%d", p.ID),
+						"title":       "🛒 خرید: " + p.Name,
+						"description": desc,
+						"input_message_content": map[string]any{
+							"message_text": msgTxt,
+							"parse_mode":   "HTML",
 						},
 					}
-				}
-				results = append(results, itemMap)
-				if len(results) >= 12 {
-					break
+					buyURL := b.botDeepLink(fmt.Sprintf("buy_%d", p.ID))
+					if buyURL != "" {
+						itemMap["reply_markup"] = map[string]any{
+							"inline_keyboard": [][]map[string]any{
+								{{"text": "💳 تکمیل خرید در ربات", "url": buyURL}},
+							},
+						}
+					}
+					results = append(results, itemMap)
+					if len(results) >= 12 {
+						break
+					}
 				}
 			}
 		}
@@ -5525,6 +5934,11 @@ func (b *Bot) handleServiceLookupInput(token string, u *db.User, userMsgID int64
 	if q == "" {
 		return
 	}
+	if !b.allowBotAction(u.ID, "lookup", 8, time.Minute) {
+		b.setState(u.ID, nil)
+		b.render(token, u.ID, active.MenuMsgID, "⏳ تعداد درخواست‌های استعلام بیش از حد مجاز است. لطفاً یک دقیقه دیگر دوباره تلاش کنید.", [][]map[string]string{{btn(b.btRaw(st, "back_to_menu_btn"), "mb:home")}})
+		return
+	}
 	colOn := db.BoolVal(st.ColoredButtons, true)
 	terms, pastedSubURL := extractRichInlineTerms(q)
 	if len(terms) == 0 {
@@ -5549,38 +5963,57 @@ func (b *Bot) handleServiceLookupInput(token string, u *db.User, userMsgID int64
 		}
 	}
 
-	// 2. Live 3X-UI lookup (exact match on Email / UUID / SubID for privacy safety)
-	liveMatches := b.findLiveClientsForInline(st, nil, terms, pastedSubURL)
-	var picked *inlineLiveMatch
-	for i := range liveMatches {
-		rec := liveMatches[i].Record
-		if rec == nil {
-			continue
+	// 2. Live 3X-UI lookup: for customer privacy, only allow high-entropy tokens (UUID / SubID >= 12 chars or pasted Sub URL)
+	// so attackers cannot enumerate short sequential client usernames across servers.
+	var highEntropyTerms []string
+	highEntropySet := map[string]bool{}
+	for _, t := range terms {
+		tt := strings.TrimSpace(t)
+		if len(tt) >= 12 {
+			highEntropyTerms = append(highEntropyTerms, tt)
+			highEntropySet[strings.ToLower(tt)] = true
 		}
-		for _, field := range []string{rec.Email, rec.UUID, rec.SubID} {
-			f := strings.ToLower(strings.TrimSpace(field))
-			if f != "" && termSet[f] {
+	}
+	var picked *inlineLiveMatch
+	if len(highEntropyTerms) > 0 || pastedSubURL != "" {
+		liveMatches := b.findLiveClientsForInline(st, nil, highEntropyTerms, pastedSubURL)
+		for i := range liveMatches {
+			rec := liveMatches[i].Record
+			if rec == nil {
+				continue
+			}
+			for _, field := range []string{rec.UUID, rec.SubID} {
+				f := strings.ToLower(strings.TrimSpace(field))
+				if f != "" && highEntropySet[f] {
+					picked = &liveMatches[i]
+					break
+				}
+			}
+			if picked == nil && pastedSubURL != "" && (rec.UUID != "" || rec.SubID != "") {
 				picked = &liveMatches[i]
+			}
+			if picked != nil {
 				break
 			}
-		}
-		if picked != nil {
-			break
 		}
 	}
 
 	if picked == nil || picked.Record == nil {
+		b.setState(u.ID, nil)
 		kb := [][]map[string]string{
 			{btnS("استعلام مجدد", "mb:lookup", "primary", colOn)},
 			{btn(b.btRaw(st, "back_to_menu_btn"), "mb:home")},
 		}
-		b.render(token, u.ID, active.MenuMsgID, "✕ سرویسی با مشخصات ارسالی یافت نشد.\nلطفاً لینک اشتراک، UUID یا نام کاربری دقیق سرویس را ارسال کنید.", kb)
+		b.render(token, u.ID, active.MenuMsgID, "✕ سرویسی با مشخصات ارسالی یافت نشد.\nلطفاً لینک اشتراک (Sub Link)، کانفیگ یا UUID دقیق سرویس خود را ارسال کنید.", kb)
 		return
 	}
 
 	b.setState(u.ID, nil)
 	rec := picked.Record
 	used := rec.Up + rec.Down
+	if used < 0 {
+		used = 0
+	}
 	totalStr := "نامحدود"
 	remStr := "نامحدود"
 	barLine := ""
@@ -5594,6 +6027,9 @@ func (b *Bot) handleServiceLookupInput(token string, u *db.User, userMsgID int64
 		}
 		remStr = fmtBytesGB(rem)
 		pct := int((used * 100) / rec.Total)
+		if pct < 0 {
+			pct = 0
+		}
 		if pct > 100 {
 			pct = 100
 		}

@@ -24,11 +24,11 @@ import (
 	"time"
 )
 
-var validSSLDomainRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$`)
-
-func shQuote(s string) string {
-	return "'" + strings.ReplaceAll(s, "'", "'\"'\"'") + "'"
-}
+var (
+	validSSLDomainRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$`)
+	validSSLEmailRe  = regexp.MustCompile(`^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$`)
+	safeSSLFileRe    = regexp.MustCompile(`[^a-zA-Z0-9.-]+`)
+)
 
 func (s *Server) sslPaths() (string, string) {
 	dir := s.store.DataDir()
@@ -118,51 +118,65 @@ func (s *Server) handleSSLStatus(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) issueLetsEncrypt(ctx context.Context, domain, email string) (string, error) {
+	domain = strings.ToLower(strings.TrimSpace(domain))
+	email = strings.TrimSpace(email)
+	if !validSSLDomainRe.MatchString(domain) {
+		return "", fmt.Errorf("invalid SSL domain")
+	}
+	if !validSSLEmailRe.MatchString(email) {
+		return "", fmt.Errorf("invalid SSL email address")
+	}
 	certPath, keyPath := s.sslPaths()
-	script := fmt.Sprintf(`set -e
-DOM=%s
-MAIL=%s
-CRT=%s
-KEY=%s
-if ! command -v certbot >/dev/null 2>&1; then
-  if command -v apt-get >/dev/null 2>&1; then
-    DEBIAN_FRONTEND=noninteractive apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq certbot >/dev/null
-  elif command -v dnf >/dev/null 2>&1; then
-    dnf install -y -q certbot >/dev/null
-  elif command -v yum >/dev/null 2>&1; then
-    yum install -y -q certbot >/dev/null
-  fi
-fi
-if command -v certbot >/dev/null 2>&1; then
-  certbot certonly --standalone --non-interactive --agree-tos --email "$MAIL" -d "$DOM" --keep-until-expiring --preferred-challenges http
-  cp -f "/etc/letsencrypt/live/$DOM/fullchain.pem" "$CRT"
-  cp -f "/etc/letsencrypt/live/$DOM/privkey.pem" "$KEY"
-  chmod 600 "$CRT" "$KEY"
-  echo "OK: Let's Encrypt certificate installed via certbot for $DOM"
-else
-  if [ ! -x /root/.acme.sh/acme.sh ]; then
-    curl -fsSL https://get.acme.sh | sh -s email="$MAIL"
-  fi
-  /root/.acme.sh/acme.sh --set-default-ca --server letsencrypt
-  /root/.acme.sh/acme.sh --issue --standalone -d "$DOM" --force
-  /root/.acme.sh/acme.sh --install-cert -d "$DOM" --fullchain-file "$CRT" --key-file "$KEY"
-  chmod 600 "$CRT" "$KEY"
-  echo "OK: Let's Encrypt certificate installed via acme.sh for $DOM"
-fi
-`, shQuote(domain), shQuote(email), shQuote(certPath), shQuote(keyPath))
 
-	out, err := exec.CommandContext(ctx, "bash", "-c", script).CombinedOutput()
+	certbotBin, err := exec.LookPath("certbot")
 	if err != nil {
-		return strings.TrimSpace(string(out)), err
+		return "", fmt.Errorf("certbot روی سرور نصب نیست؛ لطفاً ابتدا با دستور apt install -y certbot آن را نصب کنید (اجرای خودکار اسکریپت از اینترنت برای امنیت غیرفعال شده است)")
 	}
-	if _, kerr := tls.LoadX509KeyPair(certPath, keyPath); kerr != nil {
-		return strings.TrimSpace(string(out)), fmt.Errorf("issued certificate failed verification: %w", kerr)
+	args := []string{
+		"certonly", "--standalone", "--non-interactive", "--agree-tos",
+		"--email", email, "-d", domain, "--keep-until-expiring", "--preferred-challenges", "http",
 	}
-	return strings.TrimSpace(string(out)), nil
+	outBytes, err := exec.CommandContext(ctx, certbotBin, args...).CombinedOutput()
+	out := strings.TrimSpace(string(outBytes))
+	if err != nil {
+		return out, err
+	}
+	leLive := filepath.Join("/etc/letsencrypt/live", domain)
+	if !strings.HasPrefix(filepath.Clean(leLive), "/etc/letsencrypt/live/") {
+		return out, fmt.Errorf("unsafe certificate path")
+	}
+	crtBytes, err := os.ReadFile(filepath.Join(leLive, "fullchain.pem"))
+	if err != nil {
+		return out, fmt.Errorf("cannot read issued fullchain.pem: %w", err)
+	}
+	keyBytes, err := os.ReadFile(filepath.Join(leLive, "privkey.pem"))
+	if err != nil {
+		return out, fmt.Errorf("cannot read issued privkey.pem: %w", err)
+	}
+	if _, kerr := tls.X509KeyPair(crtBytes, keyBytes); kerr != nil {
+		return out, fmt.Errorf("issued certificate failed verification: %w", kerr)
+	}
+	if err := atomicWriteFile(certPath, crtBytes, 0600); err != nil {
+		return out, err
+	}
+	if err := atomicWriteFile(keyPath, keyBytes, 0600); err != nil {
+		return out, err
+	}
+	return out, nil
+}
+
+func atomicWriteFile(path string, data []byte, perm os.FileMode) error {
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, data, perm); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
 }
 
 // POST /api/ssl/acme — Issue real Let's Encrypt SSL via HTTP-01 (port 80)
 func (s *Server) handleSSLACME(w http.ResponseWriter, r *http.Request) {
+	s.sslMu.Lock()
+	defer s.sslMu.Unlock()
 	var req struct {
 		Domain string `json:"domain"`
 		Email  string `json:"email"`
@@ -181,6 +195,10 @@ func (s *Server) handleSSLACME(w http.ResponseWriter, r *http.Request) {
 	if email == "" {
 		email = "admin@" + domain
 	}
+	if !validSSLEmailRe.MatchString(email) {
+		fail(w, http.StatusBadRequest, "لطفاً یک آدرس ایمیل معتبر وارد کنید")
+		return
+	}
 
 	log.Printf("[ssl] issuing Let's Encrypt certificate for %s (requested by %s)", domain, r.Header.Get("X-MB-User"))
 	ctx, cancel := context.WithTimeout(r.Context(), 180*time.Second)
@@ -189,7 +207,7 @@ func (s *Server) handleSSLACME(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeJSON(w, http.StatusBadGateway, map[string]any{
 			"ok":     false,
-			"error":  "صدور گواهی SSL ناموفق بود (اطمینان حاصل کنید رکورد A دامنه به IP این سرور اشاره دارد و پورت 80 آزاد است)",
+			"error":  "صدور گواهی SSL ناموفق بود (" + err.Error() + ")",
 			"output": out,
 		})
 		return
@@ -201,6 +219,7 @@ func (s *Server) handleSSLACME(w http.ResponseWriter, r *http.Request) {
 	httpsURL := s.buildHTTPSURL(domain)
 	st.PublicURL = httpsURL
 	_ = s.store.SaveSettings(st)
+	s.store.AddAuditLog(1, r.Header.Get("X-MB-User"), "ssl.acme", "Issued LE cert for "+domain, r.RemoteAddr)
 
 	writeJSON(w, 200, map[string]any{
 		"ok":        true,
@@ -214,14 +233,20 @@ func (s *Server) handleSSLACME(w http.ResponseWriter, r *http.Request) {
 
 // POST /api/ssl/renew — Renew active Let's Encrypt certificate
 func (s *Server) handleSSLRenew(w http.ResponseWriter, r *http.Request) {
-	domain := strings.TrimSpace(s.store.GetSettingRaw("ssl_domain"))
+	s.sslMu.Lock()
+	defer s.sslMu.Unlock()
+	domain := strings.ToLower(strings.TrimSpace(s.store.GetSettingRaw("ssl_domain")))
 	email := strings.TrimSpace(s.store.GetSettingRaw("ssl_email"))
-	if domain == "" {
-		fail(w, http.StatusBadRequest, "هیچ دامنه‌ای برای تمدید ثبت نشده است")
+	if !validSSLDomainRe.MatchString(domain) {
+		fail(w, http.StatusBadRequest, "هیچ دامنه معتبری برای تمدید ثبت نشده است")
 		return
 	}
 	if email == "" {
 		email = "admin@" + domain
+	}
+	if !validSSLEmailRe.MatchString(email) {
+		fail(w, http.StatusBadRequest, "ایمیل ثبت‌شده برای تمدید نامعتبر است")
+		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 180*time.Second)
 	defer cancel()
@@ -230,12 +255,15 @@ func (s *Server) handleSSLRenew(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadGateway, map[string]any{"ok": false, "error": "تمدید گواهی ناموفق بود", "output": out})
 		return
 	}
+	s.store.AddAuditLog(1, r.Header.Get("X-MB-User"), "ssl.renew", "Renewed LE cert for "+domain, r.RemoteAddr)
 	writeJSON(w, 200, map[string]any{"ok": true, "output": out, "message": "گواهی SSL تمدید شد! در حال ریستارت سرویس..."})
 	s.scheduleRestart(1500 * time.Millisecond)
 }
 
 // POST /api/ssl/custom — Install custom PEM certificate OR generate Self-Signed ECDSA cert
 func (s *Server) handleSSLCustom(w http.ResponseWriter, r *http.Request) {
+	s.sslMu.Lock()
+	defer s.sslMu.Unlock()
 	var req struct {
 		Mode   string `json:"mode"` // "custom" | "selfsigned"
 		Domain string `json:"domain"`
@@ -264,8 +292,8 @@ func (s *Server) handleSSLCustom(w http.ResponseWriter, r *http.Request) {
 			SerialNumber: serial,
 			Subject:      pkix.Name{CommonName: cn},
 			NotBefore:    time.Now().Add(-time.Hour),
-			NotAfter:     time.Now().Add(3650 * 24 * time.Hour),
-			KeyUsage:     x509.KeyUsageKeyEncipherment | x509.KeyUsageDigitalSignature,
+			NotAfter:     time.Now().Add(397 * 24 * time.Hour),
+			KeyUsage:     x509.KeyUsageDigitalSignature,
 			ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 		}
 		if ip := net.ParseIP(host); ip != nil {
@@ -298,26 +326,27 @@ func (s *Server) handleSSLCustom(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	if err := os.WriteFile(certPath, certPEM, 0600); err != nil {
+	if err := atomicWriteFile(certPath, certPEM, 0600); err != nil {
 		fail(w, 500, err.Error())
 		return
 	}
-	if err := os.WriteFile(keyPath, keyPEM, 0600); err != nil {
+	if err := atomicWriteFile(keyPath, keyPEM, 0600); err != nil {
 		fail(w, 500, err.Error())
 		return
 	}
-	dom := strings.TrimSpace(req.Domain)
+	dom := strings.ToLower(strings.TrimSpace(req.Domain))
 	if dom == "" {
 		if d, ok := parseCertInfo(certPath)["domain"].(string); ok {
-			dom = d
+			dom = strings.ToLower(strings.TrimSpace(d))
 		}
 	}
-	if dom != "" {
+	if validSSLDomainRe.MatchString(dom) {
 		_ = s.store.SetSettingRaw("ssl_domain", dom)
 		st := s.store.GetSettings()
 		st.PublicURL = s.buildHTTPSURL(dom)
 		_ = s.store.SaveSettings(st)
 	}
+	s.store.AddAuditLog(1, r.Header.Get("X-MB-User"), "ssl.custom", "Installed "+req.Mode+" SSL cert ("+dom+")", r.RemoteAddr)
 
 	writeJSON(w, 200, map[string]any{
 		"ok":        true,
@@ -364,8 +393,11 @@ func (s *Server) handleSSLDownload(w http.ResponseWriter, r *http.Request) {
 		dom = "mbot"
 	}
 	w.Header().Set("Content-Type", "application/zip")
-	safeDom := regexp.MustCompile(`[^a-zA-Z0-9.-]+`).ReplaceAllString(dom, "_")
-	if safeDom == "" { safeDom = "mbot" }
+	safeDom := safeSSLFileRe.ReplaceAllString(dom, "_")
+	if safeDom == "" {
+		safeDom = "mbot"
+	}
+	s.store.AddAuditLog(1, r.Header.Get("X-MB-User"), "ssl.download", "Downloaded SSL cert bundle", r.RemoteAddr)
 	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=ssl-%s.zip", safeDom))
 	_, _ = w.Write(buf.Bytes())
 }

@@ -2,7 +2,7 @@
 <html lang="fa" dir="rtl" data-theme="dark">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" id="meta-tc" content="#0b1020">
 <link rel="manifest" href="/manifest.json">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
@@ -1761,7 +1761,7 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
               </div>
               <div class="card-b">
                 <div style="display:flex;gap:8px;margin-bottom:12px;">
-                  <input id="cr-user-q" class="inp" placeholder="جستجوی نام، @username یا آیدی عددی مشتری..." oninput="loadCreditUsers(this.value)">
+                  <input id="cr-user-q" class="inp" placeholder="جستجوی نام، @username یا آیدی عددی مشتری..." oninput="debouncedLoadCreditUsers(this.value)">
                   <button type="button" class="btn pri sm" onclick="loadCreditUsers($('cr-user-q').value)">جستجو</button>
                 </div>
                 <div id="cr-users-list" style="display:flex;flex-direction:column;gap:8px;max-height:520px;overflow:auto;"></div>
@@ -4334,8 +4334,93 @@ function toast(msg, cls = 'ok') {
   t._tm = setTimeout(() => t.className = '', 3400);
 }
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function escJS(s) {
+  return String(s ?? '')
+    .replace(/\\/g, '\\\\')
+    .replace(/'/g, "\\'")
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/&/g, '&amp;')
+    .replace(/\r/g, '\\r')
+    .replace(/\n/g, '\\n');
+}
+function safeColorClass(c) {
+  return /^(primary|success|danger|purple|amber|cyan|sky|ok|warn|bad)$/.test(String(c || '')) ? ('st-' + c) : '';
+}
+function safeHref(u) {
+  const s = String(u || '').trim();
+  return /^https?:\/\//i.test(s) ? s : '';
+}
 function fmt(n) { return Number(n || 0).toLocaleString(); }
-function copyText(v) { navigator.clipboard?.writeText(v || '').then(() => toast('کپی شد')).catch(() => {}); }
+function copyText(v) {
+  const txt = String(v || '');
+  if (!txt) return;
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(txt).then(() => toast('کپی شد')).catch(() => fallbackCopyText(txt));
+  } else {
+    fallbackCopyText(txt);
+  }
+}
+function fallbackCopyText(txt) {
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = txt;
+    ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0;';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    toast(ok ? 'کپی شد' : 'کپی خودکار پشتیبانی نشد', ok ? 'ok' : 'bad');
+  } catch (e) { toast('کپی خودکار پشتیبانی نشد', 'bad'); }
+}
+async function apiDownload(url, fallbackName) {
+  if (!TOKEN) return toast('ابتدا وارد شوید', 'bad');
+  const headers = { 'Authorization': 'Bearer ' + TOKEN };
+  if (typeof ACTIVE_BOT_ID !== 'undefined' && ACTIVE_BOT_ID > 0) headers['X-Bot-ID'] = String(ACTIVE_BOT_ID);
+  try {
+    const r = await fetch(url, { headers });
+    if (!r.ok) {
+      const j = await r.json().catch(() => ({}));
+      return toast(j.error || ('خطای دانلود HTTP ' + r.status), 'bad');
+    }
+    const blob = await r.blob();
+    const cd = r.headers.get('Content-Disposition') || '';
+    const m = cd.match(/filename\*?=(?:UTF-8'')?["']?([^;"'\r\n]+)["']?/i);
+    const fname = m ? decodeURIComponent(m[1].trim()) : (fallbackName || 'download');
+    const objUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = objUrl;
+    a.download = fname;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(objUrl), 10000);
+    toast('دانلود آغاز شد', 'ok');
+  } catch (e) {
+    toast('خطا در دانلود فایل از سرور', 'bad');
+  }
+}
+async function loadAuthImage(imgEl, url) {
+  if (!imgEl || !TOKEN) return;
+  const headers = { 'Authorization': 'Bearer ' + TOKEN };
+  if (typeof ACTIVE_BOT_ID !== 'undefined' && ACTIVE_BOT_ID > 0) headers['X-Bot-ID'] = String(ACTIVE_BOT_ID);
+  try {
+    const r = await fetch(url, { headers });
+    if (!r.ok) { imgEl.classList.add('hidden'); return; }
+    const blob = await r.blob();
+    if (imgEl.dataset.blobUrl) {
+      try { URL.revokeObjectURL(imgEl.dataset.blobUrl); } catch (_) {}
+    }
+    const objUrl = URL.createObjectURL(blob);
+    imgEl.dataset.blobUrl = objUrl;
+    imgEl.src = objUrl;
+    imgEl.classList.remove('hidden');
+  } catch (_) {
+    imgEl.classList.add('hidden');
+  }
+}
 
 function toggleTheme() {
   const cur = getUIPrefs().theme;
@@ -4357,6 +4442,7 @@ function toggleRail(open) {
   $('rail-bd').classList.toggle('open', open);
 }
 
+let _BOOTING = false;
 async function api(url, method = 'GET', body = null) {
   const headers = {};
   if (TOKEN) headers['Authorization'] = 'Bearer ' + TOKEN;
@@ -4368,11 +4454,19 @@ async function api(url, method = 'GET', body = null) {
     headers['Content-Type'] = 'application/json';
     opts.body = JSON.stringify(body);
   }
-  const r = await fetch(url, opts);
-  if (r.status === 401) {
+  let r;
+  try {
+    r = await fetch(url, opts);
+  } catch (e) {
+    return { ok: false, error: 'خطا در برقراری ارتباط با سرور' };
+  }
+  if (r.status === 401 && !url.startsWith('/api/login') && !url.startsWith('/api/setup')) {
     TOKEN = '';
     localStorage.removeItem('mb_token');
-    boot();
+    if (!_BOOTING) {
+      _BOOTING = true;
+      boot().finally(() => { _BOOTING = false; });
+    }
     return { ok: false, error: 'unauthorized' };
   }
   return r.json().catch(() => ({ ok: false, error: 'Invalid response' }));
@@ -4568,7 +4662,10 @@ async function submitAuth(toApp = false) {
     if (btnApp) btnApp.disabled = false;
   }
 }
-function logout() {
+async function logout() {
+  if (TOKEN) {
+    try { await fetch('/api/logout', { method: 'POST', headers: { 'Authorization': 'Bearer ' + TOKEN } }); } catch (_) {}
+  }
   TOKEN = '';
   localStorage.removeItem('mb_token');
   boot();
@@ -4929,7 +5026,7 @@ async function loadCatalog() {
         ${c.custom_emoji_id ? ` <span class="pill sky mono" title="Telegram Custom Emoji ID">💎 ${esc(c.custom_emoji_id)}</span>` : ''}
       </div>
       <div style="display:flex;gap:6px;">
-        <button type="button" class="btn sm" onclick="editCategoryEmoji(${c.id}, '${esc(c.name).replace(/'/g, "\'")}', '${esc(c.custom_emoji_id || '')}')">💎 ویرایش / ایموجی</button>
+        <button type="button" class="btn sm" onclick="editCategoryEmoji(${c.id}, '${escJS(c.name)}', '${escJS(c.custom_emoji_id || '')}')">💎 ویرایش / ایموجی</button>
         <button type="button" class="btn bad sm" onclick="delCategory(${c.id})">حذف</button>
       </div>
     </div>`).join('') || '<div style="color:var(--mut);">دسته‌بندی ثبت نشده</div>';
@@ -4942,8 +5039,8 @@ async function loadCatalog() {
       <td class="mono">${fmt(p.price_irr)} T · $${esc(p.price_usd)}</td>
       <td class="mono">${p.kind === 'digital_stock' ? (p.stock_avail + ' در انبار') : (p.kind === 'vpn_3xui' ? (p.traffic_gb + 'GB / ' + p.duration_days + 'd') : 'دستی')}</td>
       <td style="white-space:nowrap;">
-        ${p.kind === 'digital_stock' ? `<button class="btn pri sm" onclick="openStock(${p.id}, '${esc(p.name)}')">انبار (${p.stock_avail})</button> ` : ''}
-        <button class="btn sm" onclick="editProductEmoji(${p.id}, '${esc(p.custom_emoji_id || '')}')" title="تنظیم ایموجی پریمیوم">💎</button>
+        ${p.kind === 'digital_stock' ? `<button class="btn pri sm" onclick="openStock(${p.id}, '${escJS(p.name)}')">انبار (${p.stock_avail})</button> ` : ''}
+        <button class="btn sm" onclick="editProductEmoji(${p.id}, '${escJS(p.custom_emoji_id || '')}')" title="تنظیم ایموجی پریمیوم">💎</button>
         <button class="btn bad sm" onclick="delProduct(${p.id})">حذف</button>
       </td>
     </tr>`).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--mut);">محصولی ثبت نشده</td></tr>';
@@ -5125,7 +5222,7 @@ async function loadAdmins() {
       <td class="mono"><b>${esc(a.username)}</b></td>
       <td><span class="pill ${a.role === 'superadmin' ? 'sky' : ''}">${esc(a.role)}</span>${(a.bot_ids && a.bot_ids.length) ? a.bot_ids.map(bid => ` <span class="pill mono">Bot #${bid}</span>`).join('') : (a.bot_id > 0 ? ` <span class="pill mono">Bot #${a.bot_id}</span>` : '')}</td>
       <td>
-        <button class="btn sm" onclick="resetWebAdminPw(${a.id}, '${esc(a.role)}')">تغییر رمز</button>
+        <button class="btn sm" onclick="resetWebAdminPw(${a.id}, '${escJS(a.role)}')">تغییر رمز</button>
         <button class="btn bad sm" onclick="delWebAdmin(${a.id})">حذف</button>
       </td>
     </tr>`).join('') || '<tr><td colspan="3" style="text-align:center;color:var(--mut);">ادمینی یافت نشد</td></tr>';
@@ -5580,7 +5677,7 @@ async function changeMyPassword() {
   if (r.ok && r.token) { TOKEN = r.token; localStorage.setItem('mb_token', TOKEN); $('pw-cur').value = ''; $('pw-new').value = ''; }
   toast(r.ok ? 'رمز عبور تغییر یافت' : (r.error || 'خطا'), r.ok ? 'ok' : 'bad');
 }
-function downloadDB() { location.href = '/api/backup/db?token=' + encodeURIComponent(TOKEN); }
+function downloadDB() { apiDownload('/api/backup/db', 'mbot.db'); }
 
 async function checkGitHubUpdate() {
   await saveSettings();
@@ -5604,10 +5701,13 @@ async function installGitHubUpdate() {
   if (!GH_REL || !GH_REL.download_url) return;
   if (!confirm('آپدیت از گیت‌هاب دانلود و سرویس ریستارت شود؟')) return;
   $('btn-upd-gh').disabled = true;
-  const r = await api('/api/updater/github', 'POST', { download_url: GH_REL.download_url, sha256_url: GH_REL.sha256_url });
-  toast(r.message || r.error || 'Done', r.ok ? 'ok' : 'bad');
-  if (r.ok) waitForRestartAndReload();
-  $('btn-upd-gh').disabled = false;
+  try {
+    const r = await api('/api/updater/github', 'POST', { download_url: GH_REL.download_url, sha256_url: GH_REL.sha256_url });
+    toast(r.message || r.error || 'Done', r.ok ? 'ok' : 'bad');
+    if (r.ok) waitForRestartAndReload();
+  } finally {
+    $('btn-upd-gh').disabled = false;
+  }
 }
 function onPickUpdFile(inp) {
   if (!inp.files || !inp.files[0]) return;
@@ -5619,12 +5719,15 @@ async function uploadUpdateFile() {
   if (!UPD_FILE) return;
   if (!confirm('فایل آپلودشده بررسی و جایگزین شود؟')) return;
   $('btn-upd-up').disabled = true;
-  const fd = new FormData();
-  fd.append('file', UPD_FILE);
-  const r = await api('/api/updater/upload', 'POST', fd);
-  toast(r.message || r.error || 'Done', r.ok ? 'ok' : 'bad');
-  if (r.ok) waitForRestartAndReload();
-  $('btn-upd-up').disabled = false;
+  try {
+    const fd = new FormData();
+    fd.append('file', UPD_FILE);
+    const r = await api('/api/updater/upload', 'POST', fd);
+    toast(r.message || r.error || 'Done', r.ok ? 'ok' : 'bad');
+    if (r.ok) waitForRestartAndReload();
+  } finally {
+    $('btn-upd-up').disabled = false;
+  }
 }
 
 
@@ -5670,6 +5773,7 @@ function setUpdateProgress(pct, stage, logLine) {
 
 async function checkUpdatesModal(notify = false) {
   if (!TOKEN) return;
+  if (typeof IS_SUPERADMIN !== 'undefined' && !IS_SUPERADMIN) return;
   LAST_UPD_CHECK_AT = Date.now();
   const chkBtn = $('updm-btn-chk');
   if (chkBtn) chkBtn.disabled = true;
@@ -5866,7 +5970,7 @@ async function disableSSL() {
 }
 
 function downloadSSLZip() {
-  location.href = '/api/ssl/download?token=' + encodeURIComponent(TOKEN);
+  apiDownload('/api/ssl/download', 'mbot-ssl.zip');
 }
 
 
@@ -6001,7 +6105,7 @@ function updateWelcomePhotoUI() {
   if (img) {
     const show = HAS_WELCOME_PHOTO && $('st-wp-en')?.checked;
     img.classList.toggle('hidden', !show);
-    if (show) img.src = '/api/bot/welcome-photo?token=' + encodeURIComponent(TOKEN) + '&bot_id=' + ACTIVE_BOT_ID + '&ts=' + Date.now();
+    if (show) loadAuthImage(img, '/api/bot/welcome-photo?bot_id=' + ACTIVE_BOT_ID + '&ts=' + Date.now());
   }
 }
 
@@ -6228,7 +6332,7 @@ function renderBotPreview() {
     const disp = (b.show_icon && b.icon ? (b.icon + ' ') : '') + (b.label || ('دکمه ' + (i + 1)));
     const cls = [
       'tg-sim-btn', 'mb-btn-chip',
-      colored && b.color ? ('st-' + b.color) : '',
+      colored ? safeColorClass(b.color) : '',
       i === SEL_BTN_IDX ? 'selected' : '',
       b.enabled === false ? 'disabled-btn' : '',
       b.full_width ? 'full-row' : ''
@@ -7043,7 +7147,7 @@ function refreshQRPreview() {
   const pos = $('qr-pos')?.value || 'center';
   const sz = $('qr-sz')?.value || '56';
   const tpl = ($('qr-bg-en')?.checked ? ($('qr-tpl')?.value || 'cyber_dark') : '');
-  img.src = '/api/bot/qr-preview?token=' + encodeURIComponent(TOKEN) + '&bot_id=' + ACTIVE_BOT_ID + '&tpl=' + encodeURIComponent(tpl) + '&pos=' + encodeURIComponent(pos) + '&size=' + encodeURIComponent(sz) + '&ts=' + Date.now();
+  loadAuthImage(img, '/api/bot/qr-preview?bot_id=' + ACTIVE_BOT_ID + '&tpl=' + encodeURIComponent(tpl) + '&pos=' + encodeURIComponent(pos) + '&size=' + encodeURIComponent(sz) + '&ts=' + Date.now());
 }
 
 async function uploadQRBg(inp) {
@@ -7222,7 +7326,7 @@ async function loadGiftCards() {
         <td class="mono">${fmt(g.amount_irr)} T</td>
         <td><span class="pill ${g.used ? '' : 'ok'}">${g.used ? ('استفاده توسط ' + g.used_by) : 'فعال'}</span></td>
         <td style="white-space:nowrap;">
-          <button class="btn sm" onclick="copyText('${esc(g.code)}')">کپی</button>
+          <button class="btn sm" onclick="copyText('${escJS(g.code)}')">کپی</button>
           ${!g.used ? `<button class="btn bad sm" onclick="api('/api/giftcards/${g.id}','DELETE').then(loadGiftCards)">حذف</button>` : ''}
         </td>
       </tr>`).join('') || '<tr><td colspan="4" style="text-align:center;color:var(--mut);padding:20px;">کارت هدیه‌ای ثبت نشده</td></tr>';
@@ -7261,7 +7365,7 @@ async function loadAuditLogs() {
 }
 
 function exportCSV(kind) {
-  location.href = '/api/export/' + kind + '.csv?token=' + encodeURIComponent(TOKEN) + '&bot_id=' + ACTIVE_BOT_ID;
+  apiDownload('/api/export/' + encodeURIComponent(kind) + '.csv?bot_id=' + ACTIVE_BOT_ID, kind + '.csv');
 }
 
 const CMDK_ITEMS = [
@@ -7638,7 +7742,7 @@ async function loadAdminBotOps() {
           <div class="ab-act-cell">
             <button type="button" class="btn pri sm" onclick="openAdminProfile(${o.id})">گزارش</button>
             <button type="button" class="btn ok sm" onclick="chargeAdminQuick(${o.id})">شارژ</button>
-            <button type="button" class="btn sm" onclick="copyText('/activate ${esc(o.activation_code)}')">کد</button>
+            <button type="button" class="btn sm" onclick="copyText('/activate ${escJS(o.activation_code)}')">کد</button>
             <button type="button" class="btn bad sm" onclick="if(confirm('این ادمین و تاریخچه‌اش حذف شود؟'))api('/api/adminbot/operators/${o.id}','DELETE').then(loadAdminBotOps)">حذف</button>
           </div>
         </td>
@@ -7960,7 +8064,7 @@ function renderBotProfilePreview() {
 function refreshBotAvatarImg() {
   const img = $('bp-av-img');
   if (!img || !TOKEN) return;
-  img.src = '/api/bot/avatar?token=' + encodeURIComponent(TOKEN) + '&bot_id=' + ACTIVE_BOT_ID + '&ts=' + Date.now();
+  loadAuthImage(img, '/api/bot/avatar?bot_id=' + ACTIVE_BOT_ID + '&ts=' + Date.now());
 }
 
 async function pullBotProfileFromTG(silent = false) {
@@ -8031,10 +8135,10 @@ window.addEventListener('resize', () => {
 
 /* ── v0.7.2.8 Per-Bot & Full System Backup / Restore Helpers ── */
 function downloadBotBackup() {
-  location.href = '/api/backup/bot?token=' + encodeURIComponent(TOKEN) + '&bot_id=' + ACTIVE_BOT_ID;
+  apiDownload('/api/backup/bot?bot_id=' + ACTIVE_BOT_ID, 'mbot-bot-' + ACTIVE_BOT_ID + '-backup.json');
 }
 function downloadFullBackupZip() {
-  location.href = '/api/backup/full.zip?token=' + encodeURIComponent(TOKEN);
+  apiDownload('/api/backup/full.zip', 'mbot-full-backup.zip');
 }
 async function sendBotBackupToTG() {
   const btn = $('btn-bak-bot-tg');
@@ -8150,7 +8254,7 @@ function renderAdminBotPreview() {
     const disp = (ic && !lbl.startsWith(ic)) ? (ic + ' ' + lbl) : lbl;
     const cls = [
       'tg-sim-btn', 'mb-btn-chip',
-      b.color ? ('st-' + b.color) : '',
+      safeColorClass(b.color),
       i === SEL_AB_BTN_IDX ? 'selected' : '',
       b.enabled === false ? 'disabled-btn' : '',
       b.full_width ? 'full-row' : ''
@@ -8315,6 +8419,11 @@ function toggleCreditAcc(uid) {
     if (body) body.classList.toggle('hidden', !open);
     if (chev) chev.style.transform = open ? 'rotate(180deg)' : '';
   });
+}
+let _CR_DEBOUNCE_TM = null;
+function debouncedLoadCreditUsers(q) {
+  clearTimeout(_CR_DEBOUNCE_TM);
+  _CR_DEBOUNCE_TM = setTimeout(() => loadCreditUsers(q), 260);
 }
 async function loadCreditUsers(q) {
   const box = $('cr-users-list'); if (!box) return;
@@ -8580,10 +8689,13 @@ async function loadOpsGroupUI(refresh) {
   }
   const addBtn = $('og-add-tg-btn');
   if (addBtn) {
-    if (r.add_to_group_url) {
-      addBtn.href = r.add_to_group_url;
+    const safeU = safeHref(r.add_to_group_url);
+    if (safeU) {
+      addBtn.href = safeU;
+      addBtn.rel = 'noopener noreferrer';
       addBtn.classList.remove('hidden');
     } else {
+      addBtn.removeAttribute('href');
       addBtn.classList.add('hidden');
     }
   }
@@ -8739,7 +8851,7 @@ function renderBotTextsCatBar() {
   BOT_TEXTS_CATS.forEach(c => {
     const cnt = counts[c.id] || 0;
     const act = BOT_TEXTS_CUR_CAT === c.id ? 'pri' : '';
-    chips.push(`<button type="button" class="btn sm ${act}" onclick="selectBotTextCat('${esc(c.id)}')">${esc(c.icon || '')} ${esc(c.title)} (${cnt})</button>`);
+    chips.push(`<button type="button" class="btn sm ${act}" onclick="selectBotTextCat('${escJS(c.id)}')">${esc(c.icon || '')} ${esc(c.title)} (${cnt})</button>`);
   });
   bar.innerHTML = chips.join('');
 }
@@ -8786,7 +8898,7 @@ function renderBotTextsList() {
             <div style="font-size:11.5px;color:var(--mut);margin-bottom:5px;">${esc(it.description)}</div>
             <div style="font-size:12px;color:var(--tx2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:var(--sf2);padding:5px 9px;border-radius:8px;border:1px solid var(--bd);">${emptyNote}</div>
           </div>
-          <button type="button" class="btn sm pri" style="flex-shrink:0;" onclick="openTextModal('${esc(it.key)}')">✏️ ویرایش</button>
+          <button type="button" class="btn sm pri" style="flex-shrink:0;" onclick="openTextModal('${escJS(it.key)}')">✏️ ویرایش</button>
         </div>`;
     }).join('');
     return `
@@ -8815,7 +8927,7 @@ function openTextModal(key) {
   $('txm-status-hint').textContent = it.is_custom ? 'این متن سفارشی‌سازی شده است.' : 'در حال نمایش متن پیش‌فرض.';
   const vars = Array.isArray(it.vars) ? it.vars : [];
   $('txm-vars-wrap').classList.toggle('hidden', vars.length === 0);
-  $('txm-vars').innerHTML = vars.map(v => `<button type="button" class="btn sm mono" onclick="insertTextModalSnippet('${esc(v)}')">${esc(v)}</button>`).join('');
+  $('txm-vars').innerHTML = vars.map(v => `<button type="button" class="btn sm mono" onclick="insertTextModalSnippet('${escJS(v)}')">${esc(v)}</button>`).join('');
   updateTextModalPreview();
   $('text-edit-veil').classList.add('open');
   requestAnimationFrame(() => $('txm-val').focus());

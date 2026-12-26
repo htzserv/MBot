@@ -29,6 +29,7 @@ type cachedSession struct {
 	loggedAt  time.Time
 	bearerOK  bool
 	checkedAt time.Time
+	loginMu   sync.Mutex
 }
 
 var (
@@ -78,6 +79,13 @@ func NewClientWithMode(panelURL, authMode, username, password, apiToken, socksPr
 	key := base + "|" + mode + "|" + user + "|" + hex.EncodeToString(secretDigest[:]) + "|" + socksProxy
 
 	sessMu.Lock()
+	if len(sessCache) > 256 {
+		for k, v := range sessCache {
+			if time.Since(v.loggedAt) > 2*time.Hour && time.Since(v.checkedAt) > 2*time.Hour {
+				delete(sessCache, k)
+			}
+		}
+	}
 	cs, ok := sessCache[key]
 	if !ok || cs.jar == nil {
 		jar, _ := cookiejar.New(nil)
@@ -456,6 +464,13 @@ func (c *Client) Login(force bool) error {
 			return errors.New("API token is empty")
 		}
 		return nil
+	}
+	sessMu.Lock()
+	cs := sessCache[c.cacheKey]
+	sessMu.Unlock()
+	if cs != nil {
+		cs.loginMu.Lock()
+		defer cs.loginMu.Unlock()
 	}
 	if !force && c.hasFreshSession() {
 		return nil
@@ -919,25 +934,33 @@ func (c *Client) RenewClient(inboundIDs []int, uuid, email, subID string, traffi
 			"subId":      subID,
 			"comment":    note,
 		}
+		// Preserve existing VLESS Reality flow and extra fields if present on the inbound
+		if existing := c.fetchExistingClientObj(inbID, uuid, clEmail, useBearer); existing != nil {
+			for k, v := range existing {
+				if _, set := clientObj[k]; !set {
+					clientObj[k] = v
+				}
+			}
+			if fl, ok := existing["flow"]; ok {
+				clientObj["flow"] = fl
+			}
+			if subID == "" {
+				if sid, ok := existing["subId"]; ok {
+					clientObj["subId"] = sid
+				}
+			}
+		}
 		settingsBytes, _ := json.Marshal(map[string]any{"clients": []any{clientObj}})
 		payload, _ := json.Marshal(map[string]any{
 			"id":       inbID,
 			"settings": string(settingsBytes),
 		})
 		updURL := fmt.Sprintf("%s/panel/api/inbounds/updateClient/%s", c.BaseURL, url.PathEscape(uuid))
-		req, err := http.NewRequest("POST", updURL, bytes.NewReader(payload))
+		body, err := c.doClassicPanelPost(updURL, payload, useBearer)
 		if err != nil {
 			lastErr = err
 			continue
 		}
-		c.applyHeaders(req, useBearer)
-		resp, err := c.HTTP.Do(req)
-		if err != nil {
-			lastErr = err
-			continue
-		}
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-		resp.Body.Close()
 		var out struct {
 			Success bool   `json:"success"`
 			Msg     string `json:"msg"`
@@ -955,6 +978,110 @@ func (c *Client) RenewClient(inboundIDs []int, uuid, email, subID string, traffi
 		return 0, lastErr
 	}
 	return expUnix, nil
+}
+
+// fetchExistingClientObj loads an existing client object from a classic 3X-UI inbound
+// so updates preserve VLESS Reality flow (e.g. xtls-rprx-vision), subId, tgId, totalGB, expiryTime, and comment.
+func (c *Client) fetchExistingClientObj(inbID int, uuid, email string, useBearer bool) map[string]any {
+	u := fmt.Sprintf("%s/panel/api/inbounds/get/%d", c.BaseURL, inbID)
+	req, err := http.NewRequest("GET", u, nil)
+	if err != nil {
+		return nil
+	}
+	c.applyHeaders(req, useBearer)
+	resp, err := c.HTTP.Do(req)
+	if err != nil {
+		return nil
+	}
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	resp.Body.Close()
+	if resp.StatusCode != 200 {
+		return nil
+	}
+	var env struct {
+		Success bool `json:"success"`
+		Obj     struct {
+			Settings string `json:"settings"`
+		} `json:"obj"`
+	}
+	if json.Unmarshal(body, &env) != nil || !env.Success || env.Obj.Settings == "" {
+		return nil
+	}
+	var setObj struct {
+		Clients []map[string]any `json:"clients"`
+	}
+	if json.Unmarshal([]byte(env.Obj.Settings), &setObj) != nil {
+		return nil
+	}
+	lowEmail := strings.ToLower(strings.TrimSpace(email))
+	lowUUID := strings.ToLower(strings.TrimSpace(uuid))
+	for _, cl := range setObj.Clients {
+		ce := strings.ToLower(strings.TrimSpace(fmt.Sprintf("%v", cl["email"])))
+		cid := strings.ToLower(strings.TrimSpace(fmt.Sprintf("%v", cl["id"])))
+		cpw := strings.ToLower(strings.TrimSpace(fmt.Sprintf("%v", cl["password"])))
+		if (lowEmail != "" && ce == lowEmail) || (lowUUID != "" && (cid == lowUUID || cpw == lowUUID)) {
+			return cl
+		}
+	}
+	return nil
+}
+
+// doClassicPanelPost sends a JSON POST to classic 3X-UI and retries once with a fresh Login(true)
+// if the panel session expired (HTTP 401/403/404-HTML or non-JSON login page).
+func (c *Client) doClassicPanelPost(fullURL string, payload []byte, useBearer bool) ([]byte, error) {
+	doOnce := func() ([]byte, int, error) {
+		var bodyR io.Reader
+		if payload != nil {
+			bodyR = bytes.NewReader(payload)
+		}
+		req, err := http.NewRequest("POST", fullURL, bodyR)
+		if err != nil {
+			return nil, 0, err
+		}
+		c.applyHeaders(req, useBearer)
+		resp, err := c.HTTP.Do(req)
+		if err != nil {
+			return nil, 0, err
+		}
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+		resp.Body.Close()
+		return b, resp.StatusCode, nil
+	}
+	body, code, err := doOnce()
+	if err != nil {
+		return nil, err
+	}
+	looksUnauth := code == 401 || code == 403 || (len(body) > 0 && bytes.HasPrefix(bytes.TrimSpace(body), []byte("<")))
+	if looksUnauth && !useBearer && c.Username != "" && c.Password != "" {
+		if lerr := c.Login(true); lerr == nil {
+			body, _, err = doOnce()
+			return body, err
+		}
+	}
+	return body, nil
+}
+
+// FetchSubscriptionBodySafe downloads a subscription URL with SSRF protection (blocks local/private/metadata IPs).
+func FetchSubscriptionBodySafe(subURL, socksProxy string) string {
+	if _, err := netutil.ValidatePublicHTTPURL(subURL); err != nil {
+		return ""
+	}
+	hc := netutil.MakeSafeHTTPClient(3*time.Second, socksProxy, true)
+	req, err := http.NewRequest("GET", subURL, nil)
+	if err != nil {
+		return ""
+	}
+	req.Header.Set("User-Agent", "v2rayNG/1.8.5")
+	resp, err := hc.Do(req)
+	if err != nil {
+		return ""
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return ""
+	}
+	b, _ := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
+	return string(b)
 }
 
 // FetchSubscriptionBody downloads a subscription link to analyze its protocols/ports.
@@ -1288,8 +1415,24 @@ func (c *Client) ModifyClientParams(inboundIDs []int, uuid, email, newSubID stri
 			"limitIp":  ipLimit,
 			"enable":   true,
 			"tgId":     "",
-			"subId":    newSubID,
 			"comment":  note,
+		}
+		// Preserve existing VLESS Reality flow, subId, totalGB, expiryTime, and reset when partially updating
+		if existing := c.fetchExistingClientObj(inbID, uuid, clEmail, useBearer); existing != nil {
+			for k, v := range existing {
+				clientObj[k] = v
+			}
+			clientObj["id"] = uuid
+			clientObj["email"] = clEmail
+			if ipLimit > 0 {
+				clientObj["limitIp"] = ipLimit
+			}
+			if note != "" {
+				clientObj["comment"] = note
+			}
+		}
+		if newSubID != "" {
+			clientObj["subId"] = newSubID
 		}
 		if totalBytes >= 0 {
 			clientObj["totalGB"] = totalBytes
@@ -1303,19 +1446,11 @@ func (c *Client) ModifyClientParams(inboundIDs []int, uuid, email, newSubID stri
 		settingsBytes, _ := json.Marshal(map[string]any{"clients": []any{clientObj}})
 		payload, _ := json.Marshal(map[string]any{"id": inbID, "settings": string(settingsBytes)})
 		updURL := fmt.Sprintf("%s/panel/api/inbounds/updateClient/%s", c.BaseURL, url.PathEscape(uuid))
-		req, err := http.NewRequest("POST", updURL, bytes.NewReader(payload))
+		body, err := c.doClassicPanelPost(updURL, payload, useBearer)
 		if err != nil {
 			lastErr = err
 			continue
 		}
-		c.applyHeaders(req, useBearer)
-		resp, err := c.HTTP.Do(req)
-		if err != nil {
-			lastErr = err
-			continue
-		}
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-		resp.Body.Close()
 		var out struct {
 			Success bool   `json:"success"`
 			Msg     string `json:"msg"`

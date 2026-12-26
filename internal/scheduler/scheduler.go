@@ -6,6 +6,7 @@ import (
 	"log"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/htzserv/MBot/internal/bot"
@@ -18,13 +19,19 @@ type Runner struct {
 	store  *db.Store
 	bots   *bot.Manager
 	stopCh chan struct{}
+
+	mu             sync.Mutex
+	failStreak     map[int64]int
+	lastBackupFail map[string]time.Time
 }
 
 func New(store *db.Store, bots *bot.Manager) *Runner {
 	return &Runner{
-		store:  store,
-		bots:   bots,
-		stopCh: make(chan struct{}),
+		store:          store,
+		bots:           bots,
+		stopCh:         make(chan struct{}),
+		failStreak:     map[int64]int{},
+		lastBackupFail: map[string]time.Time{},
 	}
 }
 
@@ -38,6 +45,11 @@ func (r *Runner) Stop() {
 
 func (r *Runner) Start() {
 	go func() {
+		defer func() {
+			if rec := recover(); rec != nil {
+				log.Printf("[scheduler] recovered fatal goroutine panic: %v", rec)
+			}
+		}()
 		select {
 		case <-time.After(30 * time.Second):
 		case <-r.stopCh:
@@ -47,7 +59,7 @@ func (r *Runner) Start() {
 		defer ticker.Stop()
 		tickIdx := 0
 		for {
-			r.tick(tickIdx)
+			r.safeTick(tickIdx)
 			tickIdx++
 			select {
 			case <-ticker.C:
@@ -56,6 +68,23 @@ func (r *Runner) Start() {
 			}
 		}
 	}()
+}
+
+func (r *Runner) safeTick(tickIdx int) {
+	defer func() {
+		if rec := recover(); rec != nil {
+			log.Printf("[scheduler] recovered tick #%d panic: %v", tickIdx, rec)
+		}
+	}()
+	r.tick(tickIdx)
+}
+
+func tehranNow() time.Time {
+	loc, err := time.LoadLocation("Asia/Tehran")
+	if err != nil {
+		loc = time.FixedZone("IRST", 3*3600+30*60)
+	}
+	return time.Now().In(loc)
 }
 
 func formatBackupInterval(mins int) string {
@@ -75,65 +104,120 @@ func (r *Runner) notifyServerUsers(srv db.Server3XUI, st db.Settings, msg string
 	}
 	uids := r.store.ListActiveUserIDsByServer(srv.ID)
 	go func() {
+		defer func() {
+			if rec := recover(); rec != nil {
+				log.Printf("[scheduler] notifyServerUsers panic: %v", rec)
+			}
+		}()
 		for _, uid := range uids {
+			select {
+			case <-r.stopCh:
+				return
+			default:
+			}
 			r.bots.SendMessage(srv.BotID, uid, msg)
-			time.Sleep(60 * time.Millisecond)
+			select {
+			case <-time.After(60 * time.Millisecond):
+			case <-r.stopCh:
+				return
+			}
 		}
 	}()
 }
 
+func (r *Runner) checkServerHealth(srv db.Server3XUI) {
+	defer func() {
+		if rec := recover(); rec != nil {
+			log.Printf("[scheduler] health check panic for server #%d: %v", srv.ID, rec)
+		}
+	}()
+	st := r.store.GetBotSettings(srv.BotID)
+	prev := srv.Status
+	cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
+	cli.HTTP.Timeout = 15 * time.Second
+	activeCli := cli
+	_, perr := cli.ListInbounds()
+	if perr != nil && st.SocksProxy != "" && netutil.IsProxyReachable(st.SocksProxy) {
+		cliPx := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, st.SocksProxy)
+		cliPx.HTTP.Timeout = 15 * time.Second
+		if _, errPx := cliPx.ListInbounds(); errPx == nil {
+			perr = nil
+			activeCli = cliPx
+		}
+	}
+	if perr != nil {
+		r.mu.Lock()
+		r.failStreak[srv.ID]++
+		streak := r.failStreak[srv.ID]
+		r.mu.Unlock()
+
+		// Hysteresis: require 2 consecutive failures before marking offline & spamming outage notifications
+		if streak < 2 && prev == "online" {
+			return
+		}
+		_ = r.store.UpdateServerStatus(srv.ID, "offline", perr.Error())
+		if st.AlertServerHealth && prev == "online" {
+			alertMsg := fmt.Sprintf(
+				"○ <b>هشدار قطع سرور 3X-UI:</b> %s\n▪ آدرس: <code>%s</code>\n▪ خطا: <code>%s</code>",
+				html.EscapeString(srv.Name), html.EscapeString(srv.PanelURL), html.EscapeString(perr.Error()),
+			)
+			r.bots.NotifySuperAdmins(srv.BotID, alertMsg)
+			r.bots.LogOpsTopic(srv.BotID, "errors", "❌ "+alertMsg)
+		}
+		if st.NotifyUsersServerEvents && prev == "online" {
+			r.notifyServerUsers(srv, st, "⚠️ <b>اختلال موقت در سرور</b>\nسرور <b>"+html.EscapeString(srv.Name)+"</b> در حال حاضر دچار اختلال است. تیم فنی در حال بررسی است و پس از رفع مشکل به شما اطلاع می‌دهیم.")
+		}
+		return
+	}
+
+	r.mu.Lock()
+	r.failStreak[srv.ID] = 0
+	r.mu.Unlock()
+	_ = r.store.UpdateServerStatus(srv.ID, "online", "")
+	if st.AlertServerHealth && prev == "offline" {
+		recMsg := fmt.Sprintf(
+			"● <b>سرور 3X-UI مجدداً آنلاین شد:</b> %s\n▪ آدرس: <code>%s</code>",
+			html.EscapeString(srv.Name), html.EscapeString(srv.PanelURL),
+		)
+		r.bots.NotifySuperAdmins(srv.BotID, recMsg)
+		r.bots.LogOpsTopic(srv.BotID, "errors", "✓ "+recMsg)
+	}
+	if st.NotifyUsersServerEvents && prev == "offline" {
+		r.notifyServerUsers(srv, st, "✅ <b>اختلال برطرف شد</b>\nسرور <b>"+html.EscapeString(srv.Name)+"</b> دوباره به‌صورت عادی در دسترس است. از صبوری شما سپاسگزاریم.")
+	}
+	if st.AlertExpiry24h {
+		r.checkLowTrafficAlerts(srv, activeCli)
+	}
+}
+
 func (r *Runner) tick(tickIdx int) {
-	// 1. Periodic 3X-UI Server Health Check & Low-Traffic Alerts (every 5 minutes)
+	// 0. Transition expired active orders to 'expired' so active queries stay accurate and bounded
+	if tickIdx%5 == 0 {
+		if n, err := r.store.ExpireOldOrders(); err == nil && n > 0 {
+			log.Printf("[scheduler] marked %d expired order(s) as expired", n)
+		}
+	}
+
+	// 1. Periodic 3X-UI Server Health Check & Low-Traffic Alerts (every 5 minutes, parallel worker pool)
 	if tickIdx%5 == 0 {
 		srvs, err := r.store.ListServers(0, true)
 		if err == nil {
+			sem := make(chan struct{}, 4)
+			var wg sync.WaitGroup
 			for _, srv := range srvs {
 				if !srv.Enabled {
 					continue
 				}
-				st := r.store.GetBotSettings(srv.BotID)
-				prev := srv.Status
-				cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
-				activeCli := cli
-				_, perr := cli.ListInbounds()
-				if perr != nil && st.SocksProxy != "" && netutil.IsProxyReachable(st.SocksProxy) {
-					cliPx := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, st.SocksProxy)
-					if _, errPx := cliPx.ListInbounds(); errPx == nil {
-						perr = nil
-						activeCli = cliPx
-					}
-				}
-				if perr != nil {
-					_ = r.store.UpdateServerStatus(srv.ID, "offline", perr.Error())
-					if st.AlertServerHealth && prev == "online" {
-						alertMsg := fmt.Sprintf(
-							"○ <b>هشدار قطع سرور 3X-UI:</b> %s\n▪ آدرس: <code>%s</code>\n▪ خطا: <code>%s</code>",
-							html.EscapeString(srv.Name), html.EscapeString(srv.PanelURL), html.EscapeString(perr.Error()),
-						)
-						r.bots.NotifySuperAdmins(srv.BotID, alertMsg)
-						r.bots.LogOpsTopic(srv.BotID, "errors", "❌ "+alertMsg)
-					}
-					if st.NotifyUsersServerEvents && prev == "online" {
-						r.notifyServerUsers(srv, st, "⚠️ <b>اختلال موقت در سرور</b>\nسرور <b>"+html.EscapeString(srv.Name)+"</b> در حال حاضر دچار اختلال است. تیم فنی در حال بررسی است و پس از رفع مشکل به شما اطلاع می‌دهیم.")
-					}
-				} else {
-					_ = r.store.UpdateServerStatus(srv.ID, "online", "")
-					if st.AlertServerHealth && prev == "offline" {
-						recMsg := fmt.Sprintf(
-							"● <b>سرور 3X-UI مجدداً آنلاین شد:</b> %s\n▪ آدرس: <code>%s</code>",
-							html.EscapeString(srv.Name), html.EscapeString(srv.PanelURL),
-						)
-						r.bots.NotifySuperAdmins(srv.BotID, recMsg)
-						r.bots.LogOpsTopic(srv.BotID, "errors", "✓ "+recMsg)
-					}
-					if st.NotifyUsersServerEvents && prev == "offline" {
-						r.notifyServerUsers(srv, st, "✅ <b>اختلال برطرف شد</b>\nسرور <b>"+html.EscapeString(srv.Name)+"</b> دوباره به‌صورت عادی در دسترس است. از صبوری شما سپاسگزاریم.")
-					}
-					if st.AlertExpiry24h {
-						r.checkLowTrafficAlerts(srv, activeCli)
-					}
-				}
+				sv := srv
+				wg.Add(1)
+				sem <- struct{}{}
+				go func() {
+					defer wg.Done()
+					defer func() { <-sem }()
+					r.checkServerHealth(sv)
+				}()
 			}
+			wg.Wait()
 		}
 	}
 
@@ -141,6 +225,11 @@ func (r *Runner) tick(tickIdx int) {
 	now := time.Now().Unix()
 	if ords, err := r.store.ListOrdersExpiringSoon(3 * 86400); err == nil {
 		for _, o := range ords {
+			select {
+			case <-r.stopCh:
+				return
+			default:
+			}
 			st := r.store.GetBotSettings(o.BotID)
 			if !st.AlertExpiry24h || o.UserID <= 0 {
 				continue
@@ -184,10 +273,11 @@ func (r *Runner) tick(tickIdx int) {
 				"📝 <b>هشدار انقضا ارسال شد</b>\n────────────────────\n▪ کاربر: <code>%d</code> | کانفیگ: <code>%s</code>\n▪ زمان باقی‌مانده: %s",
 				o.UserID, html.EscapeString(acct), remLine,
 			))
+			time.Sleep(35 * time.Millisecond)
 		}
 	}
 
-	// 3. Scheduled Auto-Backup to Telegram (Bot Backup & Master Panel Backup sent SEPARATELY, from 30m+)
+	// 3. Scheduled Auto-Backup to Telegram (Bot Backup & Master Panel Backup sent SEPARATELY, with 15m failure backoff)
 	if botsList, berr := r.store.ListBots(false); berr == nil {
 		for _, bi := range botsList {
 			st := r.store.GetBotSettings(bi.ID)
@@ -202,14 +292,17 @@ func (r *Runner) tick(tickIdx int) {
 			}
 			if botMin > 0 {
 				key := fmt.Sprintf("last_auto_bot_backup_%d", bi.ID)
-				lastTs, _ := strconv.ParseInt(r.store.GetSettingRaw(key), 10, 64)
-				if lastTs == 0 {
-					_ = r.store.SetSettingRaw(key, strconv.FormatInt(time.Now().Unix(), 10))
-				} else if time.Since(time.Unix(lastTs, 0)) >= time.Duration(botMin)*time.Minute {
-					if berr := r.bots.SendBotJSONBackup(bi.ID, formatBackupInterval(botMin)); berr != nil {
-						log.Printf("[scheduler] bot #%d auto bot-backup failed: %v", bi.ID, berr)
-					} else {
+				if !r.inBackupBackoff(key) {
+					lastTs, _ := strconv.ParseInt(r.store.GetSettingRaw(key), 10, 64)
+					if lastTs == 0 {
 						_ = r.store.SetSettingRaw(key, strconv.FormatInt(time.Now().Unix(), 10))
+					} else if time.Since(time.Unix(lastTs, 0)) >= time.Duration(botMin)*time.Minute {
+						if berr := r.bots.SendBotJSONBackup(bi.ID, formatBackupInterval(botMin)); berr != nil {
+							log.Printf("[scheduler] bot #%d auto bot-backup failed: %v", bi.ID, berr)
+							r.markBackupFail(key)
+						} else {
+							_ = r.store.SetSettingRaw(key, strconv.FormatInt(time.Now().Unix(), 10))
+						}
 					}
 				}
 			}
@@ -217,29 +310,47 @@ func (r *Runner) tick(tickIdx int) {
 			// 3B. Full Master Panel System Backup (.zip: mbot.db + .secret.key + SSL/certs + assets + all bots JSON)
 			if (bi.IsMaster || bi.ID == 1) && st.AutoPanelBackupMinutes > 0 {
 				pKey := "last_auto_panel_backup"
-				lastPTs, _ := strconv.ParseInt(r.store.GetSettingRaw(pKey), 10, 64)
-				if lastPTs == 0 {
-					_ = r.store.SetSettingRaw(pKey, strconv.FormatInt(time.Now().Unix(), 10))
-				} else if time.Since(time.Unix(lastPTs, 0)) >= time.Duration(st.AutoPanelBackupMinutes)*time.Minute {
-					if perr := r.bots.SendDatabaseBackup(bi.ID, formatBackupInterval(st.AutoPanelBackupMinutes)); perr != nil {
-						log.Printf("[scheduler] master panel auto-backup failed: %v", perr)
-					} else {
+				if !r.inBackupBackoff(pKey) {
+					lastPTs, _ := strconv.ParseInt(r.store.GetSettingRaw(pKey), 10, 64)
+					if lastPTs == 0 {
 						_ = r.store.SetSettingRaw(pKey, strconv.FormatInt(time.Now().Unix(), 10))
+					} else if time.Since(time.Unix(lastPTs, 0)) >= time.Duration(st.AutoPanelBackupMinutes)*time.Minute {
+						if perr := r.bots.SendDatabaseBackup(bi.ID, formatBackupInterval(st.AutoPanelBackupMinutes)); perr != nil {
+							log.Printf("[scheduler] master panel auto-backup failed: %v", perr)
+							r.markBackupFail(pKey)
+						} else {
+							_ = r.store.SetSettingRaw(pKey, strconv.FormatInt(time.Now().Unix(), 10))
+						}
 					}
 				}
 			}
 
-			// 4. Automated Nightly Report to Ops Group ("nightly" topic) once per calendar day (at 23:00+)
+			// 4. Automated Nightly Report to Ops Group ("nightly" topic) once per calendar day (at 23:00+ Tehran time)
 			r.maybeSendNightlyReport(bi, st)
 		}
 	}
+}
+
+func (r *Runner) inBackupBackoff(key string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if t, ok := r.lastBackupFail[key]; ok && time.Since(t) < 15*time.Minute {
+		return true
+	}
+	return false
+}
+
+func (r *Runner) markBackupFail(key string) {
+	r.mu.Lock()
+	r.lastBackupFail[key] = time.Now()
+	r.mu.Unlock()
 }
 
 func (r *Runner) maybeSendNightlyReport(bi db.BotInstance, st db.Settings) {
 	if st.OpsGroupChatID == 0 {
 		return
 	}
-	now := time.Now()
+	now := tehranNow()
 	if now.Hour() < 23 {
 		return
 	}
@@ -337,6 +448,7 @@ func (r *Runner) checkLowTrafficAlerts(srv db.Server3XUI, cli *xui.Client) {
 				"📝 <b>هشدار اتمام کامل حجم ارسال شد</b>\n────────────────────\n▪ کاربر: <code>%d</code> | کانفیگ: <code>%s</code>\n▪ حجم کل: <b>%.1f GB</b>",
 				o.UserID, html.EscapeString(acct), totalGB,
 			))
+			time.Sleep(35 * time.Millisecond)
 		} else if rem > 0 && (remPct <= 15 || rem <= oneGB) && o.TrafficNotified < 1 {
 			remGB := float64(rem) / float64(oneGB)
 			r.bots.SendMessage(o.BotID, o.UserID, fmt.Sprintf(
@@ -352,6 +464,7 @@ func (r *Runner) checkLowTrafficAlerts(srv db.Server3XUI, cli *xui.Client) {
 				"📝 <b>هشدار کاهش حجم ارسال شد</b>\n────────────────────\n▪ کاربر: <code>%d</code> | کانفیگ: <code>%s</code>\n▪ باقی‌مانده: <b>%.2f GB</b> از <b>%.1f GB</b> (%.0f%%)",
 				o.UserID, html.EscapeString(acct), remGB, totalGB, remPct,
 			))
+			time.Sleep(35 * time.Millisecond)
 		}
 	}
 }

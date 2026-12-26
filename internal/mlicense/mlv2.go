@@ -8,6 +8,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -101,7 +102,7 @@ func DecodeSealed(code string) (*SealedBundle, error) {
 	tagH.Write(nonce)
 	tagH.Write(ct)
 	expTag := tagH.Sum(nil)[:4]
-	if !bytes.Equal(gotTag, expTag) {
+	if subtle.ConstantTimeCompare(gotTag, expTag) != 1 {
 		return nil, errors.New("کد لایسنس دستکاری یا خراب شده است")
 	}
 
@@ -269,7 +270,8 @@ func (c *MLV2Client) Status() map[string]any {
 		"error":   c.lastErr,
 	}
 	if c.lease != nil {
-		out["lease"] = c.lease
+		cp := *c.lease
+		out["lease"] = &cp
 	}
 	return out
 }
@@ -319,6 +321,15 @@ func (c *MLV2Client) Heartbeat(bundleCode, fallbackURL, proxy string, req Heartb
 		c.mu.Unlock()
 		return nil, err
 	}
+	if pinned := strings.TrimSpace(os.Getenv("MBOT_MLICENSE_EDPUB")); pinned != "" {
+		if !strings.EqualFold(pinned, strings.TrimSpace(sb.EdPub)) {
+			err := errors.New("کلید عمومی Ed25519 لایسنس با کلید معتبر سیستم مطابقت ندارد")
+			c.mu.Lock()
+			c.lastErr = err.Error()
+			c.mu.Unlock()
+			return nil, err
+		}
+	}
 	if req.Token == "" {
 		req.Token = sb.Token
 	}
@@ -349,6 +360,7 @@ func (c *MLV2Client) Heartbeat(bundleCode, fallbackURL, proxy string, req Heartb
 	}
 
 	var lastErr error
+	rejected := false
 	for _, ep := range endpoints {
 		ep = strings.TrimRight(strings.TrimSpace(ep), "/")
 		if ep == "" || strings.HasPrefix(strings.ToLower(ep), "veil://") {
@@ -358,15 +370,37 @@ func (c *MLV2Client) Heartbeat(bundleCode, fallbackURL, proxy string, req Heartb
 		if !strings.HasSuffix(target, "/v2/blob") {
 			target += "/v2/blob"
 		}
+		if _, uerr := netutil.ValidatePublicHTTPURL(target); uerr != nil {
+			lastErr = uerr
+			continue
+		}
 		lp, env, err := c.sendBlobOnce(target, proxy, srvXPub, sb.EdPub, plainReq)
 		if err == nil && lp != nil {
 			if c.hwid != "" && lp.HWID != "" && lp.HWID != c.hwid {
 				lastErr = errors.New("شناسه سخت‌افزاری (HWID) لایسنس با این سرور همخوانی ندارد")
+				rejected = true
 				continue
+			}
+			now := time.Now().Unix()
+			if !lp.Valid || lp.Locked || (lp.ExpiresAt > 0 && now >= lp.ExpiresAt) {
+				rejected = true
+				msg := lp.Reason
+				if msg == "" && lp.Locked {
+					msg = lp.LockMessage
+				}
+				if msg == "" {
+					msg = "لایسنس نامعتبر، منقضی یا قفل شده است"
+				}
+				lastErr = errors.New(msg)
+				c.mu.Lock()
+				c.lease = lp
+				c.lastErr = msg
+				c.mu.Unlock()
+				return lp, lastErr
 			}
 			c.mu.Lock()
 			c.lease = lp
-			c.lastOK = time.Now().Unix()
+			c.lastOK = now
 			c.lastErr = ""
 			c.mu.Unlock()
 			c.saveCache(env)
@@ -380,11 +414,17 @@ func (c *MLV2Client) Heartbeat(bundleCode, fallbackURL, proxy string, req Heartb
 	}
 	cached := c.lease
 	c.mu.Unlock()
+	if rejected {
+		return nil, lastErr
+	}
 	if cached == nil {
 		cached = c.loadVerifiedCache(sb.EdPub)
 	}
-	if cached != nil && !cached.StrictLease && time.Now().Unix() < cached.LeaseUntil+3600 {
-		return cached, lastErr
+	now := time.Now().Unix()
+	if cached != nil && cached.Valid && !cached.Locked && !cached.StrictLease &&
+		(cached.ExpiresAt == 0 || now < cached.ExpiresAt) && now < cached.LeaseUntil {
+		cp := *cached
+		return &cp, lastErr
 	}
 	return nil, lastErr
 }
@@ -423,7 +463,7 @@ func (c *MLV2Client) sendBlobOnce(urlStr, proxy string, srvXPub *ecdh.PublicKey,
 		return nil, nil, err
 	}
 	httpReq.Header.Set("Content-Type", "application/octet-stream")
-	hc := netutil.MakeHTTPClient(12*time.Second, proxy, false)
+	hc := netutil.MakeSafeHTTPClient(12*time.Second, proxy, false)
 	resp, err := hc.Do(httpReq)
 	if err != nil {
 		return nil, nil, err

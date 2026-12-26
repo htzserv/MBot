@@ -219,7 +219,11 @@ func (b *Bot) FetchAvatarBytes() ([]byte, string, error) {
 		data, err = download("")
 	}
 	if err != nil || len(data) == 0 {
-		return nil, "", fmt.Errorf("avatar download failed: %v", err)
+		msg := "empty response"
+		if err != nil {
+			msg = netutil.RedactSecrets(err.Error(), tok)
+		}
+		return nil, "", fmt.Errorf("avatar download failed: %s", msg)
 	}
 	return data, http.DetectContentType(data), nil
 }

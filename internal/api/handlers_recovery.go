@@ -17,6 +17,7 @@ import (
 type recoveryOTP struct {
 	Code      string
 	ExpiresAt time.Time
+	SentAt    time.Time
 	Fails     int
 }
 
@@ -107,7 +108,43 @@ func sendSMTPEmail(host string, port int, user, pass, from, to, subject, body st
 		}
 		return wc.Close()
 	}
-	return smtp.SendMail(addr, auth, from, []string{to}, msg)
+	// Timeout-bounded SMTP client for ports 587/25 with optional STARTTLS (replaces blocking smtp.SendMail)
+	conn, err := net.DialTimeout("tcp", addr, 12*time.Second)
+	if err != nil {
+		return err
+	}
+	_ = conn.SetDeadline(time.Now().Add(25 * time.Second))
+	c, err := smtp.NewClient(conn, strings.TrimSpace(host))
+	if err != nil {
+		_ = conn.Close()
+		return err
+	}
+	defer c.Quit()
+	if ok, _ := c.Extension("STARTTLS"); ok {
+		if err := c.StartTLS(&tls.Config{ServerName: strings.TrimSpace(host)}); err != nil {
+			return err
+		}
+	}
+	if auth != nil {
+		if err := c.Auth(auth); err != nil {
+			return err
+		}
+	}
+	if err := c.Mail(from); err != nil {
+		return err
+	}
+	if err := c.Rcpt(to); err != nil {
+		return err
+	}
+	wc, err := c.Data()
+	if err != nil {
+		return err
+	}
+	if _, err := wc.Write(msg); err != nil {
+		_ = wc.Close()
+		return err
+	}
+	return wc.Close()
 }
 
 // POST /api/auth/forgot/init — Returns available recovery methods & security questions for username
@@ -160,6 +197,24 @@ func (s *Server) handleForgotSendOTP(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusNotFound, "حساب کاربری یافت نشد")
 		return
 	}
+	key := strings.ToLower(adm.Username)
+	otpMu.Lock()
+	if prev, exists := otpStore[key]; exists && time.Since(prev.SentAt) < 60*time.Second {
+		otpMu.Unlock()
+		fail(w, http.StatusTooManyRequests, "لطفاً ۶۰ ثانیه قبل از درخواست مجدد کد صبر کنید")
+		return
+	}
+	// Prune expired OTP records opportunistically
+	now := time.Now()
+	if len(otpStore) > 128 {
+		for k, v := range otpStore {
+			if now.After(v.ExpiresAt) {
+				delete(otpStore, k)
+			}
+		}
+	}
+	otpMu.Unlock()
+
 	code, gerr := gen6DigitOTP()
 	if gerr != nil {
 		fail(w, 500, "خطا در تولید کد تایید")
@@ -178,7 +233,7 @@ func (s *Server) handleForgotSendOTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		otpMu.Lock()
-		otpStore[strings.ToLower(adm.Username)] = recoveryOTP{Code: code, ExpiresAt: time.Now().Add(10 * time.Minute)}
+		otpStore[key] = recoveryOTP{Code: code, ExpiresAt: time.Now().Add(10 * time.Minute), SentAt: time.Now()}
 		otpMu.Unlock()
 		s.bots.SendMessage(1, adm.RecoveryTGID, fmt.Sprintf(
 			"🔐 <b>کد بازیابی رمز عبور پنل MBot</b>\n────────────────────\n▪ نام کاربری: <code>%s</code>\n▪ کد تایید (معتبر تا ۱۰ دقیقه): <code>%s</code>",
@@ -198,7 +253,7 @@ func (s *Server) handleForgotSendOTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		otpMu.Lock()
-		otpStore[strings.ToLower(adm.Username)] = recoveryOTP{Code: code, ExpiresAt: time.Now().Add(10 * time.Minute)}
+		otpStore[key] = recoveryOTP{Code: code, ExpiresAt: time.Now().Add(10 * time.Minute), SentAt: time.Now()}
 		otpMu.Unlock()
 		writeJSON(w, 200, map[string]any{"ok": true, "message": "کد ۶ رقمی بازیابی به ایمیل شما ارسال شد."})
 
@@ -237,22 +292,29 @@ func (s *Server) handleForgotReset(w http.ResponseWriter, r *http.Request) {
 	switch strings.ToLower(strings.TrimSpace(req.Method)) {
 	case "questions":
 		key := strings.ToLower(adm.Username)
+		// Pre-increment attempt counter atomically before bcrypt to close TOCTOU brute-force race
 		secQFailMu.Lock()
+		now := time.Now()
+		if len(secQFail) > 256 {
+			for k, v := range secQFail {
+				if now.After(v.ResetAt) {
+					delete(secQFail, k)
+				}
+			}
+		}
 		fr := secQFail[key]
-		if time.Now().After(fr.ResetAt) {
-			fr = recoveryFail{ResetAt: time.Now().Add(15 * time.Minute)}
+		if now.After(fr.ResetAt) {
+			fr = recoveryFail{ResetAt: now.Add(15 * time.Minute)}
 		}
 		if fr.Count >= 5 {
 			secQFailMu.Unlock()
 			fail(w, http.StatusTooManyRequests, "تعداد تلاش‌های اشتباه زیاد است؛ لطفاً ۱۵ دقیقه صبر کنید")
 			return
 		}
+		fr.Count++
+		secQFail[key] = fr
 		secQFailMu.Unlock()
 		if !s.store.VerifyAdminSecurityAnswers(adm.Username, req.Answer1, req.Answer2) {
-			secQFailMu.Lock()
-			fr.Count++
-			secQFail[key] = fr
-			secQFailMu.Unlock()
 			fail(w, http.StatusUnauthorized, "پاسخ سوالات امنیتی اشتباه است")
 			return
 		}
@@ -289,6 +351,7 @@ func (s *Server) handleForgotReset(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, err.Error())
 		return
 	}
+	s.store.AddAuditLog(1, adm.Username, "auth.password_reset", "Password reset via "+req.Method, r.RemoteAddr)
 	writeJSON(w, 200, map[string]any{"ok": true, "message": "رمز عبور با موفقیت تغییر یافت! اکنون می‌توانید وارد شوید."})
 }
 

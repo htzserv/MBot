@@ -92,8 +92,15 @@ func (s *Store) ValidateCoupon(botID int64, code string, userID, origPriceIRR in
 		return nil, origPriceIRR, errors.New("شما قبلاً از این کد تخفیف استفاده کرده‌اید")
 	}
 	finalPrice := origPriceIRR
+	if c.Value <= 0 {
+		return nil, origPriceIRR, errors.New("مقدار کد تخفیف نامعتبر است")
+	}
 	if c.Kind == "percent" {
-		disc := (origPriceIRR * c.Value) / 100
+		pct := c.Value
+		if pct > 100 {
+			pct = 100
+		}
+		disc := (origPriceIRR / 100) * pct + ((origPriceIRR % 100) * pct) / 100
 		finalPrice = origPriceIRR - disc
 	} else {
 		finalPrice = origPriceIRR - c.Value
@@ -147,12 +154,22 @@ func (s *Store) RefundCoupon(couponID, userID, orderID int64) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	res, err := s.db.Exec("DELETE FROM coupon_uses WHERE coupon_id=? AND user_id=? AND order_id=?", couponID, userID, orderID)
-	if err == nil {
-		if n, _ := res.RowsAffected(); n > 0 {
-			_, _ = s.db.Exec("UPDATE coupons SET used_count = CASE WHEN used_count > 0 THEN used_count - 1 ELSE 0 END WHERE id=?", couponID)
+	tx, err := s.db.Begin()
+	if err != nil {
+		return
+	}
+	res, err := tx.Exec("DELETE FROM coupon_uses WHERE coupon_id=? AND user_id=? AND order_id=?", couponID, userID, orderID)
+	if err != nil {
+		_ = tx.Rollback()
+		return
+	}
+	if n, _ := res.RowsAffected(); n > 0 {
+		if _, err := tx.Exec("UPDATE coupons SET used_count = CASE WHEN used_count >= ? THEN used_count - ? ELSE 0 END WHERE id=?", n, n, couponID); err != nil {
+			_ = tx.Rollback()
+			return
 		}
 	}
+	_ = tx.Commit()
 }
 
 // ── Support Tickets (Scoped by bot_id) ──
@@ -222,7 +239,7 @@ func (s *Store) ListOrdersExpiringSoon(withinSec int64) ([]Order, error) {
 	now := time.Now().Unix()
 	until := now + withinSec
 	rows, err := s.db.Query(`SELECT id, bot_id, order_code, user_id, product_id, product_name, product_kind, server_id, amount_irr, status, client_email, client_uuid, sub_id, sub_url, expires_at, COALESCE(expiry_notified_day,0), COALESCE(traffic_notified,0)
-		FROM orders WHERE status='active' AND product_kind IN ('vpn_3xui','mlicense') AND expires_at > ? AND expires_at <= ? LIMIT 200`, now, until)
+		FROM orders WHERE status='active' AND product_kind IN ('vpn_3xui','mlicense') AND COALESCE(expiry_notified,0)=0 AND expires_at > ? AND expires_at <= ? ORDER BY expires_at ASC LIMIT 1000`, now, until)
 	if err != nil {
 		return nil, err
 	}
@@ -239,7 +256,7 @@ func (s *Store) ListOrdersExpiringSoon(withinSec int64) ([]Order, error) {
 
 func (s *Store) ListActiveVPNOrdersByServer(serverID int64) ([]Order, error) {
 	rows, err := s.db.Query(`SELECT id, bot_id, order_code, user_id, product_id, product_name, product_kind, server_id, amount_irr, status, client_email, client_uuid, sub_id, sub_url, expires_at, COALESCE(expiry_notified_day,0), COALESCE(traffic_notified,0)
-		FROM orders WHERE status='active' AND product_kind='vpn_3xui' AND server_id=? AND user_id > 0 LIMIT 500`, serverID)
+		FROM orders WHERE status='active' AND product_kind='vpn_3xui' AND server_id=? AND user_id > 0 AND (expires_at = 0 OR expires_at > ?) LIMIT 2000`, serverID, time.Now().Unix())
 	if err != nil {
 		return nil, err
 	}

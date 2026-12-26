@@ -44,7 +44,7 @@ jobs:
             echo "__MBOT_EOF__"
           } >> "$GITHUB_OUTPUT"
 
-          go mod tidy
+          if [ ! -f go.sum ]; then go mod tidy; else go mod download; fi
           go vet ./...
           go test -race -count=1 ./...
           mkdir -p dist

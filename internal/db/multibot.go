@@ -295,11 +295,12 @@ func (s *Store) DeleteSubBot(id int64) error {
 			return err
 		}
 	}
-	var defID int64
-	if err := tx.QueryRow("SELECT id FROM bots ORDER BY is_master DESC, id ASC LIMIT 1").Scan(&defID); err != nil || defID <= 0 {
-		defID = 1
-	}
-	if _, err := tx.Exec("UPDATE admins SET bot_id=? WHERE bot_id=? AND role <> 'superadmin'", defID, id); err != nil {
+	// Never reassign deleted sub-bot admins to Master Bot #1!
+	// Fall back to another bot they are explicitly assigned to in bot_web_admins, or 0, and revoke active sessions.
+	if _, err := tx.Exec(`UPDATE admins
+		SET bot_id = COALESCE((SELECT bwa.bot_id FROM bot_web_admins bwa WHERE bwa.admin_id = admins.id ORDER BY bwa.bot_id ASC LIMIT 1), 0),
+		    token_ver = token_ver + 1
+		WHERE bot_id=? AND role <> 'superadmin'`, id); err != nil {
 		_ = tx.Rollback()
 		return err
 	}
@@ -381,10 +382,25 @@ func (s *Store) CreateUserGroup(g *UserGroup) (int64, error) {
 
 func (s *Store) DeleteUserGroup(botID, id int64) error {
 	botID = normBotID(botID)
-	_, _ = s.db.Exec("UPDATE users SET group_id=0 WHERE bot_id=? AND group_id=?", botID, id)
-	_, _ = s.db.Exec("UPDATE products SET group_id=0 WHERE bot_id=? AND group_id=?", botID, id)
-	_, err := s.db.Exec("DELETE FROM user_groups WHERE id=? AND bot_id=?", id, botID)
-	return err
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec("UPDATE users SET group_id=0 WHERE bot_id=? AND group_id=?", botID, id); err != nil {
+		_ = tx.Rollback()
+		return err
+	}
+	if _, err := tx.Exec("UPDATE products SET group_id=0 WHERE bot_id=? AND group_id=?", botID, id); err != nil {
+		_ = tx.Rollback()
+		return err
+	}
+	if _, err := tx.Exec("DELETE FROM user_groups WHERE id=? AND bot_id=?", id, botID); err != nil {
+		_ = tx.Rollback()
+		return err
+	}
+	return tx.Commit()
 }
 
 // ── Provisioning Presets (Per Bot) ──

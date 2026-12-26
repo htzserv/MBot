@@ -10,9 +10,31 @@ import (
 	"math"
 	"os"
 	"strings"
+	"sync"
 
 	qrcode "github.com/skip2/go-qrcode"
 )
+
+var (
+	presetCacheMu sync.RWMutex
+	presetCache   = map[string]*image.RGBA{}
+)
+
+func getPresetBackgroundCached(tpl string) *image.RGBA {
+	key := strings.ToLower(strings.TrimSpace(tpl))
+	presetCacheMu.RLock()
+	if img, ok := presetCache[key]; ok {
+		presetCacheMu.RUnlock()
+		return img
+	}
+	presetCacheMu.RUnlock()
+
+	rendered := renderPresetBackground(key)
+	presetCacheMu.Lock()
+	presetCache[key] = rendered
+	presetCacheMu.Unlock()
+	return rendered
+}
 
 type Options struct {
 	BgPath   string // optional path to uploaded background image (PNG/JPEG)
@@ -249,15 +271,51 @@ func renderPresetBackground(tpl string) *image.RGBA {
 	return dst
 }
 
-func resizeNearest(src image.Image, newW, newH int) *image.RGBA {
+func resizeBilinear(src image.Image, newW, newH int) *image.RGBA {
 	sb := src.Bounds()
 	sw, sh := sb.Dx(), sb.Dy()
 	dst := image.NewRGBA(image.Rect(0, 0, newW, newH))
+	if sw <= 1 || sh <= 1 || newW <= 1 || newH <= 1 {
+		for y := 0; y < newH; y++ {
+			for x := 0; x < newW; x++ {
+				dst.Set(x, y, src.At(sb.Min.X+(x*sw)/newW, sb.Min.Y+(y*sh)/newH))
+			}
+		}
+		return dst
+	}
+	xRatio := float64(sw-1) / float64(newW-1)
+	yRatio := float64(sh-1) / float64(newH-1)
 	for y := 0; y < newH; y++ {
-		sy := sb.Min.Y + (y*sh)/newH
+		gy := float64(y) * yRatio
+		y0 := int(gy)
+		y1 := y0 + 1
+		if y1 >= sh {
+			y1 = sh - 1
+		}
+		wy := gy - float64(y0)
 		for x := 0; x < newW; x++ {
-			sx := sb.Min.X + (x*sw)/newW
-			dst.Set(x, y, src.At(sx, sy))
+			gx := float64(x) * xRatio
+			x0 := int(gx)
+			x1 := x0 + 1
+			if x1 >= sw {
+				x1 = sw - 1
+			}
+			wx := gx - float64(x0)
+			r00, g00, b00, a00 := src.At(sb.Min.X+x0, sb.Min.Y+y0).RGBA()
+			r10, g10, b10, a10 := src.At(sb.Min.X+x1, sb.Min.Y+y0).RGBA()
+			r01, g01, b01, a01 := src.At(sb.Min.X+x0, sb.Min.Y+y1).RGBA()
+			r11, g11, b11, a11 := src.At(sb.Min.X+x1, sb.Min.Y+y1).RGBA()
+			lerp := func(c00, c10, c01, c11 uint32) uint8 {
+				top := float64(c00)*(1-wx) + float64(c10)*wx
+				bot := float64(c01)*(1-wx) + float64(c11)*wx
+				return uint8((top*(1-wy) + bot*wy) / 257.0)
+			}
+			dst.SetRGBA(x, y, color.RGBA{
+				R: lerp(r00, r10, r01, r11),
+				G: lerp(g00, g10, g01, g11),
+				B: lerp(b00, b10, b01, b11),
+				A: lerp(a00, a10, a01, a11),
+			})
 		}
 	}
 	return dst
@@ -267,17 +325,20 @@ func GeneratePNG(content string, opt Options) ([]byte, error) {
 	var bgImg image.Image
 	tpl := strings.ToLower(strings.TrimSpace(opt.Template))
 	if (tpl == "" || tpl == "custom") && strings.TrimSpace(opt.BgPath) != "" {
-		if rawBg, err := os.ReadFile(opt.BgPath); err == nil && len(rawBg) >= 32 {
-			const maxPixels = 25_000_000
-			if cfg, _, cerr := image.DecodeConfig(bytes.NewReader(rawBg)); cerr == nil && cfg.Width > 0 && cfg.Height > 0 && int64(cfg.Width)*int64(cfg.Height) <= maxPixels {
-				if dec, _, derr := image.Decode(bytes.NewReader(rawBg)); derr == nil {
-					bgImg = dec
+		const maxBgBytes = 12 << 20
+		if fi, serr := os.Stat(opt.BgPath); serr == nil && fi.Size() >= 32 && fi.Size() <= maxBgBytes {
+			if rawBg, err := os.ReadFile(opt.BgPath); err == nil && len(rawBg) >= 32 {
+				const maxPixels = 25_000_000
+				if cfg, _, cerr := image.DecodeConfig(bytes.NewReader(rawBg)); cerr == nil && cfg.Width > 0 && cfg.Height > 0 && int64(cfg.Width)*int64(cfg.Height) <= maxPixels {
+					if dec, _, derr := image.Decode(bytes.NewReader(rawBg)); derr == nil {
+						bgImg = dec
+					}
 				}
 			}
 		}
 	}
 	if bgImg == nil && IsPresetTemplate(tpl) {
-		bgImg = renderPresetBackground(tpl)
+		bgImg = getPresetBackgroundCached(tpl)
 	}
 	if bgImg == nil {
 		return qrcode.Encode(content, qrcode.Medium, 380)
@@ -302,7 +363,7 @@ func GeneratePNG(content string, opt Options) ([]byte, error) {
 		if bh < 1 {
 			bh = 1
 		}
-		bgImg = resizeNearest(bgImg, bw, bh)
+		bgImg = resizeBilinear(bgImg, bw, bh)
 		b = bgImg.Bounds()
 	}
 

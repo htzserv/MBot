@@ -130,20 +130,20 @@ func (b *Bot) notifyFinanceAdminsReceipt(token string, st db.Settings, pay *db.P
 			"▪ روش: <code>%s</code> | کد: <code>%s</code>\n"+
 			"▪ توضیح/پیگیری: <code>%s</code>",
 		b.botID,
-		esc(u.FullName),
-		esc(userHandle),
+		esc(truncateRunes(u.FullName, 80)),
+		esc(truncateRunes(userHandle, 64)),
 		u.ID,
-		esc(purpose),
+		esc(truncateRunes(purpose, 140)),
 		pay.AmountIRR,
 		esc(pay.Method),
 		esc(pay.RefCode),
-		esc(truncateRunes(note, 260)),
+		esc(truncateRunes(note, 220)),
 	)
 	kb := [][]map[string]string{{
 		btnS("✓ تایید و اعمال آنی", fmt.Sprintf("mb:adm:ok:%d", pay.ID), "success", colOn),
 		btnS("× رد تراکنش", fmt.Sprintf("mb:adm:no:%d", pay.ID), "danger", colOn),
 	}}
-	markup := map[string]any{"inline_keyboard": kb}
+	markup := map[string]any{"inline_keyboard": marshalKeyboard(kb)}
 
 	var refs []adminMsgRef
 	for _, tgt := range targets {
@@ -154,7 +154,7 @@ func (b *Bot) notifyFinanceAdminsReceipt(token string, st db.Settings, pay *db.P
 			p := map[string]any{
 				"chat_id":      tgt.chatID,
 				"photo":        fileID,
-				"caption":      truncateRunes(caption, 1020),
+				"caption":      caption,
 				"parse_mode":   "HTML",
 				"reply_markup": markup,
 			}
@@ -167,7 +167,7 @@ func (b *Bot) notifyFinanceAdminsReceipt(token string, st db.Settings, pay *db.P
 			p := map[string]any{
 				"chat_id":      tgt.chatID,
 				"document":     fileID,
-				"caption":      truncateRunes(caption, 1020),
+				"caption":      caption,
 				"parse_mode":   "HTML",
 				"reply_markup": markup,
 			}
@@ -280,7 +280,7 @@ func (b *Bot) showCardTopupModePicker(token string, u *db.User, msgID int64, st 
 
 func (b *Bot) handleActiveSMSMatchCheck(token string, u *db.User, msgID, payID int64, st db.Settings) {
 	pay, err := b.store.GetPayment(payID)
-	if err != nil || pay.BotID != b.botID || pay.UserID != u.ID {
+	if err != nil || pay.BotID != b.botID || pay.UserID != u.ID || pay.Method != "card_to_card" {
 		b.render(token, u.ID, msgID, "✕ تراکنش یافت نشد.", [][]map[string]string{{btn("‹ منوی اصلی", "mb:home")}})
 		return
 	}
@@ -288,8 +288,19 @@ func (b *Bot) handleActiveSMSMatchCheck(token string, u *db.User, msgID, payID i
 		b.render(token, u.ID, msgID, fmt.Sprintf("✓ پرداخت <code>%s</code> قبلاً تایید و اعمال شده است.", esc(pay.RefCode)), [][]map[string]string{{btn("◈ کیف پول من", "mb:wallet")}})
 		return
 	}
+	if pay.Status != "pending" && pay.Status != "waiting" {
+		b.render(token, u.ID, msgID, "✕ این تراکنش منقضی یا رد شده است.", [][]map[string]string{{btn("‹ منوی اصلی", "mb:home")}})
+		return
+	}
 	if !st.SMSAutoApprove {
 		b.render(token, u.ID, msgID, "✕ تایید اتوماتیک پیامک بانکی فعال نیست.", [][]map[string]string{{btn("‹ بازگشت", "mb:wallet")}})
+		return
+	}
+	if !b.allowBotAction(pay.ID, "sms_check", 1, 8*time.Second) {
+		b.render(token, u.ID, msgID, "⏳ لطفاً چند ثانیه صبر کنید و دوباره روی بررسی مجدد بزنید.", [][]map[string]string{
+			{btn("↻ بررسی مجدد", fmt.Sprintf("mb:pay:check:%d", pay.ID))},
+			{btn("‹ منوی اصلی", "mb:home")},
+		})
 		return
 	}
 	mlc := mlicense.NewClient(st.MLicenseURL, st.MLicenseAPIKey, b.activeProxy(st))
@@ -310,7 +321,7 @@ func (b *Bot) handleActiveSMSMatchCheck(token string, u *db.User, msgID, payID i
 		})
 		return
 	}
-	if !matched {
+	if !matched || msg == nil || msg.ID <= 0 {
 		b.render(token, u.ID, msgID,
 			fmt.Sprintf("⏳ هنوز پیامک واریز دقیقاً به مبلغ <b>%d تومان</b> ثبت نشده است.\nلطفاً چند ثانیه بعد مجدداً بزنید یا رسید را برای پشتیبان ارسال کنید.", pay.AmountIRR),
 			[][]map[string]string{
@@ -319,21 +330,17 @@ func (b *Bot) handleActiveSMSMatchCheck(token string, u *db.User, msgID, payID i
 			})
 		return
 	}
-	dedupKey := ""
-	note := "MLicense SMS Bridge"
-	if msg != nil && msg.ID > 0 {
-		dedupKey = fmt.Sprintf("mlid:%d:%d", b.botID, msg.ID)
-		if !b.store.RecordSMSDedup(dedupKey, b.botID, pay.ID) {
-			b.render(token, u.ID, msgID, "✕ این پیامک بانکی قبلاً برای تراکنش دیگری استفاده شده است. در صورت نیاز با پشتیبانی تماس بگیرید.", [][]map[string]string{
-				{btn("‹ منوی اصلی", "mb:home")},
-			})
-			return
-		}
-		note = fmt.Sprintf("MLicense SMS Bridge #%d (ref:%s)", msg.ID, msg.RefCode)
+	dedupKey := fmt.Sprintf("mlid:%d:%d", b.botID, msg.ID)
+	if !b.store.RecordSMSDedup(dedupKey, b.botID, pay.ID) {
+		b.render(token, u.ID, msgID, "✕ این پیامک بانکی قبلاً برای تراکنش دیگری استفاده شده است. در صورت نیاز با پشتیبانی تماس بگیرید.", [][]map[string]string{
+			{btn("‹ منوی اصلی", "mb:home")},
+		})
+		return
 	}
+	note := fmt.Sprintf("MLicense SMS Bridge #%d (ref:%s)", msg.ID, msg.RefCode)
 	settled, serr := b.fulfiller.SettlePayment(pay.ID, note)
-	if serr != nil {
-		if dedupKey != "" && (settled == nil || settled.Status != "paid") {
+	if serr != nil || settled == nil || settled.Status != "paid" {
+		if settled == nil || settled.Status != "paid" {
 			b.store.DeleteSMSDedup(dedupKey)
 		}
 		if settled != nil && settled.Status == "paid" {
@@ -359,8 +366,8 @@ func (b *Bot) handleAdminCreditCallback(token string, u *db.User, msgID int64, d
 		return false
 	}
 	uid := u.ID
-	if !op.SuperAdmin && !op.CanPayments && !op.CanUsers {
-		b.render(token, uid, msgID, "✕ دسترسی افزایش اعتبار مشتریان برای شما فعال نیست.", [][]map[string]string{{btn("‹ منوی ربات ادمین", "ab:home")}})
+	if op == nil || (!op.SuperAdmin && !op.CanPayments) {
+		b.render(token, uid, msgID, "✕ دسترسی افزایش اعتبار مشتریان فقط برای ادمین مالی فعال است.", [][]map[string]string{{btn("‹ منوی ربات ادمین", "ab:home")}})
 		return true
 	}
 	colOn := db.BoolVal(st.ColoredButtons, true)
@@ -591,7 +598,7 @@ func (b *Bot) handleMLicenseOrderCallback(token string, u *db.User, msgID int64,
 	case strings.HasPrefix(data, "mb:mlic:hwid:"):
 		oid, _ := strconv.ParseInt(strings.TrimPrefix(data, "mb:mlic:hwid:"), 10, 64)
 		o, err := b.store.GetOrder(oid)
-		if err != nil || o.BotID != b.botID || o.UserID != uid || o.ProductKind != "mlicense" {
+		if err != nil || o.BotID != b.botID || o.UserID != uid || o.ProductKind != "mlicense" || (o.Status != "active" && o.Status != "delivered") {
 			return true
 		}
 		if rerr := b.fulfiller.ResetOrderLicenseHWID(oid); rerr != nil {
@@ -604,7 +611,7 @@ func (b *Bot) handleMLicenseOrderCallback(token string, u *db.User, msgID int64,
 	case strings.HasPrefix(data, "mb:mlic:rot:"):
 		oid, _ := strconv.ParseInt(strings.TrimPrefix(data, "mb:mlic:rot:"), 10, 64)
 		o, err := b.store.GetOrder(oid)
-		if err != nil || o.BotID != b.botID || o.UserID != uid || o.ProductKind != "mlicense" {
+		if err != nil || o.BotID != b.botID || o.UserID != uid || o.ProductKind != "mlicense" || (o.Status != "active" && o.Status != "delivered") {
 			return true
 		}
 		upd, rerr := b.fulfiller.RotateOrderLicenseToken(oid)
@@ -618,12 +625,12 @@ func (b *Bot) handleMLicenseOrderCallback(token string, u *db.User, msgID int64,
 	case strings.HasPrefix(data, "mb:mlic:ext:"):
 		oid, _ := strconv.ParseInt(strings.TrimPrefix(data, "mb:mlic:ext:"), 10, 64)
 		o, err := b.store.GetOrder(oid)
-		if err != nil || o.BotID != b.botID || o.UserID != uid || o.ProductKind != "mlicense" {
+		if err != nil || o.BotID != b.botID || o.UserID != uid || o.ProductKind != "mlicense" || (o.Status != "active" && o.Status != "delivered") {
 			return true
 		}
 		prod, perr := b.store.GetProduct(o.ProductID)
-		if perr != nil || prod.BotID != b.botID {
-			b.sendKB(token, uid, "✕ پلن اصلی این لایسنس یافت نشد.", nil)
+		if perr != nil || prod.BotID != b.botID || !prod.Enabled || prod.PriceIRR <= 0 {
+			b.sendKB(token, uid, "✕ پلن اصلی این لایسنس برای تمدید در دسترس نیست.", nil)
 			return true
 		}
 		price := b.applyGroupDiscount(u, prod.PriceIRR)

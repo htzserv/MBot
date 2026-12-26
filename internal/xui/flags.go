@@ -118,10 +118,19 @@ func ExtractFlagsFromConfigs(configs []ParsedConfig) []string {
 
 		// 2. Keyword match (English / Persian / City names) in remark + host
 		hay := strings.ToLower(c.Remark + " " + c.Host)
+		wordTokens := strings.FieldsFunc(hay, func(r rune) bool {
+			return (r < 'a' || r > 'z') && (r < '0' || r > '9')
+		})
+		wordSet := make(map[string]bool, len(wordTokens))
+		for _, wt := range wordTokens {
+			wordSet[wt] = true
+		}
 		matched := false
 		for _, rule := range countryRules {
 			for _, kw := range rule.keywords {
-				if strings.Contains(hay, kw) {
+				// Short 2-3 char ASCII codes like "usa"/"uae" must match whole words (avoid "usage" -> USA)
+				isShortASCII := len(kw) <= 3 && kw[0] >= 'a' && kw[0] <= 'z'
+				if (isShortASCII && wordSet[kw]) || (!isShortASCII && strings.Contains(hay, kw)) {
 					add(rule.flag)
 					matched = true
 					break
@@ -192,6 +201,9 @@ func InspectSubscriptionFlags(subURL, socksProxy string, bypassCache bool) SubIn
 			if time.Since(v.CheckedAt) > 5*time.Minute {
 				delete(flagCache, k)
 			}
+		}
+		if len(flagCache) > 1024 {
+			flagCache = map[string]SubInspectResult{subURL: res}
 		}
 	}
 	flagCacheMu.Unlock()

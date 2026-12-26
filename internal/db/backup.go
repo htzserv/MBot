@@ -29,6 +29,7 @@ type BotBackupPackage struct {
 	AdminOps      []AdminBotOperator `json:"admin_ops"`
 	GiftCards     []GiftCard         `json:"gift_cards"`
 	Tutorials     []Tutorial         `json:"tutorials"`
+	Agents        []Agent            `json:"agents,omitempty"`
 }
 
 func (s *Store) ExportBotBackupJSON(botID int64) ([]byte, error) {
@@ -70,11 +71,42 @@ func (s *Store) ExportBotBackupJSON(botID int64) ([]byte, error) {
 	} else {
 		return nil, fmt.Errorf("export stock items: %w", serr)
 	}
-	if pkg.Users, _, err = s.ListUsers(botID, "", 100000, 0); err != nil {
-		return nil, fmt.Errorf("export users: %w", err)
+	// Export ALL users without the 10k pagination clamp
+	pkg.Users = []User{}
+	if uRows, uerr := s.db.Query(`SELECT u.id, u.bot_id, u.username, u.full_name, u.balance_irr, u.blocked, COALESCE(u.lite_mode,0), u.lang, COALESCE(u.lang_chosen,0), u.group_id, COALESCE(g.name,''), COALESCE(u.rules_accepted,0), COALESCE(u.trial_used,0), COALESCE(u.referred_by,0), COALESCE(u.referral_earnings_irr,0), u.created_at, u.last_seen_at
+		FROM users u LEFT JOIN user_groups g ON g.id = u.group_id AND g.bot_id = u.bot_id WHERE u.bot_id = ? ORDER BY u.created_at DESC`, botID); uerr == nil {
+		for uRows.Next() {
+			var u User
+			var blk, lm, lc, ra int
+			if uRows.Scan(&u.ID, &u.BotID, &u.Username, &u.FullName, &u.BalanceIRR, &blk, &lm, &u.Lang, &lc, &u.GroupID, &u.GroupName, &ra, &u.TrialUsed, &u.ReferredBy, &u.ReferralEarningsIRR, &u.CreatedAt, &u.LastSeenAt) == nil {
+				u.Blocked = blk == 1
+				u.LiteMode = lm == 1
+				u.LangChosen = lc == 1
+				u.RulesAccepted = ra == 1
+				pkg.Users = append(pkg.Users, u)
+			}
+		}
+		uRows.Close()
+	} else {
+		return nil, fmt.Errorf("export users: %w", uerr)
 	}
-	if pkg.Orders, err = s.ListOrders(botID, 0, 100000); err != nil {
-		return nil, fmt.Errorf("export orders: %w", err)
+	// Export ALL orders without the 10k pagination clamp
+	pkg.Orders = []Order{}
+	if oRows, oerr := s.db.Query(`SELECT o.id, o.bot_id, o.order_code, o.user_id, COALESCE(u.username,''), o.product_id, o.product_name, o.product_kind, o.server_id,
+		o.amount_irr, o.amount_usd, o.status, o.client_email, o.client_uuid, o.sub_id, o.sub_url, o.delivered_data, o.expires_at, COALESCE(o.expiry_notified,0), COALESCE(o.expiry_notified_day,0), COALESCE(o.traffic_notified,0), COALESCE(o.created_by_admin_id,0), o.created_at
+		FROM orders o LEFT JOIN users u ON u.bot_id = o.bot_id AND u.id = o.user_id WHERE o.bot_id = ? ORDER BY o.id DESC`, botID); oerr == nil {
+		for oRows.Next() {
+			var o Order
+			var expN int
+			if oRows.Scan(&o.ID, &o.BotID, &o.OrderCode, &o.UserID, &o.Username, &o.ProductID, &o.ProductName, &o.ProductKind, &o.ServerID,
+				&o.AmountIRR, &o.AmountUSD, &o.Status, &o.ClientEmail, &o.ClientUUID, &o.SubID, &o.SubURL, &o.DeliveredData, &o.ExpiresAt, &expN, &o.ExpiryNotifiedDay, &o.TrafficNotified, &o.CreatedByAdminID, &o.CreatedAt) == nil {
+				o.ExpiryNotified = expN == 1
+				pkg.Orders = append(pkg.Orders, o)
+			}
+		}
+		oRows.Close()
+	} else {
+		return nil, fmt.Errorf("export orders: %w", oerr)
 	}
 	pkg.Payments = nil
 	if pRows, perr := s.db.Query(`SELECT p.id, p.bot_id, p.ref_code, p.user_id, COALESCE(u.username,''), p.order_id, p.method, p.amount_irr, p.amount_usd, p.status, p.external_id, p.pay_url, p.receipt_note, COALESCE(p.receipt_file_id,''), COALESCE(p.receipt_type,''), COALESCE(p.admin_msg_refs,''), p.admin_note, p.created_at, p.updated_at
@@ -116,11 +148,16 @@ func (s *Store) ExportBotBackupJSON(botID int64) ([]byte, error) {
 		gRows.Close()
 	}
 	pkg.Tutorials, _ = s.ListTutorials(botID, "", false)
+	pkg.Agents, _ = s.ListAgents(botID)
 
 	return json.MarshalIndent(pkg, "", "  ")
 }
 
 func (s *Store) RestoreBotBackupJSON(botID int64, raw []byte) (map[string]int, error) {
+	return s.RestoreBotBackupJSONWithRole(botID, raw, true)
+}
+
+func (s *Store) RestoreBotBackupJSONWithRole(botID int64, raw []byte, isSuper bool) (map[string]int, error) {
 	botID = normBotID(botID)
 	var pkg BotBackupPackage
 	if err := json.Unmarshal(raw, &pkg); err != nil {
@@ -128,6 +165,12 @@ func (s *Store) RestoreBotBackupJSON(botID int64, raw []byte) (map[string]int, e
 	}
 	if pkg.FormatVersion <= 0 || (pkg.BotName == "" && pkg.Settings.BrandName == "") {
 		return nil, errors.New("فایل انتخاب‌شده یک بکاپ معتبر ربات MBot نیست")
+	}
+
+	prevSt := s.GetBotSettings(botID)
+	isMaster := botID == 1
+	if bi, berr := s.GetBot(botID, false); berr == nil && bi.IsMaster {
+		isMaster = true
 	}
 
 	s.mu.Lock()
@@ -147,6 +190,8 @@ func (s *Store) RestoreBotBackupJSON(botID int64, raw []byte) (map[string]int, e
 		"DELETE FROM stock_items WHERE product_id IN (SELECT id FROM products WHERE bot_id=?)",
 		"DELETE FROM coupon_uses WHERE coupon_id IN (SELECT id FROM coupons WHERE bot_id=?)",
 		"DELETE FROM admin_activities WHERE bot_id=?",
+		"DELETE FROM service_bind_tokens WHERE bot_id=?",
+		"DELETE FROM agents WHERE bot_id=?",
 		"DELETE FROM servers_3xui WHERE bot_id=?",
 		"DELETE FROM categories WHERE bot_id=?",
 		"DELETE FROM user_groups WHERE bot_id=?",
@@ -157,10 +202,12 @@ func (s *Store) RestoreBotBackupJSON(botID int64, raw []byte) (map[string]int, e
 		"DELETE FROM payments WHERE bot_id=?",
 		"DELETE FROM coupons WHERE bot_id=?",
 		"DELETE FROM tickets WHERE bot_id=?",
-		"DELETE FROM bot_tg_admins WHERE bot_id=?",
 		"DELETE FROM admin_bot_users WHERE bot_id=?",
 		"DELETE FROM gift_cards WHERE bot_id=?",
 		"DELETE FROM tutorials WHERE bot_id=?",
+	}
+	if isSuper || !isMaster {
+		wipeStmts = append(wipeStmts, "DELETE FROM bot_tg_admins WHERE bot_id=?")
 	}
 	for _, q := range wipeStmts {
 		if _, err := tx.Exec(q, botID); err != nil {
@@ -178,9 +225,31 @@ func (s *Store) RestoreBotBackupJSON(botID int64, raw []byte) (map[string]int, e
 	now := time.Now().Unix()
 
 	st := pkg.Settings
+	if !isSuper {
+		// Prevent non-superadmin bot_admin from overwriting global/superadmin settings via JSON backup
+		st.AdminIDs = prevSt.AdminIDs
+		st.SMTPHost = prevSt.SMTPHost
+		st.SMTPPort = prevSt.SMTPPort
+		st.SMTPUser = prevSt.SMTPUser
+		st.SMTPPass = prevSt.SMTPPass
+		st.SMTPFrom = prevSt.SMTPFrom
+		st.UpdaterRepo = prevSt.UpdaterRepo
+		st.UpdaterToken = prevSt.UpdaterToken
+		st.UseProxyGitHub = prevSt.UseProxyGitHub
+		st.SocksProxy = prevSt.SocksProxy
+		st.MControlURL = prevSt.MControlURL
+		st.MControlToken = prevSt.MControlToken
+		st.MLicenseBundle = prevSt.MLicenseBundle
+		st.MLicenseURL = prevSt.MLicenseURL
+		st.MLicenseAPIKey = prevSt.MLicenseAPIKey
+		st.MLicenseWebhookSecret = prevSt.MLicenseWebhookSecret
+	}
 	normalizeSettings(&st)
 	stBytes, _ := json.Marshal(st)
 	stEnc := s.Encrypt(string(stBytes))
+	if stEnc == "" {
+		return nil, errors.New("خطا در رمزنگاری تنظیمات هنگام بازیابی")
+	}
 	bName := strings.TrimSpace(pkg.BotName)
 	if bName == "" {
 		bName = st.BrandName
@@ -267,19 +336,21 @@ func (s *Store) RestoreBotBackupJSON(botID int64, raw []byte) (map[string]int, e
 		}
 	}
 
-	for _, o := range pkg.Orders {
-		code := o.OrderCode
+	for idx, o := range pkg.Orders {
+		code := strings.TrimSpace(o.OrderCode)
 		if code == "" {
-			code = fmt.Sprintf("RST-%d-%d", botID, now)
+			code = fmt.Sprintf("RST-%d-%d-%d", botID, now, idx+1)
 		}
-		res, err := tx.Exec(`INSERT OR IGNORE INTO orders(bot_id, order_code, user_id, product_id, product_name, product_kind, server_id, amount_irr, amount_usd, status, client_email, client_uuid, sub_id, sub_url, delivered_data, expires_at, expiry_notified, created_by_admin_id, created_at)
-			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		res, err := tx.Exec(`INSERT OR IGNORE INTO orders(bot_id, order_code, user_id, product_id, product_name, product_kind, server_id, amount_irr, amount_usd, status, client_email, client_uuid, sub_id, sub_url, delivered_data, expires_at, expiry_notified, expiry_notified_day, traffic_notified, created_by_admin_id, created_at)
+			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 			botID, code, o.UserID, prodMap[o.ProductID], o.ProductName, o.ProductKind, srvMap[o.ServerID],
-			o.AmountIRR, o.AmountUSD, o.Status, o.ClientEmail, o.ClientUUID, o.SubID, o.SubURL, o.DeliveredData, o.ExpiresAt, b2i(o.ExpiryNotified), o.CreatedByAdminID, o.CreatedAt)
+			o.AmountIRR, o.AmountUSD, o.Status, o.ClientEmail, o.ClientUUID, o.SubID, o.SubURL, o.DeliveredData, o.ExpiresAt, b2i(o.ExpiryNotified), o.ExpiryNotifiedDay, o.TrafficNotified, o.CreatedByAdminID, o.CreatedAt)
 		if err == nil {
-			if nid, _ := res.LastInsertId(); nid > 0 {
-				ordMap[o.ID] = nid
-				counts["orders"]++
+			if aff, _ := res.RowsAffected(); aff > 0 {
+				if nid, _ := res.LastInsertId(); nid > 0 {
+					ordMap[o.ID] = nid
+					counts["orders"]++
+				}
 			}
 		}
 	}
@@ -297,14 +368,24 @@ func (s *Store) RestoreBotBackupJSON(botID int64, raw []byte) (map[string]int, e
 	}
 
 	for _, p := range pkg.Payments {
-		_, err := tx.Exec(`INSERT OR IGNORE INTO payments(bot_id, ref_code, user_id, order_id, method, amount_irr, amount_usd, status, external_id, pay_url, receipt_note, receipt_file_id, receipt_type, admin_msg_refs, admin_note, created_at, updated_at)
+		mappedOrderID := int64(0)
+		if p.OrderID > 0 {
+			mappedOrderID = ordMap[p.OrderID]
+			if mappedOrderID == 0 {
+				// Skip orphaned order payment rather than converting it to a wallet top-up
+				continue
+			}
+		}
+		res, err := tx.Exec(`INSERT OR IGNORE INTO payments(bot_id, ref_code, user_id, order_id, method, amount_irr, amount_usd, status, external_id, pay_url, receipt_note, receipt_file_id, receipt_type, admin_msg_refs, admin_note, created_at, updated_at)
 			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			botID, p.RefCode, p.UserID, ordMap[p.OrderID], p.Method, p.AmountIRR, p.AmountUSD, p.Status,
+			botID, p.RefCode, p.UserID, mappedOrderID, p.Method, p.AmountIRR, p.AmountUSD, p.Status,
 			p.ExternalID, p.PayURL, p.ReceiptNote, p.ReceiptFileID, p.ReceiptType, p.AdminMsgRefs, p.AdminNote, p.CreatedAt, p.UpdatedAt)
 		if err != nil {
 			return nil, fmt.Errorf("restore payment %q failed: %w", p.RefCode, err)
 		}
-		counts["payments"]++
+		if aff, _ := res.RowsAffected(); aff > 0 {
+			counts["payments"]++
+		}
 	}
 
 	for _, c := range pkg.Coupons {
@@ -323,11 +404,17 @@ func (s *Store) RestoreBotBackupJSON(botID int64, raw []byte) (map[string]int, e
 		}
 	}
 
-	for _, a := range pkg.TGAdmins {
-		_, err := tx.Exec("INSERT OR REPLACE INTO bot_tg_admins(bot_id, telegram_id, name, super_admin, can_payments, can_orders, can_users, can_broadcast, enabled, created_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
-			botID, a.TelegramID, a.Name, b2i(a.SuperAdmin), b2i(a.CanPayments), b2i(a.CanOrders), b2i(a.CanUsers), b2i(a.CanBroadcast), b2i(a.Enabled), a.CreatedAt)
-		if err == nil {
-			counts["tg_admins"]++
+	if isSuper || !isMaster {
+		for _, a := range pkg.TGAdmins {
+			sa := a.SuperAdmin
+			if !isSuper {
+				sa = false
+			}
+			_, err := tx.Exec("INSERT OR REPLACE INTO bot_tg_admins(bot_id, telegram_id, name, super_admin, can_payments, can_orders, can_users, can_broadcast, enabled, created_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
+				botID, a.TelegramID, a.Name, b2i(sa), b2i(a.CanPayments), b2i(a.CanOrders), b2i(a.CanUsers), b2i(a.CanBroadcast), b2i(a.Enabled), a.CreatedAt)
+			if err == nil {
+				counts["tg_admins"]++
+			}
 		}
 	}
 
@@ -335,6 +422,10 @@ func (s *Store) RestoreBotBackupJSON(botID int64, raw []byte) (map[string]int, e
 		code := strings.TrimSpace(op.ActivationCode)
 		if code == "" {
 			code = genAdminActCode()
+		}
+		opSuper := op.SuperAdmin
+		if !isSuper {
+			opSuper = false
 		}
 		// Never import raw web_admin_id from JSON backup to prevent cross-tenant web admin takeover.
 		res, err := tx.Exec(`INSERT OR IGNORE INTO admin_bot_users(
@@ -346,12 +437,26 @@ func (s *Store) RestoreBotBackupJSON(botID int64, raw []byte) (map[string]int, e
 			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 			botID, op.Name, op.PanelName, op.PanelURL, srvMap[op.AssignedServerID], op.TelegramID, op.Email, 0, code, b2i(op.AutoOpen),
 			normBillingMode(op.BillingMode), op.BalanceIRR, op.PricePerGBIRR, op.PricePerDayIRR, op.BaseCreateFeeIRR,
-			b2i(op.SuperAdmin), b2i(op.CanCreateUsers), b2i(op.CanManageClients),
+			b2i(opSuper), b2i(op.CanCreateUsers), b2i(op.CanManageClients),
 			b2i(op.CanAddVolume), b2i(op.CanAddDays), b2i(op.CanResetTraffic), b2i(op.CanRotateCreds), b2i(op.CanDeleteClients),
 			b2i(op.CanPayments), b2i(op.CanOrders), b2i(op.CanUsers), b2i(op.CanBroadcast), b2i(op.Enabled), b2i(op.LiteMode), op.CreatedAt)
 		if err == nil {
 			if n, _ := res.RowsAffected(); n > 0 {
 				counts["admin_ops"]++
+			}
+		}
+	}
+
+	for _, ag := range pkg.Agents {
+		if strings.TrimSpace(ag.Code) == "" || strings.TrimSpace(ag.Name) == "" {
+			continue
+		}
+		res, err := tx.Exec(`INSERT OR IGNORE INTO agents(bot_id, name, code, telegram_id, mode, discount_percent, commission_percent, can_report, can_invite, enabled, created_at)
+			VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
+			botID, ag.Name, strings.ToUpper(strings.TrimSpace(ag.Code)), ag.TelegramID, ag.Mode, ag.DiscountPercent, ag.CommissionPercent, b2i(ag.CanReport), b2i(ag.CanInvite), b2i(ag.Enabled), ag.CreatedAt)
+		if err == nil {
+			if n, _ := res.RowsAffected(); n > 0 {
+				counts["agents"]++
 			}
 		}
 	}

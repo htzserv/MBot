@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -28,8 +29,12 @@ func CreateNOWPaymentsInvoice(apiKey, orderRef, priceUSD, payCurrency, ipnURL, d
 	if strings.TrimSpace(apiKey) == "" {
 		return nil, errors.New("NOWPayments API key is not configured")
 	}
+	priceVal, perr := strconv.ParseFloat(strings.TrimSpace(priceUSD), 64)
+	if perr != nil || priceVal <= 0 {
+		return nil, errors.New("invalid NOWPayments USD amount")
+	}
 	payload := map[string]any{
-		"price_amount":      priceUSD,
+		"price_amount":      strings.TrimSpace(priceUSD),
 		"price_currency":    "usd",
 		"order_id":          orderRef,
 		"order_description": description,
@@ -40,7 +45,10 @@ func CreateNOWPaymentsInvoice(apiKey, orderRef, priceUSD, payCurrency, ipnURL, d
 	if strings.TrimSpace(ipnURL) != "" {
 		payload["ipn_callback_url"] = strings.TrimSpace(ipnURL)
 	}
-	b, _ := json.Marshal(payload)
+	b, err := json.Marshal(payload)
+	if err != nil {
+		return nil, err
+	}
 	hc := netutil.MakeHTTPClient(15*time.Second, socksProxy, false)
 	req, err := http.NewRequest("POST", "https://api.nowpayments.io/v1/invoice", bytes.NewReader(b))
 	if err != nil {
@@ -53,7 +61,10 @@ func CreateNOWPaymentsInvoice(apiKey, orderRef, priceUSD, payCurrency, ipnURL, d
 		return nil, err
 	}
 	defer resp.Body.Close()
-	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return nil, err
+	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return nil, fmt.Errorf("NOWPayments HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(raw)))
 	}
@@ -72,7 +83,11 @@ func VerifyNOWPaymentsIPN(rawBody []byte, sigHeader, ipnSecret string) bool {
 	var m map[string]any
 	dec := json.NewDecoder(bytes.NewReader(rawBody))
 	dec.UseNumber()
-	if err := dec.Decode(&m); err != nil {
+	if err := dec.Decode(&m); err != nil || m == nil {
+		return false
+	}
+	var extra any
+	if err := dec.Decode(&extra); err != io.EOF {
 		return false
 	}
 	canonical := canonicalSortedJSON(m)
@@ -80,6 +95,14 @@ func VerifyNOWPaymentsIPN(rawBody []byte, sigHeader, ipnSecret string) bool {
 	mac.Write(canonical)
 	expected := hex.EncodeToString(mac.Sum(nil))
 	return hmac.Equal([]byte(strings.ToLower(expected)), []byte(strings.ToLower(strings.TrimSpace(sigHeader))))
+}
+
+func marshalJSONNoEscapeHTML(v any) []byte {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(v)
+	return bytes.TrimSuffix(buf.Bytes(), []byte("\n"))
 }
 
 func canonicalSortedJSON(v any) []byte {
@@ -96,8 +119,7 @@ func canonicalSortedJSON(v any) []byte {
 			if i > 0 {
 				buf.WriteByte(',')
 			}
-			kb, _ := json.Marshal(k)
-			buf.Write(kb)
+			buf.Write(marshalJSONNoEscapeHTML(k))
 			buf.WriteByte(':')
 			buf.Write(canonicalSortedJSON(val[k]))
 		}
@@ -115,7 +137,6 @@ func canonicalSortedJSON(v any) []byte {
 		buf.WriteByte(']')
 		return buf.Bytes()
 	default:
-		b, _ := json.Marshal(val)
-		return b
+		return marshalJSONNoEscapeHTML(val)
 	}
 }

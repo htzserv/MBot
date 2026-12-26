@@ -332,7 +332,11 @@ func (b *Bot) signMiniAppLaunchToken(tgID int64, isSuper bool) string {
 		return ""
 	}
 	role := "bot_admin"
-	if isSuper && b.botID == 1 {
+	isMaster := b.botID == 1
+	if bi, err := b.store.GetBot(b.botID, false); err == nil && bi != nil && bi.IsMaster {
+		isMaster = true
+	}
+	if isSuper && isMaster {
 		role = "superadmin"
 	}
 	claims := struct {
@@ -347,7 +351,7 @@ func (b *Bot) signMiniAppLaunchToken(tgID int64, isSuper bool) string {
 		R:  role,
 		B:  b.botID,
 		V:  1,
-		E:  time.Now().Add(365 * 24 * time.Hour).Unix(),
+		E:  time.Now().Add(24 * time.Hour).Unix(),
 		TG: tgID,
 	}
 	raw, err := json.Marshal(claims)
@@ -817,18 +821,19 @@ func (b *Bot) handleAdminBotCallback(token string, u *db.User, msgID int64, data
 		b.showAdminBotHome(token, u, msgID, op, st)
 
 	case strings.HasPrefix(data, "ab:sub:"):
+		abBtns := b.getBtnsByScope("admin", st)
 		parts := strings.Split(strings.TrimPrefix(data, "ab:sub:"), ":")
 		if len(parts) == 1 {
 			pIdx, _ := strconv.Atoi(parts[0])
-			if pIdx >= 0 && pIdx < len(st.AdminBotButtons) && st.AdminBotButtons[pIdx].Action == "submenu" && st.AdminBotButtons[pIdx].Enabled {
-				b.showAdminSubmenu(token, u, msgID, pIdx, st.AdminBotButtons[pIdx], op, st)
+			if pIdx >= 0 && pIdx < len(abBtns) && abBtns[pIdx].Action == "submenu" && abBtns[pIdx].Enabled {
+				b.showAdminSubmenu(token, u, msgID, pIdx, abBtns[pIdx], op, st)
 				return true
 			}
 		} else if len(parts) == 2 {
 			pIdx, _ := strconv.Atoi(parts[0])
 			cIdx, _ := strconv.Atoi(parts[1])
-			if pIdx >= 0 && pIdx < len(st.AdminBotButtons) && st.AdminBotButtons[pIdx].Action == "submenu" && st.AdminBotButtons[pIdx].Enabled {
-				parent := st.AdminBotButtons[pIdx]
+			if pIdx >= 0 && pIdx < len(abBtns) && abBtns[pIdx].Action == "submenu" && abBtns[pIdx].Enabled {
+				parent := abBtns[pIdx]
 				if cIdx >= 0 && cIdx < len(parent.Children) {
 					ch := parent.Children[cIdx]
 					if !ch.Enabled || (ch.AdminOnly && !op.SuperAdmin) {
@@ -846,9 +851,10 @@ func (b *Bot) handleAdminBotCallback(token string, u *db.User, msgID int64, data
 		b.showAdminBotHome(token, u, msgID, op, st)
 
 	case strings.HasPrefix(data, "ab:btn:"):
+		abBtns := b.getBtnsByScope("admin", st)
 		idx, _ := strconv.Atoi(strings.TrimPrefix(data, "ab:btn:"))
-		if idx >= 0 && idx < len(st.AdminBotButtons) {
-			mb := st.AdminBotButtons[idx]
+		if idx >= 0 && idx < len(abBtns) {
+			mb := abBtns[idx]
 			if !mb.Enabled || (mb.AdminOnly && !op.SuperAdmin) {
 				return true
 			}
@@ -930,6 +936,10 @@ func (b *Bot) handleAdminBotCallback(token string, u *db.User, msgID int64, data
 		b.askAdminCreateName(token, uid, msgID, sid, sug, st)
 
 	case data == "ab:cr:autoname":
+		if !op.SuperAdmin && !op.CanCreateUsers {
+			b.render(token, uid, msgID, "✕ دسترسی ساخت کاربر جدید برای شما فعال نیست.", [][]map[string]string{{btn("‹ منوی ربات ادمین", "ab:home")}})
+			return true
+		}
 		w := b.getAdminWiz(uid)
 		if w == nil || w.ServerID <= 0 {
 			b.showAdminBotHome(token, u, msgID, op, st)
@@ -1040,6 +1050,9 @@ func (b *Bot) handleAdminBotCallback(token string, u *db.User, msgID int64, data
 		b.adminActionToggleEnable(token, uid, msgID, op, st)
 
 	case data == "ab:cl:sendcard":
+		if !op.SuperAdmin && !op.CanManageClients && !op.CanOrders {
+			return true
+		}
 		b.adminActionSendCustomerCard(token, uid, st)
 
 	case data == "ab:cl:del":
@@ -1110,8 +1123,12 @@ func (b *Bot) handleAdminWizardInput(token string, u *db.User, userMsgID int64, 
 
 	case "adm_new_gb":
 		gb, err := strconv.Atoi(normalizeDigits(text))
-		if err != nil || gb < 0 || gb > 100000 {
-			b.render(token, uid, w.MenuMsgID, "✕ عدد صحیح ۰ یا بیشتر (به GB) ارسال کنید:", [][]map[string]string{{btn("× انصراف", "ab:home")}})
+		if err != nil || gb < 0 || gb > 10000 {
+			b.render(token, uid, w.MenuMsgID, "✕ عدد صحیح بین ۰ تا ۱۰۰۰۰ (به GB) ارسال کنید:", [][]map[string]string{{btn("× انصراف", "ab:home")}})
+			return
+		}
+		if op.BillingMode == "prepaid" && !op.SuperAdmin && gb <= 0 {
+			b.render(token, uid, w.MenuMsgID, "✕ برای اپراتور اعتباری (Prepaid)، حجم نامحدود (0) مجاز نیست. لطفاً حجم حداقل 1 گیگابایت ارسال کنید:", [][]map[string]string{{btn("× انصراف", "ab:home")}})
 			return
 		}
 		w.GB = gb
@@ -1125,6 +1142,10 @@ func (b *Bot) handleAdminWizardInput(token string, u *db.User, userMsgID int64, 
 		days, err := strconv.Atoi(normalizeDigits(text))
 		if err != nil || days < 0 || days > 3650 {
 			b.render(token, uid, w.MenuMsgID, "✕ تعداد روز معتبر (۰ تا ۳۶۵۰) ارسال کنید:", [][]map[string]string{{btn("× انصراف", "ab:home")}})
+			return
+		}
+		if op.BillingMode == "prepaid" && !op.SuperAdmin && days <= 0 {
+			b.render(token, uid, w.MenuMsgID, "✕ برای اپراتور اعتباری (Prepaid)، مدت نامحدود (0) مجاز نیست. لطفاً حداقل 1 روز ارسال کنید:", [][]map[string]string{{btn("× انصراف", "ab:home")}})
 			return
 		}
 		b.setAdminWiz(uid, nil)
@@ -1609,11 +1630,13 @@ func (b *Bot) renderAdminTargetCard(token string, uid, msgID int64, t *adminClie
 			if msgID > 0 {
 				b.deleteMsg(token, uid, msgID)
 			}
-			capTxt := txt
-			if len([]rune(capTxt)) > 1000 {
-				capTxt = string([]rune(capTxt)[:995]) + "..."
-			}
-			if _, perr := b.sendPhotoKB(token, uid, "qrcode.png", pngBytes, capTxt, kb); perr == nil {
+			if len([]rune(txt)) <= 1000 {
+				if _, perr := b.sendPhotoKB(token, uid, "qrcode.png", pngBytes, txt, kb); perr == nil {
+					return
+				}
+			} else {
+				_, _ = b.sendPhotoKB(token, uid, "qrcode.png", pngBytes, "<b>◆ QR Code اشتراک</b>", nil)
+				b.sendKB(token, uid, txt, kb)
 				return
 			}
 		}
@@ -1959,15 +1982,34 @@ func (b *Bot) executeAdminCreateUser(token string, uid, msgID, serverID int64, c
 	}
 	var cost int64
 	if op.BillingMode == "prepaid" && op.ID > 0 {
+		if !op.SuperAdmin && (gb <= 0 || days <= 0) {
+			b.render(token, uid, msgID, "✕ برای اپراتور اعتباری (Prepaid)، ساخت سرویس با حجم یا مدت نامحدود (0) مجاز نیست.", [][]map[string]string{{btn("‹ منوی ربات ادمین", "ab:home")}})
+			return
+		}
+		if gb < 0 || gb > 10000 || days < 0 || days > 3650 {
+			b.render(token, uid, msgID, "✕ مقادیر حجم یا مدت خارج از بازه مجاز است.", [][]map[string]string{{btn("‹ منوی ربات ادمین", "ab:home")}})
+			return
+		}
 		cost = op.BaseCreateFeeIRR + int64(gb)*op.PricePerGBIRR + int64(days)*op.PricePerDayIRR
+		if cost < 0 {
+			b.render(token, uid, msgID, "✕ محاسبه هزینه نامعتبر است.", [][]map[string]string{{btn("‹ منوی ربات ادمین", "ab:home")}})
+			return
+		}
 		if curBal, derr := b.store.DeductAdminBalanceAtomic(b.botID, op.ID, cost); derr != nil {
 			b.render(token, uid, msgID, fmt.Sprintf("✕ <b>موجودی کیف پول ادمین کافی نیست!</b>\n▪ هزینه ساخت (%dGB · %d روز): <b>%d تومان</b>\n▪ موجودی فعلی شما: <b>%d تومان</b>\nبرای شارژ کیف پول با مدیر کل تماس بگیرید.", gb, days, cost, curBal), [][]map[string]string{{btn("‹ منوی ربات ادمین", "ab:home")}})
 			return
 		}
 	}
 	resetDays := xui.ResetDaysFromPolicy(st.TrafficResetPolicy)
+	px := b.activeProxy(st)
 	cli := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, "")
 	created, err := cli.AddClientToInboundsFull(inbIDs, email, totalBytes, dur, ipLimit, resetDays, "AdminBot by "+op.Name)
+	if err != nil && px != "" {
+		cliPx := xui.NewClientWithMode(srv.PanelURL, srv.AuthMode, srv.Username, srv.Password, srv.APIToken, px)
+		if c2, err2 := cliPx.AddClientToInboundsFull(inbIDs, email, totalBytes, dur, ipLimit, resetDays, "AdminBot by "+op.Name); err2 == nil {
+			created, err = c2, nil
+		}
+	}
 	if err != nil {
 		if cost > 0 && op.ID > 0 {
 			_, _ = b.store.AdjustAdminBalance(b.botID, op.ID, cost, "system", "برگشت وجه خطای 3X-UI")
@@ -2231,10 +2273,7 @@ func (b *Bot) showAdminStatsReport(token string, uid, msgID int64, op *db.AdminB
 				}
 			}
 		} else {
-			errMsg := strings.TrimSpace(r.rep.Error)
-			if len(errMsg) > 60 {
-				errMsg = errMsg[:60] + "..."
-			}
+			errMsg := truncateRunes(strings.TrimSpace(r.rep.Error), 60)
 			if errMsg != "" {
 				lines = append(lines, fmt.Sprintf("🔴 <b>%s</b> — آفلاین (<code>%s</code>)", esc(s.Name), esc(errMsg)))
 			} else {

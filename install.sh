@@ -52,13 +52,13 @@ TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
 if [ -n "$REPO_DIR" ] && command -v go >/dev/null 2>&1; then
-  VERSION_STR="$(tr -d '[:space:]' < "${REPO_DIR}/VERSION" 2>/dev/null || echo "0.7.2.16")"
+  VERSION_STR="$(tr -d '[:space:]' < "${REPO_DIR}/VERSION" 2>/dev/null || echo "0.7.2.37")"
   SHA_FULL="$(git -C "$REPO_DIR" rev-parse HEAD 2>/dev/null || echo "")"
   BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   echo "[MBot] Building from source v${VERSION_STR}${SHA_FULL:+ (${SHA_FULL:0:7})}..."
   (
     cd "$REPO_DIR"
-    go mod tidy
+    if [ ! -f go.sum ]; then go mod tidy; else go mod download; fi
     CGO_ENABLED=0 go build -trimpath \
       -ldflags="-s -w -X github.com/htzserv/MBot/internal/version.Current=${VERSION_STR} -X github.com/htzserv/MBot/internal/version.Commit=${SHA_FULL} -X github.com/htzserv/MBot/internal/version.BuildTime=${BUILD_TIME}" \
       -o "${TMP_DIR}/mbot" .
@@ -72,15 +72,28 @@ else
     echo "[MBot] Release info: $(cat "${TMP_DIR}/build-info.json")"
   fi
   download_file "${BASE_URL}/${ASSET}" "${TMP_DIR}/mbot"
-  if download_file "${BASE_URL}/${ASSET}.sha256" "${TMP_DIR}/mbot.sha256" 2>/dev/null && command -v sha256sum >/dev/null 2>&1; then
-    EXPECTED="$(awk '{print $1}' "${TMP_DIR}/mbot.sha256")"
-    ACTUAL="$(sha256sum "${TMP_DIR}/mbot" | awk '{print $1}')"
-    if [ -n "$EXPECTED" ] && [ "$EXPECTED" != "$ACTUAL" ]; then
-      echo "[MBot] Error: SHA256 mismatch (expected ${EXPECTED}, got ${ACTUAL})" >&2
-      exit 1
-    fi
-    echo "[MBot] SHA256 verified."
+  if ! download_file "${BASE_URL}/${ASSET}.sha256" "${TMP_DIR}/mbot.sha256"; then
+    echo "[MBot] Error: failed to download mandatory SHA256 checksum (${ASSET}.sha256)." >&2
+    exit 1
   fi
+  EXPECTED="$(awk '{print $1}' "${TMP_DIR}/mbot.sha256" | tr 'A-F' 'a-f')"
+  if [ "${#EXPECTED}" -ne 64 ]; then
+    echo "[MBot] Error: invalid SHA256 checksum file." >&2
+    exit 1
+  fi
+  if command -v sha256sum >/dev/null 2>&1; then
+    ACTUAL="$(sha256sum "${TMP_DIR}/mbot" | awk '{print $1}' | tr 'A-F' 'a-f')"
+  elif command -v shasum >/dev/null 2>&1; then
+    ACTUAL="$(shasum -a 256 "${TMP_DIR}/mbot" | awk '{print $1}' | tr 'A-F' 'a-f')"
+  else
+    echo "[MBot] Error: sha256sum or shasum is required to verify binary integrity." >&2
+    exit 1
+  fi
+  if [ "$EXPECTED" != "$ACTUAL" ]; then
+    echo "[MBot] Error: SHA256 mismatch (expected ${EXPECTED}, got ${ACTUAL})" >&2
+    exit 1
+  fi
+  echo "[MBot] SHA256 verified."
 fi
 
 if [ ! -s "${TMP_DIR}/mbot" ]; then
@@ -106,6 +119,9 @@ ExecStart=/usr/local/bin/mbot serve --port ${PORT} --data ${DATA_DIR}
 Restart=always
 RestartSec=3
 LimitNOFILE=65536
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=read-only
 
 [Install]
 WantedBy=multi-user.target

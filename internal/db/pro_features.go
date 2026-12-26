@@ -13,10 +13,15 @@ import (
 // ── Audit Log ──
 
 func (s *Store) AddAuditLog(botID int64, actor, action, detail, ip string) {
-	_, _ = s.db.Exec("INSERT INTO audit_logs(bot_id, actor, action, detail, ip, created_at) VALUES(?,?,?,?,?,?)",
-		normBotID(botID), strings.TrimSpace(actor), strings.TrimSpace(action), strings.TrimSpace(detail), strings.TrimSpace(ip), time.Now().Unix())
-	// Keep table compact (max ~2000 rows)
-	_, _ = s.db.Exec("DELETE FROM audit_logs WHERE id NOT IN (SELECT id FROM audit_logs ORDER BY id DESC LIMIT 2000)")
+	bid := normBotID(botID)
+	res, err := s.db.Exec("INSERT INTO audit_logs(bot_id, actor, action, detail, ip, created_at) VALUES(?,?,?,?,?,?)",
+		bid, strings.TrimSpace(actor), strings.TrimSpace(action), strings.TrimSpace(detail), strings.TrimSpace(ip), time.Now().Unix())
+	if err == nil {
+		if id, _ := res.LastInsertId(); id%25 == 0 {
+			// Prune strictly per bot_id so a noisy sub-bot cannot evict Master Bot's audit trail
+			_, _ = s.db.Exec("DELETE FROM audit_logs WHERE bot_id=? AND id NOT IN (SELECT id FROM audit_logs WHERE bot_id=? ORDER BY id DESC LIMIT 2000)", bid, bid)
+		}
+	}
 }
 
 func (s *Store) ListAuditLogs(botID int64, limit int) ([]AuditLog, error) {
@@ -41,11 +46,13 @@ func (s *Store) ListAuditLogs(botID int64, limit int) ([]AuditLog, error) {
 
 // ── Gift Cards / Wallet Vouchers ──
 
-func genGiftCode() string {
-	b := make([]byte, 4)
-	_, _ = io.ReadFull(rand.Reader, b)
+func genGiftCode() (string, error) {
+	b := make([]byte, 8)
+	if _, err := io.ReadFull(rand.Reader, b); err != nil {
+		return "", err
+	}
 	h := strings.ToUpper(hex.EncodeToString(b))
-	return "GIFT-" + h[:4] + "-" + h[4:]
+	return "GIFT-" + h[:4] + "-" + h[4:8] + "-" + h[8:12] + "-" + h[12:], nil
 }
 
 func (s *Store) CreateGiftCards(botID, amountIRR int64, count int, note string) ([]GiftCard, error) {
@@ -60,16 +67,30 @@ func (s *Store) CreateGiftCards(botID, amountIRR int64, count int, note string) 
 		count = 50
 	}
 	now := time.Now().Unix()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	tx, err := s.db.Begin()
+	if err != nil {
+		return nil, err
+	}
 	out := make([]GiftCard, 0, count)
 	for i := 0; i < count; i++ {
-		code := genGiftCode()
-		res, err := s.db.Exec("INSERT INTO gift_cards(bot_id, code, amount_irr, note, used, used_by, used_at, created_at) VALUES(?,?,?,?,0,0,0,?)",
+		code, gerr := genGiftCode()
+		if gerr != nil {
+			_ = tx.Rollback()
+			return nil, gerr
+		}
+		res, err := tx.Exec("INSERT INTO gift_cards(bot_id, code, amount_irr, note, used, used_by, used_at, created_at) VALUES(?,?,?,?,0,0,0,?)",
 			botID, code, amountIRR, strings.TrimSpace(note), now)
 		if err != nil {
-			continue
+			_ = tx.Rollback()
+			return nil, err
 		}
 		id, _ := res.LastInsertId()
 		out = append(out, GiftCard{ID: id, BotID: botID, Code: code, AmountIRR: amountIRR, Note: strings.TrimSpace(note), CreatedAt: now})
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
 	}
 	return out, nil
 }
@@ -106,58 +127,51 @@ func (s *Store) RedeemGiftCard(botID, userID int64, code string) (int64, int64, 
 		return 0, 0, errors.New("کد کارت هدیه را وارد کنید")
 	}
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	var id, amt int64
 	var used int
 	err := s.db.QueryRow("SELECT id, amount_irr, used FROM gift_cards WHERE bot_id=? AND code=?", botID, code).Scan(&id, &amt, &used)
 	if err != nil {
-		s.mu.Unlock()
 		return 0, 0, errors.New("کد کارت هدیه نامعتبر است")
 	}
 	if used == 1 {
-		s.mu.Unlock()
 		return 0, 0, errors.New("این کارت هدیه قبلاً استفاده شده است")
+	}
+	if amt <= 0 {
+		return 0, 0, errors.New("مبلغ کارت هدیه نامعتبر است")
 	}
 	tx, err := s.db.Begin()
 	if err != nil {
-		s.mu.Unlock()
 		return 0, 0, err
 	}
+	committed := false
+	defer func() {
+		if !committed {
+			_ = tx.Rollback()
+		}
+	}()
 	res, err := tx.Exec("UPDATE gift_cards SET used=1, used_by=?, used_at=? WHERE id=? AND used=0", userID, time.Now().Unix(), id)
 	if err != nil {
-		_ = tx.Rollback()
-		s.mu.Unlock()
 		return 0, 0, err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		_ = tx.Rollback()
-		s.mu.Unlock()
 		return 0, 0, errors.New("این کارت هدیه قبلاً استفاده شده است")
 	}
 	var bal int64
 	if err := tx.QueryRow("SELECT balance_irr FROM users WHERE bot_id=? AND id=?", botID, userID).Scan(&bal); err != nil {
-		_ = tx.Rollback()
-		s.mu.Unlock()
 		return 0, 0, err
 	}
-	if amt > 0 && bal > math.MaxInt64-amt {
-		_ = tx.Rollback()
-		s.mu.Unlock()
+	if bal > math.MaxInt64-amt {
 		return 0, 0, errors.New("balance overflow")
 	}
 	nextBal := bal + amt
-	if nextBal < 0 {
-		nextBal = 0
-	}
 	if _, err := tx.Exec("UPDATE users SET balance_irr=? WHERE bot_id=? AND id=?", nextBal, botID, userID); err != nil {
-		_ = tx.Rollback()
-		s.mu.Unlock()
 		return 0, 0, err
 	}
 	if err := tx.Commit(); err != nil {
-		s.mu.Unlock()
 		return 0, 0, err
 	}
-	s.mu.Unlock()
+	committed = true
 	return amt, nextBal, nil
 }
 
@@ -174,26 +188,58 @@ func (s *Store) GetAnalytics(botID int64, numDays int) AnalyticsSummary {
 		TopProducts:  []map[string]any{},
 	}
 	now := time.Now()
-	todayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	loc := now.Location()
+	todayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, loc)
+	rangeStart := todayStart.AddDate(0, 0, -(numDays - 1))
+	rangeEnd := todayStart.AddDate(0, 0, 1)
 
+	dayIdx := map[string]*DailyStat{}
+	dayOrder := make([]string, 0, numDays)
 	for i := numDays - 1; i >= 0; i-- {
-		dStart := todayStart.AddDate(0, 0, -i)
-		dEnd := dStart.AddDate(0, 0, 1)
-		ts0, ts1 := dStart.Unix(), dEnd.Unix()
-		var rev int64
-		var ords, usrs int
-		_ = s.db.QueryRow("SELECT COALESCE(SUM(amount_irr),0) FROM payments WHERE bot_id=? AND status='paid' AND created_at>=? AND created_at<?", botID, ts0, ts1).Scan(&rev)
-		_ = s.db.QueryRow("SELECT COUNT(*) FROM orders WHERE bot_id=? AND created_at>=? AND created_at<?", botID, ts0, ts1).Scan(&ords)
-		_ = s.db.QueryRow("SELECT COUNT(*) FROM users WHERE bot_id=? AND created_at>=? AND created_at<?", botID, ts0, ts1).Scan(&usrs)
-		out.Days = append(out.Days, DailyStat{
-			Day:        dStart.Format("01/02"),
-			RevenueIRR: rev,
-			Orders:     ords,
-			NewUsers:   usrs,
-		})
-		out.TotalRev7d += rev
-		out.TotalOrders7d += ords
-		out.NewUsers7d += usrs
+		d := todayStart.AddDate(0, 0, -i)
+		k := d.Format("2006-01-02")
+		dayOrder = append(dayOrder, k)
+		dayIdx[k] = &DailyStat{Day: d.Format("01/02")}
+	}
+	if rows, err := s.db.Query("SELECT amount_irr, created_at FROM payments WHERE bot_id=? AND status='paid' AND created_at>=? AND created_at<?", botID, rangeStart.Unix(), rangeEnd.Unix()); err == nil {
+		for rows.Next() {
+			var amt, ts int64
+			if rows.Scan(&amt, &ts) == nil {
+				if ds := dayIdx[time.Unix(ts, 0).In(loc).Format("2006-01-02")]; ds != nil {
+					ds.RevenueIRR += amt
+				}
+			}
+		}
+		rows.Close()
+	}
+	if rows, err := s.db.Query("SELECT created_at FROM orders WHERE bot_id=? AND created_at>=? AND created_at<?", botID, rangeStart.Unix(), rangeEnd.Unix()); err == nil {
+		for rows.Next() {
+			var ts int64
+			if rows.Scan(&ts) == nil {
+				if ds := dayIdx[time.Unix(ts, 0).In(loc).Format("2006-01-02")]; ds != nil {
+					ds.Orders++
+				}
+			}
+		}
+		rows.Close()
+	}
+	if rows, err := s.db.Query("SELECT created_at FROM users WHERE bot_id=? AND created_at>=? AND created_at<?", botID, rangeStart.Unix(), rangeEnd.Unix()); err == nil {
+		for rows.Next() {
+			var ts int64
+			if rows.Scan(&ts) == nil {
+				if ds := dayIdx[time.Unix(ts, 0).In(loc).Format("2006-01-02")]; ds != nil {
+					ds.NewUsers++
+				}
+			}
+		}
+		rows.Close()
+	}
+	for _, k := range dayOrder {
+		ds := *dayIdx[k]
+		out.Days = append(out.Days, ds)
+		out.TotalRev7d += ds.RevenueIRR
+		out.TotalOrders7d += ds.Orders
+		out.NewUsers7d += ds.NewUsers
 	}
 
 	if rows, err := s.db.Query("SELECT method, COALESCE(SUM(amount_irr),0) FROM payments WHERE bot_id=? AND status='paid' GROUP BY method", botID); err == nil {

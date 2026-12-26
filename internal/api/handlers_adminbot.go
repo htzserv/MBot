@@ -231,7 +231,10 @@ func (s *Server) handleChargeAdminBotOp(w http.ResponseWriter, r *http.Request) 
 		DeltaIRR int64  `json:"delta_irr"`
 		Note     string `json:"note"`
 	}
-	if !readJSON(w, r, &req) || req.DeltaIRR == 0 {
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if req.DeltaIRR == 0 {
 		fail(w, 400, "مبلغ معتبر وارد کنید")
 		return
 	}
@@ -313,6 +316,17 @@ func (s *Server) handleCreateAdminBotOp(w http.ResponseWriter, r *http.Request) 
 	op := req.AdminBotOperator
 	op.BotID = targetBot
 	op.Enabled = true
+	op.WebAdminID = 0
+	if !isSuper {
+		if op.SuperAdmin {
+			fail(w, http.StatusForbidden, "فقط مالک کل می‌تواند دسترسی super_admin تعریف کند")
+			return
+		}
+		if strings.TrimSpace(req.WebUsername) != "" {
+			fail(w, http.StatusForbidden, "ساخت اکانت پنل وب فقط توسط مالک کل مجاز است")
+			return
+		}
+	}
 
 	if op.AssignedServerID > 0 {
 		sv, serr := s.store.GetServer(op.AssignedServerID, false)
@@ -399,6 +413,20 @@ func (s *Server) handleUpdateAdminBotOp(w http.ResponseWriter, r *http.Request) 
 	op.BotID = curBotID
 	op.WebAdminID = existing.WebAdminID
 	isSuper := r.Header.Get("X-MB-Role") == "superadmin"
+	if !isSuper {
+		if op.SuperAdmin && !existing.SuperAdmin {
+			fail(w, http.StatusForbidden, "فقط مالک کل می‌تواند دسترسی super_admin اعطا کند")
+			return
+		}
+		if existing.SuperAdmin {
+			fail(w, http.StatusForbidden, "ویرایش اپراتور super_admin فقط توسط مالک کل مجاز است")
+			return
+		}
+		if strings.TrimSpace(req.WebUsername) != "" {
+			fail(w, http.StatusForbidden, "ساخت اکانت پنل وب فقط توسط مالک کل مجاز است")
+			return
+		}
+	}
 	if isSuper && req.TargetBotID > 0 {
 		if _, berr := s.store.GetBot(req.TargetBotID, false); berr != nil {
 			fail(w, 400, "ربات مقصد یافت نشد")

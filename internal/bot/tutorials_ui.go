@@ -99,6 +99,11 @@ func (b *Bot) sendTutorialItemTo(token string, chatID int64, t *db.Tutorial, kb 
 					_, _, err = b.tgAPI(token, method, p, 20*time.Second)
 				}
 			}
+			if err != nil && strings.Contains(strings.ToLower(err.Error()), "parse") {
+				delete(p, "parse_mode")
+				p["caption"] = fmt.Sprintf("📚 %s\n────────────────────\n%s", t.Title, t.Body)
+				_, _, err = b.tgAPI(token, method, p, 20*time.Second)
+			}
 		}
 		if err == nil {
 			if overflow != "" {

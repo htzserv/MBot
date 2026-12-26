@@ -180,9 +180,9 @@ func (b *Bot) findLiveClientsForInline(st db.Settings, op *db.AdminBotOperator, 
 
 	found := searchAcross(terms)
 	if len(found) == 0 && pastedSubURL != "" {
-		body := xui.FetchSubscriptionBody(pastedSubURL, px)
+		body := xui.FetchSubscriptionBodySafe(pastedSubURL, px)
 		if body == "" && px != "" {
-			body = xui.FetchSubscriptionBody(pastedSubURL, "")
+			body = xui.FetchSubscriptionBodySafe(pastedSubURL, "")
 		}
 		if body != "" {
 			_, subCfgs := xui.ParseSampleBlock(body)
@@ -496,22 +496,36 @@ func (b *Bot) completeServiceBind(token string, u *db.User, msgID int64, bindTok
 
 	var boundOrderID int64
 	if bt.OrderID > 0 {
+		existingOrd, gerr := b.store.GetOrder(bt.OrderID)
+		if gerr != nil || existingOrd == nil || existingOrd.BotID != b.botID {
+			b.store.ReleaseServiceBindToken(b.botID, bt.Token, u.ID)
+			b.render(token, u.ID, msgID, b.bt(st, u, "bind_invalid"), [][]map[string]string{{btn(backBtn, "mb:home")}})
+			return
+		}
+		if existingOrd.UserID > 0 && existingOrd.UserID != u.ID && existingOrd.UserID != bt.CreatedByTGID {
+			b.store.ReleaseServiceBindToken(b.botID, bt.Token, u.ID)
+			b.render(token, u.ID, msgID, b.bt(st, u, "bind_already_used"), [][]map[string]string{{btn(backBtn, "mb:home")}})
+			return
+		}
 		if err := b.store.ReassignOrderOwner(b.botID, bt.OrderID, u.ID); err == nil {
 			boundOrderID = bt.OrderID
 		} else {
+			b.store.ReleaseServiceBindToken(b.botID, bt.Token, u.ID)
 			b.render(token, u.ID, msgID, b.bt(st, u, "bind_invalid"), [][]map[string]string{{btn(backBtn, "mb:home")}})
 			return
 		}
 	}
 	if boundOrderID == 0 && bt.ClientEmail != "" {
 		if existing, ferr := b.store.FindOrderByServerEmail(b.botID, bt.ServerID, bt.ClientEmail); ferr == nil && existing != nil {
-			if existing.UserID != 0 && existing.UserID != u.ID {
+			if existing.UserID != 0 && existing.UserID != u.ID && existing.UserID != bt.CreatedByTGID {
+				b.store.ReleaseServiceBindToken(b.botID, bt.Token, u.ID)
 				b.render(token, u.ID, msgID, b.bt(st, u, "bind_already_used"), [][]map[string]string{{btn(backBtn, "mb:home")}})
 				return
 			}
 			if err := b.store.UpdateOrderLiveSync(b.botID, existing.ID, u.ID, bt.ClientUUID, bt.SubID, bt.SubURL, bt.ExpiresAtService, "active"); err == nil {
 				boundOrderID = existing.ID
 			} else {
+				b.store.ReleaseServiceBindToken(b.botID, bt.Token, u.ID)
 				b.render(token, u.ID, msgID, b.bt(st, u, "bind_invalid"), [][]map[string]string{{btn(backBtn, "mb:home")}})
 				return
 			}
@@ -543,6 +557,7 @@ func (b *Bot) completeServiceBind(token string, u *db.User, msgID int64, bindTok
 		}
 		oid, cerr := b.store.CreateOrder(newOrd)
 		if cerr != nil {
+			b.store.ReleaseServiceBindToken(b.botID, bt.Token, u.ID)
 			b.render(token, u.ID, msgID, b.bt(st, u, "bind_invalid"), [][]map[string]string{{btn(backBtn, "mb:home")}})
 			return
 		}

@@ -2,7 +2,9 @@ package bot
 
 import (
 	"fmt"
+	"sort"
 	"strings"
+	"time"
 
 	"github.com/htzserv/MBot/internal/db"
 )
@@ -30,6 +32,11 @@ func (b *Bot) showAgentEntry(token string, u *db.User, msgID int64, st db.Settin
 
 func (b *Bot) handleAgentCode(token string, u *db.User, userMsgID int64, active *tgState, text string, st db.Settings) {
 	b.deleteMsg(token, u.ID, userMsgID)
+	if !b.allowBotAction(u.ID, "agent_code", 5, 10*time.Minute) {
+		b.setState(u.ID, nil)
+		b.render(token, u.ID, active.MenuMsgID, "✕ تعداد تلاش‌های نامعتبر بیش از حد مجاز است. لطفاً چند دقیقه دیگر دوباره تلاش کنید.", [][]map[string]string{{btn("‹ منوی اصلی", "mb:home")}})
+		return
+	}
 	ag, err := b.store.BindAgent(b.botID, strings.TrimSpace(text), u.ID)
 	if err != nil {
 		b.render(token, u.ID, active.MenuMsgID, "✕ "+esc(err.Error())+"\n\nکد دیگری ارسال کنید یا انصراف دهید:", [][]map[string]string{{btn("× انصراف", "mb:home")}})
@@ -68,13 +75,25 @@ func (b *Bot) showAgentPanel(token string, u *db.User, msgID int64, ag *db.Agent
 
 func (b *Bot) showAgentTop(token string, u *db.User, msgID int64, ag *db.Agent, st db.Settings) {
 	list, _ := b.store.ListAgents(b.botID)
-	// ListAgents is ordered by id; present by rank.
+	// Sort a copy by Rank ascending (preserving ties instead of overwriting slots).
 	byRank := make([]db.Agent, len(list))
-	for _, a := range list {
-		if a.Rank >= 1 && a.Rank <= len(byRank) {
-			byRank[a.Rank-1] = a
+	copy(byRank, list)
+	sort.Slice(byRank, func(i, j int) bool {
+		ri, rj := byRank[i].Rank, byRank[j].Rank
+		if ri <= 0 {
+			ri = 1 << 30
 		}
-	}
+		if rj <= 0 {
+			rj = 1 << 30
+		}
+		if ri != rj {
+			return ri < rj
+		}
+		if byRank[i].SalesIRR != byRank[j].SalesIRR {
+			return byRank[i].SalesIRR > byRank[j].SalesIRR
+		}
+		return byRank[i].ID < byRank[j].ID
+	})
 	var sb strings.Builder
 	sb.WriteString("<b>🏆 رتبه‌بندی نماینده‌ها</b>\n────────────────────\n")
 	for i, a := range byRank {
@@ -88,7 +107,11 @@ func (b *Bot) showAgentTop(token string, u *db.User, msgID int64, ag *db.Agent, 
 		if a.ID == ag.ID {
 			mark = " ⬅️"
 		}
-		sb.WriteString(fmt.Sprintf("%d. %s — <b>%d تومان</b> (%d مشتری)%s\n", i+1, esc(a.Name), a.SalesIRR, a.Referrals, mark))
+		rankNum := a.Rank
+		if rankNum <= 0 {
+			rankNum = i + 1
+		}
+		sb.WriteString(fmt.Sprintf("%d. %s — <b>%d تومان</b> (%d مشتری)%s\n", rankNum, esc(a.Name), a.SalesIRR, a.Referrals, mark))
 	}
 	b.render(token, u.ID, msgID, sb.String(), [][]map[string]string{{btn("‹ پنل نماینده", "mb:agent")}})
 }

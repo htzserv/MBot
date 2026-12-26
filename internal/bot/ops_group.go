@@ -78,8 +78,19 @@ func (b *Bot) recordDetectedGroup(g DetectedOpsGroup) {
 	if strings.TrimSpace(g.Title) == "" {
 		g.Title = fmt.Sprintf("گروه %d", g.ChatID)
 	}
-	g.SeenAt = time.Now().Unix()
+	now := time.Now().Unix()
+	g.SeenAt = now
 	list := b.ListDetectedGroups(false)
+	// Throttle DB writes when group metadata is unchanged and recently seen (10 min).
+	for _, item := range list {
+		if item.ChatID == g.ChatID {
+			if now-item.SeenAt < 600 && item.Title == g.Title && item.ChatType == g.ChatType &&
+				item.IsForum == g.IsForum && item.IsAdmin == g.IsAdmin && item.CanManageTopics == g.CanManageTopics {
+				return
+			}
+			break
+		}
+	}
 	out := make([]DetectedOpsGroup, 0, len(list)+1)
 	out = append(out, g)
 	for _, item := range list {
@@ -163,6 +174,12 @@ func (b *Bot) handleMyChatMember(token string, st db.Settings, mcm map[string]an
 		}
 		return
 	}
+	from, _ := mcm["from"].(map[string]any)
+	fromIDF, _ := from["id"].(float64)
+	fromID := int64(fromIDF)
+	if !b.isSuperAdminUser(fromID, st) {
+		return
+	}
 	isAdmin := status == "administrator" || status == "creator"
 	canManageTopics, _ := ncm["can_manage_topics"].(bool)
 	if status == "creator" {
@@ -188,13 +205,6 @@ func (b *Bot) handleMyChatMember(token string, st db.Settings, mcm map[string]an
 		IsAdmin:         isAdmin,
 		CanManageTopics: canManageTopics,
 	})
-
-	from, _ := mcm["from"].(map[string]any)
-	fromIDF, _ := from["id"].(float64)
-	fromID := int64(fromIDF)
-	if !b.isSuperAdminUser(fromID, st) {
-		return
-	}
 	if isAdmin && canManageTopics && isForum && st.OpsGroupChatID == 0 {
 		res, err := b.SetupOpsGroupTopics(chatID, false)
 		if err == nil {
@@ -300,6 +310,11 @@ func (b *Bot) LogOpsTopic(key, html string) {
 	tok := st.BotToken
 	cid := st.OpsGroupChatID
 	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				log.Printf("[bot#%d] recovered panic in LogOpsTopic(%s): %v", b.botID, key, r)
+			}
+		}()
 		_, _ = b.sendTopicMessage(tok, cid, tid, html, nil)
 	}()
 }
@@ -636,21 +651,30 @@ func (b *Bot) handleGroupMessage(token string, st db.Settings, msg map[string]an
 	} else {
 		actorName = strconv.FormatInt(uid, 10)
 	}
-	cnt, berr := b.BroadcastCopyToTopic(chatID, threadID, msgID, actorName)
-	var statusTxt string
-	if berr != nil {
-		statusTxt = "✕ خطا در شروع ارسال همگانی: <code>" + esc(berr.Error()) + "</code>"
-	} else if cnt == 0 {
-		statusTxt = "ℹ️ هنوز هیچ کاربری در ربات ثبت نشده است."
-	} else {
-		statusTxt = fmt.Sprintf("📢 <b>اطلاع‌رسانی در صف ارسال همگانی قرار گرفت...</b>\n▪ تعداد گیرندگان: <b>%d کاربر</b>\n▪ توسط: <b>%s</b>", cnt, esc(actorName))
+	// Require explicit 1-click confirmation before broadcasting to all users to prevent accidental/album storms.
+	colOn := db.BoolVal(st.ColoredButtons, true)
+	totalUsers := len(b.store.ListAllUserIDs(b.botID))
+	if totalUsers == 0 {
+		_, _, _ = b.tgAPI(token, "sendMessage", map[string]any{
+			"chat_id":             chatID,
+			"message_thread_id":   threadID,
+			"reply_to_message_id": msgID,
+			"parse_mode":          "HTML",
+			"text":                "ℹ️ هنوز هیچ کاربری در ربات ثبت نشده است.",
+		}, 10*time.Second)
+		return
 	}
+	confirmKB := [][]map[string]string{{
+		btnS(fmt.Sprintf("✓ ارسال همگانی به %d کاربر", totalUsers), fmt.Sprintf("mb:bcast:go:%d:%d", threadID, msgID), "success", colOn),
+		btnS("× لغو", "mb:bcast:no", "danger", colOn),
+	}}
 	_, _, _ = b.tgAPI(token, "sendMessage", map[string]any{
 		"chat_id":             chatID,
 		"message_thread_id":   threadID,
 		"reply_to_message_id": msgID,
 		"parse_mode":          "HTML",
-		"text":                statusTxt,
+		"text":                fmt.Sprintf("📢 <b>تایید ارسال همگانی</b>\n▪ فرستنده: <b>%s</b> | گیرندگان: <b>%d کاربر</b>\n<i>برای شروع ارسال، دکمه زیر را بزنید:</i>", esc(actorName), totalUsers),
+		"reply_markup":        map[string]any{"inline_keyboard": marshalKeyboard(confirmKB)},
 	}, 10*time.Second)
 }
 

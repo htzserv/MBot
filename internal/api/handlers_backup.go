@@ -3,6 +3,8 @@ package api
 import (
 	"archive/zip"
 	"bytes"
+	"crypto/tls"
+	"database/sql"
 	"fmt"
 	"io"
 	"net/http"
@@ -55,6 +57,12 @@ func (s *Server) handleRestoreBotBackup(w http.ResponseWriter, r *http.Request) 
 		preferred := fmt.Sprintf("bot-%d.json", botID)
 		preferred2 := fmt.Sprintf("mbot-bot%d-backup.json", botID)
 		var exactMatch, fallbackJSON []byte
+		const maxBotZipTotal = 80 << 20
+		var totalRead int64
+		if len(zr.File) > 300 {
+			fail(w, 400, "تعداد فایل‌های داخل آرشیو ZIP بیش از حد مجاز است")
+			return
+		}
 		for _, zf := range zr.File {
 			if zf.FileInfo().IsDir() {
 				continue
@@ -72,10 +80,17 @@ func (s *Server) handleRestoreBotBackup(w http.ResponseWriter, r *http.Request) 
 				}
 				if dstName != "" {
 					if rc, oerr := zf.Open(); oerr == nil {
-						if ab, _ := io.ReadAll(io.LimitReader(rc, 20<<20)); len(ab) > 0 {
-							ct := http.DetectContentType(ab)
-							if ct == "image/png" || ct == "image/jpeg" || ct == "image/webp" {
-								botAssets[dstName] = ab
+						rem := maxBotZipTotal - totalRead
+						if rem > 20<<20 {
+							rem = 20 << 20
+						}
+						if rem > 0 {
+							if ab, _ := io.ReadAll(io.LimitReader(rc, rem+1)); len(ab) > 0 && int64(len(ab)) <= rem {
+								totalRead += int64(len(ab))
+								ct := http.DetectContentType(ab)
+								if ct == "image/png" || ct == "image/jpeg" || ct == "image/webp" {
+									botAssets[dstName] = ab
+								}
 							}
 						}
 						rc.Close()
@@ -90,8 +105,19 @@ func (s *Server) handleRestoreBotBackup(w http.ResponseWriter, r *http.Request) 
 			if oerr != nil {
 				continue
 			}
-			b, _ := io.ReadAll(io.LimitReader(rc, 40<<20))
+			rem := maxBotZipTotal - totalRead
+			if rem <= 0 {
+				rc.Close()
+				fail(w, 400, "حجم کل بازشده آرشیو ZIP بیش از حد مجاز است")
+				return
+			}
+			b, _ := io.ReadAll(io.LimitReader(rc, rem+1))
 			rc.Close()
+			if int64(len(b)) > rem {
+				fail(w, 400, "حجم کل بازشده آرشیو ZIP بیش از حد مجاز است")
+				return
+			}
+			totalRead += int64(len(b))
 			if len(b) == 0 {
 				continue
 			}
@@ -112,7 +138,8 @@ func (s *Server) handleRestoreBotBackup(w http.ResponseWriter, r *http.Request) 
 		raw = found
 	}
 
-	counts, err := s.store.RestoreBotBackupJSON(botID, raw)
+	isSuper := r.Header.Get("X-MB-Role") == "superadmin"
+	counts, err := s.store.RestoreBotBackupJSONWithRole(botID, raw, isSuper)
 	if err != nil {
 		fail(w, 400, err.Error())
 		return
@@ -164,6 +191,8 @@ func safeJoinUnder(baseDir, rel string) (string, bool) {
 }
 
 func (s *Server) handleRestoreFullBackup(w http.ResponseWriter, r *http.Request) {
+	s.restoreMu.Lock()
+	defer s.restoreMu.Unlock()
 	r.Body = http.MaxBytesReader(w, r.Body, 120<<20)
 	if err := r.ParseMultipartForm(32 << 20); err != nil {
 		fail(w, 400, "فایل بکاپ نامعتبر یا بزرگ‌تر از ۱۲۰ مگابایت است")
@@ -175,9 +204,9 @@ func (s *Server) handleRestoreFullBackup(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	defer f.Close()
-	raw, err := io.ReadAll(io.LimitReader(f, 120<<20))
-	if err != nil || len(raw) < 100 {
-		fail(w, 400, "فایل بکاپ خالی یا ناقص است")
+	raw, err := io.ReadAll(io.LimitReader(f, 120<<20+1))
+	if err != nil || len(raw) < 100 || len(raw) > 120<<20 {
+		fail(w, 400, "فایل بکاپ خالی، ناقص یا بزرگ‌تر از ۱۲۰ مگابایت است")
 		return
 	}
 
@@ -192,6 +221,12 @@ func (s *Server) handleRestoreFullBackup(w http.ResponseWriter, r *http.Request)
 			fail(w, 400, "فایل ZIP نامعتبر است")
 			return
 		}
+		if len(zr.File) > 400 {
+			fail(w, 400, "تعداد فایل‌های داخل آرشیو ZIP بیش از حد مجاز است")
+			return
+		}
+		const maxTotalDecompressed = 160 << 20
+		var totalRead int64
 		for _, zf := range zr.File {
 			if zf.FileInfo().IsDir() {
 				continue
@@ -202,8 +237,19 @@ func (s *Server) handleRestoreFullBackup(w http.ResponseWriter, r *http.Request)
 			if oerr != nil {
 				continue
 			}
-			b, _ := io.ReadAll(io.LimitReader(rc, 100<<20))
+			rem := maxTotalDecompressed - totalRead
+			if rem <= 0 {
+				rc.Close()
+				fail(w, 400, "حجم کل بازشده فایل ZIP بیش از سقف مجاز (۱۶۰ مگابایت) است")
+				return
+			}
+			b, _ := io.ReadAll(io.LimitReader(rc, rem+1))
 			rc.Close()
+			if int64(len(b)) > rem {
+				fail(w, 400, "حجم کل بازشده فایل ZIP بیش از سقف مجاز (۱۶۰ مگابایت) است")
+				return
+			}
+			totalRead += int64(len(b))
 			if len(b) == 0 {
 				continue
 			}
@@ -233,7 +279,10 @@ func (s *Server) handleRestoreFullBackup(w http.ResponseWriter, r *http.Request)
 			case base == ".mlv2_lease.json":
 				mlv2Data = b
 			case strings.HasPrefix(base, "welcome_banner") || strings.HasPrefix(base, "qr_bg"):
-				assets[base] = b
+				ct := http.DetectContentType(b)
+				if ct == "image/png" || ct == "image/jpeg" || ct == "image/webp" {
+					assets[base] = b
+				}
 			}
 		}
 	} else {
@@ -254,15 +303,32 @@ func (s *Server) handleRestoreFullBackup(w http.ResponseWriter, r *http.Request)
 
 	dataDir := s.store.DataDir()
 	dbPath := s.store.DBPath()
-	if curBytes, rerr := os.ReadFile(dbPath); rerr == nil && len(curBytes) > 0 {
-		_ = os.WriteFile(filepath.Join(dataDir, fmt.Sprintf("mbot-pre-restore-%d.db.bak", time.Now().Unix())), curBytes, 0600)
-	}
-
 	tmpDB := dbPath + ".restore.tmp"
-	if err := os.WriteFile(tmpDB, dbData, 0640); err != nil {
+	if err := os.WriteFile(tmpDB, dbData, 0600); err != nil {
 		fail(w, 500, "خطا در نوشتن فایل دیتابیس: "+err.Error())
 		return
 	}
+	// Verify SQLite integrity & core tables BEFORE touching the live database
+	if vdb, verr := sql.Open("sqlite", tmpDB); verr != nil {
+		_ = os.Remove(tmpDB)
+		fail(w, 400, "فایل دیتابیس قابل باز شدن نیست")
+		return
+	} else {
+		var integrity string
+		var hasBots int
+		ierr := vdb.QueryRow("PRAGMA quick_check").Scan(&integrity)
+		_ = vdb.QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('bots','admins')").Scan(&hasBots)
+		_ = vdb.Close()
+		if ierr != nil || strings.ToLower(strings.TrimSpace(integrity)) != "ok" || hasBots < 2 {
+			_ = os.Remove(tmpDB)
+			fail(w, 400, "فایل دیتابیس سالم یا معتبر برای MBot نیست (integrity_check ناموفق)")
+			return
+		}
+	}
+	if curBytes, rerr := s.store.ReadConsistentDBBytes(); rerr == nil && len(curBytes) > 0 {
+		_ = os.WriteFile(filepath.Join(dataDir, fmt.Sprintf("mbot-pre-restore-%d.db.bak", time.Now().Unix())), curBytes, 0600)
+	}
+	s.store.AddAuditLog(1, r.Header.Get("X-MB-User"), "backup.full_restore", fmt.Sprintf("Full system restore (%d bytes DB)", len(dbData)), r.RemoteAddr)
 	tmpKey := filepath.Join(dataDir, ".secret.key.restore.tmp")
 	if len(keyData) >= 32 {
 		if err := os.WriteFile(tmpKey, keyData, 0600); err != nil {
@@ -306,9 +372,11 @@ func (s *Server) handleRestoreFullBackup(w http.ResponseWriter, r *http.Request)
 	}
 	restoredSSL := false
 	if len(tlsCrtData) > 0 && len(tlsKeyData) > 0 {
-		if os.WriteFile(filepath.Join(dataDir, "tls.crt"), tlsCrtData, 0600) == nil &&
-			os.WriteFile(filepath.Join(dataDir, "tls.key"), tlsKeyData, 0600) == nil {
-			restoredSSL = true
+		if _, kerr := tls.X509KeyPair(tlsCrtData, tlsKeyData); kerr == nil {
+			if os.WriteFile(filepath.Join(dataDir, "tls.crt"), tlsCrtData, 0600) == nil &&
+				os.WriteFile(filepath.Join(dataDir, "tls.key"), tlsKeyData, 0600) == nil {
+				restoredSSL = true
+			}
 		}
 	}
 	if len(certSubFiles) > 0 {

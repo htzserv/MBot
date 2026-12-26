@@ -47,22 +47,28 @@ func (s *Server) botQRBgPath(botID int64) string {
 	return p
 }
 
-func (s *Server) handleGetSettings(w http.ResponseWriter, r *http.Request) {
-	botID := s.resolveBotID(r)
-	st := s.store.GetBotSettings(botID)
-	role := r.Header.Get("X-MB-Role")
+func redactSettingsForRole(st db.Settings, role string) db.Settings {
+	if role != "superadmin" {
+		st.SMTPPass = ""
+		st.UpdaterToken = ""
+		st.MControlToken = ""
+		st.MLicenseBundle = ""
+	}
 	if role != "superadmin" && role != "bot_admin" {
 		st.BotToken = ""
 		st.NOWPaymentsAPIKey = ""
 		st.NOWPaymentsIPNSecret = ""
-		st.SMTPPass = ""
 		st.SMSWebhookKey = ""
-		st.UpdaterToken = ""
-		st.MControlToken = ""
 		st.MLicenseAPIKey = ""
 		st.MLicenseWebhookSecret = ""
-		st.MLicenseBundle = ""
 	}
+	return st
+}
+
+func (s *Server) handleGetSettings(w http.ResponseWriter, r *http.Request) {
+	botID := s.resolveBotID(r)
+	role := r.Header.Get("X-MB-Role")
+	st := redactSettingsForRole(s.store.GetBotSettings(botID), role)
 	_, photoErr := os.Stat(s.botWelcomePhotoPath(botID))
 	_, qrErr := os.Stat(s.botQRBgPath(botID))
 	writeJSON(w, 200, map[string]any{
@@ -112,7 +118,7 @@ func (s *Server) handleSaveSettings(w http.ResponseWriter, r *http.Request) {
 		st.BotEnabled = true
 	}
 	if r.Header.Get("X-MB-Role") != "superadmin" {
-		// Prevent non-superadmin bot_admin from escalating privileges or hijacking global SMTP/Updater/AdminIDs.
+		// Prevent non-superadmin bot_admin from escalating privileges or hijacking global/system secrets & URLs.
 		st.AdminIDs = prev.AdminIDs
 		st.SMTPHost = prev.SMTPHost
 		st.SMTPPort = prev.SMTPPort
@@ -121,6 +127,15 @@ func (s *Server) handleSaveSettings(w http.ResponseWriter, r *http.Request) {
 		st.SMTPFrom = prev.SMTPFrom
 		st.UpdaterRepo = prev.UpdaterRepo
 		st.UpdaterToken = prev.UpdaterToken
+		st.UseProxyGitHub = prev.UseProxyGitHub
+		st.SocksProxy = prev.SocksProxy
+		st.MControlURL = prev.MControlURL
+		st.MControlToken = prev.MControlToken
+		st.MLicenseBundle = prev.MLicenseBundle
+		if strings.TrimSpace(st.MLicenseURL) != strings.TrimSpace(prev.MLicenseURL) && strings.TrimSpace(st.MLicenseAPIKey) == strings.TrimSpace(prev.MLicenseAPIKey) {
+			// Prevent redirecting stored MLicenseAPIKey to a different host
+			st.MLicenseURL = prev.MLicenseURL
+		}
 	} else {
 		if strings.TrimSpace(st.AdminIDs) == "" {
 			st.AdminIDs = prev.AdminIDs
@@ -153,7 +168,8 @@ func (s *Server) handleSaveSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	s.bots.ReloadBot(botID)
 	s.bots.SyncCommandsAsync(botID)
-	fresh := s.store.GetBotSettings(botID)
+	s.store.AddAuditLog(botID, r.Header.Get("X-MB-User"), "settings.save", fmt.Sprintf("Updated settings for Bot#%d", botID), r.RemoteAddr)
+	fresh := redactSettingsForRole(s.store.GetBotSettings(botID), r.Header.Get("X-MB-Role"))
 	writeJSON(w, 200, map[string]any{"ok": true, "message": "تنظیمات ذخیره و اعمال شد.", "settings": fresh})
 }
 
@@ -163,10 +179,8 @@ func (s *Server) handleBotPushMenu(w http.ResponseWriter, r *http.Request) {
 		Scope  string `json:"scope"`
 		ChatID int64  `json:"chat_id"`
 	}
-	if r.Body != nil && r.ContentLength != 0 {
-		if !readJSON(w, r, &req) {
-			return
-		}
+	if !readOptionalJSON(w, r, &req) {
+		return
 	}
 	chatID := req.ChatID
 	if chatID <= 0 {
@@ -190,10 +204,8 @@ func (s *Server) handleBotRemoveKeyboard(w http.ResponseWriter, r *http.Request)
 		ChatID   int64 `json:"chat_id"`
 		AllUsers bool  `json:"all_users"`
 	}
-	if r.Body != nil && r.ContentLength != 0 {
-		if !readJSON(w, r, &req) {
-			return
-		}
+	if !readOptionalJSON(w, r, &req) {
+		return
 	}
 	if req.AllUsers {
 		cnt, err := s.bots.RemoveKeyboardForAll(botID)
@@ -241,6 +253,7 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, err.Error())
 		return
 	}
+	s.store.AddAuditLog(1, user, "auth.password_change", "Admin changed own password", r.RemoteAddr)
 	ver, role, botID, _ := s.store.AdminTokenInfo(user)
 	writeJSON(w, 200, map[string]any{"ok": true, "token": s.signToken(user, role, botID, ver), "message": "Password updated."})
 }
@@ -255,6 +268,10 @@ func (s *Server) handleUpdaterSaveConfig(w http.ResponseWriter, r *http.Request)
 	}
 	st := s.store.GetBotSettings(1)
 	if repo := strings.TrimSpace(req.Repo); repo != "" {
+		if !updater.IsValidRepo(repo) {
+			fail(w, 400, "invalid GitHub repository format (expected owner/repo)")
+			return
+		}
 		st.UpdaterRepo = repo
 	}
 	if req.Token != "__KEEP__" {
@@ -264,6 +281,7 @@ func (s *Server) handleUpdaterSaveConfig(w http.ResponseWriter, r *http.Request)
 		fail(w, 500, err.Error())
 		return
 	}
+	s.store.AddAuditLog(1, r.Header.Get("X-MB-User"), "updater.config", "Repo="+st.UpdaterRepo, r.RemoteAddr)
 	writeJSON(w, 200, map[string]any{"ok": true, "repo": st.UpdaterRepo, "has_token": st.UpdaterToken != ""})
 }
 
@@ -282,7 +300,7 @@ func (s *Server) handleUpdaterGitHub(w http.ResponseWriter, r *http.Request) {
 		DownloadURL string `json:"download_url"`
 		SHA256URL   string `json:"sha256_url"`
 	}
-	if !readJSON(w, r, &req) {
+	if !readOptionalJSON(w, r, &req) {
 		return
 	}
 	st := s.store.GetBotSettings(1)
@@ -290,19 +308,21 @@ func (s *Server) handleUpdaterGitHub(w http.ResponseWriter, r *http.Request) {
 	if st.UseProxyGitHub && netutil.IsProxyReachable(st.SocksProxy) {
 		px = st.SocksProxy
 	}
-	if strings.TrimSpace(req.DownloadURL) == "" {
-		info := updater.CheckGitHub(st.UpdaterRepo, st.UpdaterToken, px)
-		if info.DownloadURL == "" {
-			fail(w, 400, "no downloadable release binary found for linux/"+info.Arch)
-			return
-		}
-		req.DownloadURL = info.DownloadURL
-		req.SHA256URL = info.SHA256URL
+	// Always resolve release URLs server-side from configured st.UpdaterRepo (prevents arbitrary repo/SSRF injection)
+	info := updater.CheckGitHub(st.UpdaterRepo, st.UpdaterToken, px)
+	if info.Error != "" {
+		fail(w, http.StatusBadGateway, info.Error)
+		return
 	}
-	if err := updater.InstallFromGitHub(req.DownloadURL, req.SHA256URL, st.UpdaterToken, px); err != nil {
+	if info.DownloadURL == "" || info.SHA256URL == "" {
+		fail(w, 400, "no downloadable release binary/checksum found for linux/"+info.Arch)
+		return
+	}
+	if err := updater.InstallFromGitHub(info.DownloadURL, info.SHA256URL, st.UpdaterToken, px); err != nil {
 		fail(w, 500, err.Error())
 		return
 	}
+	s.store.AddAuditLog(1, r.Header.Get("X-MB-User"), "updater.github", "Installed "+info.LatestTag+" from "+st.UpdaterRepo, r.RemoteAddr)
 	writeJSON(w, 200, map[string]any{"ok": true, "message": "Update installed! Restarting MBot service..."})
 	go func() {
 		time.Sleep(1200 * time.Millisecond)
@@ -324,15 +344,20 @@ func (s *Server) handleUpdaterUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer f.Close()
-	data, err := io.ReadAll(io.LimitReader(f, 120<<20))
+	data, err := io.ReadAll(io.LimitReader(f, 120<<20+1))
 	if err != nil {
 		fail(w, 500, err.Error())
+		return
+	}
+	if len(data) > 120<<20 {
+		fail(w, 400, "uploaded package exceeds 120 MB limit")
 		return
 	}
 	if err := updater.ApplyUploadedBytes(data); err != nil {
 		fail(w, 400, err.Error())
 		return
 	}
+	s.store.AddAuditLog(1, r.Header.Get("X-MB-User"), "updater.upload", fmt.Sprintf("Uploaded package (%d bytes)", len(data)), r.RemoteAddr)
 	writeJSON(w, 200, map[string]any{"ok": true, "message": "Package installed & verified! Restarting MBot..."})
 	go func() {
 		time.Sleep(1200 * time.Millisecond)
@@ -362,7 +387,9 @@ func (s *Server) handleBotTest(w http.ResponseWriter, r *http.Request) {
 		BotToken     string `json:"bot_token"`
 		TargetChatID int64  `json:"target_chat_id"`
 	}
-	_ = json.NewDecoder(r.Body).Decode(&req)
+	if !readOptionalJSON(w, r, &req) {
+		return
+	}
 	tok := strings.TrimSpace(req.BotToken)
 	if tok == "" {
 		tok = strings.TrimSpace(s.store.GetBotSettings(botID).BotToken)
@@ -718,10 +745,23 @@ func (s *Server) handleDeleteTGAdmin(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := s.store.DeleteTGAdmin(s.resolveBotID(r), id); err != nil {
+	botID := s.resolveBotID(r)
+	isSuper := r.Header.Get("X-MB-Role") == "superadmin"
+	if !isSuper {
+		if bi, berr := s.store.GetBot(botID, false); (berr == nil && bi != nil && bi.IsMaster) || botID == 1 {
+			fail(w, http.StatusForbidden, "حذف ادمین‌های تلگرام ربات مستر فقط مجاز برای مالک کل است")
+			return
+		}
+		if existing, found := s.store.GetTGAdmin(botID, id); found && existing.SuperAdmin {
+			fail(w, http.StatusForbidden, "حذف سوپرادمین تلگرام فقط مجاز برای مالک کل است")
+			return
+		}
+	}
+	if err := s.store.DeleteTGAdmin(botID, id); err != nil {
 		fail(w, 500, err.Error())
 		return
 	}
+	s.store.AddAuditLog(botID, r.Header.Get("X-MB-User"), "tg_admin.delete", fmt.Sprintf("TG#%d on Bot#%d", id, botID), r.RemoteAddr)
 	writeJSON(w, 200, map[string]any{"ok": true, "message": "ادمین تلگرام حذف شد."})
 }
 
@@ -734,6 +774,11 @@ func (s *Server) handleMControlStatus(w http.ResponseWriter, r *http.Request) {
 	mcTok := strings.TrimSpace(st.MControlToken)
 	if mcURL == "" {
 		fail(w, http.StatusBadRequest, "آدرس پنل مستر MControl هنوز تنظیم نشده است")
+		return
+	}
+	lowMC := strings.ToLower(mcURL)
+	if (!strings.HasPrefix(lowMC, "https://") && !strings.HasPrefix(lowMC, "http://")) || strings.Contains(lowMC, "169.254.169.254") {
+		fail(w, http.StatusBadRequest, "آدرس پنل MControl نامعتبر است")
 		return
 	}
 	hc := netutil.MakeHTTPClient(8*time.Second, "", true)

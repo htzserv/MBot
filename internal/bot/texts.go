@@ -8,23 +8,7 @@ import (
 
 func (b *Bot) bt(st db.Settings, u *db.User, key string, extraVars ...string) string {
 	tpl := db.ResolveBotText(st, key)
-	var out string
-	if u != nil {
-		out = b.expandVars(tpl, u, st)
-	} else {
-		brand := st.BrandName
-		if brand == "" {
-			brand = "MBot Store"
-		}
-		out = strings.NewReplacer(
-			"{brand}", esc(brand),
-			"{support}", esc(st.SupportUser),
-		).Replace(tpl)
-	}
-	if len(extraVars) >= 2 {
-		out = strings.NewReplacer(extraVars...).Replace(out)
-	}
-	return out
+	return b.expandVarsWithExtra(tpl, u, st, extraVars...)
 }
 
 func (b *Bot) btRaw(st db.Settings, key string) string {

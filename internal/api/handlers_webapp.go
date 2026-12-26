@@ -232,14 +232,16 @@ func (s *Server) handleWebAppFindClient(w http.ResponseWriter, r *http.Request) 
 
 	srv, rec := tryFind(terms)
 	if rec == nil && pastedSub != "" {
-		body := xui.FetchSubscriptionBody(pastedSub, px)
-		if body == "" && px != "" {
-			body = xui.FetchSubscriptionBody(pastedSub, "")
-		}
-		if body != "" {
-			extraTerms, _ := extractWebAppSearchTerms(body)
-			if len(extraTerms) > 0 {
-				srv, rec = tryFind(extraTerms)
+		if _, uerr := netutil.ValidatePublicHTTPURL(pastedSub); uerr == nil {
+			body := xui.FetchSubscriptionBody(pastedSub, px)
+			if body == "" && px != "" {
+				body = xui.FetchSubscriptionBody(pastedSub, "")
+			}
+			if body != "" {
+				extraTerms, _ := extractWebAppSearchTerms(body)
+				if len(extraTerms) > 0 {
+					srv, rec = tryFind(extraTerms)
+				}
 			}
 		}
 	}
@@ -303,9 +305,19 @@ func (s *Server) handleWebAppClientAction(w http.ResponseWriter, r *http.Request
 		fail(w, http.StatusNotFound, "سرور یافت نشد")
 		return
 	}
-	inbIDs := req.InboundIDs
+	allowedInbs := fulfill.ParseInboundIDs("", srv.InboundsJSON)
+	allowedSet := map[int]bool{}
+	for _, id := range allowedInbs {
+		allowedSet[id] = true
+	}
+	var inbIDs []int
+	for _, id := range req.InboundIDs {
+		if len(allowedSet) == 0 || allowedSet[id] {
+			inbIDs = append(inbIDs, id)
+		}
+	}
 	if len(inbIDs) == 0 {
-		inbIDs = fulfill.ParseInboundIDs("", srv.InboundsJSON)
+		inbIDs = allowedInbs
 	}
 	px := s.activeSocksProxy(botID)
 	runWithFallback := func(fn func(cli *xui.Client) error) error {
@@ -319,44 +331,60 @@ func (s *Server) handleWebAppClientAction(w http.ResponseWriter, r *http.Request
 		}
 		return e1
 	}
+	// Refresh live client state from 3X-UI server-side before relative mutations (fixes stale-state overwrites)
+	curTotal := req.Total
+	curExpMs := req.ExpiryMs
+	curEnable := req.Enable
+	if req.Email != "" && (req.Action == "add_gb" || req.Action == "add_days" || req.Action == "toggle") {
+		var liveTr *xui.ClientTraffic
+		if runWithFallback(func(cli *xui.Client) error {
+			var e error
+			liveTr, e = cli.GetClientTraffic(req.Email)
+			return e
+		}) == nil && liveTr != nil {
+			curTotal = liveTr.Total
+			curExpMs = liveTr.ExpiryTime
+			curEnable = liveTr.Enable
+		}
+	}
 	actor := r.Header.Get("X-MB-User")
 
 	switch req.Action {
 	case "add_gb":
-		if req.Value == 0 {
+		if req.Value == 0 || req.Value > 10000 || req.Value < -10000 {
 			fail(w, http.StatusBadRequest, "مقدار حجم نامعتبر است")
 			return
 		}
-		newTotal := req.Total + int64(req.Value)*1024*1024*1024
+		newTotal := curTotal + int64(req.Value)*1024*1024*1024
 		if newTotal < 0 {
 			newTotal = 0
 		}
 		if err := runWithFallback(func(cli *xui.Client) error {
-			return cli.ModifyClientParams(inbIDs, req.UUID, req.Email, req.SubID, newTotal, req.ExpiryMs, 0, req.ResetDays, false, "WebApp Volume")
+			return cli.ModifyClientParams(inbIDs, req.UUID, req.Email, req.SubID, newTotal, curExpMs, 0, req.ResetDays, false, "WebApp Volume")
 		}); err != nil {
 			fail(w, http.StatusBadGateway, err.Error())
 			return
 		}
 		s.store.AddAuditLog(botID, actor, "webapp.add_gb", fmt.Sprintf("%s %+dGB", req.Email, req.Value), r.RemoteAddr)
-		writeJSON(w, 200, map[string]any{"ok": true, "message": fmt.Sprintf("%+d GB اعمال شد", req.Value)})
+		writeJSON(w, 200, map[string]any{"ok": true, "total": newTotal, "expiry_ms": curExpMs, "enable": curEnable, "message": fmt.Sprintf("%+d GB اعمال شد", req.Value)})
 	case "add_days":
-		if req.Value == 0 {
+		if req.Value == 0 || req.Value > 3650 || req.Value < -3650 {
 			fail(w, http.StatusBadRequest, "تعداد روز نامعتبر است")
 			return
 		}
 		base := time.Now()
-		if req.ExpiryMs > base.Unix()*1000 {
-			base = time.Unix(req.ExpiryMs/1000, 0)
+		if curExpMs > base.Unix()*1000 {
+			base = time.Unix(curExpMs/1000, 0)
 		}
 		newExpMs := base.Add(time.Duration(req.Value) * 24 * time.Hour).Unix() * 1000
 		if err := runWithFallback(func(cli *xui.Client) error {
-			return cli.ModifyClientParams(inbIDs, req.UUID, req.Email, req.SubID, req.Total, newExpMs, 0, req.ResetDays, false, "WebApp Days")
+			return cli.ModifyClientParams(inbIDs, req.UUID, req.Email, req.SubID, curTotal, newExpMs, 0, req.ResetDays, false, "WebApp Days")
 		}); err != nil {
 			fail(w, http.StatusBadGateway, err.Error())
 			return
 		}
 		s.store.AddAuditLog(botID, actor, "webapp.add_days", fmt.Sprintf("%s %+dd", req.Email, req.Value), r.RemoteAddr)
-		writeJSON(w, 200, map[string]any{"ok": true, "message": fmt.Sprintf("%+d روز تمدید شد", req.Value)})
+		writeJSON(w, 200, map[string]any{"ok": true, "total": curTotal, "expiry_ms": newExpMs, "enable": curEnable, "message": fmt.Sprintf("%+d روز تمدید شد", req.Value)})
 	case "reset":
 		if err := runWithFallback(func(cli *xui.Client) error {
 			return cli.ModifyClientParams(inbIDs, req.UUID, req.Email, "", -1, -1, 0, -1, true, "WebApp Reset")
@@ -367,9 +395,9 @@ func (s *Server) handleWebAppClientAction(w http.ResponseWriter, r *http.Request
 		s.store.AddAuditLog(botID, actor, "webapp.reset", req.Email, r.RemoteAddr)
 		writeJSON(w, 200, map[string]any{"ok": true, "message": "مصرف ترافیک صفر شد"})
 	case "toggle":
-		next := !req.Enable
+		next := !curEnable
 		if err := runWithFallback(func(cli *xui.Client) error {
-			return cli.SetClientEnabled(inbIDs, req.UUID, req.Email, req.SubID, req.Total, req.ExpiryMs, 0, req.ResetDays, next)
+			return cli.SetClientEnabled(inbIDs, req.UUID, req.Email, req.SubID, curTotal, curExpMs, 0, req.ResetDays, next)
 		}); err != nil {
 			fail(w, http.StatusBadGateway, err.Error())
 			return
@@ -379,7 +407,7 @@ func (s *Server) handleWebAppClientAction(w http.ResponseWriter, r *http.Request
 		if next {
 			msg = "کاربر فعال شد"
 		}
-		writeJSON(w, 200, map[string]any{"ok": true, "enable": next, "message": msg})
+		writeJSON(w, 200, map[string]any{"ok": true, "total": curTotal, "expiry_ms": curExpMs, "enable": next, "message": msg})
 	case "delete":
 		if err := runWithFallback(func(cli *xui.Client) error {
 			return cli.DeleteClient(inbIDs, req.UUID, req.Email)

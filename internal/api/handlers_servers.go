@@ -62,9 +62,14 @@ func (s *Server) handleServerWizardProbe(w http.ResponseWriter, r *http.Request)
 	secret := strings.TrimSpace(req.SecretAPI)
 	if secret == "" && req.ServerID > 0 {
 		if existing, gerr := s.store.GetServer(req.ServerID, true); gerr == nil && existing.BotID == botID {
-			secret = existing.Password
-			if secret == "" {
-				secret = existing.APIToken
+			// Only reuse stored credentials if cleanURL targets the exact same scheme+host+port as existing.PanelURL (prevents credential exfiltration)
+			uOld, e1 := url.Parse(strings.TrimRight(existing.PanelURL, "/"))
+			uNew, e2 := url.Parse(cleanURL)
+			if e1 == nil && e2 == nil && strings.EqualFold(uOld.Scheme, uNew.Scheme) && strings.EqualFold(uOld.Host, uNew.Host) {
+				secret = existing.Password
+				if secret == "" {
+					secret = existing.APIToken
+				}
 			}
 		}
 	}
@@ -108,10 +113,16 @@ func (s *Server) handleServerWizardAnalyze(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	subURLs, configs := xui.ParseSampleBlock(req.SampleConfig)
+	if len(subURLs) > 5 {
+		subURLs = subURLs[:5]
+	}
 	subBase := ""
 	for _, su := range subURLs {
 		if subBase == "" {
 			subBase = xui.ExtractSubBaseURL(su)
+		}
+		if _, uerr := netutil.ValidatePublicHTTPURL(su); uerr != nil {
+			continue
 		}
 		body := xui.FetchSubscriptionBody(su, "")
 		if body != "" {

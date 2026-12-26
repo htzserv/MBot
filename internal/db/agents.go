@@ -66,9 +66,17 @@ func (s *Store) NewAgentCode(botID int64) string {
 	const al = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 	for i := 0; i < 30; i++ {
 		b := make([]byte, 6)
+		ok := true
 		for j := range b {
-			n, _ := rand.Int(rand.Reader, big.NewInt(int64(len(al))))
+			n, err := rand.Int(rand.Reader, big.NewInt(int64(len(al))))
+			if err != nil {
+				ok = false
+				break
+			}
 			b[j] = al[n.Int64()]
+		}
+		if !ok {
+			continue
 		}
 		code := "AG-" + string(b)
 		if _, err := s.GetAgentByCode(botID, code); err != nil {
@@ -137,6 +145,10 @@ func (s *Store) GetAgentByTelegram(botID, tgID int64) *Agent {
 // BindAgent links an agent code to a Telegram user. Fails if the code is unknown, disabled,
 // or already bound to someone else.
 func (s *Store) BindAgent(botID int64, code string, tgID int64) (*Agent, error) {
+	if tgID <= 0 {
+		return nil, errors.New("شناسه تلگرام نامعتبر است")
+	}
+	botID = normBotID(botID)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	a, err := s.GetAgentByCode(botID, code)
@@ -149,8 +161,14 @@ func (s *Store) BindAgent(botID int64, code string, tgID int64) (*Agent, error) 
 	if other := s.GetAgentByTelegram(botID, tgID); other != nil && other.ID != a.ID {
 		return nil, errors.New("شما قبلاً با کد نماینده دیگری ثبت شده‌اید")
 	}
-	if _, err := s.db.Exec("UPDATE agents SET telegram_id=? WHERE id=?", tgID, a.ID); err != nil {
-		return nil, err
+	if a.TelegramID == 0 {
+		res, err := s.db.Exec("UPDATE agents SET telegram_id=? WHERE id=? AND bot_id=? AND telegram_id=0 AND enabled=1", tgID, a.ID, botID)
+		if err != nil {
+			return nil, err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return nil, errors.New("این کد نماینده به کاربر دیگری متصل شده یا غیرفعال شده است")
+		}
 	}
 	a.TelegramID = tgID
 	return a, nil
@@ -162,7 +180,7 @@ func (s *Store) fillAgentStats(a *Agent) {
 	}
 	_ = s.db.QueryRow("SELECT COUNT(*) FROM users WHERE bot_id=? AND referred_by=?", a.BotID, a.TelegramID).Scan(&a.Referrals)
 	_ = s.db.QueryRow(`SELECT COALESCE(SUM(o.amount_irr),0) FROM orders o JOIN users u ON u.bot_id=o.bot_id AND u.id=o.user_id
-		WHERE o.bot_id=? AND u.referred_by=? AND o.status NOT IN ('pending','failed','canceled','cancelled','rejected')`, a.BotID, a.TelegramID).Scan(&a.SalesIRR)
+		WHERE o.bot_id=? AND u.referred_by=? AND o.status IN ('active','delivered')`, a.BotID, a.TelegramID).Scan(&a.SalesIRR)
 	_ = s.db.QueryRow("SELECT COALESCE(referral_earnings_irr,0) FROM users WHERE bot_id=? AND id=?", a.BotID, a.TelegramID).Scan(&a.Earnings)
 }
 

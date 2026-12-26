@@ -2,13 +2,11 @@
 <html lang="fa" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" id="wa-meta-theme" content="#000000">
 <meta name="color-scheme" content="dark light">
 <link rel="manifest" href="/manifest.json">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/rastikerdar/iransansx@master/dist/font-face.css">
 <title>MBot — Control UI2</title>
 <style>
 :root {
@@ -740,7 +738,8 @@ body.light .wa-sp-m {
    ══════════════════════════════════════════════════════════════════════════════ */
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const escJS = s => String(s ?? '').replace(/[\\'"<>\r\n]/g, c => ({'\\':'\\\\',"'":"\\'",'"':'&quot;','<':'&lt;','>':'&gt;','\r':'','\n':'\\n'}[c]));
+const escJS = s => String(s ?? '').replace(/[\\'"<>&\r\n]/g, c => ({'\\':'\\\\',"'":"\\'",'"':'&quot;','<':'&lt;','>':'&gt;','&':'&amp;','\r':'','\n':'\\n'}[c]));
+const safeHref = u => /^https?:\/\//i.test(String(u || '').trim()) ? String(u).trim() : '';
 const fmt = n => Number(n || 0).toLocaleString();
 const fmtDate = ts => ts ? new Date(Number(ts) * 1000).toLocaleDateString(WA.lang === 'en' ? 'en-US' : 'fa-IR') : '—';
 const fmtDT = ts => ts ? new Date(Number(ts) * 1000).toLocaleString(WA.lang === 'en' ? 'en-US' : 'fa-IR') : '—';
@@ -896,8 +895,26 @@ function toast(msg, type = '') {
   t._tm = setTimeout(() => { t.className = ''; }, 3200);
 }
 function copyText(val) {
-  if (!val) return;
-  navigator.clipboard?.writeText(String(val)).then(() => toast(WA.lang === 'en' ? 'Copied' : 'کپی شد', 'ok')).catch(() => {});
+  const txt = String(val || '');
+  if (!txt) return;
+  const okMsg = WA.lang === 'en' ? 'Copied' : 'کپی شد';
+  const fallback = () => {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = txt;
+      ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0;';
+      document.body.appendChild(ta);
+      ta.focus(); ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      if (ok) toast(okMsg, 'ok');
+    } catch (_) {}
+  };
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(txt).then(() => toast(okMsg, 'ok')).catch(fallback);
+  } else {
+    fallback();
+  }
 }
 function waOpenModal(title, html) {
   $('wa-modal-title').textContent = title;
@@ -932,7 +949,12 @@ async function api(url, method = 'GET', body = null) {
     headers['Content-Type'] = 'application/json';
     opts.body = JSON.stringify(body);
   }
-  const r = await fetch(url, opts);
+  let r;
+  try {
+    r = await fetch(url, opts);
+  } catch (_) {
+    return { ok: false, error: WA.lang === 'en' ? 'Network error' : 'خطا در برقراری ارتباط با سرور', _status: 0 };
+  }
   const data = await r.json().catch(() => ({ ok: false, error: 'HTTP ' + r.status }));
   data._status = r.status;
   if (r.status === 401 && !url.includes('/api/miniapp/auth') && !url.includes('/api/login')) {
@@ -973,7 +995,11 @@ async function loadAuthImage(url, imgEl) {
     const r = await fetch(url, { headers });
     if (!r.ok) { imgEl.classList.add('hidden'); return; }
     const b = await r.blob();
+    if (imgEl.dataset.blobUrl) {
+      try { URL.revokeObjectURL(imgEl.dataset.blobUrl); } catch (_) {}
+    }
     const u = URL.createObjectURL(b);
+    imgEl.dataset.blobUrl = u;
     WA.blobUrls.push(u);
     imgEl.src = u;
     imgEl.classList.remove('hidden');
@@ -1149,9 +1175,13 @@ async function waDoSetup() {
   await waLoadBootstrap(true);
 }
 
-function waLogout() {
+async function waLogout() {
+  if (WA.token) {
+    try { await fetch('/api/logout', { method: 'POST', headers: { 'Authorization': 'Bearer ' + WA.token } }); } catch (_) {}
+  }
   WA.token = '';
   localStorage.removeItem('mb_token');
+  try { sessionStorage.removeItem('mb_tg_launch_k'); sessionStorage.removeItem('mb_tg_init_data'); } catch (_) {}
   waCloseDrawer();
   if (WA.isTG) {
     try { window.Telegram.WebApp.close(); } catch (_) {}
@@ -2774,42 +2804,62 @@ async function waPushMenuNow() {
   toast(r.ok ? (r.message || 'ارسال شد') : (r.error || 'خطا'), r.ok ? 'ok' : 'err');
 }
 
-async function renderTexts(cat = '', q = '') {
+async function renderTexts(cat = null, q = null) {
   if (!WA.textsData) {
     const r = await api('/api/texts');
     if (r && r.ok) WA.textsData = r;
   }
+  if (cat !== null) WA.textsCat = String(cat);
+  if (q !== null) WA.textsQuery = String(q);
+  const curCat = WA.textsCat || '';
+  const curQ = WA.textsQuery || '';
   const d = WA.textsData || { categories: [], items: [] };
   const cats = d.categories || [];
+  if (!$('tx2-q')) {
+    $('view-texts').innerHTML = `
+      <div class="wa-sec-bar">
+        <div class="wa-sec-title">${waIcon('filetext', 18)}<span>متون ربات</span><span id="tx2-cnt" class="wa-pill sky mono">0</span></div>
+        <button type="button" id="tx2-rst" class="wa-btn xs bad" onclick="resetTextsCat(WA.textsCat || '')">بازنشانی</button>
+      </div>
+      <div class="wa-row" style="margin-bottom:8px;">
+        <input id="tx2-q" class="wa-inp" style="flex:1;" value="${esc(curQ)}" placeholder="جستجو در کلید یا متن..." oninput="WA.textsQuery=this.value;renderTextsList2()">
+      </div>
+      <div id="tx2-cats" class="wa-chips"></div>
+      <div id="tx2-list"></div>
+    `;
+  }
+  if ($('tx2-cnt')) $('tx2-cnt').textContent = d.customized_count || 0;
+  if ($('tx2-rst')) $('tx2-rst').textContent = 'بازنشانی ' + (curCat || 'همه');
+  if ($('tx2-cats')) {
+    $('tx2-cats').innerHTML = `
+      <button type="button" class="wa-chip ${curCat===''?'active':''}" onclick="renderTexts('')">همه</button>
+      ${cats.map(c => `<button type="button" class="wa-chip ${curCat===c.id?'active':''}" onclick="renderTexts('${escJS(c.id)}')">${esc(c.title || c.id)}</button>`).join('')}
+    `;
+  }
+  renderTextsList2();
+}
+function renderTextsList2() {
+  const box = $('tx2-list');
+  if (!box) return;
+  const d = WA.textsData || { items: [] };
+  const curCat = WA.textsCat || '';
+  const curQ = WA.textsQuery || '';
   let items = d.items || [];
-  if (cat) items = items.filter(x => x.category === cat);
-  if (q) { const ql = q.toLowerCase(); items = items.filter(x => (x.key + ' ' + x.title + ' ' + x.value).toLowerCase().includes(ql)); }
-  $('view-texts').innerHTML = `
-    <div class="wa-sec-bar">
-      <div class="wa-sec-title">${waIcon('filetext', 18)}<span>متون ربات</span><span class="wa-pill sky mono">${d.customized_count || 0}</span></div>
-      <button type="button" class="wa-btn xs bad" onclick="resetTextsCat('${escJS(cat)}')">بازنشانی ${cat || 'همه'}</button>
-    </div>
-    <div class="wa-row" style="margin-bottom:8px;">
-      <input class="wa-inp" style="flex:1;" value="${esc(q)}" placeholder="جستجو در کلید یا متن..." oninput="renderTexts('${escJS(cat)}', this.value)">
-    </div>
-    <div class="wa-chips">
-      <button type="button" class="wa-chip ${cat===''?'active':''}" onclick="renderTexts('')">همه</button>
-      ${cats.map(c => `<button type="button" class="wa-chip ${cat===c.id?'active':''}" onclick="renderTexts('${escJS(c.id)}')">${esc(c.title || c.id)}</button>`).join('')}
-    </div>
-    ${items.slice(0, 50).map(it => `
+  if (curCat) items = items.filter(x => x.category === curCat);
+  if (curQ) { const ql = curQ.toLowerCase(); items = items.filter(x => (x.key + ' ' + x.title + ' ' + x.value).toLowerCase().includes(ql)); }
+  box.innerHTML = items.slice(0, 60).map(it => `
       <div class="wa-item-card">
         <div class="wa-between">
           <strong>${esc(it.title || it.key)}</strong>
-          ${it.customized ? '<span class="wa-pill sky">ویرایش‌شده</span>' : '<span class="wa-pill">پیش‌فرض</span>'}
+          ${it.is_custom ? '<span class="wa-pill sky">ویرایش‌شده</span>' : '<span class="wa-pill">پیش‌فرض</span>'}
         </div>
         <div class="mono" style="font-size:.69rem;color:var(--muted);margin:3px 0;">${esc(it.key)}</div>
         <div style="font-size:.76rem;color:var(--muted);max-height:54px;overflow:hidden;white-space:pre-wrap;">${esc(it.value || '')}</div>
         <div class="wa-tools">
           <button type="button" class="wa-btn xs pri" onclick="openEditText('${escJS(it.key)}')">${waIcon('edit', 13)}<span>ویرایش</span></button>
-          ${it.customized ? `<button type="button" class="wa-btn xs warn" onclick="resetSingleText('${escJS(it.key)}')">بازنشانی</button>` : ''}
+          ${it.is_custom ? `<button type="button" class="wa-btn xs warn" onclick="resetSingleText('${escJS(it.key)}')">بازنشانی</button>` : ''}
         </div>
-      </div>`).join('') || '<div class="wa-card"><div class="wa-empty">موردی یافت نشد</div></div>'}
-  `;
+      </div>`).join('') || '<div class="wa-card"><div class="wa-empty">موردی یافت نشد</div></div>';
 }
 function openEditText(key) {
   const it = (WA.textsData.items || []).find(x => x.key === key);
@@ -3273,7 +3323,7 @@ async function renderOpsGroup() {
         <strong>وضعیت اتصال</strong>
         <span class="wa-pill ${r.ops_group_chat_id ? 'ok' : 'warn'} mono">${r.ops_group_chat_id || 'متصل نیست'}</span>
       </div>
-      ${r.add_to_group_url ? `<a class="wa-btn sm ok" style="width:100%;margin-bottom:10px;" href="${esc(r.add_to_group_url)}" target="_blank">افزودن ربات به سوپرگروه (با دسترسی ادمین)</a>` : ''}
+      ${safeHref(r.add_to_group_url) ? `<a class="wa-btn sm ok" style="width:100%;margin-bottom:10px;" href="${esc(safeHref(r.add_to_group_url))}" target="_blank" rel="noopener noreferrer">افزودن ربات به سوپرگروه (با دسترسی ادمین)</a>` : ''}
       ${det.length ? `<div style="font-size:.75rem;font-weight:700;margin-bottom:6px;">گروه‌های شناسایی‌شده:</div>${det.map(g => `
         <div class="wa-ov-row">
           <div><b>${esc(g.title || g.chat_id)}</b><div class="mono" style="font-size:.69rem;color:var(--muted);">${g.chat_id}</div></div>

@@ -108,8 +108,8 @@ func main() {
 		Addr:              ":" + *port,
 		Handler:           apiSrv.Routes(),
 		ReadHeaderTimeout: 10 * time.Second,
-		ReadTimeout:       30 * time.Second,
-		WriteTimeout:      60 * time.Second,
+		ReadTimeout:       5 * time.Minute,
+		WriteTimeout:      5 * time.Minute,
 		IdleTimeout:       120 * time.Second,
 	}
 
@@ -143,9 +143,9 @@ func main() {
 		log.Println("[mbot] restart requested, exiting cleanly for systemd...")
 	}
 
-	sched.Stop()
-	botMgr.StopAll()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	_ = httpSrv.Shutdown(ctx)
+	sched.Stop()
+	botMgr.StopAll()
 }
