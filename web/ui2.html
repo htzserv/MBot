@@ -256,14 +256,32 @@ body[data-shape="flat"] .sub-orb span.lbl { font-size: .76rem; }
 .wa-kpi-lbl { font-size: .72rem; color: var(--muted); font-weight: 700; }
 .wa-kpi-val { font-size: 1.25rem; font-weight: 900; }
 .wa-kpi-sub { font-size: .68rem; color: var(--muted); }
-.wa-sc-grid3 { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 12px 8px; }
-.wa-sc-btn { border: none; background: transparent; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--text); }
-.wa-sc-circle { position: relative; width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; background: var(--bg2); border: 1.5px solid var(--border); color: var(--text); transition: all .15s ease; }
-body[data-shape="flat"] .wa-sc-circle { border-radius: 12px; }
-.wa-sc-btn:hover .wa-sc-circle { border-color: var(--accent); color: var(--accent); }
-.wa-sc-lbl { font-size: .7rem; font-weight: 700; text-align: center; }
-.wa-sc-dot { position: absolute; top: 2px; right: 2px; width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--surface); }
-.wa-sc-dot.on { background: var(--green); } .wa-sc-dot.warn { background: var(--yellow); } .wa-sc-dot.off { background: var(--red); }
+.wa-qa-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+@media (min-width: 560px) { .wa-qa-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 900px) { .wa-qa-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.wa-qa-card {
+  border: 1px solid var(--border); background: var(--surface); border-radius: 14px;
+  padding: 12px 11px; display: flex; align-items: center; gap: 9px; cursor: pointer;
+  text-align: start; color: var(--text); box-shadow: var(--shadow);
+  transition: transform .12s ease, border-color .14s ease;
+}
+body[data-shape="flat"] .wa-qa-card { border-radius: 11px; }
+.wa-qa-card:active { transform: scale(.97); }
+.wa-qa-card:hover { border-color: var(--border-hi); }
+.wa-qa-ico {
+  width: 36px; height: 36px; border-radius: 11px; flex-shrink: 0; display: grid; place-items: center;
+  background: color-mix(in srgb, var(--accent) 13%, var(--surface2)); color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--border));
+  position: relative;
+}
+body[data-shape="flat"] .wa-qa-ico { border-radius: 9px; }
+.wa-qa-meta { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 1px; }
+.wa-qa-lbl { font-size: .8rem; font-weight: 800; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wa-qa-sub { font-size: .67rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wa-sc-dot { position: absolute; top: -3px; right: -3px; width: 10px; height: 10px; border-radius: 50%; background: var(--muted); border: 2px solid var(--surface); pointer-events: none; }
+.wa-sc-dot.on { background: var(--green); box-shadow: 0 0 7px var(--green); }
+.wa-sc-dot.warn { background: var(--yellow); box-shadow: 0 0 8px var(--yellow); animation: waPulse 1.4s infinite; }
+.wa-sc-dot.off { background: var(--red); }
 .wa-srv-list { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); overflow: hidden; box-shadow: var(--shadow); margin-bottom: 12px; }
 .wa-srv-row { border-bottom: 1px solid var(--border); border-inline-start: 3px solid var(--stripe, var(--accent)); }
 .wa-srv-row:last-child { border-bottom: none; }
@@ -1315,18 +1333,18 @@ function renderOverview() {
   const recentOrds = (d.recent_orders || []).slice(0, 6);
   const en = WA.lang === 'en';
   const shortcuts = [
-    ['servers', 'server', en ? 'Servers' : 'سرورها', st.servers_online > 0 ? 'on' : 'off'],
-    ['clients', 'zap', en ? 'Quick Client' : 'کلاینت سریع', ''],
-    ['commerce', 'credit', en ? 'Payments' : 'پرداخت‌ها', st.payments_wait > 0 ? 'warn' : ''],
-    ['users', 'users', en ? 'Users' : 'کاربران', ''],
-    ['operators', 'briefcase', en ? 'Operators' : 'اپراتورها', ''],
-    ['buttons', 'grid', en ? 'Buttons' : 'دکمه‌ساز', ''],
-    ['texts', 'filetext', en ? 'Texts' : 'متون ربات', ''],
-    ['tutorials', 'book', en ? 'Tutorials' : 'آموزش‌ها', ''],
-    ['opsgroup', 'hash', en ? 'Ops Group' : 'گروه عملیات', cfg.ops_group_chat_id ? 'on' : ''],
-    ['backup', 'download', en ? 'Backup' : 'بکاپ', ''],
-    ['tickets', 'inbox', en ? 'Tickets' : 'تیکت‌ها', st.tickets_open > 0 ? 'warn' : ''],
-    ['settings', 'settings', en ? 'Settings' : 'تنظیمات', '']
+    ['servers', 'server', en ? 'Servers' : 'سرورها', `${st.servers_online || 0}/${st.servers_total || 0} ${en ? 'online' : 'آنلاین'}`, st.servers_online > 0 ? 'on' : 'off'],
+    ['clients', 'zap', en ? 'Quick Client' : 'کلاینت سریع', en ? 'Create / Find' : 'ساخت و جستجو', ''],
+    ['commerce', 'credit', en ? 'Payments' : 'پرداخت‌ها', `${st.payments_wait || 0} ${en ? 'pending' : 'در انتظار'}`, st.payments_wait > 0 ? 'warn' : '', "WA.commerceTab='payments';waGo('commerce')"],
+    ['users', 'users', en ? 'Users' : 'کاربران', `${fmt(st.users_total || 0)} ${en ? 'users' : 'کاربر'}`, ''],
+    ['operators', 'briefcase', en ? 'Operators' : 'اپراتورها', en ? 'Staff & roles' : 'همکاران و دسترسی', ''],
+    ['buttons', 'grid', en ? 'Buttons' : 'دکمه‌ساز', en ? 'Menus & submenus' : 'منو و زیرمنو', ''],
+    ['texts', 'filetext', en ? 'Texts' : 'متون ربات', en ? 'Messages & rules' : 'پیام‌ها و قوانین', ''],
+    ['tutorials', 'book', en ? 'Tutorials' : 'آموزش‌ها', en ? 'Client guides' : 'راهنمای اتصال', ''],
+    ['opsgroup', 'hash', en ? 'Ops Group' : 'گروه عملیات', cfg.ops_group_chat_id ? (en ? 'Connected' : 'متصل') : (en ? 'Not set' : 'تنظیم نشده'), cfg.ops_group_chat_id ? 'on' : ''],
+    ['backup', 'download', en ? 'Backup' : 'بکاپ', en ? 'Save & restore' : 'ذخیره و بازیابی', ''],
+    ['tickets', 'inbox', en ? 'Tickets' : 'تیکت‌ها', `${st.tickets_open || 0} ${en ? 'open' : 'باز'}`, st.tickets_open > 0 ? 'warn' : ''],
+    ['settings', 'settings', en ? 'Settings' : 'تنظیمات', en ? 'Bot & system' : 'ربات و سیستم', '']
   ];
 
   $('view-overview').innerHTML = `
@@ -1375,17 +1393,18 @@ function renderOverview() {
       </div>
     </div>
 
-    <div class="wa-card" style="padding:14px 10px;">
-      <div class="wa-sc-grid3">
-        ${shortcuts.map(([v, ic, lbl, dot]) => `
-          <button type="button" class="wa-sc-btn" onclick="waGo('${v}')">
-            <span class="wa-sc-circle">
-              ${waIcon(ic, 21)}
-              ${dot ? `<span class="wa-sc-dot ${dot}"></span>` : ''}
-            </span>
-            <span class="wa-sc-lbl">${esc(lbl)}</span>
-          </button>`).join('')}
-      </div>
+    <div class="wa-qa-grid">
+      ${shortcuts.map(([v, ic, lbl, sub, dot, onclk]) => `
+        <button type="button" class="wa-qa-card" onclick="${onclk || `waGo('${v}')`}">
+          <span class="wa-qa-ico">
+            ${waIcon(ic, 18)}
+            ${dot ? `<span class="wa-sc-dot ${dot}"></span>` : ''}
+          </span>
+          <span class="wa-qa-meta">
+            <span class="wa-qa-lbl">${esc(lbl)}</span>
+            <span class="wa-qa-sub">${esc(sub)}</span>
+          </span>
+        </button>`).join('')}
     </div>
 
     ${waiting.length ? `
