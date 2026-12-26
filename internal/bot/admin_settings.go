@@ -94,7 +94,13 @@ func (b *Bot) handleAdminSettingsCallback(token string, u *db.User, msgID int64,
 	case data == "ab:set:ap:mode":
 		st.MenuMode = cycleStr(st.MenuMode, []string{"reply", "inline", "hybrid"})
 		_ = b.saveBotSettingsAndRefresh(st)
+		if isInlineMenuMode(st) {
+			b.ensureInlineNoReplyKB(token, uid, st, true)
+		}
 		b.showAdminAppearMenu(token, uid, msgID, st)
+	case data == "ab:set:ap:hidekb":
+		b.removeReplyKeyboard(token, uid, true)
+		b.sendKB(token, uid, "✓ کیبورد پایین بسته شد.", [][]map[string]string{{btn("‹ ظاهر و چیدمان", "ab:set:appear")}})
 	case data == "ab:set:ap:layout":
 		st.MenuLayout = cycleStr(st.MenuLayout, []string{"hero3", "hero2", "grid2", "grid3"})
 		_ = b.saveBotSettingsAndRefresh(st)
@@ -428,9 +434,9 @@ func (b *Bot) execAdminBtnAction(token string, uid, msgID int64, scope string, i
 		st = b.saveBtnsByScope(scope, btns, st)
 		b.showAdminBtnDetail(token, uid, msgID, scope, idx, st)
 	case "action":
-		acts := []string{"ab_miniapp", "ab_search", "ab_create", "ab_clone", "ab_list", "ab_tutorials", "ab_credit", "ab_payments", "ab_mystats", "ab_stats", "ab_settings", "ab_backup", "ab_lang", "custom_text", "custom_url"}
+		acts := []string{"ab_miniapp", "ab_search", "ab_create", "ab_clone", "ab_list", "ab_tutorials", "ab_credit", "ab_payments", "ab_mystats", "ab_stats", "ab_settings", "ab_backup", "ab_lang", "hide_kb", "custom_text", "custom_url"}
 		if scope == "client" {
-			acts = []string{"shop", "lookup", "orders", "wallet", "profile", "topup_card", "custom_plan", "trial", "quick_app", "help", "invite", "referral", "wheel", "status", "agent", "gift_redeem", "coupons", "welcome", "rules", "support", "lang", "custom_text", "custom_url"}
+			acts = []string{"shop", "lookup", "orders", "wallet", "profile", "topup_card", "custom_plan", "trial", "quick_app", "help", "invite", "referral", "wheel", "status", "agent", "gift_redeem", "coupons", "welcome", "rules", "support", "lang", "hide_kb", "custom_text", "custom_url"}
 		}
 		btns[idx].Action = cycleStr(btns[idx].Action, acts)
 		st = b.saveBtnsByScope(scope, btns, st)
@@ -476,7 +482,9 @@ func (b *Bot) showAdminAppearMenu(token string, uid, msgID int64, st db.Settings
 		{btn("🎨 رنگ دکمه‌ها: "+boolBadge(db.BoolVal(st.ColoredButtons, true)), "ab:set:ap:color"), btn("💬 تایپینگ: "+boolBadge(db.BoolVal(st.TypingAnim, true)), "ab:set:ap:typing")},
 		{btn("🖼 قاب پیام: "+st.MsgFrameStyle, "ab:set:ap:frame"), btn("▪ بولت: "+st.MsgBullet, "ab:set:ap:bullet")},
 		{btn("✦ آیکون هدر: "+st.MsgHeaderIcon, "ab:set:ap:hicon"), btn("✏️ نام برند", "ab:set:edit:brand")},
+		{btn("💎 ایموجی پریمیوم هدر", "ab:set:edit:hicon_cemo"), btn("💎 ایموجی پریمیوم بولت", "ab:set:edit:bullet_cemo")},
 		{btn("✏️ آیدی پشتیبانی", "ab:set:edit:support"), btn("✏️ Placeholder تایپ", "ab:set:edit:placeholder")},
+		{btn("⌨️ بستن کیبورد پایین", "ab:set:ap:hidekb")},
 		{btn("‹ تنظیمات ربات‌ها", "ab:set")},
 	}
 	b.render(token, uid, msgID, b.formatCard(st, "ظاهر، رنگ‌بندی و قاب پیام‌های ربات", lines), kb)
@@ -569,6 +577,8 @@ func (b *Bot) promptAdminSettingInput(token string, uid, msgID int64, key, scope
 		"btn_icon":    "آیکون (ایموجی ساده یا پریمیوم) جدید دکمه را ارسال کنید (یا <code>-</code> برای حذف آیکون).\n<i>اگر ایموجی پریمیوم بفرستید، شناسه‌اش به‌صورت خودکار استخراج و ذخیره می‌شود.</i>",
 		"btn_cemo":    "یک <b>ایموجی پریمیوم تلگرام</b> مستقیماً در چت بفرستید تا <code>custom_emoji_id</code> آن خودکار استخراج و روی دکمه ذخیره شود.\nهمچنین می‌توانید شناسه عددی را ارسال کنید یا <code>-</code> بفرستید تا حذف شود.\n<i>نکته تلگرام: برای نمایش ایموجی پریمیوم روی دکمه‌های ربات، اکانت سازنده ربات باید Telegram Premium داشته باشد (یا ربات یوزرنیم کلکسیونی Fragment داشته باشد).</i>",
 		"emo_extract": "یک یا چند <b>ایموجی پریمیوم تلگرام</b> را در چت ارسال کنید تا شناسه عددی (<code>custom_emoji_id</code>) هر کدام برای استفاده در پنل وب یا مینی‌اپ نمایش داده شود.\n<i>برای خروج، روی دکمه بازگشت زیر بزنید.</i>",
+		"hicon_cemo":  "یک <b>ایموجی پریمیوم تلگرام</b> برای <b>آیکون تیتر کارت‌ها</b> مستقیماً بفرستید (یا شناسه عددی ارسال کنید، یا <code>-</code> برای حذف):",
+		"bullet_cemo": "یک <b>ایموجی پریمیوم تلگرام</b> برای <b>بولت سطرها</b> مستقیماً بفرستید (یا شناسه عددی ارسال کنید، یا <code>-</code> برای حذف):",
 		"brand":       "نام برند جدید را ارسال کنید:",
 		"support":     "آیدی پشتیبانی (مثلاً <code>@support</code>) را ارسال کنید:",
 		"placeholder": "متن کادر تایپ پایین تلگرام (Placeholder) را ارسال کنید:",
@@ -674,6 +684,30 @@ func (b *Bot) handleAdminSettingsWizardInput(token string, u *db.User, w *adminW
 		lines = append(lines, "<i>می‌توانید ایموجی بعدی را بفرستید یا بازگردید.</i>")
 		b.render(token, uid, 0, b.formatCard(st, "شناسه ایموجی پریمیوم", lines),
 			[][]map[string]string{{btn("‹ بازگشت به تنظیمات", "ab:set")}})
+	case "hicon_cemo", "bullet_cemo":
+		cleanNum := normalizeDigits(val)
+		newID := ""
+		switch {
+		case val == "-":
+			newID = ""
+		case len(customEmoIDs) > 0:
+			newID = customEmoIDs[0]
+		case isASCIIDigits(cleanNum) && len(cleanNum) >= 8:
+			newID = cleanNum
+		default:
+			b.setAdminWiz(uid, w)
+			b.render(token, uid, w.MenuMsgID,
+				"✕ ایموجی پریمیوم یا شناسه عددی معتبر دریافت نشد. یک ایموجی پریمیوم تلگرام بفرستید یا <code>-</code> برای حذف:",
+				[][]map[string]string{{btn("× انصراف", "ab:set:appear")}})
+			return
+		}
+		if w.SetKey == "hicon_cemo" {
+			st.MsgHeaderCustomEmojiID = newID
+		} else {
+			st.MsgBulletCustomEmojiID = newID
+		}
+		_ = b.saveBotSettingsAndRefresh(st)
+		b.showAdminAppearMenu(token, uid, w.MenuMsgID, st)
 	case "brand":
 		if val != "" {
 			st.BrandName = val

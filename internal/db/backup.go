@@ -367,10 +367,10 @@ func (s *Store) RestoreBotBackupJSON(botID int64, raw []byte) (map[string]int, e
 	}
 
 	for _, t := range pkg.Tutorials {
-		_, err := tx.Exec(`INSERT INTO tutorials(bot_id, title, category, body, media_type, media_file_id, video_url, button_label, sort_order, enabled, created_at, updated_at)
-			VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
+		_, err := tx.Exec(`INSERT INTO tutorials(bot_id, title, category, body, media_type, media_file_id, video_url, button_label, custom_emoji_id, sort_order, enabled, created_at, updated_at)
+			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 			botID, t.Title, normTutorialCategory(t.Category), t.Body, normTutorialMediaType(t.MediaType), t.MediaFileID,
-			t.VideoURL, t.ButtonLabel, t.SortOrder, b2i(t.Enabled), t.CreatedAt, t.UpdatedAt)
+			t.VideoURL, t.ButtonLabel, strings.TrimSpace(t.CustomEmojiID), t.SortOrder, b2i(t.Enabled), t.CreatedAt, t.UpdatedAt)
 		if err != nil {
 			return nil, fmt.Errorf("restore tutorial %q failed: %w", t.Title, err)
 		}

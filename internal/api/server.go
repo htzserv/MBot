@@ -161,6 +161,7 @@ func (s *Server) Routes() http.Handler {
 	// Bot Operations, Welcome Photo & Branded QR Background (scoped to active bot)
 	mux.HandleFunc("POST /api/bot/test", s.authBotAdmin(s.handleBotTest))
 	mux.HandleFunc("POST /api/bot/push-menu", s.authBotAdmin(s.handleBotPushMenu))
+	mux.HandleFunc("POST /api/bot/remove-keyboard", s.authBotAdmin(s.handleBotRemoveKeyboard))
 	mux.HandleFunc("POST /api/bot/broadcast", s.authBotAdmin(s.handleBotBroadcast))
 	mux.HandleFunc("GET /api/bot/profile", s.authBotAdmin(s.handleBotGetProfile))
 	mux.HandleFunc("GET /api/bot/avatar", s.auth(s.handleBotGetAvatar))

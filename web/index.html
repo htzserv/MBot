@@ -1702,9 +1702,10 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
                   <div class="field"><label>ترتیب نمایش</label><input id="tut-sort" type="number" class="inp mono" value="0"></div>
                 </div>
                 <div class="field"><label>متن آموزش (پشتیبانی از HTML تلگرام)</label><textarea id="tut-body" class="ta" style="min-height:130px;" placeholder="مراحل نصب و اتصال را اینجا بنویسید..."></textarea></div>
-                <div class="grid2">
+                <div class="grid3">
                   <div class="field"><label>لینک ویدیو یا دانلود برنامه (اختیاری)</label><input id="tut-url" class="inp mono" placeholder="https://..."></div>
                   <div class="field"><label>متن دکمه لینک (اختیاری)</label><input id="tut-btn-lbl" class="inp" placeholder="دانلود برنامه / مشاهده ویدیو"></div>
+                  <div class="field"><label>💎 آیدی ایموجی پریمیوم (اختیاری)</label><input id="tut-cemo" class="inp mono" placeholder="5368324170671202286"></div>
                 </div>
                 <div class="grid2">
                   <div class="field">
@@ -1914,6 +1915,8 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
                   <button type="button" class="btn ok" id="btn-bot-test" onclick="testBotConnection()">تست اتصال و پیام به ادمین</button>
                   <button type="button" class="btn" onclick="pushBotMenuNow('admin')">ارسال فوری منوی ادمین به تلگرام</button>
                   <button type="button" class="btn" onclick="pushBotMenuNow('client')">پیش‌نمایش منوی مشتری در تلگرام</button>
+                  <button type="button" class="btn" onclick="removeBotReplyKB(false)">⌨️ بستن کیبورد پایین من</button>
+                  <button type="button" class="btn" onclick="removeBotReplyKB(true)">⌨️ بستن کیبورد همه کاربران</button>
                 </div>
               </div>
             </div>
@@ -2885,6 +2888,17 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
                     </div>
                   </div>
 
+                  <div class="grid2">
+                    <div class="field">
+                      <label>💎 ایموجی پریمیوم بولت سطرها (Custom Emoji ID)</label>
+                      <input id="st-msg-bul-cemo" class="inp mono" placeholder="مثلاً: 5368324170671202286">
+                    </div>
+                    <div class="field">
+                      <label>💎 ایموجی پریمیوم آیکون عنوان پیام‌ها (Custom Emoji ID)</label>
+                      <input id="st-msg-hic-cemo" class="inp mono" placeholder="مثلاً: 5368324170671202286">
+                    </div>
+                  </div>
+
                   <div style="border-top:1px solid var(--bd);margin:14px 0 12px;padding-top:12px;">
                     <div style="font-weight:800;font-size:12.5px;margin-bottom:10px;color:var(--ac);">انیمیشن و افکت‌های زنده تلگرام (Message Effects)</div>
                     <div class="grid3">
@@ -3041,6 +3055,26 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
                   <label class="chk" style="margin:0;"><span>ریست ترافیک کلاینت</span><input type="checkbox" id="pv-c-rst"></label>
                   <label class="chk" style="margin:0;"><span>مشاهده کانفیگ‌های تکی</span><input type="checkbox" id="pv-c-cfgs" checked></label>
                   <label class="chk" style="margin:0;"><span>حذف سرویس توسط کلاینت</span><input type="checkbox" id="pv-c-del" checked></label>
+                </div>
+                <div style="border-top:1px solid var(--bd);margin:12px 0;padding-top:10px;">
+                  <div style="font-size:12px;font-weight:800;color:var(--ac);margin-bottom:8px;">💎 ایموجی پریمیوم دکمه‌های کارت سرویس و سیستم (Custom Emoji ID اختیاری)</div>
+                  <div class="grid3" style="gap:8px;">
+                    <div class="field"><label>بروزرسانی مصرف</label><input class="inp mono idx-bemo" data-bk="order_refresh" placeholder="Emoji ID"></div>
+                    <div class="field"><label>تمدید سریع</label><input class="inp mono idx-bemo" data-bk="order_renew" placeholder="Emoji ID"></div>
+                    <div class="field"><label>+ حجم اضافه</label><input class="inp mono idx-bemo" data-bk="order_addvol" placeholder="Emoji ID"></div>
+                    <div class="field"><label>+ زمان اضافه</label><input class="inp mono idx-bemo" data-bk="order_adddays" placeholder="Emoji ID"></div>
+                    <div class="field"><label>کانفیگ‌های تکی</label><input class="inp mono idx-bemo" data-bk="order_cfgs" placeholder="Emoji ID"></div>
+                    <div class="field"><label>تغییر لینک</label><input class="inp mono idx-bemo" data-bk="order_revoke" placeholder="Emoji ID"></div>
+                    <div class="field"><label>ریست حجم</label><input class="inp mono idx-bemo" data-bk="order_resettr" placeholder="Emoji ID"></div>
+                    <div class="field"><label>حذف سرویس</label><input class="inp mono idx-bemo" data-bk="order_delete" placeholder="Emoji ID"></div>
+                    <div class="field"><label>افزودن سریع به اپ</label><input class="inp mono idx-bemo" data-bk="order_quickapp" placeholder="Emoji ID"></div>
+                    <div class="field"><label>پرداخت کیف پول</label><input class="inp mono idx-bemo" data-bk="pay_wallet" placeholder="Emoji ID"></div>
+                    <div class="field"><label>کارت‌به‌کارت</label><input class="inp mono idx-bemo" data-bk="pay_card" placeholder="Emoji ID"></div>
+                    <div class="field"><label>درگاه ارزی</label><input class="inp mono idx-bemo" data-bk="pay_crypto" placeholder="Emoji ID"></div>
+                    <div class="field"><label>استارز تلگرام</label><input class="inp mono idx-bemo" data-bk="pay_stars" placeholder="Emoji ID"></div>
+                    <div class="field"><label>کد تخفیف</label><input class="inp mono idx-bemo" data-bk="coupon" placeholder="Emoji ID"></div>
+                    <div class="field"><label>بازگشت به منو</label><input class="inp mono idx-bemo" data-bk="back_menu" placeholder="Emoji ID"></div>
+                  </div>
                 </div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
                   <button type="button" class="btn pri" onclick="saveSettings()">ذخیره تنظیمات ساخت یوزر و کلاینت‌ها</button>
@@ -5259,7 +5293,11 @@ async function loadSettings() {
   if ($('st-sh-cp')) $('st-sh-cp').checked = s.show_coupons !== false;
   if ($('st-msg-frame')) $('st-msg-frame').value = s.msg_frame_style || 'minimal';
   if ($('st-msg-bul')) $('st-msg-bul').value = s.msg_bullet || '▪';
+  if ($('st-msg-bul-cemo')) $('st-msg-bul-cemo').value = s.msg_bullet_custom_emoji_id || '';
   if ($('st-msg-hic')) $('st-msg-hic').value = s.msg_header_icon || '◆';
+  if ($('st-msg-hic-cemo')) $('st-msg-hic-cemo').value = s.msg_header_custom_emoji_id || '';
+  window._LAST_BTN_EMOJIS = Object.assign({}, (s.button_emojis && typeof s.button_emojis === 'object') ? s.button_emojis : {});
+  document.querySelectorAll('.idx-bemo[data-bk]').forEach(el => { el.value = window._LAST_BTN_EMOJIS[el.dataset.bk] || ''; });
   if ($('st-eff-wel')) $('st-eff-wel').value = s.msg_effect_welcome || '';
   if ($('st-eff-ord')) $('st-eff-ord').value = s.msg_effect_order || '';
   if ($('st-eff-whl')) $('st-eff-whl').value = s.msg_effect_wheel || '';
@@ -5400,7 +5438,18 @@ async function saveSettings() {
     admin_bot_buttons: (ADMIN_BOT_BTNS || []).filter(b => (b.label || '').trim()),
     msg_frame_style: $('st-msg-frame')?.value || 'minimal',
     msg_bullet: $('st-msg-bul')?.value || '▪',
+    msg_bullet_custom_emoji_id: ($('st-msg-bul-cemo')?.value || '').trim(),
     msg_header_icon: $('st-msg-hic')?.value || '◆',
+    msg_header_custom_emoji_id: ($('st-msg-hic-cemo')?.value || '').trim(),
+    button_emojis: (() => {
+      const m = Object.assign({}, window._LAST_BTN_EMOJIS || {});
+      document.querySelectorAll('.idx-bemo[data-bk]').forEach(el => {
+        const v = (el.value || '').trim();
+        if (v) m[el.dataset.bk] = v;
+        else delete m[el.dataset.bk];
+      });
+      return m;
+    })(),
     msg_effect_welcome: $('st-eff-wel')?.value || '',
     msg_effect_order: $('st-eff-ord')?.value || '',
     msg_effect_wheel: $('st-eff-whl')?.value || '',
@@ -5497,6 +5546,11 @@ async function saveSettings() {
 async function pushBotMenuNow(scope = 'admin') {
   const r = await api('/api/bot/push-menu', 'POST', { scope });
   toast(r.ok ? (r.message || 'منو ارسال شد') : (r.error || 'خطا'), r.ok ? 'ok' : 'bad');
+}
+async function removeBotReplyKB(allUsers = false) {
+  if (allUsers && !confirm('کیبورد پایین (Reply Keyboard) برای تمام کاربران این ربات بسته شود؟')) return;
+  const r = await api('/api/bot/remove-keyboard', 'POST', { all_users: !!allUsers });
+  toast(r.ok ? (r.message || 'کیبورد پایین بسته شد') : (r.error || 'خطا'), r.ok ? 'ok' : 'bad');
 }
 async function testBotConnection() {
   $('btn-bot-test').disabled = true;
@@ -5969,6 +6023,7 @@ const BOT_OPERATORS = [
   { k: 'wallet',      t: 'کیف پول و شارژ',               d: 'موجودی کیف پول کاربر، شارژ کارت‌به‌کارت و گزینه شارژ با کارت هدیه را نمایش می‌دهد.' },
   { k: 'profile',     t: 'اطلاعات کاربر (پروفایل)',      d: 'شناسه کاربری، موجودی، تعداد زیرمجموعه‌ها و سرویس‌های فعال کاربر را با متن و ایموجی دلخواه نمایش می‌دهد.' },
   { k: 'topup_card',  t: 'افزایش با کارت به کارت',       d: 'مستقیماً منوی افزایش اعتبار با کارت‌به‌کارت (اتوماتیک / تایید پشتیبان) را باز می‌کند.' },
+  { k: 'hide_kb',     t: 'بستن کیبورد پایین (حذف Reply)', d: 'کیبورد دکمه‌ای پایین چت تلگرام (Reply Keyboard) را می‌بندد.' },
   { k: 'custom_plan', t: 'ساخت سرویس دلخواه (حجم/زمان)', d: 'کاربر حجم (GB) و مدت (روز) دلخواه خود را وارد کرده و سرویس اختصاصی می‌سازد.' },
   { k: 'trial',       t: 'اکانت تست رایگان',             d: 'به‌صورت خودکار یک اکانت تست رایگان روی سرور 3X-UI ساخته و تحویل کاربر می‌دهد.' },
   { k: 'welcome',     t: 'خوش‌آمدگویی و معرفی ربات',    d: 'بنر و پیام خوش‌آمدگویی ربات را همراه دکمه‌های دسترسی سریع نمایش می‌دهد.' },
@@ -8060,6 +8115,7 @@ const AB_ACTIONS = [
   ['ab_settings', 'تنظیمات ربات‌ها (دکمه‌ها، ظاهر، عملکرد و قیمت)'],
   ['ab_backup',   'بکاپ فوری (.zip)'],
   ['ab_lang',     'انتخاب زبان (FA/EN)'],
+  ['hide_kb',     'بستن کیبورد پایین (حذف Reply)'],
   ['custom_text', 'دکمه متن دلخواه'],
   ['custom_url',  'دکمه لینک خارجی (URL)']
 ];
@@ -8421,7 +8477,7 @@ function renderTutorialsList() {
     <div style="border:1px solid var(--bd);border-radius:12px;padding:11px;background:var(--sf2);">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
         <div>
-          <b style="font-size:13px;">${esc(t.title)}</b>
+          <b style="font-size:13px;">${esc(t.title)}</b>${t.custom_emoji_id ? ` <span class="pill sky mono" style="font-size:10px;">💎 ${esc(t.custom_emoji_id)}</span>` : ''}
           <div style="font-size:11px;color:var(--mut);margin-top:3px;display:flex;gap:6px;flex-wrap:wrap;">
             <span>${TUT_CAT_NAMES[t.category] || '📚 عمومی'}</span>
             ${t.media_type ? `<span>· ${esc(t.media_type)}</span>` : ''}
@@ -8448,6 +8504,7 @@ function resetTutorialForm() {
   if ($('tut-body')) $('tut-body').value = '';
   if ($('tut-url')) $('tut-url').value = '';
   if ($('tut-btn-lbl')) $('tut-btn-lbl').value = '';
+  if ($('tut-cemo')) $('tut-cemo').value = '';
   if ($('tut-mtype')) $('tut-mtype').value = '';
   if ($('tut-mfid')) $('tut-mfid').value = '';
   if ($('tut-en')) $('tut-en').checked = true;
@@ -8463,6 +8520,7 @@ function editTutorial(id) {
   $('tut-body').value = t.body || '';
   $('tut-url').value = t.video_url || '';
   $('tut-btn-lbl').value = t.button_label || '';
+  if ($('tut-cemo')) $('tut-cemo').value = t.custom_emoji_id || '';
   $('tut-mtype').value = t.media_type || '';
   $('tut-mfid').value = t.media_file_id || '';
   $('tut-en').checked = !!t.enabled;
@@ -8477,6 +8535,7 @@ async function saveTutorial() {
     body: $('tut-body')?.value || '',
     video_url: ($('tut-url')?.value || '').trim(),
     button_label: ($('tut-btn-lbl')?.value || '').trim(),
+    custom_emoji_id: ($('tut-cemo')?.value || '').trim(),
     media_type: $('tut-mtype')?.value || '',
     media_file_id: ($('tut-mfid')?.value || '').trim(),
     enabled: !!$('tut-en')?.checked

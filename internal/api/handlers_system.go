@@ -184,6 +184,46 @@ func (s *Server) handleBotPushMenu(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"ok": true, "message": "منوی جدید به چت تلگرام ارسال شد."})
 }
 
+func (s *Server) handleBotRemoveKeyboard(w http.ResponseWriter, r *http.Request) {
+	botID := s.resolveBotID(r)
+	var req struct {
+		ChatID   int64 `json:"chat_id"`
+		AllUsers bool  `json:"all_users"`
+	}
+	if r.Body != nil && r.ContentLength != 0 {
+		if !readJSON(w, r, &req) {
+			return
+		}
+	}
+	if req.AllUsers {
+		cnt, err := s.bots.RemoveKeyboardForAll(botID)
+		if err != nil {
+			fail(w, 400, err.Error())
+			return
+		}
+		writeJSON(w, 200, map[string]any{
+			"ok":      true,
+			"count":   cnt,
+			"message": fmt.Sprintf("درخواست بستن کیبورد پایین برای %d کاربر/ادمین در صف ارسال قرار گرفت.", cnt),
+		})
+		return
+	}
+	chatID := req.ChatID
+	if chatID <= 0 {
+		u := strings.TrimSpace(r.Header.Get("X-MB-User"))
+		if strings.HasPrefix(u, "tg:") {
+			if tid, err := strconv.ParseInt(strings.TrimPrefix(u, "tg:"), 10, 64); err == nil && tid > 0 {
+				chatID = tid
+			}
+		}
+	}
+	if err := s.bots.RemoveKeyboardForChat(botID, chatID); err != nil {
+		fail(w, 400, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "message": "کیبورد پایین در تلگرام بسته شد."})
+}
+
 func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		CurrentPassword string `json:"current_password"`

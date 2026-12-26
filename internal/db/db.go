@@ -491,6 +491,7 @@ func (s *Store) migrate() error {
 			media_file_id TEXT NOT NULL DEFAULT '',
 			video_url TEXT NOT NULL DEFAULT '',
 			button_label TEXT NOT NULL DEFAULT '',
+			custom_emoji_id TEXT NOT NULL DEFAULT '',
 			sort_order INTEGER NOT NULL DEFAULT 0,
 			enabled INTEGER NOT NULL DEFAULT 1,
 			created_at INTEGER NOT NULL,
@@ -579,6 +580,7 @@ func (s *Store) migrate() error {
 		"ALTER TABLE orders ADD COLUMN traffic_notified INTEGER NOT NULL DEFAULT 0",
 		"ALTER TABLE users ADD COLUMN lite_mode INTEGER NOT NULL DEFAULT 0",
 		"ALTER TABLE admin_bot_users ADD COLUMN lite_mode INTEGER NOT NULL DEFAULT 0",
+		"ALTER TABLE tutorials ADD COLUMN custom_emoji_id TEXT NOT NULL DEFAULT ''",
 	}
 	for _, q := range alters {
 		_, _ = s.db.Exec(q)

@@ -2474,7 +2474,7 @@ async function renderComCatalog() {
       ${cats.length ? cats.map(c => `
         <div class="wa-ov-row">
           <div>
-            <b>${esc(c.name)}</b> <span class="wa-pill ${c.enabled ? 'ok' : 'bad'}">${c.enabled ? 'فعال' : 'خاموش'}</span>
+            <b>${esc(c.name)}</b> ${c.custom_emoji_id ? `<span class="wa-pill sky mono" title="Premium Emoji ID">💎</span>` : ''} <span class="wa-pill ${c.enabled ? 'ok' : 'bad'}">${c.enabled ? 'فعال' : 'خاموش'}</span>
             <div style="font-size:.7rem;color:var(--muted);">${esc(c.description || '')}</div>
           </div>
           <div class="wa-row" style="gap:5px;">
@@ -2492,7 +2492,7 @@ async function renderComCatalog() {
       ${prods.length ? prods.map(p => `
         <div class="wa-item-card">
           <div class="wa-between">
-            <strong>${esc(p.name)}</strong>
+            <strong>${esc(p.name)}${p.custom_emoji_id ? ' <span class="wa-pill sky mono" title="Premium Emoji ID">💎</span>' : ''}</strong>
             <span class="wa-pill ${p.enabled ? 'ok' : 'bad'}">${fmt(p.price_irr)} T</span>
           </div>
           <div style="font-size:.71rem;color:var(--muted);margin-top:3px;" class="mono">${esc(p.kind)} · ${p.traffic_gb}GB · ${p.duration_days}d · $${esc(p.price_usd || '0')}</div>
@@ -2563,7 +2563,10 @@ function openProdModal(id = 0) {
       <div class="wa-field"><label>قیمت (تومان)</label><input id="mp-irr" type="number" class="wa-inp mono" value="${p.price_irr || 0}"></div>
       <div class="wa-field"><label>قیمت (USD)</label><input id="mp-usd" class="wa-inp mono" value="${esc(p.price_usd || '0')}"></div>
     </div>
-    <div class="wa-field"><label>اینباندهای اختصاصی (CSV اختیاری)</label><input id="mp-inb" class="wa-inp mono" value="${esc(p.inbound_ids || '')}" placeholder="1,2"></div>
+    <div class="wa-grid2">
+      <div class="wa-field"><label>اینباندهای اختصاصی (CSV اختیاری)</label><input id="mp-inb" class="wa-inp mono" value="${esc(p.inbound_ids || '')}" placeholder="1,2"></div>
+      <div class="wa-field"><label>ایموجی پریمیوم (Custom Emoji ID)</label><input id="mp-emo" class="wa-inp mono" value="${esc(p.custom_emoji_id || '')}" placeholder="5368324170671202286"></div>
+    </div>
     <label class="wa-check-row"><span>فعال</span><input type="checkbox" id="mp-en" ${p.enabled !== false ? 'checked' : ''}></label>
     <button type="button" class="wa-btn pri" style="width:100%;" onclick="saveProd(${id})">ذخیره محصول</button>
   `);
@@ -2575,7 +2578,7 @@ async function saveProd(id) {
     group_id: Number($('mp-grp').value || 0), traffic_gb: Number($('mp-gb').value || 0),
     duration_days: Number($('mp-days').value || 0), ip_limit: Number($('mp-ip').value || 0),
     price_irr: Number($('mp-irr').value || 0), price_usd: $('mp-usd').value.trim() || '0',
-    inbound_ids: $('mp-inb').value.trim(), enabled: $('mp-en').checked
+    inbound_ids: $('mp-inb').value.trim(), custom_emoji_id: $('mp-emo').value.trim(), enabled: $('mp-en').checked
   };
   const r = await api(id ? '/api/products/' + id : '/api/products', id ? 'PUT' : 'POST', body);
   toast(r.ok ? 'ذخیره شد' : (r.error || 'خطا'), r.ok ? 'ok' : 'err');
@@ -3031,7 +3034,7 @@ const WA_ADMIN_ACTIONS = [
   ['ab_clone','ساخت / کلون از لینک'],['ab_list','همه کاربران 3X-UI'],['ab_tutorials','مدیریت آموزش‌ها'],
   ['ab_credit','افزایش اعتبار مشتریان'],['ab_payments','تراکنش‌ها و فیش‌ها'],['ab_mystats','عملکرد ۷ روزه من'],
   ['ab_stats','وضعیت سرورها'],['ab_settings','تنظیمات ربات‌ها'],['ab_backup','بکاپ فوری (.zip)'],
-  ['ab_lang','تغییر زبان'],['custom_url','لینک دلخواه (URL)'],['custom_text','متن دلخواه']
+  ['ab_lang','تغییر زبان'],['hide_kb','بستن کیبورد پایین'],['custom_url','لینک دلخواه (URL)'],['custom_text','متن دلخواه']
 ];
 const WA_CLIENT_ACTIONS = [
   ['submenu','زیرمنو (پوشه دکمه‌ها)'],
@@ -3041,7 +3044,7 @@ const WA_CLIENT_ACTIONS = [
   ['support','پشتیبانی'],['help','راهنما و آموزش'],['rules','قوانین'],['coupons','کد تخفیف'],
   ['gift_redeem','کارت هدیه'],['referral','زیرمجموعه‌گیری'],['invite','دعوت از دیگران'],
   ['wheel','گردونه شانس'],['agent','نماینده هستم'],['status','وضعیت سرورها'],['welcome','خوش‌آمدگویی'],
-  ['lang','تغییر زبان'],['admin','پنل مدیریت ادمین'],['custom_url','لینک دلخواه (URL)'],['custom_text','متن دلخواه']
+  ['lang','تغییر زبان'],['hide_kb','بستن کیبورد پایین'],['admin','پنل مدیریت ادمین'],['custom_url','لینک دلخواه (URL)'],['custom_text','متن دلخواه']
 ];
 const WA_BTN_PRESETS = [
   { id: 'classic_blue', name: 'آبی و کلاسیک', mode: 'inline', layout: 'hero2', colors: ['primary','','primary',''] },
@@ -3169,6 +3172,145 @@ function waActionLabel(act) {
   const f = arr.find(([k]) => k === act);
   return f ? f[1] : (act || '—');
 }
+const WA_SVC_CARD_BTNS = [
+  { key: 'order_refresh',  label: 'بروزرسانی مصرف',         toggle: null,                        defOn: true,  style: '' },
+  { key: 'order_renew',    label: 'تمدید سریع',             toggle: 'client_can_renew',          defOn: true,  style: 'success' },
+  { key: 'order_addvol',   label: '+ حجم اضافه',            toggle: 'client_can_add_volume',     defOn: true,  style: '' },
+  { key: 'order_adddays',  label: '+ زمان اضافه',           toggle: 'client_can_add_time',       defOn: true,  style: '' },
+  { key: 'order_cfgs',     label: 'کانفیگ‌های تکی',         toggle: 'client_can_view_configs',   defOn: true,  style: '' },
+  { key: 'order_revoke',   label: 'تغییر لینک (Revoke)',    toggle: 'client_can_revoke_sub',     defOn: true,  style: 'danger' },
+  { key: 'order_resettr',  label: 'ریست حجم',               toggle: 'client_can_reset_traffic',  defOn: false, style: '' },
+  { key: 'order_delete',   label: 'حذف سرویس',              toggle: 'client_can_delete_service', defOn: true,  style: 'danger' },
+  { key: 'order_quickapp', label: 'افزودن سریع به برنامه',  toggle: 'quick_app_enabled',         defOn: true,  style: 'primary' }
+];
+const WA_EXTRA_EMOJI_GROUPS = [
+  ['فروشگاه و پرداخت', [
+    ['shop_vpn', 'خرید VPN'], ['shop_other', 'سایر محصولات'], ['custom_plan', 'ساخت سرویس دلخواه'],
+    ['pay_wallet', 'پرداخت کیف پول'], ['pay_card', 'کارت‌به‌کارت'], ['pay_crypto', 'درگاه ارزی (Crypto)'],
+    ['pay_stars', 'استارز تلگرام'], ['pay_support', 'هماهنگی با پشتیبانی'], ['coupon', 'اعمال کد تخفیف']
+  ]],
+  ['ناوبری و لایسنس', [
+    ['back_menu', 'بازگشت به منوی اصلی'], ['back_orders', 'لیست سفارش‌ها'], ['back', 'دکمه بازگشت'],
+    ['mlic_renew', 'تمدید لایسنس'], ['mlic_hwid', 'ریست HWID'], ['mlic_rotate', 'چرخش توکن']
+  ]],
+  ['آموزش‌ها و افزودن سریع به اپ', [
+    ['tut_android', 'آموزش اندروید'], ['tut_ios', 'آموزش آیفون'], ['tut_windows', 'آموزش ویندوز'],
+    ['tut_mac', 'آموزش مک'], ['tut_linux', 'آموزش لینوکس'], ['tut_general', 'آموزش عمومی'],
+    ['quickapp_v2rayng', 'v2rayNG'], ['quickapp_hiddify', 'Hiddify'], ['quickapp_streisand', 'Streisand'],
+    ['quickapp_v2box', 'V2Box'], ['quickapp_happ', 'Happ']
+  ]]
+];
+
+function waSvcBtnOn(st, item) {
+  if (!item.toggle) return true;
+  return item.defOn ? st[item.toggle] !== false : !!st[item.toggle];
+}
+function waMutSvcToggle(field, val) {
+  if (!WA.data || !WA.data.settings) return;
+  WA.data.settings[field] = !!val;
+  const pv = $('wa-svc-preview');
+  if (pv) pv.innerHTML = buildSvcCardPreviewHTML(WA.data.settings);
+}
+function waMutBtnEmoji(key, val) {
+  if (!WA.data || !WA.data.settings) return;
+  if (!WA.data.settings.button_emojis || typeof WA.data.settings.button_emojis !== 'object') WA.data.settings.button_emojis = {};
+  const v = String(val || '').trim();
+  if (v) WA.data.settings.button_emojis[key] = v;
+  else delete WA.data.settings.button_emojis[key];
+  const pv = $('wa-svc-preview');
+  if (pv) pv.innerHTML = buildSvcCardPreviewHTML(WA.data.settings);
+}
+function buildSvcCardPreviewHTML(st) {
+  const colored = st.colored_buttons !== false;
+  const em = (st.button_emojis && typeof st.button_emojis === 'object') ? st.button_emojis : {};
+  const mk = (item) => {
+    const cls = (colored && item.style) ? ('c-' + item.style) : '';
+    const hasE = !!(em[item.key] || '').trim();
+    return `<div class="wa-tg-btn ${cls}" style="pointer-events:none;">${hasE ? '<span style="font-size:.7rem;">💎</span>' : ''}<span>${esc(item.label)}</span></div>`;
+  };
+  const on = (k) => waSvcBtnOn(st, WA_SVC_CARD_BTNS.find(x => x.key === k));
+  const byK = (k) => WA_SVC_CARD_BTNS.find(x => x.key === k);
+  const rows = [];
+  const r1 = [mk(byK('order_refresh'))];
+  if (on('order_renew')) r1.push(mk(byK('order_renew')));
+  rows.push(r1);
+  const r2 = [];
+  if (on('order_addvol')) r2.push(mk(byK('order_addvol')));
+  if (on('order_adddays')) r2.push(mk(byK('order_adddays')));
+  if (r2.length) rows.push(r2);
+  const r3 = [];
+  if (on('order_cfgs')) r3.push(mk(byK('order_cfgs')));
+  if (on('order_revoke')) r3.push(mk(byK('order_revoke')));
+  if (on('order_resettr')) r3.push(mk(byK('order_resettr')));
+  if (on('order_delete')) r3.push(mk(byK('order_delete')));
+  if (r3.length) rows.push(r3);
+  if (on('order_quickapp')) rows.push([mk(byK('order_quickapp'))]);
+  return `
+    <div class="wa-tg-prev">
+      <div class="wa-between" style="margin-bottom:8px;">
+        <span style="font-size:.73rem;font-weight:800;color:var(--accent);">پیش‌نمایش زنده دکمه‌های کارت سرویس مشتری</span>
+        <span class="wa-pill sky mono">💎 پشتیبانی ایموجی پریمیوم</span>
+      </div>
+      <div class="wa-tg-bubble"><b>${esc(st.brand_name || 'MBot')}</b> — جزئیات سرویس مشتری (مصرف و لینک اشتراک)</div>
+      <div class="wa-tg-kb">${rows.map(r => `<div class="wa-tg-row">${r.join('')}</div>`).join('')}</div>
+    </div>`;
+}
+async function saveServiceButtonsAndEmojis() {
+  const st = WA.data.settings;
+  const cleanEm = {};
+  Object.entries(st.button_emojis || {}).forEach(([k, v]) => {
+    const tv = String(v || '').trim();
+    if (tv) cleanEm[k] = tv;
+  });
+  const payload = {
+    client_can_renew: st.client_can_renew !== false,
+    client_can_add_volume: st.client_can_add_volume !== false,
+    client_can_add_time: st.client_can_add_time !== false,
+    client_can_view_configs: st.client_can_view_configs !== false,
+    client_can_revoke_sub: st.client_can_revoke_sub !== false,
+    client_can_reset_traffic: !!st.client_can_reset_traffic,
+    client_can_delete_service: st.client_can_delete_service !== false,
+    quick_app_enabled: st.quick_app_enabled !== false,
+    msg_header_custom_emoji_id: (st.msg_header_custom_emoji_id || '').trim(),
+    msg_bullet_custom_emoji_id: (st.msg_bullet_custom_emoji_id || '').trim(),
+    button_emojis: cleanEm
+  };
+  const r = await api('/api/settings', 'POST', payload);
+  if (!r.ok) { toast(r.error || 'خطا در ذخیره', 'err'); return; }
+  if (r.settings) WA.data.settings = r.settings;
+  toast('دکمه‌های کارت سرویس و ایموجی‌های پریمیوم ذخیره شد', 'ok');
+  renderButtons();
+}
+
+function waTgEmojiHelperHTML(targetId) {
+  return `
+    <div style="margin-bottom:6px;">
+      <button type="button" class="wa-btn xs" onclick="const b=$('eh-${targetId}');if(b)b.classList.toggle('hidden')">💎 درج ایموجی پریمیوم در متن</button>
+      <div id="eh-${targetId}" class="hidden" style="margin-top:6px;padding:8px;border:1px solid var(--border);border-radius:10px;background:var(--surface2);">
+        <div class="wa-grid2" style="gap:6px;margin-bottom:6px;">
+          <input id="eh-id-${targetId}" class="wa-inp mono" placeholder="Custom Emoji ID عددی" style="font-size:.75rem;padding:7px 9px;">
+          <input id="eh-fb-${targetId}" class="wa-inp" value="✨" placeholder="ایموجی جایگزین" style="font-size:.75rem;padding:7px 9px;">
+        </div>
+        <button type="button" class="wa-btn xs pri" onclick="waApplyInsertTgEmoji('${targetId}')">درج تگ &lt;tg-emoji&gt; در متن</button>
+      </div>
+    </div>`;
+}
+function waApplyInsertTgEmoji(targetId) {
+  const ta = $(targetId);
+  const idEl = $('eh-id-' + targetId);
+  const fbEl = $('eh-fb-' + targetId);
+  const eid = (idEl ? idEl.value : '').trim();
+  const fb = (fbEl && fbEl.value.trim()) ? fbEl.value.trim() : '✨';
+  if (!ta || !/^\d{8,}$/.test(eid)) { toast('شناسه عددی معتبر ایموجی پریمیوم (حداقل ۸ رقم) وارد کنید', 'err'); return; }
+  const tag = `<tg-emoji emoji-id="${eid}">${fb}</tg-emoji>`;
+  const s = ta.selectionStart ?? ta.value.length;
+  const e = ta.selectionEnd ?? ta.value.length;
+  ta.value = ta.value.slice(0, s) + tag + ta.value.slice(e);
+  ta.focus();
+  if (idEl) idEl.value = '';
+  toast('تگ ایموجی پریمیوم درج شد', 'ok');
+}
+
 function waBtnScopeSwitch(scope) {
   WA.btnScope = scope;
   WA.btnParentIdx = -1;
@@ -3221,7 +3363,8 @@ function buildTgPreviewHTML(list, st) {
     const cCls = nat ? ('c-' + nat) : '';
     const subCnt = (b.action === 'submenu' && Array.isArray(b.children)) ? b.children.filter(c => c && c.enabled).length : 0;
     const subBadge = b.action === 'submenu' ? `<span class="wa-sub-tag">▸ ${subCnt}</span>` : '';
-    const cell = `<button type="button" class="wa-tg-btn is-interactive ${cCls}" data-bidx="${realIdx}" onmousedown="waBtnPointerDown(event,${realIdx})" ontouchstart="waBtnPointerDown(event,${realIdx})" onclick="if(!WA_DND.moved){${b.action==='submenu' && !isSub ? `openSubmenuEditor(${realIdx})` : `openBtnEditorModal(${realIdx})`}}"><span>${esc(lbl)}</span>${subBadge}</button>`;
+    const emoBadge = (b.custom_emoji_id || '').trim() ? `<span style="font-size:.68rem;" title="Custom Emoji">💎</span>` : '';
+    const cell = `<button type="button" class="wa-tg-btn is-interactive ${cCls}" data-bidx="${realIdx}" onmousedown="waBtnPointerDown(event,${realIdx})" ontouchstart="waBtnPointerDown(event,${realIdx})" onclick="if(!WA_DND.moved){${b.action==='submenu' && !isSub ? `openSubmenuEditor(${realIdx})` : `openBtnEditorModal(${realIdx})`}}">${emoBadge}<span>${esc(lbl)}</span>${subBadge}</button>`;
     if (b.full_width || (hero && visIdx === 0)) {
       flush(); rows.push([cell]); visIdx++; return;
     }
@@ -3250,11 +3393,69 @@ function buildTgPreviewHTML(list, st) {
 
 function renderButtons() {
   const st = (WA.data && WA.data.settings) || {};
+  const rootAdminCnt = (st.admin_bot_buttons || []).length;
+  const rootClientCnt = (st.menu_buttons || []).length;
+
+  if (WA.btnScope === 'service') {
+    const em = (st.button_emojis && typeof st.button_emojis === 'object') ? st.button_emojis : {};
+    $('view-buttons').innerHTML = `
+      <div class="wa-sec-bar">
+        <div class="wa-sec-title">${waIcon('grid', 18)}<span>کارت سرویس و ایموجی پریمیوم</span></div>
+        <button type="button" class="wa-btn pri sm" onclick="saveServiceButtonsAndEmojis()">${waIcon('check', 14)}<span>ذخیره</span></button>
+      </div>
+      <div class="wa-scope-seg" style="grid-template-columns:repeat(3,1fr);">
+        <button type="button" class="wa-scope-btn" onclick="waBtnScopeSwitch('admin')">ربات ادمین (${rootAdminCnt})</button>
+        <button type="button" class="wa-scope-btn" onclick="waBtnScopeSwitch('client')">ربات مشتری (${rootClientCnt})</button>
+        <button type="button" class="wa-scope-btn active" onclick="waBtnScopeSwitch('service')">کارت سرویس و 💎</button>
+      </div>
+
+      <div id="wa-svc-preview">${buildSvcCardPreviewHTML(st)}</div>
+
+      <div class="wa-card" style="padding:11px;font-size:.73rem;color:var(--muted);line-height:1.6;">
+        💡 برای پیدا کردن شناسه عددی هر ایموجی پریمیوم تلگرام، در <b>ربات ادمین ← تنظیمات ربات‌ها ← استخراج ID ایموجی پریمیوم</b> ایموجی را بفرستید و کد عددی آن را اینجا قرار دهید.
+      </div>
+
+      <div class="wa-card">
+        <div style="font-size:.8rem;font-weight:900;color:var(--accent);margin-bottom:8px;">دکمه‌های کارت سرویس مشتری (روشن/خاموش + ایموجی پریمیوم)</div>
+        ${WA_SVC_CARD_BTNS.map(it => {
+          const isOn = waSvcBtnOn(st, it);
+          return `
+            <div class="wa-bm-row ${isOn ? '' : 'is-off'}" style="margin-bottom:7px;">
+              <div class="wa-bm-top">
+                ${it.toggle ? `<label class="wa-switch" title="روشن/خاموش"><input type="checkbox" ${isOn ? 'checked' : ''} onchange="waMutSvcToggle('${it.toggle}',this.checked);renderButtons()"><span class="wa-switch-sl"></span></label>` : '<span class="wa-pill ok">ثابت</span>'}
+                <strong style="font-size:.82rem;flex:1;">${esc(it.label)}</strong>
+              </div>
+              <input class="wa-inp mono" style="font-size:.74rem;padding:7px 9px;" value="${esc(em[it.key] || '')}" placeholder="Custom Emoji ID (اختیاری)" oninput="waMutBtnEmoji('${it.key}',this.value)">
+            </div>`;
+        }).join('')}
+      </div>
+
+      <div class="wa-card">
+        <div style="font-size:.8rem;font-weight:900;color:var(--accent);margin-bottom:8px;">ایموجی پریمیوم آیکون تیتر و بولت پیام‌ها</div>
+        <div class="wa-grid2">
+          <div class="wa-field"><label>ایموجی پریمیوم تیتر کارت‌ها</label><input class="wa-inp mono" value="${esc(st.msg_header_custom_emoji_id || '')}" placeholder="5368324170671202286" oninput="WA.data.settings.msg_header_custom_emoji_id=this.value.trim()"></div>
+          <div class="wa-field"><label>ایموجی پریمیوم بولت سطرها</label><input class="wa-inp mono" value="${esc(st.msg_bullet_custom_emoji_id || '')}" placeholder="5368324170671202286" oninput="WA.data.settings.msg_bullet_custom_emoji_id=this.value.trim()"></div>
+        </div>
+      </div>
+
+      ${WA_EXTRA_EMOJI_GROUPS.map(([grpTitle, pairs]) => `
+        <div class="wa-card">
+          <div style="font-size:.78rem;font-weight:900;color:var(--accent);margin-bottom:8px;">💎 ${grpTitle}</div>
+          <div class="wa-grid2">
+            ${pairs.map(([k, lbl]) => `
+              <div class="wa-field"><label>${esc(lbl)}</label><input class="wa-inp mono" style="font-size:.73rem;padding:7px 9px;" value="${esc(em[k] || '')}" placeholder="Emoji ID" oninput="waMutBtnEmoji('${k}',this.value)"></div>
+            `).join('')}
+          </div>
+        </div>`).join('')}
+
+      <button type="button" class="wa-btn pri" style="width:100%;margin-bottom:14px;" onclick="saveServiceButtonsAndEmojis()">${waIcon('check', 15)}<span>ذخیره دکمه‌های کارت سرویس و ایموجی‌ها</span></button>
+    `;
+    return;
+  }
+
   const list = getBtnList();
   const isSub = WA.btnParentIdx >= 0;
   const parent = isSub ? getRootBtnList()[WA.btnParentIdx] : null;
-  const rootAdminCnt = (st.admin_bot_buttons || []).length;
-  const rootClientCnt = (st.menu_buttons || []).length;
 
   $('view-buttons').innerHTML = `
     <div class="wa-sec-bar">
@@ -3266,9 +3467,10 @@ function renderButtons() {
     </div>
 
     ${!isSub ? `
-      <div class="wa-scope-seg">
+      <div class="wa-scope-seg" style="grid-template-columns:repeat(3,1fr);">
         <button type="button" class="wa-scope-btn ${WA.btnScope==='admin'?'active':''}" onclick="waBtnScopeSwitch('admin')">ربات ادمین (${rootAdminCnt})</button>
         <button type="button" class="wa-scope-btn ${WA.btnScope==='client'?'active':''}" onclick="waBtnScopeSwitch('client')">ربات مشتری (${rootClientCnt})</button>
+        <button type="button" class="wa-scope-btn" onclick="waBtnScopeSwitch('service')">کارت سرویس و 💎</button>
       </div>
     ` : `
       <div class="wa-sub-hdr">
@@ -3303,6 +3505,7 @@ function renderButtons() {
             <div class="wa-bm-bot">
               <div class="wa-row" style="gap:5px;">
                 <span class="wa-pill ${isFolder ? 'pur' : 'sky'}" style="max-width:160px;overflow:hidden;text-overflow:ellipsis;">${isFolder ? `زیرمنو (${subLen})` : esc(waActionLabel(b.action))}</span>
+                ${(b.custom_emoji_id || '').trim() ? '<span class="wa-pill ok mono" title="Telegram Custom Emoji ID">💎</span>' : ''}
                 ${!isSub && isFolder ? `<button type="button" class="wa-btn xs pri" onclick="openSubmenuEditor(${i})">باز کردن زیرمنو ›</button>` : ''}
               </div>
               <div class="wa-bm-acts">
@@ -3344,7 +3547,11 @@ function renderButtons() {
           </div>
         </div>
         <div class="wa-field"><label>متن راهنمای کادر تایپ (Placeholder)</label><input id="kb-ph" class="wa-inp" value="${esc(st.input_placeholder || '')}" oninput="WA.data.settings.input_placeholder=this.value"></div>
-        <label class="wa-check-row" style="margin-bottom:0;"><span>رنگ‌بندی دکمه‌های تلگرام</span><input type="checkbox" id="kb-col" ${st.colored_buttons!==false?'checked':''} onchange="WA.data.settings.colored_buttons=this.checked;refreshKBPreview()"></label>
+        <label class="wa-check-row" style="margin-bottom:10px;"><span>رنگ‌بندی دکمه‌های تلگرام</span><input type="checkbox" id="kb-col" ${st.colored_buttons!==false?'checked':''} onchange="WA.data.settings.colored_buttons=this.checked;refreshKBPreview()"></label>
+        <div class="wa-row" style="gap:6px;">
+          <button type="button" class="wa-btn sm" style="flex:1;" onclick="waRemoveReplyKB(false)">⌨️ بستن کیبورد پایین من</button>
+          <button type="button" class="wa-btn sm warn" style="flex:1;" onclick="waRemoveReplyKB(true)">⌨️ بستن کیبورد همه کاربران</button>
+        </div>
       </div>
     ` : ''}
   `;
@@ -3467,6 +3674,7 @@ function openAddBtnModal(asSubmenu = false) {
       <div class="wa-field"><label>رنگ دکمه</label><select id="abn-col" class="wa-sel">${WA_TG_NATIVE_COLORS.map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select></div>
     </div>
     <div class="wa-field"><label>${asSubmenu ? 'متن توضیح بالای زیرمنو (اختیاری)' : 'لینک یا متن (برای دکمه دلخواه)'}</label><input id="abn-pay" class="wa-inp mono" placeholder="${asSubmenu ? 'یکی از گزینه‌ها را انتخاب کنید:' : 'https://... یا متن'}"></div>
+    <div class="wa-field"><label>ایموجی پریمیوم (Custom Emoji ID — اختیاری)</label><input id="abn-emo" class="wa-inp mono" placeholder="5368324170671202286"></div>
     <label class="wa-check-row"><span>تمام‌عرض</span><input type="checkbox" id="abn-fw" checked></label>
     <button type="button" class="wa-btn pri" style="width:100%;" onclick="confirmAddBtn()">${asSubmenu ? 'ساخت زیرمنو و باز کردن' : 'افزودن به کیبورد'}</button>
   `);
@@ -3477,7 +3685,7 @@ function confirmAddBtn() {
   const act = $('abn-act').value;
   const list = getBtnList();
   const item = {
-    id: 'btn_' + Date.now(), label: lbl, icon: '', show_icon: false,
+    id: 'btn_' + Date.now(), label: lbl, icon: '', custom_emoji_id: ($('abn-emo') ? $('abn-emo').value.trim() : ''), show_icon: false,
     action: act, color: $('abn-col').value,
     payload: $('abn-pay').value.trim(), full_width: $('abn-fw').checked, enabled: true
   };
@@ -3514,6 +3722,11 @@ async function saveBotButtons(pushToTelegram = false) {
 async function waPushMenuNow() {
   const r = await api('/api/bot/push-menu', 'POST', { scope: WA.btnScope });
   toast(r.ok ? (r.message || 'ارسال شد') : (r.error || 'خطا'), r.ok ? 'ok' : 'err');
+}
+async function waRemoveReplyKB(allUsers = false) {
+  if (allUsers && !confirm('کیبورد پایین (Reply Keyboard) برای تمام کاربران این ربات بسته شود؟')) return;
+  const r = await api('/api/bot/remove-keyboard', 'POST', { all_users: !!allUsers });
+  toast(r.ok ? (r.message || 'کیبورد پایین بسته شد') : (r.error || 'خطا'), r.ok ? 'ok' : 'err');
 }
 
 async function renderTexts(cat = '', q = '') {
@@ -3558,6 +3771,7 @@ function openEditText(key) {
   if (!it) return;
   waOpenModal('ویرایش متن: ' + (it.title || key), `
     <div class="mono" style="font-size:.72rem;color:var(--muted);margin-bottom:6px;">${esc(key)}</div>
+    ${waTgEmojiHelperHTML('tx-val')}
     <div class="wa-field"><textarea id="tx-val" class="wa-ta" style="min-height:150px;">${esc(it.value || '')}</textarea></div>
     <div class="wa-row">
       <button type="button" class="wa-btn pri" style="flex:1;" onclick="saveBotText('${escJS(key)}',false)">ذخیره متن</button>
@@ -3592,7 +3806,7 @@ async function renderTutorials() {
     ${list.length ? list.map(t => `
       <div class="wa-item-card stripe" style="--stripe:${t.enabled ? 'var(--green)' : 'var(--muted)'};">
         <div class="wa-between">
-          <strong>${esc(t.title)}</strong>
+          <strong>${esc(t.title)}${t.custom_emoji_id ? ' <span class="wa-pill sky mono">💎</span>' : ''}</strong>
           <span class="wa-pill sky mono">${esc(t.category || 'general')}</span>
         </div>
         <div style="font-size:.74rem;color:var(--muted);margin-top:4px;max-height:48px;overflow:hidden;">${esc(t.body || '')}</div>
@@ -3614,9 +3828,12 @@ function openTutModal(id = 0) {
       </select></div>
       <div class="wa-field"><label>ترتیب</label><input id="tt-ord" type="number" class="wa-inp mono" value="${t.sort_order || 0}"></div>
     </div>
-    <div class="wa-field"><label>متن آموزش (HTML مجاز)</label><textarea id="tt-body" class="wa-ta" style="min-height:110px;">${esc(t.body || '')}</textarea></div>
+    <div class="wa-field"><label>متن آموزش (HTML و &lt;tg-emoji&gt; مجاز)</label>${waTgEmojiHelperHTML('tt-body')}<textarea id="tt-body" class="wa-ta" style="min-height:110px;">${esc(t.body || '')}</textarea></div>
     <div class="wa-field"><label>لینک ویدیو / اپلیکیشن (اختیاری)</label><input id="tt-url" class="wa-inp mono" value="${esc(t.video_url || '')}"></div>
-    <div class="wa-field"><label>برچسب دکمه (اختیاری)</label><input id="tt-btn" class="wa-inp" value="${esc(t.button_label || '')}"></div>
+    <div class="wa-grid2">
+      <div class="wa-field"><label>برچسب دکمه (اختیاری)</label><input id="tt-btn" class="wa-inp" value="${esc(t.button_label || '')}"></div>
+      <div class="wa-field"><label>ایموجی پریمیوم (Emoji ID)</label><input id="tt-emo" class="wa-inp mono" value="${esc(t.custom_emoji_id || '')}" placeholder="5368324170671202286"></div>
+    </div>
     <label class="wa-check-row"><span>فعال</span><input type="checkbox" id="tt-en" ${t.enabled !== false ? 'checked' : ''}></label>
     <button type="button" class="wa-btn pri" style="width:100%;" onclick="saveTut(${id})">ذخیره آموزش</button>
   `);
@@ -3624,7 +3841,8 @@ function openTutModal(id = 0) {
 async function saveTut(id) {
   const r = await api(id ? '/api/tutorials/' + id : '/api/tutorials', id ? 'PUT' : 'POST', {
     title: $('tt-title').value.trim(), category: $('tt-cat').value, sort_order: Number($('tt-ord').value || 0),
-    body: $('tt-body').value, video_url: $('tt-url').value.trim(), button_label: $('tt-btn').value.trim(), enabled: $('tt-en').checked
+    body: $('tt-body').value, video_url: $('tt-url').value.trim(), button_label: $('tt-btn').value.trim(),
+    custom_emoji_id: $('tt-emo').value.trim(), enabled: $('tt-en').checked
   });
   toast(r.ok ? 'ذخیره شد' : (r.error || 'خطا'), r.ok ? 'ok' : 'err');
   if (r.ok) { waCloseModal(); renderTutorials(); }
@@ -3638,7 +3856,8 @@ async function renderBroadcast() {
     <div class="wa-sec-bar"><div class="wa-sec-title">${waIcon('send', 18)}<span>ارسال همگانی و رسانه ربات</span></div></div>
     <div class="wa-card">
       <div style="font-weight:800;margin-bottom:8px;">ارسال پیام همگانی به همه کاربران ربات</div>
-      <div class="wa-field"><textarea id="bc-msg" class="wa-ta" placeholder="متن پیام همگانی (HTML مجاز)..."></textarea></div>
+      ${waTgEmojiHelperHTML('bc-msg')}
+      <div class="wa-field"><textarea id="bc-msg" class="wa-ta" placeholder="متن پیام همگانی (HTML و ایموجی پریمیوم مجاز)..."></textarea></div>
       <button type="button" class="wa-btn pri" style="width:100%;" onclick="waSendBroadcast()">${waIcon('send', 14)}<span>ارسال به صف همگانی</span></button>
     </div>
 
@@ -4330,11 +4549,11 @@ function renderSettings() {
         </div>
         <label class="wa-check-row"><span>حالت نگهداری فنی (تعمیرات)</span><input type="checkbox" id="s-mnt" ${st.maintenance_mode ? 'checked' : ''}></label>
         <div class="wa-field"><label>پیام حالت تعمیرات</label><input id="s-mnttxt" class="wa-inp" value="${esc(st.maintenance_text || '')}"></div>
-        <div class="wa-field"><label>متن خوش‌آمدگویی ربات ادمین</label><textarea id="s-abwel" class="wa-ta">${esc(st.admin_bot_welcome || '')}</textarea></div>
-        <div class="wa-field"><label>متن خوش‌آمدگویی اول (کاربر جدید)</label><textarea id="s-fwel" class="wa-ta">${esc(st.first_welcome_text || '')}</textarea></div>
-        <div class="wa-field"><label>متن خوش‌آمدگویی اصلی</label><textarea id="s-wel" class="wa-ta">${esc(st.welcome_text || '')}</textarea></div>
-        <div class="wa-field"><label>متن پروفایل کاربر</label><textarea id="s-prof" class="wa-ta">${esc(st.profile_text || '')}</textarea></div>
-        <div class="wa-field"><label>متن راهنما</label><textarea id="s-help" class="wa-ta">${esc(st.help_text || '')}</textarea></div>
+        <div class="wa-field"><label>متن خوش‌آمدگویی ربات ادمین</label>${waTgEmojiHelperHTML('s-abwel')}<textarea id="s-abwel" class="wa-ta">${esc(st.admin_bot_welcome || '')}</textarea></div>
+        <div class="wa-field"><label>متن خوش‌آمدگویی اول (کاربر جدید)</label>${waTgEmojiHelperHTML('s-fwel')}<textarea id="s-fwel" class="wa-ta">${esc(st.first_welcome_text || '')}</textarea></div>
+        <div class="wa-field"><label>متن خوش‌آمدگویی اصلی</label>${waTgEmojiHelperHTML('s-wel')}<textarea id="s-wel" class="wa-ta">${esc(st.welcome_text || '')}</textarea></div>
+        <div class="wa-field"><label>متن پروفایل کاربر</label>${waTgEmojiHelperHTML('s-prof')}<textarea id="s-prof" class="wa-ta">${esc(st.profile_text || '')}</textarea></div>
+        <div class="wa-field"><label>متن راهنما</label>${waTgEmojiHelperHTML('s-help')}<textarea id="s-help" class="wa-ta">${esc(st.help_text || '')}</textarea></div>
         <div class="wa-field"><label>فوتر پیام‌ها</label><input id="s-foot" class="wa-inp" value="${esc(st.message_footer || '')}"></div>
 
       ` : WA.settingsTab === 'style' ? `
@@ -4374,6 +4593,10 @@ function renderSettings() {
           </select></div>
           <div class="wa-field"><label>بولت سطرها</label><input id="st-bul" class="wa-inp" value="${esc(st.msg_bullet || '▪')}"></div>
           <div class="wa-field"><label>آیکون تیتر</label><input id="st-hic" class="wa-inp" value="${esc(st.msg_header_icon || '◆')}"></div>
+        </div>
+        <div class="wa-grid2">
+          <div class="wa-field"><label>💎 ایموجی پریمیوم بولت (Emoji ID)</label><input id="st-bul-emo" class="wa-inp mono" value="${esc(st.msg_bullet_custom_emoji_id || '')}" placeholder="5368324170671202286"></div>
+          <div class="wa-field"><label>💎 ایموجی پریمیوم تیتر (Emoji ID)</label><input id="st-hic-emo" class="wa-inp mono" value="${esc(st.msg_header_custom_emoji_id || '')}" placeholder="5368324170671202286"></div>
         </div>
         <div class="wa-grid3">
           <div class="wa-field"><label>افکت خوش‌آمد</label><input id="st-efw" class="wa-inp mono" value="${esc(st.msg_effect_welcome || '')}" placeholder="fire / party"></div>
@@ -4482,7 +4705,7 @@ function renderSettings() {
           <label class="wa-check-row"><span>تغییر لینک ساب</span><input type="checkbox" id="s-crs" ${st.client_can_revoke_sub !== false ? 'checked' : ''}></label>
           <label class="wa-check-row"><span>ریست ترافیک مشتری</span><input type="checkbox" id="s-crt" ${st.client_can_reset_traffic ? 'checked' : ''}></label>
           <label class="wa-check-row"><span>مشاهده کانفیگ تکی</span><input type="checkbox" id="s-cvc" ${st.client_can_view_configs !== false ? 'checked' : ''}></label>
-          <label class="wa-check-row"><span>حذف سرویس توسط مشتری</span><input type="checkbox" id="s-cds" ${st.client_can_delete_service ? 'checked' : ''}></label>
+          <label class="wa-check-row"><span>حذف سرویس توسط مشتری</span><input type="checkbox" id="s-cds" ${st.client_can_delete_service !== false ? 'checked' : ''}></label>
         </div>
 
       ` : WA.settingsTab === 'growth' ? `
@@ -4611,7 +4834,10 @@ async function saveSettingsTab() {
   } else if (WA.settingsTab === 'style') {
     body = {
       msg_frame_style: $('st-frame').value, msg_bullet: $('st-bul').value.trim() || '▪',
-      msg_header_icon: $('st-hic').value.trim() || '◆', msg_effect_welcome: $('st-efw').value.trim(),
+      msg_bullet_custom_emoji_id: ($('st-bul-emo') ? $('st-bul-emo').value.trim() : ''),
+      msg_header_icon: $('st-hic').value.trim() || '◆',
+      msg_header_custom_emoji_id: ($('st-hic-emo') ? $('st-hic-emo').value.trim() : ''),
+      msg_effect_welcome: $('st-efw').value.trim(),
       msg_effect_order: $('st-efo').value.trim(), msg_effect_wheel: $('st-efl').value.trim(),
       colored_buttons: $('st-colb').checked, typing_anim: $('st-typ').checked,
       qr_bg_enabled: $('st-qren').checked, qr_template: $('st-qrtpl').value,

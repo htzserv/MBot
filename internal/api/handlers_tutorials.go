@@ -27,9 +27,10 @@ func (s *Server) handleCreateTutorial(w http.ResponseWriter, r *http.Request) {
 		Body        string `json:"body"`
 		MediaType   string `json:"media_type"`
 		MediaFileID string `json:"media_file_id"`
-		VideoURL    string `json:"video_url"`
-		ButtonLabel string `json:"button_label"`
-		SortOrder   int    `json:"sort_order"`
+		VideoURL      string `json:"video_url"`
+		ButtonLabel   string `json:"button_label"`
+		CustomEmojiID string `json:"custom_emoji_id"`
+		SortOrder     int    `json:"sort_order"`
 		Enabled     *bool  `json:"enabled"`
 	}
 	if !readJSON(w, r, &req) {
@@ -46,9 +47,10 @@ func (s *Server) handleCreateTutorial(w http.ResponseWriter, r *http.Request) {
 		Body:        req.Body,
 		MediaType:   req.MediaType,
 		MediaFileID: req.MediaFileID,
-		VideoURL:    req.VideoURL,
-		ButtonLabel: req.ButtonLabel,
-		SortOrder:   req.SortOrder,
+		VideoURL:      req.VideoURL,
+		ButtonLabel:   req.ButtonLabel,
+		CustomEmojiID: strings.TrimSpace(req.CustomEmojiID),
+		SortOrder:     req.SortOrder,
 		Enabled:     enabled,
 	}
 	id, err := s.store.CreateTutorial(t)
@@ -78,9 +80,10 @@ func (s *Server) handleUpdateTutorial(w http.ResponseWriter, r *http.Request) {
 		Body        *string `json:"body"`
 		MediaType   *string `json:"media_type"`
 		MediaFileID *string `json:"media_file_id"`
-		VideoURL    *string `json:"video_url"`
-		ButtonLabel *string `json:"button_label"`
-		SortOrder   *int    `json:"sort_order"`
+		VideoURL      *string `json:"video_url"`
+		ButtonLabel   *string `json:"button_label"`
+		CustomEmojiID *string `json:"custom_emoji_id"`
+		SortOrder     *int    `json:"sort_order"`
 		Enabled     *bool   `json:"enabled"`
 	}
 	if !readJSON(w, r, &req) {
@@ -106,6 +109,9 @@ func (s *Server) handleUpdateTutorial(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.ButtonLabel != nil {
 		existing.ButtonLabel = *req.ButtonLabel
+	}
+	if req.CustomEmojiID != nil {
+		existing.CustomEmojiID = strings.TrimSpace(*req.CustomEmojiID)
 	}
 	if req.SortOrder != nil {
 		existing.SortOrder = *req.SortOrder

@@ -184,6 +184,7 @@ func (b *Bot) matchAdminBotButton(text string, u *db.User, op *db.AdminBotOperat
 		"ab_settings": "Bot Settings",
 		"ab_backup":   "Instant Backup (.zip)",
 		"ab_lang":     "Language / تغییر زبان",
+		"hide_kb":     "Hide Bottom Keyboard",
 	}
 	actionToCB := func(idx int, act string) string {
 		switch act {
@@ -213,6 +214,8 @@ func (b *Bot) matchAdminBotButton(text string, u *db.User, op *db.AdminBotOperat
 			return "mb:adm:backup"
 		case "ab_lang":
 			return "mb:lang:pick"
+		case "hide_kb":
+			return "ab:hidekb"
 		case "submenu":
 			return fmt.Sprintf("ab:sub:%d", idx)
 		case "custom_url":
@@ -482,6 +485,8 @@ func (b *Bot) showAdminSubmenu(token string, u *db.User, msgID int64, parentIdx 
 			cb = "mb:adm:backup"
 		case "ab_lang":
 			cb = "mb:lang:pick"
+		case "hide_kb":
+			cb = "ab:hidekb"
 		case "custom_url":
 			if strings.TrimSpace(ch.Payload) == "" {
 				continue
@@ -606,6 +611,7 @@ func (b *Bot) showAdminBotHomeOpts(token string, u *db.User, msgID int64, op *db
 		"ab_settings": "Bot Settings",
 		"ab_backup":   "Instant Backup (.zip)",
 		"ab_lang":     "Language / تغییر زبان",
+		"hide_kb":     "Hide Bottom Keyboard",
 	}
 
 	var kb [][]map[string]string
@@ -692,6 +698,8 @@ func (b *Bot) showAdminBotHomeOpts(token string, u *db.User, msgID int64, op *db
 			cb = "mb:adm:backup"
 		case "ab_lang":
 			cb = "mb:lang:pick"
+		case "hide_kb":
+			cb = "ab:hidekb"
 		case "submenu":
 			cb = fmt.Sprintf("ab:sub:%d", idx)
 		case "custom_url":
@@ -747,6 +755,9 @@ func (b *Bot) showAdminBotHomeOpts(token string, u *db.User, msgID int64, op *db
 	}
 	flush()
 
+	if isInlineMenuMode(st) {
+		b.ensureInlineNoReplyKB(token, u.ID, st, isWelcome || msgID == 0)
+	}
 	b.render(token, u.ID, msgID, hdr, kb)
 }
 
@@ -764,6 +775,11 @@ func (b *Bot) handleAdminBotCallback(token string, u *db.User, msgID int64, data
 	switch {
 	case data == "ab:home":
 		b.showAdminBotHome(token, u, msgID, op, st)
+
+	case data == "ab:hidekb":
+		b.removeReplyKeyboard(token, uid, true)
+		b.sendKB(token, uid, b.tr(u, "✓ کیبورد پایین بسته شد.", "✓ Bottom keyboard hidden."), [][]map[string]string{{btn(b.tr(u, "‹ منوی ربات ادمین", "‹ Admin Menu"), "ab:home")}})
+		return true
 
 	case data == "ab:credit" || strings.HasPrefix(data, "ab:credit:"):
 		b.handleAdminCreditCallback(token, u, msgID, data, op, st)

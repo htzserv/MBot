@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -68,8 +69,9 @@ type Bot struct {
 	admTargets  map[int64]*adminClientTarget
 	admWiz      map[int64]*adminWizard
 	admClients   map[int64][]*adminClientTarget
-	custView     map[int64]bool
-	pendingBinds map[int64]string
+	custView       map[int64]bool
+	pendingBinds   map[int64]string
+	replyKBCleared map[int64]bool
 }
 
 func New(botID int64, store *db.Store, fulfiller *fulfill.Service) *Bot {
@@ -77,19 +79,20 @@ func New(botID int64, store *db.Store, fulfiller *fulfill.Service) *Bot {
 		botID = 1
 	}
 	return &Bot{
-		botID:        botID,
-		store:        store,
-		fulfiller:    fulfiller,
-		stopCh:       make(chan struct{}),
-		reloadCh:     make(chan struct{}, 2),
-		states:       map[int64]*tgState{},
-		coupons:      map[int64]*activeCoupon{},
-		replyMap:     map[int64]map[string]string{},
-		admTargets:   map[int64]*adminClientTarget{},
-		admWiz:       map[int64]*adminWizard{},
-		admClients:   map[int64][]*adminClientTarget{},
-		custView:     map[int64]bool{},
-		pendingBinds: map[int64]string{},
+		botID:          botID,
+		store:          store,
+		fulfiller:      fulfiller,
+		stopCh:         make(chan struct{}),
+		reloadCh:       make(chan struct{}, 2),
+		states:         map[int64]*tgState{},
+		coupons:        map[int64]*activeCoupon{},
+		replyMap:       map[int64]map[string]string{},
+		admTargets:     map[int64]*adminClientTarget{},
+		admWiz:         map[int64]*adminWizard{},
+		admClients:     map[int64][]*adminClientTarget{},
+		custView:       map[int64]bool{},
+		pendingBinds:   map[int64]string{},
+		replyKBCleared: map[int64]bool{},
 	}
 }
 
@@ -162,10 +165,75 @@ func (b *Bot) settings() db.Settings {
 	return b.store.GetBotSettings(b.botID)
 }
 
+func isInlineMenuMode(st db.Settings) bool {
+	m := strings.ToLower(strings.TrimSpace(st.MenuMode))
+	return m == "" || m == "inline"
+}
+
+func (b *Bot) resetReplyKBCleared() {
+	b.mu.Lock()
+	b.replyKBCleared = map[int64]bool{}
+	b.mu.Unlock()
+}
+
+func (b *Bot) markReplyKBActive(chatID int64) {
+	b.mu.Lock()
+	if b.replyKBCleared != nil {
+		delete(b.replyKBCleared, chatID)
+	}
+	b.mu.Unlock()
+}
+
+func (b *Bot) isReplyKBCleared(chatID int64) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.replyKBCleared[chatID]
+}
+
+// removeReplyKeyboard sends a silent remove_keyboard payload and deletes the helper message
+// so any previously pinned bottom ReplyKeyboard disappears immediately in inline mode.
+func (b *Bot) removeReplyKeyboard(token string, chatID int64, force bool) {
+	if chatID <= 0 || strings.TrimSpace(token) == "" {
+		return
+	}
+	if !force && b.isReplyKBCleared(chatID) {
+		return
+	}
+	b.setReplyMap(chatID, nil)
+	res, _, err := b.tgAPI(token, "sendMessage", map[string]any{
+		"chat_id":              chatID,
+		"text":                 "⏳",
+		"disable_notification": true,
+		"reply_markup":         map[string]any{"remove_keyboard": true},
+	}, 10*time.Second)
+	if err != nil {
+		return
+	}
+	if rm, ok := res["result"].(map[string]any); ok {
+		if mid, ok := rm["message_id"].(float64); ok && mid > 0 {
+			b.deleteMsg(token, chatID, int64(mid))
+		}
+	}
+	b.mu.Lock()
+	if b.replyKBCleared == nil {
+		b.replyKBCleared = map[int64]bool{}
+	}
+	b.replyKBCleared[chatID] = true
+	b.mu.Unlock()
+}
+
+func (b *Bot) ensureInlineNoReplyKB(token string, chatID int64, st db.Settings, force bool) {
+	if !isInlineMenuMode(st) {
+		return
+	}
+	b.removeReplyKeyboard(token, chatID, force)
+}
+
 func (b *Bot) Reload() {
 	b.mu.Lock()
 	b.connected = false
 	b.lastError = ""
+	b.replyKBCleared = map[int64]bool{}
 	b.mu.Unlock()
 	select {
 	case b.reloadCh <- struct{}{}:
@@ -458,15 +526,28 @@ func (b *Bot) sendPhotoKB(token string, chatID int64, filename string, pngBytes 
 		rm = map[string]any{"inline_keyboard": marshalKeyboard(kb)}
 	}
 	mid, err := b.sendPhotoMarkup(token, chatID, filename, pngBytes, caption, rm)
-	if err != nil && len(kb) > 0 {
-		if noEmo, hadEmo := stripCustomEmojisOnly(kb); hadEmo {
-			log.Printf("[bot#%d] sendPhoto custom_emoji rejected (chat=%d): %v — retrying without icon_custom_emoji_id", b.botID, chatID, err)
-			mid, err = b.sendPhotoMarkup(token, chatID, filename, pngBytes, caption, map[string]any{"inline_keyboard": marshalKeyboard(noEmo)})
+	if err != nil {
+		if len(kb) > 0 {
+			if noEmo, hadEmo := stripCustomEmojisOnly(kb); hadEmo {
+				log.Printf("[bot#%d] sendPhoto custom_emoji rejected (chat=%d): %v — retrying without icon_custom_emoji_id", b.botID, chatID, err)
+				mid, err = b.sendPhotoMarkup(token, chatID, filename, pngBytes, caption, map[string]any{"inline_keyboard": marshalKeyboard(noEmo)})
+			}
+			if err != nil {
+				if plain, had := stripKBStyles(kb); had {
+					log.Printf("[bot#%d] sendPhoto style/emoji rejected (chat=%d): %v — retrying plain keyboard", b.botID, chatID, err)
+					mid, err = b.sendPhotoMarkup(token, chatID, filename, pngBytes, caption, map[string]any{"inline_keyboard": marshalKeyboard(plain)})
+				}
+			}
 		}
 		if err != nil {
-			if plain, had := stripKBStyles(kb); had {
-				log.Printf("[bot#%d] sendPhoto style/emoji rejected (chat=%d): %v — retrying plain keyboard", b.botID, chatID, err)
-				return b.sendPhotoMarkup(token, chatID, filename, pngBytes, caption, map[string]any{"inline_keyboard": marshalKeyboard(plain)})
+			if plainCap, hadTag := stripTGEmojiTags(caption); hadTag {
+				log.Printf("[bot#%d] sendPhoto tg-emoji rejected (chat=%d): %v — retrying fallback caption", b.botID, chatID, err)
+				mid, err = b.sendPhotoMarkup(token, chatID, filename, pngBytes, plainCap, rm)
+				if err != nil && len(kb) > 0 {
+					if plain, had := stripKBStyles(kb); had {
+						mid, err = b.sendPhotoMarkup(token, chatID, filename, pngBytes, plainCap, map[string]any{"inline_keyboard": marshalKeyboard(plain)})
+					}
+				}
 			}
 		}
 	}
@@ -487,16 +568,24 @@ func (b *Bot) editCaptionKB(token string, chatID, msgID int64, caption string, k
 		p["reply_markup"] = map[string]any{"inline_keyboard": marshalKeyboard(kb)}
 	}
 	_, _, err := b.tgAPI(token, "editMessageCaption", p, 15*time.Second)
-	if err != nil && len(kb) > 0 {
-		if noEmo, hadEmo := stripCustomEmojisOnly(kb); hadEmo {
-			log.Printf("[bot#%d] editMessageCaption custom_emoji rejected (chat=%d): %v — retrying without icon_custom_emoji_id", b.botID, chatID, err)
-			p["reply_markup"] = map[string]any{"inline_keyboard": marshalKeyboard(noEmo)}
-			_, _, err = b.tgAPI(token, "editMessageCaption", p, 15*time.Second)
+	if err != nil {
+		if len(kb) > 0 {
+			if noEmo, hadEmo := stripCustomEmojisOnly(kb); hadEmo {
+				log.Printf("[bot#%d] editMessageCaption custom_emoji rejected (chat=%d): %v — retrying without icon_custom_emoji_id", b.botID, chatID, err)
+				p["reply_markup"] = map[string]any{"inline_keyboard": marshalKeyboard(noEmo)}
+				_, _, err = b.tgAPI(token, "editMessageCaption", p, 15*time.Second)
+			}
+			if err != nil {
+				if plain, had := stripKBStyles(kb); had {
+					log.Printf("[bot#%d] editMessageCaption style/emoji rejected (chat=%d): %v — retrying plain keyboard", b.botID, chatID, err)
+					p["reply_markup"] = map[string]any{"inline_keyboard": marshalKeyboard(plain)}
+					_, _, err = b.tgAPI(token, "editMessageCaption", p, 15*time.Second)
+				}
+			}
 		}
 		if err != nil {
-			if plain, had := stripKBStyles(kb); had {
-				log.Printf("[bot#%d] editMessageCaption style/emoji rejected (chat=%d): %v — retrying plain keyboard", b.botID, chatID, err)
-				p["reply_markup"] = map[string]any{"inline_keyboard": marshalKeyboard(plain)}
+			if plainCap, hadTag := stripTGEmojiTags(caption); hadTag {
+				p["caption"] = plainCap
 				_, _, err = b.tgAPI(token, "editMessageCaption", p, 15*time.Second)
 			}
 		}
@@ -509,12 +598,22 @@ func (b *Bot) SendMessage(chatID int64, html string) {
 	if !st.BotEnabled || strings.TrimSpace(st.BotToken) == "" || chatID == 0 {
 		return
 	}
-	_, _, _ = b.tgAPI(st.BotToken, "sendMessage", map[string]any{
+	_, _, err := b.tgAPI(st.BotToken, "sendMessage", map[string]any{
 		"chat_id":                  chatID,
 		"text":                     html,
 		"parse_mode":               "HTML",
 		"disable_web_page_preview": true,
 	}, 15*time.Second)
+	if err != nil {
+		if plainHTML, hadTag := stripTGEmojiTags(html); hadTag {
+			_, _, _ = b.tgAPI(st.BotToken, "sendMessage", map[string]any{
+				"chat_id":                  chatID,
+				"text":                     plainHTML,
+				"parse_mode":               "HTML",
+				"disable_web_page_preview": true,
+			}, 15*time.Second)
+		}
+	}
 }
 
 func (b *Bot) NotifySuperAdmins(html string) {
@@ -570,15 +669,33 @@ func (b *Bot) sendChatAction(token string, chatID int64, action string) {
 	}, 5*time.Second)
 }
 
+var tgEmojiTagRe = regexp.MustCompile(`(?is)<tg-emoji\b[^>]*>(.*?)</tg-emoji>`)
+
+func stripTGEmojiTags(html string) (string, bool) {
+	if !strings.Contains(strings.ToLower(html), "<tg-emoji") {
+		return html, false
+	}
+	out := tgEmojiTagRe.ReplaceAllString(html, "$1")
+	return out, out != html
+}
+
+func formatIconHTML(rawIcon, customEmojiID, fallback string) string {
+	ic := strings.TrimSpace(rawIcon)
+	if strings.Contains(strings.ToLower(ic), "<tg-emoji") {
+		return ic
+	}
+	if ic == "" {
+		ic = fallback
+	}
+	if ce := strings.TrimSpace(customEmojiID); ce != "" {
+		return fmt.Sprintf(`<tg-emoji emoji-id="%s">%s</tg-emoji>`, esc(ce), esc(ic))
+	}
+	return esc(ic)
+}
+
 func (b *Bot) formatCard(st db.Settings, title string, lines []string) string {
-	hic := strings.TrimSpace(st.MsgHeaderIcon)
-	if hic == "" {
-		hic = "◆"
-	}
-	bul := strings.TrimSpace(st.MsgBullet)
-	if bul == "" {
-		bul = "▪"
-	}
+	hicHTML := formatIconHTML(st.MsgHeaderIcon, st.MsgHeaderCustomEmojiID, "◆")
+	bulHTML := formatIconHTML(st.MsgBullet, st.MsgBulletCustomEmojiID, "▪")
 	var bodyLines []string
 	for _, ln := range lines {
 		ln = strings.TrimSpace(ln)
@@ -586,7 +703,7 @@ func (b *Bot) formatCard(st db.Settings, title string, lines []string) string {
 			continue
 		}
 		if strings.HasPrefix(ln, "▪ ") {
-			ln = bul + " " + strings.TrimPrefix(ln, "▪ ")
+			ln = bulHTML + " " + strings.TrimPrefix(ln, "▪ ")
 		}
 		bodyLines = append(bodyLines, ln)
 	}
@@ -594,21 +711,21 @@ func (b *Bot) formatCard(st db.Settings, title string, lines []string) string {
 
 	switch st.MsgFrameStyle {
 	case "double":
-		return fmt.Sprintf("<b>%s %s</b>\n════════════════════\n%s", esc(hic), title, body)
+		return fmt.Sprintf("<b>%s %s</b>\n════════════════════\n%s", hicHTML, title, body)
 	case "dotted":
-		return fmt.Sprintf("<b>%s %s</b>\n· · · · · · · · · · · ·\n%s", esc(hic), title, body)
+		return fmt.Sprintf("<b>%s %s</b>\n· · · · · · · · · · · ·\n%s", hicHTML, title, body)
 	case "boxed":
 		var boxed []string
 		for _, ln := range bodyLines {
 			boxed = append(boxed, "│ "+ln)
 		}
-		return fmt.Sprintf("╭─ <b>%s %s</b>\n%s\n╰──────────────────", esc(hic), title, strings.Join(boxed, "\n"))
+		return fmt.Sprintf("╭─ <b>%s %s</b>\n%s\n╰──────────────────", hicHTML, title, strings.Join(boxed, "\n"))
 	case "blockquote":
-		return fmt.Sprintf("<b>%s %s</b>\n<blockquote>%s</blockquote>", esc(hic), title, body)
+		return fmt.Sprintf("<b>%s %s</b>\n<blockquote>%s</blockquote>", hicHTML, title, body)
 	case "expandable":
-		return fmt.Sprintf("<b>%s %s</b>\n<blockquote expandable>%s</blockquote>", esc(hic), title, body)
+		return fmt.Sprintf("<b>%s %s</b>\n<blockquote expandable>%s</blockquote>", hicHTML, title, body)
 	default:
-		return fmt.Sprintf("<b>%s %s</b>\n────────────────────\n%s", esc(hic), title, body)
+		return fmt.Sprintf("<b>%s %s</b>\n────────────────────\n%s", hicHTML, title, body)
 	}
 }
 
@@ -696,10 +813,19 @@ func extractCustomEmojiIDs(msg map[string]any) []string {
 // applyCustomEmojiTags preserves Telegram Premium custom_emoji entities in an admin's text
 // by wrapping their UTF-16 spans into <tg-emoji emoji-id="...">fallback</tg-emoji>.
 func applyCustomEmojiTags(text string, msg map[string]any) string {
+	return applyCustomEmojiTagsFrom(text, msg, "entities")
+}
+
+// applyCaptionCustomEmojiTags preserves Telegram Premium custom_emoji entities in media captions.
+func applyCaptionCustomEmojiTags(caption string, msg map[string]any) string {
+	return applyCustomEmojiTagsFrom(caption, msg, "caption_entities")
+}
+
+func applyCustomEmojiTagsFrom(text string, msg map[string]any, entKey string) string {
 	if text == "" || msg == nil {
 		return text
 	}
-	arr, ok := msg["entities"].([]any)
+	arr, ok := msg[entKey].([]any)
 	if !ok || len(arr) == 0 {
 		return text
 	}
@@ -718,8 +844,13 @@ func applyCustomEmojiTags(text string, msg map[string]any) string {
 		if tp, _ := em["type"].(string); tp != "custom_emoji" {
 			continue
 		}
-		id, _ := em["custom_emoji_id"].(string)
-		id = strings.TrimSpace(id)
+		id := ""
+		switch v := em["custom_emoji_id"].(type) {
+		case string:
+			id = strings.TrimSpace(v)
+		case float64:
+			id = fmt.Sprintf("%.0f", v)
+		}
 		offF, _ := em["offset"].(float64)
 		lnF, _ := em["length"].(float64)
 		off, ln := int(offF), int(lnF)
@@ -755,7 +886,12 @@ func applyCustomEmojiTags(text string, msg map[string]any) string {
 }
 
 func isRichTextSettingKey(k string) bool {
-	return k == "profile_text" || k == "welcome" || k == "ab_welcome" || k == "help" || k == "rules_txt"
+	switch k {
+	case "profile_text", "welcome", "first_welcome", "ab_welcome", "help", "rules_txt",
+		"btn_pay", "invite_text", "maintenance_text", "quick_app_text", "msg_footer":
+		return true
+	}
+	return false
 }
 
 func formatCommas(n int64) string {
@@ -828,6 +964,13 @@ func (b *Bot) sendKBEff(token string, chatID int64, html string, kb [][]map[stri
 				res, _, err = b.tgAPI(token, "sendMessage", p, 15*time.Second)
 			}
 		}
+		if err != nil {
+			if plainHTML, hadTag := stripTGEmojiTags(html); hadTag {
+				log.Printf("[bot#%d] sendMessage tg-emoji rejected (chat=%d): %v — retrying fallback HTML", b.botID, chatID, err)
+				p["text"] = plainHTML
+				res, _, err = b.tgAPI(token, "sendMessage", p, 15*time.Second)
+			}
+		}
 	}
 	if err != nil {
 		log.Printf("[bot#%d] sendMessage to %d failed: %v", b.botID, chatID, err)
@@ -858,6 +1001,7 @@ func (b *Bot) sendReplyKB(token string, chatID int64, html string, kb [][]map[st
 }
 
 func (b *Bot) sendReplyKBEff(token string, chatID int64, html string, kb [][]map[string]string, placeholder, effectID string) int64 {
+	b.markReplyKBActive(chatID)
 	p := map[string]any{
 		"chat_id":                  chatID,
 		"text":                     html,
@@ -889,6 +1033,13 @@ func (b *Bot) sendReplyKBEff(token string, chatID int64, html string, kb [][]map
 				res, _, err = b.tgAPI(token, "sendMessage", p, 15*time.Second)
 			}
 		}
+		if err != nil {
+			if plainHTML, hadTag := stripTGEmojiTags(html); hadTag {
+				log.Printf("[bot#%d] sendReplyKB tg-emoji rejected (chat=%d): %v — retrying fallback HTML", b.botID, chatID, err)
+				p["text"] = plainHTML
+				res, _, err = b.tgAPI(token, "sendMessage", p, 15*time.Second)
+			}
+		}
 	}
 	if err != nil {
 		log.Printf("[bot#%d] sendReplyKB to %d failed: %v", b.botID, chatID, err)
@@ -903,6 +1054,11 @@ func (b *Bot) sendReplyKBEff(token string, chatID int64, html string, kb [][]map
 }
 
 func (b *Bot) sendPhotoMarkup(token string, chatID int64, filename string, imgBytes []byte, caption string, replyMarkup map[string]any) (int64, error) {
+	if replyMarkup != nil {
+		if _, hasReplyKB := replyMarkup["keyboard"]; hasReplyKB {
+			b.markReplyKBActive(chatID)
+		}
+	}
 	var body bytes.Buffer
 	mw := multipart.NewWriter(&body)
 	_ = mw.WriteField("chat_id", strconv.FormatInt(chatID, 10))
@@ -969,6 +1125,9 @@ func (b *Bot) render(token string, chatID, msgID int64, html string, kb [][]map[
 			return b.sendReplyKB(token, chatID, html, replyKB, st.InputPlaceholder)
 		}
 	}
+	if isInlineMenuMode(st) {
+		b.ensureInlineNoReplyKB(token, chatID, st, false)
+	}
 	if msgID > 0 {
 		p := map[string]any{
 			"chat_id":                  chatID,
@@ -981,16 +1140,24 @@ func (b *Bot) render(token string, chatID, msgID int64, html string, kb [][]map[
 			p["reply_markup"] = map[string]any{"inline_keyboard": marshalKeyboard(kb)}
 		}
 		_, _, err := b.tgAPI(token, "editMessageText", p, 15*time.Second)
-		if err != nil && len(kb) > 0 {
-			if noEmo, hadEmo := stripCustomEmojisOnly(kb); hadEmo {
-				log.Printf("[bot#%d] editMessageText custom_emoji rejected (chat=%d): %v — retrying without icon_custom_emoji_id", b.botID, chatID, err)
-				p["reply_markup"] = map[string]any{"inline_keyboard": marshalKeyboard(noEmo)}
-				_, _, err = b.tgAPI(token, "editMessageText", p, 15*time.Second)
+		if err != nil {
+			if len(kb) > 0 {
+				if noEmo, hadEmo := stripCustomEmojisOnly(kb); hadEmo {
+					log.Printf("[bot#%d] editMessageText custom_emoji rejected (chat=%d): %v — retrying without icon_custom_emoji_id", b.botID, chatID, err)
+					p["reply_markup"] = map[string]any{"inline_keyboard": marshalKeyboard(noEmo)}
+					_, _, err = b.tgAPI(token, "editMessageText", p, 15*time.Second)
+				}
+				if err != nil {
+					if plain, had := stripKBStyles(kb); had {
+						log.Printf("[bot#%d] editMessageText style/emoji rejected (chat=%d): %v — retrying plain keyboard", b.botID, chatID, err)
+						p["reply_markup"] = map[string]any{"inline_keyboard": marshalKeyboard(plain)}
+						_, _, err = b.tgAPI(token, "editMessageText", p, 15*time.Second)
+					}
+				}
 			}
 			if err != nil {
-				if plain, had := stripKBStyles(kb); had {
-					log.Printf("[bot#%d] editMessageText style/emoji rejected (chat=%d): %v — retrying plain keyboard", b.botID, chatID, err)
-					p["reply_markup"] = map[string]any{"inline_keyboard": marshalKeyboard(plain)}
+				if plainHTML, hadTag := stripTGEmojiTags(html); hadTag {
+					p["text"] = plainHTML
 					_, _, err = b.tgAPI(token, "editMessageText", p, 15*time.Second)
 				}
 			}
@@ -1052,6 +1219,48 @@ func wbtnS(text, webAppURL, style string, colored bool) map[string]string {
 		}
 	}
 	return m
+}
+
+func cleanBtnLabelForCustomEmoji(text string) string {
+	for _, pfx := range []string{
+		"▸ ", "▪ ", "▫ ", "◈ ", "◆ ", "↻ ", "✕ ", "✓ ", "‹ ", "+ ", "≡ ",
+		"🛒 ", "⚡ ", "🤖 ", "🍎 ", "🪟 ", "💻 ", "🐧 ", "📚 ", "📲 ",
+		"🛡 ", "🛍 ", "⭐ ", "🔑 ", "🔓 ", "🌐 ", "📦 ", "📄 ", "🎬 ", "🖼️ ",
+	} {
+		if strings.HasPrefix(text, pfx) {
+			return strings.TrimSpace(strings.TrimPrefix(text, pfx))
+		}
+	}
+	return text
+}
+
+func withBtnEmoji(m map[string]string, st db.Settings, key string) map[string]string {
+	if m == nil || len(st.ButtonEmojis) == 0 {
+		return m
+	}
+	if ce := strings.TrimSpace(st.ButtonEmojis[key]); ce != "" {
+		m["icon_custom_emoji_id"] = ce
+		if cleaned := cleanBtnLabelForCustomEmoji(m["text"]); cleaned != "" {
+			m["text"] = cleaned
+		}
+	}
+	return m
+}
+
+func btnE(st db.Settings, key, text, cb string) map[string]string {
+	return withBtnEmoji(btn(text, cb), st, key)
+}
+
+func btnSE(st db.Settings, key, text, cb, style string, colored bool) map[string]string {
+	return withBtnEmoji(btnS(text, cb, style, colored), st, key)
+}
+
+func ubtnE(st db.Settings, key, text, u string) map[string]string {
+	return withBtnEmoji(ubtn(text, u), st, key)
+}
+
+func ubtnSE(st db.Settings, key, text, u, style string, colored bool) map[string]string {
+	return withBtnEmoji(ubtnS(text, u, style, colored), st, key)
 }
 
 // marshalKeyboard converts our internal [][]map[string]string buttons into Telegram API button objects,
@@ -1896,6 +2105,8 @@ func (b *Bot) execMenuButton(token string, u *db.User, msgID int64, mb db.MenuBu
 		if admObj != nil {
 			b.handleCallback(token, u, msgID, "mb:admin", admObj, st)
 		}
+	case "hide_kb":
+		b.handleHideReplyKeyboard(token, u, st)
 	case "custom_url":
 		uStr := strings.TrimSpace(mb.Payload)
 		if uStr != "" {
@@ -2037,6 +2248,11 @@ func (b *Bot) sendMainMenuOpts(token string, u *db.User, msgID int64, st db.Sett
 					return
 				}
 			}
+			if plainHdr, hadTag := stripTGEmojiTags(hdr); hadTag {
+				if _, err = b.sendPhotoMarkup(token, u.ID, "welcome.jpg", banner, plainHdr, map[string]any{"inline_keyboard": marshalKeyboard(inlineKB)}); err == nil {
+					return
+				}
+			}
 		}
 		eff := ""
 		if isWelcome {
@@ -2046,6 +2262,9 @@ func (b *Bot) sendMainMenuOpts(token string, u *db.User, msgID int64, st db.Sett
 		return
 	}
 
+	if isInlineMenuMode(st) {
+		b.ensureInlineNoReplyKB(token, u.ID, st, isWelcome || msgID == 0)
+	}
 	if len(banner) > 0 && len([]rune(hdr)) <= 1000 {
 		_, err := b.sendPhotoMarkup(token, u.ID, "welcome.jpg", banner, hdr, map[string]any{"inline_keyboard": marshalKeyboard(inlineKB)})
 		if err == nil {
@@ -2060,6 +2279,11 @@ func (b *Bot) sendMainMenuOpts(token string, u *db.User, msgID int64, st db.Sett
 		if plain, had := stripKBStyles(inlineKB); had {
 			log.Printf("[bot#%d] welcome inline photo style/emoji rejected (chat=%d): %v — retrying plain keyboard", b.botID, u.ID, err)
 			if _, err = b.sendPhotoMarkup(token, u.ID, "welcome.jpg", banner, hdr, map[string]any{"inline_keyboard": marshalKeyboard(plain)}); err == nil {
+				return
+			}
+		}
+		if plainHdr, hadTag := stripTGEmojiTags(hdr); hadTag {
+			if _, err = b.sendPhotoMarkup(token, u.ID, "welcome.jpg", banner, plainHdr, map[string]any{"inline_keyboard": marshalKeyboard(inlineKB)}); err == nil {
 				return
 			}
 		}
@@ -2428,12 +2652,17 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 			switch cmd {
 			case "/lang", "/language":
 				b.sendLanguagePicker(token, uid, 0)
+			case "/hidekb", "/hide", "/clearkb":
+				b.removeReplyKeyboard(token, uid, true)
+				b.sendKB(token, uid, b.tr(u, "✓ کیبورد پایین بسته شد.", "✓ Bottom keyboard hidden."), [][]map[string]string{{btn(b.tr(u, "‹ منوی ربات ادمین", "‹ Admin Menu"), "ab:home")}})
 			default:
 				b.showAdminBotHomeOpts(token, u, 0, admOp, st, true)
 			}
 			return
 		}
 		switch cmd {
+		case "/hidekb", "/hide", "/clearkb":
+			b.handleHideReplyKeyboard(token, u, st)
 		case "/shop":
 			b.handleCallback(token, u, 0, "mb:shop", admObj, st)
 		case "/lookup", "/check", "/estelam":
@@ -2524,6 +2753,7 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 	// Strict Admin-Only message & reply-keyboard router: admins NEVER touch customer MenuButtons or sendMainMenu!
 	if adminBotActive {
 		if cbData, ok := b.lookupReplyAction(uid, text); ok {
+			b.ensureInlineNoReplyKB(token, uid, st, true)
 			if strings.HasPrefix(cbData, "ab:") {
 				if cbData == "ab:home" || cbData == "ab:cl:refresh" {
 					b.setAdminWiz(uid, nil)
@@ -2540,6 +2770,7 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 			return
 		}
 		if cbData, ok := b.matchAdminBotButton(text, u, admOp, st); ok {
+			b.ensureInlineNoReplyKB(token, uid, st, true)
 			b.setAdminWiz(uid, nil)
 			if strings.HasPrefix(cbData, "ab:") {
 				b.handleAdminBotCallback(token, u, 0, cbData, admOp, st)
@@ -2551,7 +2782,9 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 		if aw := b.getAdminWiz(uid); aw != nil {
 			if strings.HasPrefix(aw.Step, "adm_tut_") {
 				tfid, tmt := extractTutorialMediaFileID(msg)
-				b.handleAdminTutorialWizardInput(token, u, aw, text, caption, tfid, tmt, st)
+				richTxt := applyCustomEmojiTags(text, msg)
+				richCap := applyCaptionCustomEmojiTags(caption, msg)
+				b.handleAdminTutorialWizardInput(token, u, aw, richTxt, richCap, tfid, tmt, st)
 				return
 			}
 			inTxt := text
@@ -2597,6 +2830,7 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 		}
 		disp := menuBtnDisplay(mb)
 		if disp != "" && text == disp {
+			b.ensureInlineNoReplyKB(token, uid, st, true)
 			b.setState(uid, nil)
 			b.execMenuButton(token, u, 0, mb, admObj, st)
 			return
@@ -2667,13 +2901,16 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 	}
 	for _, cb := range st.CustomButtons {
 		if strings.TrimSpace(cb.Label) != "" && text == strings.TrimSpace(cb.Label) {
+			b.ensureInlineNoReplyKB(token, uid, st, true)
 			b.setState(uid, nil)
 			if cb.Kind == "url" && strings.TrimSpace(cb.Value) != "" {
-				b.sendKB(token, uid, fmt.Sprintf("<b>%s</b>\nبرای باز کردن لینک روی دکمه زیر بزنید:", esc(cb.Label)), [][]map[string]string{
-					{ubtnS("▸ باز کردن لینک", strings.TrimSpace(cb.Value), cb.Style, db.BoolVal(st.ColoredButtons, true))},
-				})
+				um := ubtnS("▸ باز کردن لینک", strings.TrimSpace(cb.Value), cb.Style, db.BoolVal(st.ColoredButtons, true))
+				if ce := strings.TrimSpace(cb.CustomEmojiID); ce != "" {
+					um["icon_custom_emoji_id"] = ce
+				}
+				b.sendKB(token, uid, fmt.Sprintf("<b>%s</b>\nبرای باز کردن لینک روی دکمه زیر بزنید:", esc(cb.Label)), [][]map[string]string{{um}})
 			} else {
-				b.sendKB(token, uid, b.expandVars(cb.Value, u, st), [][]map[string]string{{btn("‹ منوی اصلی", "mb:home")}})
+				b.sendKB(token, uid, b.expandVars(cb.Value, u, st), [][]map[string]string{{btnE(st, "back_menu", b.btRaw(st, "back_to_menu_btn"), "mb:home")}})
 			}
 			return
 		}
@@ -2690,6 +2927,7 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 
 	// Dynamic Reply Keyboard button dispatch (changes bottom keyboard on every click!)
 	if cbData, ok := b.lookupReplyAction(uid, text); ok {
+		b.ensureInlineNoReplyKB(token, uid, st, true)
 		if strings.HasPrefix(cbData, "ab:") {
 			if cbData == "ab:home" || cbData == "ab:cl:refresh" {
 				b.setAdminWiz(uid, nil)
@@ -2783,6 +3021,9 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 	}
 
 	switch {
+	case data == "mb:hidekb":
+		b.handleHideReplyKeyboard(token, u, st)
+		return
 	case data == "mb:lookup":
 		b.startServiceLookup(token, u, msgID, st)
 		return
@@ -3411,21 +3652,21 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 		encName := url.QueryEscape(st.BrandName + "-" + o.OrderCode)
 		var qkb [][]map[string]string
 		if db.BoolVal(st.QuickAppV2rayNG, true) {
-			qkb = append(qkb, []map[string]string{ubtn("🤖 افزودن به v2rayNG (اندروید)", "v2rayng://install-sub?url="+encSub+"&name="+encName)})
+			qkb = append(qkb, []map[string]string{ubtnE(st, "quickapp_v2rayng", "🤖 افزودن به v2rayNG (اندروید)", "v2rayng://install-sub?url="+encSub+"&name="+encName)})
 		}
 		if db.BoolVal(st.QuickAppHiddify, true) {
-			qkb = append(qkb, []map[string]string{ubtn("🌐 افزودن به Hiddify (اندروید/آیفون/ویندوز/مک)", "hiddify://import/"+o.SubURL+"#"+encName)})
+			qkb = append(qkb, []map[string]string{ubtnE(st, "quickapp_hiddify", "🌐 افزودن به Hiddify (اندروید/آیفون/ویندوز/مک)", "hiddify://import/"+o.SubURL+"#"+encName)})
 		}
 		if db.BoolVal(st.QuickAppStreisand, true) {
-			qkb = append(qkb, []map[string]string{ubtn("🍎 افزودن به Streisand (آیفون)", "streisand://import/"+o.SubURL)})
+			qkb = append(qkb, []map[string]string{ubtnE(st, "quickapp_streisand", "🍎 افزودن به Streisand (آیفون)", "streisand://import/"+o.SubURL)})
 		}
 		if db.BoolVal(st.QuickAppV2Box, true) {
-			qkb = append(qkb, []map[string]string{ubtn("📦 افزودن به V2Box (آیفون / مک)", "v2box://install-sub?url="+encSub+"&name="+encName)})
+			qkb = append(qkb, []map[string]string{ubtnE(st, "quickapp_v2box", "📦 افزودن به V2Box (آیفون / مک)", "v2box://install-sub?url="+encSub+"&name="+encName)})
 		}
 		if db.BoolVal(st.QuickAppHapp, true) {
-			qkb = append(qkb, []map[string]string{ubtn("⚡ افزودن به Happ (اندروید / آیفون)", "happ://add/"+o.SubURL)})
+			qkb = append(qkb, []map[string]string{ubtnE(st, "quickapp_happ", "⚡ افزودن به Happ (اندروید / آیفون)", "happ://add/"+o.SubURL)})
 		}
-		qkb = append(qkb, []map[string]string{btn("‹ بازگشت به سرویس", fmt.Sprintf("mb:ord:%d", o.ID)), btn("‹ منوی اصلی", "mb:home")})
+		qkb = append(qkb, []map[string]string{btnE(st, "back", "‹ بازگشت به سرویس", fmt.Sprintf("mb:ord:%d", o.ID)), btnE(st, "back_menu", b.btRaw(st, "back_to_menu_btn"), "mb:home")})
 		qIntro := strings.TrimSpace(st.QuickAppText)
 		if qIntro == "" {
 			qIntro = "برنامه نصب‌شده روی گوشی یا سیستم خود را انتخاب کنید تا لینک اشتراک خودکار وارد شود:"
@@ -3699,11 +3940,11 @@ func (b *Bot) hasOtherProducts(u *db.User) bool {
 func (b *Bot) showShopSections(token string, u *db.User, msgID int64, st db.Settings) {
 	colOn := db.BoolVal(st.ColoredButtons, true)
 	kb := [][]map[string]string{
-		{btnS("🛡 خرید VPN", "mb:shop:vpn", "primary", colOn)},
-		{btnS("🛍 سایر محصولات (اکانت، پریمیوم، استارز، گیفت کارت)", "mb:shop:other", "primary", colOn)},
-		{btn(b.btRaw(st, "back_to_menu_btn"), "mb:home")},
+		{btnSE(st, "shop_vpn", "🛡 خرید VPN", "mb:shop:vpn", "primary", colOn)},
+		{btnSE(st, "shop_other", "🛍 سایر محصولات (اکانت، پریمیوم، استارز، گیفت کارت)", "mb:shop:other", "primary", colOn)},
+		{btnE(st, "back_menu", b.btRaw(st, "back_to_menu_btn"), "mb:home")},
 	}
-	b.render(token, u.ID, msgID, "<b>◆ فروشگاه</b>\n────────────────────\nبخش مورد نظر را انتخاب کنید:", kb)
+	b.render(token, u.ID, msgID, b.formatCard(st, "فروشگاه", []string{"بخش مورد نظر را انتخاب کنید:"}), kb)
 }
 
 func (b *Bot) showOtherProducts(token string, u *db.User, msgID int64, st db.Settings) {
@@ -3727,7 +3968,7 @@ func (b *Bot) showOtherProducts(token string, u *db.User, msgID int64, st db.Set
 		}
 		kb = append(kb, []map[string]string{m})
 	}
-	kb = append(kb, []map[string]string{btn("‹ بازگشت", "mb:shop")})
+	kb = append(kb, []map[string]string{btnE(st, "back", "‹ بازگشت", "mb:shop")})
 	txt := b.bt(st, u, "shop_products")
 	if len(kb) <= 1 {
 		txt = b.bt(st, u, "shop_empty")
@@ -3751,12 +3992,12 @@ func (b *Bot) showCategories(token string, u *db.User, msgID int64, st db.Settin
 	if hasVPN && hasOther {
 		colOn := db.BoolVal(st.ColoredButtons, true)
 		var kb [][]map[string]string
-		kb = append(kb, []map[string]string{btnS("خرید سرویس VPN", "mb:shop:vpn", "primary", colOn)})
-		kb = append(kb, []map[string]string{btnS("خرید دیگر محصولات (اکانت، پرمیوم، استارز، گیفت کارت)", "mb:shop:other", "success", colOn)})
+		kb = append(kb, []map[string]string{btnSE(st, "shop_vpn", "خرید سرویس VPN", "mb:shop:vpn", "primary", colOn)})
+		kb = append(kb, []map[string]string{btnSE(st, "shop_other", "خرید دیگر محصولات (اکانت، پرمیوم، استارز، گیفت کارت)", "mb:shop:other", "success", colOn)})
 		if (st.AllowCustomVolume || st.AllowCustomDuration) && (!b.isLiteFor(u, st) || liteActionAllowed("custom_plan", st)) {
-			kb = append(kb, []map[string]string{btnS("▸ ساخت سرویس دلخواه (حجم / زمان)", "mb:custom:start", "cyan", colOn)})
+			kb = append(kb, []map[string]string{btnSE(st, "custom_plan", "▸ ساخت سرویس دلخواه (حجم / زمان)", "mb:custom:start", "cyan", colOn)})
 		}
-		kb = append(kb, []map[string]string{btn(b.btRaw(st, "back_to_menu_btn"), "mb:home")})
+		kb = append(kb, []map[string]string{btnE(st, "back_menu", b.btRaw(st, "back_to_menu_btn"), "mb:home")})
 		b.render(token, u.ID, msgID, b.bt(st, u, "shop_categories"), kb)
 		return
 	}
@@ -3786,7 +4027,7 @@ func (b *Bot) showCategoriesByGroup(token string, u *db.User, msgID int64, group
 	}
 	var kb [][]map[string]string
 	if groupKind != "other" && (st.AllowCustomVolume || st.AllowCustomDuration) && (!b.isLiteFor(u, st) || liteActionAllowed("custom_plan", st)) {
-		kb = append(kb, []map[string]string{btnS("▸ ساخت سرویس دلخواه (حجم / زمان)", "mb:custom:start", "primary", db.BoolVal(st.ColoredButtons, true))})
+		kb = append(kb, []map[string]string{btnSE(st, "custom_plan", "▸ ساخت سرویس دلخواه (حجم / زمان)", "mb:custom:start", "primary", db.BoolVal(st.ColoredButtons, true))})
 	}
 	if groupKind != "" {
 		for _, c := range cats {
@@ -3808,7 +4049,7 @@ func (b *Bot) showCategoriesByGroup(token string, u *db.User, msgID int64, group
 			b.showProductsFiltered(token, u, msgID, 0, groupKind, st)
 			return
 		}
-		kb = append(kb, []map[string]string{btn("‹ بازگشت به فروشگاه", "mb:shop")})
+		kb = append(kb, []map[string]string{btnE(st, "back", "‹ بازگشت به فروشگاه", "mb:shop")})
 		b.render(token, u.ID, msgID, b.bt(st, u, "shop_categories"), kb)
 		return
 	}
@@ -3827,7 +4068,7 @@ func (b *Bot) showCategoriesByGroup(token string, u *db.User, msgID int64, group
 		b.showProducts(token, u, msgID, 0, st)
 		return
 	}
-	kb = append(kb, []map[string]string{btn(b.btRaw(st, "back_to_menu_btn"), "mb:home")})
+	kb = append(kb, []map[string]string{btnE(st, "back_menu", b.btRaw(st, "back_to_menu_btn"), "mb:home")})
 	b.render(token, u.ID, msgID, b.bt(st, u, "shop_categories"), kb)
 }
 
@@ -3835,7 +4076,7 @@ func (b *Bot) showProducts(token string, u *db.User, msgID, catID int64, st db.S
 	prods, _ := b.store.ListProducts(b.botID, catID, true)
 	var kb [][]map[string]string
 	if catID == 0 && (st.AllowCustomVolume || st.AllowCustomDuration) {
-		kb = append(kb, []map[string]string{btnS("▸ ساخت سرویس دلخواه (حجم / زمان)", "mb:custom:start", "primary", db.BoolVal(st.ColoredButtons, true))})
+		kb = append(kb, []map[string]string{btnSE(st, "custom_plan", "▸ ساخت سرویس دلخواه (حجم / زمان)", "mb:custom:start", "primary", db.BoolVal(st.ColoredButtons, true))})
 	}
 	shown := 0
 	for _, p := range prods {
@@ -3866,7 +4107,7 @@ func (b *Bot) showProducts(token string, u *db.User, msgID, catID int64, st db.S
 	if catID == 0 {
 		back = "mb:home"
 	}
-	kb = append(kb, []map[string]string{btn("‹ بازگشت", back)})
+	kb = append(kb, []map[string]string{btnE(st, "back", "‹ بازگشت", back)})
 	txt := b.bt(st, u, "shop_products")
 	if shown == 0 && len(kb) <= 1 {
 		txt = b.bt(st, u, "shop_empty")
@@ -3890,13 +4131,24 @@ func (b *Bot) showProductsFiltered(token string, u *db.User, msgID, catID int64,
 		}
 		shown++
 		price := b.applyGroupDiscount(u, p.PriceIRR)
+		ce := strings.TrimSpace(p.CustomEmojiID)
 		lbl := fmt.Sprintf("◆ %s · %d تومان", p.Name, price)
 		if p.Kind == "digital_stock" {
 			lbl = fmt.Sprintf("◆ %s (%d عدد) · %d تومان", p.Name, p.StockAvail, price)
 		}
-		kb = append(kb, []map[string]string{btn(lbl, fmt.Sprintf("mb:prod:%d", p.ID))})
+		if ce != "" {
+			lbl = fmt.Sprintf("%s · %d تومان", p.Name, price)
+			if p.Kind == "digital_stock" {
+				lbl = fmt.Sprintf("%s (%d عدد) · %d تومان", p.Name, p.StockAvail, price)
+			}
+		}
+		m := btn(lbl, fmt.Sprintf("mb:prod:%d", p.ID))
+		if ce != "" {
+			m["icon_custom_emoji_id"] = ce
+		}
+		kb = append(kb, []map[string]string{m})
 	}
-	kb = append(kb, []map[string]string{btn("‹ بازگشت به فروشگاه", "mb:shop")})
+	kb = append(kb, []map[string]string{btnE(st, "back", "‹ بازگشت به فروشگاه", "mb:shop")})
 	txt := b.bt(st, u, "shop_products")
 	if shown == 0 {
 		txt = b.bt(st, u, "shop_empty")
@@ -3990,37 +4242,37 @@ func (b *Bot) showProductDetail(token string, u *db.User, msgID, pid int64, st d
 		liteUser := b.isLiteFor(u, st)
 		allowWallet := !liteUser || liteActionAllowed("wallet", st)
 		if finalIRR == 0 {
-			kb = append(kb, []map[string]string{btnS("✓ دریافت رایگان (آنی)", fmt.Sprintf("mb:buy:wallet:%d", p.ID), "success", colOn)})
+			kb = append(kb, []map[string]string{btnSE(st, "pay_wallet", "✓ دریافت رایگان (آنی)", fmt.Sprintf("mb:buy:wallet:%d", p.ID), "success", colOn)})
 		} else if allowWallet && u.BalanceIRR >= finalIRR {
-			kb = append(kb, []map[string]string{btnS("✓ خرید و پرداخت از کیف پول (آنی)", fmt.Sprintf("mb:buy:wallet:%d", p.ID), "success", colOn)})
+			kb = append(kb, []map[string]string{btnSE(st, "pay_wallet", "✓ خرید و پرداخت از کیف پول (آنی)", fmt.Sprintf("mb:buy:wallet:%d", p.ID), "success", colOn)})
 		} else if allowWallet {
 			diff := finalIRR - u.BalanceIRR
-			kb = append(kb, []map[string]string{btnS(fmt.Sprintf("◈ شارژ کیف پول و خرید (کسری: %d ت)", diff), "mb:wallet", "success", colOn)})
+			kb = append(kb, []map[string]string{btnSE(st, "pay_wallet", fmt.Sprintf("◈ شارژ کیف پول و خرید (کسری: %d ت)", diff), "mb:wallet", "success", colOn)})
 		}
 		hasGateway := false
 		if finalIRR > 0 && st.CardEnabled && strings.TrimSpace(st.CardNumber) != "" && (st.SMSAutoApprove || db.BoolVal(st.CardSupportApprove, true)) {
 			hasGateway = true
-			kb = append(kb, []map[string]string{btnS("▪ خرید با کارت‌به‌کارت", fmt.Sprintf("mb:buy:card:%d", p.ID), "primary", colOn)})
+			kb = append(kb, []map[string]string{btnSE(st, "pay_card", "▪ خرید با کارت‌به‌کارت", fmt.Sprintf("mb:buy:card:%d", p.ID), "primary", colOn)})
 		}
 		if finalIRR > 0 && st.CryptoEnabled && (strings.TrimSpace(st.NOWPaymentsAPIKey) != "" || (st.ManualCryptoEnabled && strings.TrimSpace(st.ManualCryptoWallet) != "")) {
 			hasGateway = true
-			kb = append(kb, []map[string]string{btn("◈ خرید با درگاه ارزی (Crypto / USDT)", fmt.Sprintf("mb:buy:crypto:%d", p.ID))})
+			kb = append(kb, []map[string]string{btnE(st, "pay_crypto", "◈ خرید با درگاه ارزی (Crypto / USDT)", fmt.Sprintf("mb:buy:crypto:%d", p.ID))})
 		}
 		if finalIRR > 0 && st.StarsEnabled && st.StarsPriceIRR > 0 {
 			hasGateway = true
-			kb = append(kb, []map[string]string{btn(fmt.Sprintf("⭐ خرید با استارز تلگرام (%d ⭐)", starsFor(finalIRR, st.StarsPriceIRR)), fmt.Sprintf("mb:buy:stars:%d", p.ID))})
+			kb = append(kb, []map[string]string{btnE(st, "pay_stars", fmt.Sprintf("⭐ خرید با استارز تلگرام (%d ⭐)", starsFor(finalIRR, st.StarsPriceIRR)), fmt.Sprintf("mb:buy:stars:%d", p.ID))})
 		}
 		if finalIRR > 0 && !hasGateway && u.BalanceIRR < finalIRR && (!liteUser || liteActionAllowed("support", st)) {
 			txt += "\n\n<i>▪ برای شارژ کیف پول یا هماهنگی پرداخت، با پشتیبانی در ارتباط باشید.</i>"
-			kb = append(kb, []map[string]string{btnS("≡ هماهنگی خرید با پشتیبانی", "mb:support", "primary", colOn)})
+			kb = append(kb, []map[string]string{btnSE(st, "pay_support", "≡ هماهنگی خرید با پشتیبانی", "mb:support", "primary", colOn)})
 		}
 		if db.BoolVal(st.ShowCoupons, true) && ac == nil && finalIRR > 0 && (!liteUser || liteActionAllowed("coupons", st)) {
-			kb = append(kb, []map[string]string{btn("▫ اعمال کد تخفیف", fmt.Sprintf("mb:coupon:%d", p.ID))})
+			kb = append(kb, []map[string]string{btnE(st, "coupon", "▫ اعمال کد تخفیف", fmt.Sprintf("mb:coupon:%d", p.ID))})
 		}
 	} else {
 		txt += "\n\n<i>✕ موجودی این کالا در حال حاضر به اتمام رسیده است.</i>"
 	}
-	kb = append(kb, []map[string]string{btn("‹ بازگشت", fmt.Sprintf("mb:cat:%d", p.CategoryID))})
+	kb = append(kb, []map[string]string{btnE(st, "back", "‹ بازگشت", fmt.Sprintf("mb:cat:%d", p.CategoryID))})
 	b.render(token, u.ID, msgID, txt, kb)
 }
 
@@ -4535,8 +4787,8 @@ func (b *Bot) showCustomPlanConfirm(token string, u *db.User, msgID int64, gb, d
 		"{price}", strconv.FormatInt(price, 10),
 	)
 	kb := [][]map[string]string{
-		{btnS("✓ پرداخت از کیف پول و ساخت آنی", fmt.Sprintf("mb:custom:pay:%d:%d", gb, days), "success", db.BoolVal(st.ColoredButtons, true))},
-		{btn("◈ شارژ کیف پول", "mb:wallet"), btn("× انصراف", "mb:shop")},
+		{btnSE(st, "pay_wallet", "✓ پرداخت از کیف پول و ساخت آنی", fmt.Sprintf("mb:custom:pay:%d:%d", gb, days), "success", db.BoolVal(st.ColoredButtons, true))},
+		{btnE(st, "pay_wallet", "◈ شارژ کیف پول", "mb:wallet"), btnE(st, "back", "× انصراف", "mb:shop")},
 	}
 	b.render(token, u.ID, msgID, txt, kb)
 }
@@ -4548,7 +4800,7 @@ func (b *Bot) showOrders(token string, uid, msgID int64) {
 	for _, o := range ords {
 		kb = append(kb, []map[string]string{btn(fmt.Sprintf("▪ %s · %s (%s)", o.OrderCode, o.ProductName, o.Status), fmt.Sprintf("mb:ord:%d", o.ID))})
 	}
-	kb = append(kb, []map[string]string{btn(b.btRaw(st, "back_to_menu_btn"), "mb:home")})
+	kb = append(kb, []map[string]string{btnE(st, "back_menu", b.btRaw(st, "back_to_menu_btn"), "mb:home")})
 	txt := b.bt(st, nil, "orders_list")
 	if len(ords) == 0 {
 		txt = b.bt(st, nil, "orders_empty")
@@ -4664,12 +4916,13 @@ func (b *Bot) buildOrderCard(o *db.Order, refresh bool) (string, bool, [][]map[s
 	}
 
 	cardOut := b.formatCard(st, esc(o.ProductName), cardLines)
+	bulHTML := formatIconHTML(st.MsgBullet, st.MsgBulletCustomEmojiID, "▪")
 	if showLink && o.SubURL != "" && st.ConfigDeliveryMode != "configs_only" {
-		cardOut += fmt.Sprintf("\n\n%s لینک اشتراک (برای کپی لمس کنید):\n<code>%s</code>", esc(st.MsgBullet), esc(o.SubURL))
+		cardOut += fmt.Sprintf("\n\n%s لینک اشتراک (برای کپی لمس کنید):\n<code>%s</code>", bulHTML, esc(o.SubURL))
 	}
 	if o.SubURL != "" && (st.ConfigDeliveryMode == "configs_only" || st.ConfigDeliveryMode == "both") {
 		if lines := xui.FetchRawConfigLines(o.SubURL, b.activeProxy(st)); len(lines) > 0 {
-			cardOut += "\n\n" + esc(st.MsgBullet) + " کانفیگ تکی اول:\n<code>" + esc(lines[0]) + "</code>"
+			cardOut += "\n\n" + bulHTML + " کانفیگ تکی اول:\n<code>" + esc(lines[0]) + "</code>"
 		}
 	}
 	if o.DeliveredData != "" && o.SubURL == "" {
@@ -4678,18 +4931,18 @@ func (b *Bot) buildOrderCard(o *db.Order, refresh bool) (string, bool, [][]map[s
 
 	var kb [][]map[string]string
 	if o.ProductKind == "vpn_3xui" {
-		row1 := []map[string]string{btn("↻ بروزرسانی مصرف", fmt.Sprintf("mb:ordref:%d", o.ID))}
+		row1 := []map[string]string{btnE(st, "order_refresh", "↻ بروزرسانی مصرف", fmt.Sprintf("mb:ordref:%d", o.ID))}
 		if o.ProductID > 0 && db.BoolVal(st.ClientCanRenew, true) {
-			row1 = append(row1, btnS("▸ تمدید سریع", fmt.Sprintf("mb:renew:%d", o.ID), "success", colOn))
+			row1 = append(row1, btnSE(st, "order_renew", "▸ تمدید سریع", fmt.Sprintf("mb:renew:%d", o.ID), "success", colOn))
 		}
 		kb = append(kb, row1)
 
 		var row2 []map[string]string
 		if db.BoolVal(st.ClientCanAddVolume, true) {
-			row2 = append(row2, btn("+ حجم اضافه", fmt.Sprintf("mb:addvol:%d", o.ID)))
+			row2 = append(row2, btnE(st, "order_addvol", "+ حجم اضافه", fmt.Sprintf("mb:addvol:%d", o.ID)))
 		}
 		if db.BoolVal(st.ClientCanAddTime, true) {
-			row2 = append(row2, btn("+ زمان اضافه", fmt.Sprintf("mb:adddays:%d", o.ID)))
+			row2 = append(row2, btnE(st, "order_adddays", "+ زمان اضافه", fmt.Sprintf("mb:adddays:%d", o.ID)))
 		}
 		if len(row2) > 0 {
 			kb = append(kb, row2)
@@ -4697,35 +4950,35 @@ func (b *Bot) buildOrderCard(o *db.Order, refresh bool) (string, bool, [][]map[s
 
 		var row3 []map[string]string
 		if db.BoolVal(st.ClientCanViewConfigs, true) && o.SubURL != "" {
-			row3 = append(row3, btn("▫ کانفیگ‌های تکی", fmt.Sprintf("mb:cfgs:%d", o.ID)))
+			row3 = append(row3, btnE(st, "order_cfgs", "▫ کانفیگ‌های تکی", fmt.Sprintf("mb:cfgs:%d", o.ID)))
 		}
 		if db.BoolVal(st.ClientCanRevokeSub, true) {
-			row3 = append(row3, btnS("↻ تغییر لینک", fmt.Sprintf("mb:revoke:%d", o.ID), "danger", colOn))
+			row3 = append(row3, btnSE(st, "order_revoke", "↻ تغییر لینک", fmt.Sprintf("mb:revoke:%d", o.ID), "danger", colOn))
 		}
 		if db.BoolVal(st.ClientCanResetTraffic, false) {
-			row3 = append(row3, btn("↻ ریست حجم", fmt.Sprintf("mb:resettr:%d", o.ID)))
+			row3 = append(row3, btnE(st, "order_resettr", "↻ ریست حجم", fmt.Sprintf("mb:resettr:%d", o.ID)))
 		}
 		if db.BoolVal(st.ClientCanDeleteService, true) {
-			row3 = append(row3, btnS("✕ حذف سرویس", fmt.Sprintf("mb:delord:ask:%d", o.ID), "danger", colOn))
+			row3 = append(row3, btnSE(st, "order_delete", "✕ حذف سرویس", fmt.Sprintf("mb:delord:ask:%d", o.ID), "danger", colOn))
 		}
 		if len(row3) > 0 {
 			kb = append(kb, row3)
 		}
 		if db.BoolVal(st.QuickAppEnabled, true) && o.SubURL != "" {
-			kb = append(kb, []map[string]string{btnS("▸ افزودن سریع به برنامه (v2rayNG / Hiddify / iOS)", fmt.Sprintf("mb:quickapp:%d", o.ID), "primary", colOn)})
+			kb = append(kb, []map[string]string{btnSE(st, "order_quickapp", "▸ افزودن سریع به برنامه (v2rayNG / Hiddify / iOS)", fmt.Sprintf("mb:quickapp:%d", o.ID), "primary", colOn)})
 		}
 	} else if o.ProductKind == "mlicense" && o.SubID != "" {
 		kb = append(kb,
 			[]map[string]string{
-				btnS("↻ تمدید لایسنس", fmt.Sprintf("mb:mlic:ext:%d", o.ID), "success", colOn),
-				btn("🔓 ریست HWID", fmt.Sprintf("mb:mlic:hwid:%d", o.ID)),
+				btnSE(st, "mlic_renew", "↻ تمدید لایسنس", fmt.Sprintf("mb:mlic:ext:%d", o.ID), "success", colOn),
+				btnE(st, "mlic_hwid", "🔓 ریست HWID", fmt.Sprintf("mb:mlic:hwid:%d", o.ID)),
 			},
 			[]map[string]string{
-				btnS("🔑 چرخش توکن (کد جدید)", fmt.Sprintf("mb:mlic:rot:%d", o.ID), "danger", colOn),
+				btnSE(st, "mlic_rotate", "🔑 چرخش توکن (کد جدید)", fmt.Sprintf("mb:mlic:rot:%d", o.ID), "danger", colOn),
 			},
 		)
 	}
-	kb = append(kb, []map[string]string{btn("‹ لیست سفارش‌ها", "mb:orders"), btn(b.btRaw(st, "back_to_menu_btn"), "mb:home")})
+	kb = append(kb, []map[string]string{btnE(st, "back_orders", "‹ لیست سفارش‌ها", "mb:orders"), btnE(st, "back_menu", b.btRaw(st, "back_to_menu_btn"), "mb:home")})
 	return cardOut, showQR && o.SubURL != "", kb
 }
 
@@ -5183,6 +5436,9 @@ func liteActionAllowed(action string, st db.Settings) bool {
 	if act == "" {
 		return false
 	}
+	if act == "hide_kb" {
+		return true
+	}
 	if len(st.LiteFeatures) > 0 {
 		for _, f := range st.LiteFeatures {
 			if strings.EqualFold(strings.TrimSpace(f), act) {
@@ -5197,7 +5453,7 @@ func liteActionAllowed(action string, st db.Settings) bool {
 
 func liteCallbackFeature(data string) string {
 	switch {
-	case data == "mb:home" || data == "mb:noop" || data == "mb:fj:check" || data == "mb:rules:accept" || strings.HasPrefix(data, "mb:op:") || strings.HasPrefix(data, "mb:sub:") || strings.HasPrefix(data, "mb:cname:") || strings.HasPrefix(data, "mb:pay:check:"):
+	case data == "mb:home" || data == "mb:noop" || data == "mb:hidekb" || data == "mb:fj:check" || data == "mb:rules:accept" || strings.HasPrefix(data, "mb:op:") || strings.HasPrefix(data, "mb:sub:") || strings.HasPrefix(data, "mb:cname:") || strings.HasPrefix(data, "mb:pay:check:"):
 		return ""
 	case data == "mb:lookup":
 		return "lookup"
@@ -5428,9 +5684,14 @@ func (b *Bot) PushMenuPreview(chatID int64, scope string) error {
 		}
 		if st.MenuMode == "hybrid" {
 			b.sendReplyKB(tok, u.ID, b.bt(st, u, "hybrid_menu_ready"), replyKB, st.InputPlaceholder)
+		} else {
+			b.ensureInlineNoReplyKB(tok, u.ID, st, true)
 		}
 		b.sendKB(tok, u.ID, hdr, inlineKB)
 		return nil
+	}
+	if isInlineMenuMode(st) {
+		b.ensureInlineNoReplyKB(tok, chatID, st, true)
 	}
 	if admOp, ok := b.resolveAdminOperator(chatID, st); ok && db.BoolVal(st.AdminBotEnabled, true) {
 		b.showAdminBotHomeOpts(tok, u, 0, admOp, st, false)
@@ -5439,4 +5700,71 @@ func (b *Bot) PushMenuPreview(chatID int64, scope string) error {
 	_, isAdm := b.resolveAdmin(chatID, st)
 	b.sendMainMenuOpts(tok, u, 0, st, isAdm, false)
 	return nil
+}
+
+func (b *Bot) handleHideReplyKeyboard(token string, u *db.User, st db.Settings) {
+	if u == nil {
+		return
+	}
+	b.removeReplyKeyboard(token, u.ID, true)
+	// Use sendKB directly (not render) so reply mode does not immediately re-open the bottom keyboard.
+	b.sendKB(token, u.ID,
+		b.tr(u, "✓ کیبورد پایین بسته شد.\n<i>برای نمایش دوباره منو روی دکمه زیر بزنید یا /start بفرستید.</i>", "✓ Bottom keyboard hidden.\n<i>Tap below or send /start to open the menu again.</i>"),
+		[][]map[string]string{{btnE(st, "back_menu", b.btRaw(st, "back_to_menu_btn"), "mb:home")}})
+}
+
+// RemoveKeyboardForChat sends a silent remove_keyboard payload to a single chat (e.g. active admin).
+func (b *Bot) RemoveKeyboardForChat(chatID int64) error {
+	st := b.settings()
+	tok := strings.TrimSpace(st.BotToken)
+	if tok == "" {
+		return fmt.Errorf("توکن ربات تنظیم نشده است")
+	}
+	if chatID <= 0 {
+		for id := range parseAdmins(st.AdminIDs) {
+			if id > 0 {
+				chatID = id
+				break
+			}
+		}
+	}
+	if chatID <= 0 {
+		return fmt.Errorf("شناسه تلگرام برای بستن کیبورد یافت نشد")
+	}
+	b.removeReplyKeyboard(tok, chatID, true)
+	return nil
+}
+
+// RemoveKeyboardForAll asynchronously sends remove_keyboard to all known users and admins of this bot.
+func (b *Bot) RemoveKeyboardForAll() (int, error) {
+	st := b.settings()
+	tok := strings.TrimSpace(st.BotToken)
+	if tok == "" {
+		return 0, fmt.Errorf("توکن ربات تنظیم نشده است")
+	}
+	seen := map[int64]bool{}
+	var targets []int64
+	addTarget := func(id int64) {
+		if id > 0 && !seen[id] {
+			seen[id] = true
+			targets = append(targets, id)
+		}
+	}
+	for _, id := range b.store.ListAllUserIDs(b.botID) {
+		addTarget(id)
+	}
+	for id := range parseAdmins(st.AdminIDs) {
+		addTarget(id)
+	}
+	if len(targets) == 0 {
+		return 0, nil
+	}
+	b.resetReplyKBCleared()
+	go func(token string, ids []int64) {
+		for _, id := range ids {
+			b.removeReplyKeyboard(token, id, true)
+			time.Sleep(50 * time.Millisecond)
+		}
+	}(tok, targets)
+	return len(targets), nil
 }

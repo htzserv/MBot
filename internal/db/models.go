@@ -235,9 +235,10 @@ type Tutorial struct {
 	Body        string `json:"body"`
 	MediaType   string `json:"media_type"` // "" | photo | video | document
 	MediaFileID string `json:"media_file_id,omitempty"`
-	VideoURL    string `json:"video_url,omitempty"`
-	ButtonLabel string `json:"button_label,omitempty"`
-	SortOrder   int    `json:"sort_order"`
+	VideoURL      string `json:"video_url,omitempty"`
+	ButtonLabel   string `json:"button_label,omitempty"`
+	CustomEmojiID string `json:"custom_emoji_id,omitempty"`
+	SortOrder     int    `json:"sort_order"`
 	Enabled     bool   `json:"enabled"`
 	CreatedAt   int64  `json:"created_at"`
 	UpdatedAt   int64  `json:"updated_at"`
@@ -280,9 +281,12 @@ type Settings struct {
 	WelcomeText         string `json:"welcome_text"`
 	ProfileText         string `json:"profile_text"`
 	MessageFooter       string `json:"message_footer"`
-	MsgFrameStyle       string `json:"msg_frame_style"`    // minimal | double | boxed | blockquote | expandable | dotted
-	MsgBullet           string `json:"msg_bullet"`         // ▪ | ◈ | ✦ | ▸ | • | 🔹 | ⚡️
-	MsgHeaderIcon       string `json:"msg_header_icon"`    // ◆ | 🚀 | 💎 | ✨ | 🛡️
+	MsgFrameStyle          string            `json:"msg_frame_style"`            // minimal | double | boxed | blockquote | expandable | dotted
+	MsgBullet              string            `json:"msg_bullet"`                 // ▪ | ◈ | ✦ | ▸ | • | 🔹 | ⚡️
+	MsgBulletCustomEmojiID string            `json:"msg_bullet_custom_emoji_id,omitempty"`
+	MsgHeaderIcon          string            `json:"msg_header_icon"`            // ◆ | 🚀 | 💎 | ✨ | 🛡️
+	MsgHeaderCustomEmojiID string            `json:"msg_header_custom_emoji_id,omitempty"`
+	ButtonEmojis           map[string]string `json:"button_emojis,omitempty"`    // key -> Telegram custom_emoji_id for service/shop/nav/tutorial buttons
 	MsgEffectWelcome    string `json:"msg_effect_welcome"` // Telegram message_effect_id (fire/party/heart/thumbs/star)
 	MsgEffectOrder      string `json:"msg_effect_order"`
 	MsgEffectWheel      string `json:"msg_effect_wheel"`
@@ -487,11 +491,12 @@ type BotCommandItem struct {
 }
 
 type CustomButton struct {
-	ID    string `json:"id"`
-	Label string `json:"label"`
-	Kind  string `json:"kind"`
-	Value string `json:"value"`
-	Style string `json:"style"`
+	ID            string `json:"id"`
+	Label         string `json:"label"`
+	Kind          string `json:"kind"`
+	Value         string `json:"value"`
+	Style         string `json:"style"`
+	CustomEmojiID string `json:"custom_emoji_id,omitempty"`
 }
 
 type MenuButton struct {

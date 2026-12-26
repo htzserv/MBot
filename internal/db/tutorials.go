@@ -34,7 +34,7 @@ func normTutorialMediaType(mt string) string {
 
 func (s *Store) ListTutorials(botID int64, category string, onlyEnabled bool) ([]Tutorial, error) {
 	botID = normBotID(botID)
-	q := `SELECT id, bot_id, title, category, body, media_type, media_file_id, video_url, button_label, sort_order, enabled, created_at, updated_at
+	q := `SELECT id, bot_id, title, category, body, media_type, media_file_id, video_url, button_label, COALESCE(custom_emoji_id,''), sort_order, enabled, created_at, updated_at
 		FROM tutorials WHERE bot_id = ?`
 	args := []any{botID}
 	if strings.TrimSpace(category) != "" {
@@ -54,7 +54,7 @@ func (s *Store) ListTutorials(botID int64, category string, onlyEnabled bool) ([
 	for rows.Next() {
 		var t Tutorial
 		var en int
-		if rows.Scan(&t.ID, &t.BotID, &t.Title, &t.Category, &t.Body, &t.MediaType, &t.MediaFileID, &t.VideoURL, &t.ButtonLabel, &t.SortOrder, &en, &t.CreatedAt, &t.UpdatedAt) == nil {
+		if rows.Scan(&t.ID, &t.BotID, &t.Title, &t.Category, &t.Body, &t.MediaType, &t.MediaFileID, &t.VideoURL, &t.ButtonLabel, &t.CustomEmojiID, &t.SortOrder, &en, &t.CreatedAt, &t.UpdatedAt) == nil {
 			t.Enabled = en == 1
 			out = append(out, t)
 		}
@@ -65,9 +65,9 @@ func (s *Store) ListTutorials(botID int64, category string, onlyEnabled bool) ([
 func (s *Store) GetTutorial(id int64) (*Tutorial, error) {
 	var t Tutorial
 	var en int
-	err := s.db.QueryRow(`SELECT id, bot_id, title, category, body, media_type, media_file_id, video_url, button_label, sort_order, enabled, created_at, updated_at
+	err := s.db.QueryRow(`SELECT id, bot_id, title, category, body, media_type, media_file_id, video_url, button_label, COALESCE(custom_emoji_id,''), sort_order, enabled, created_at, updated_at
 		FROM tutorials WHERE id = ?`, id).
-		Scan(&t.ID, &t.BotID, &t.Title, &t.Category, &t.Body, &t.MediaType, &t.MediaFileID, &t.VideoURL, &t.ButtonLabel, &t.SortOrder, &en, &t.CreatedAt, &t.UpdatedAt)
+		Scan(&t.ID, &t.BotID, &t.Title, &t.Category, &t.Body, &t.MediaType, &t.MediaFileID, &t.VideoURL, &t.ButtonLabel, &t.CustomEmojiID, &t.SortOrder, &en, &t.CreatedAt, &t.UpdatedAt)
 	if err != nil {
 		return nil, err
 	}
@@ -82,8 +82,8 @@ func (s *Store) CreateTutorial(t *Tutorial) (int64, error) {
 	now := time.Now().Unix()
 	cat := normTutorialCategory(t.Category)
 	mt := normTutorialMediaType(t.MediaType)
-	res, err := s.db.Exec(`INSERT INTO tutorials(bot_id, title, category, body, media_type, media_file_id, video_url, button_label, sort_order, enabled, created_at, updated_at)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
+	res, err := s.db.Exec(`INSERT INTO tutorials(bot_id, title, category, body, media_type, media_file_id, video_url, button_label, custom_emoji_id, sort_order, enabled, created_at, updated_at)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		normBotID(t.BotID),
 		strings.TrimSpace(t.Title),
 		cat,
@@ -92,6 +92,7 @@ func (s *Store) CreateTutorial(t *Tutorial) (int64, error) {
 		strings.TrimSpace(t.MediaFileID),
 		strings.TrimSpace(t.VideoURL),
 		strings.TrimSpace(t.ButtonLabel),
+		strings.TrimSpace(t.CustomEmojiID),
 		t.SortOrder,
 		b2i(t.Enabled),
 		now,
@@ -109,7 +110,7 @@ func (s *Store) UpdateTutorial(t *Tutorial) error {
 	}
 	now := time.Now().Unix()
 	_, err := s.db.Exec(`UPDATE tutorials
-		SET title=?, category=?, body=?, media_type=?, media_file_id=?, video_url=?, button_label=?, sort_order=?, enabled=?, updated_at=?
+		SET title=?, category=?, body=?, media_type=?, media_file_id=?, video_url=?, button_label=?, custom_emoji_id=?, sort_order=?, enabled=?, updated_at=?
 		WHERE id=? AND bot_id=?`,
 		strings.TrimSpace(t.Title),
 		normTutorialCategory(t.Category),
@@ -118,6 +119,7 @@ func (s *Store) UpdateTutorial(t *Tutorial) error {
 		strings.TrimSpace(t.MediaFileID),
 		strings.TrimSpace(t.VideoURL),
 		strings.TrimSpace(t.ButtonLabel),
+		strings.TrimSpace(t.CustomEmojiID),
 		t.SortOrder,
 		b2i(t.Enabled),
 		now,

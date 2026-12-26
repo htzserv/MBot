@@ -56,7 +56,7 @@ func (b *Bot) sendTutorialItemTo(token string, chatID int64, t *db.Tutorial, kb 
 		return false
 	}
 	body := fmt.Sprintf("<b>📚 %s</b>\n────────────────────\n%s", esc(t.Title), t.Body)
-	markup := map[string]any{"inline_keyboard": kb}
+	markup := map[string]any{"inline_keyboard": marshalKeyboard(kb)}
 	if t.MediaFileID != "" && (t.MediaType == "photo" || t.MediaType == "video" || t.MediaType == "document") {
 		method := "sendDocument"
 		field := "document"
@@ -74,13 +74,32 @@ func (b *Bot) sendTutorialItemTo(token string, chatID int64, t *db.Tutorial, kb 
 			capTxt = fmt.Sprintf("<b>📚 %s</b>", esc(t.Title))
 			overflow = body
 		}
-		_, _, err := b.tgAPI(token, method, map[string]any{
+		p := map[string]any{
 			"chat_id":      chatID,
 			field:          t.MediaFileID,
 			"caption":      capTxt,
 			"parse_mode":   "HTML",
 			"reply_markup": markup,
-		}, 20*time.Second)
+		}
+		_, _, err := b.tgAPI(token, method, p, 20*time.Second)
+		if err != nil {
+			if noEmo, hadEmo := stripCustomEmojisOnly(kb); hadEmo {
+				p["reply_markup"] = map[string]any{"inline_keyboard": marshalKeyboard(noEmo)}
+				_, _, err = b.tgAPI(token, method, p, 20*time.Second)
+			}
+			if err != nil {
+				if plain, had := stripKBStyles(kb); had {
+					p["reply_markup"] = map[string]any{"inline_keyboard": marshalKeyboard(plain)}
+					_, _, err = b.tgAPI(token, method, p, 20*time.Second)
+				}
+			}
+			if err != nil {
+				if plainCap, hadTag := stripTGEmojiTags(capTxt); hadTag {
+					p["caption"] = plainCap
+					_, _, err = b.tgAPI(token, method, p, 20*time.Second)
+				}
+			}
+		}
 		if err == nil {
 			if overflow != "" {
 				b.sendKB(token, chatID, overflow, kb)
@@ -88,14 +107,7 @@ func (b *Bot) sendTutorialItemTo(token string, chatID int64, t *db.Tutorial, kb 
 			return true
 		}
 	}
-	_, _, err := b.tgAPI(token, "sendMessage", map[string]any{
-		"chat_id":                  chatID,
-		"text":                     body,
-		"parse_mode":               "HTML",
-		"disable_web_page_preview": false,
-		"reply_markup":             markup,
-	}, 15*time.Second)
-	return err == nil
+	return b.sendKB(token, chatID, body, kb) > 0
 }
 
 // ── Client Bot: «📚 آموزش» ──
@@ -114,23 +126,23 @@ func (b *Bot) showClientTutorialsHome(token string, u *db.User, msgID int64, st 
 		return base
 	}
 	kb := [][]map[string]string{
-		{btn(catLbl("android", "🤖 اندروید (Android)"), "mb:tut:android"), btn(catLbl("ios", "🍎 آیفون (iOS)"), "mb:tut:ios")},
-		{btn(catLbl("windows", "🪟 ویندوز (Windows)"), "mb:tut:windows"), btn(catLbl("mac", "💻 مک (macOS)"), "mb:tut:mac")},
+		{btnE(st, "tut_android", catLbl("android", "🤖 اندروید (Android)"), "mb:tut:android"), btnE(st, "tut_ios", catLbl("ios", "🍎 آیفون (iOS)"), "mb:tut:ios")},
+		{btnE(st, "tut_windows", catLbl("windows", "🪟 ویندوز (Windows)"), "mb:tut:windows"), btnE(st, "tut_mac", catLbl("mac", "💻 مک (macOS)"), "mb:tut:mac")},
 	}
 	if counts["linux"] > 0 || counts["general"] > 0 {
 		var row []map[string]string
 		if counts["linux"] > 0 {
-			row = append(row, btn(catLbl("linux", "🐧 لینوکس"), "mb:tut:linux"))
+			row = append(row, btnE(st, "tut_linux", catLbl("linux", "🐧 لینوکس"), "mb:tut:linux"))
 		}
 		if counts["general"] > 0 {
-			row = append(row, btn(catLbl("general", "📚 آموزش‌های عمومی"), "mb:tut:general"))
+			row = append(row, btnE(st, "tut_general", catLbl("general", "📚 آموزش‌های عمومی"), "mb:tut:general"))
 		}
 		kb = append(kb, row)
 	}
 	if db.BoolVal(st.QuickAppEnabled, true) {
-		kb = append(kb, []map[string]string{btnS("📲 افزودن سریع سرورها به برنامه", "mb:quickapp:menu", "primary", colOn)})
+		kb = append(kb, []map[string]string{btnSE(st, "order_quickapp", "📲 افزودن سریع سرورها به برنامه", "mb:quickapp:menu", "primary", colOn)})
 	}
-	kb = append(kb, []map[string]string{btn("‹ منوی اصلی", "mb:home")})
+	kb = append(kb, []map[string]string{btnE(st, "back_menu", b.btRaw(st, "back_to_menu_btn"), "mb:home")})
 	b.render(token, u.ID, msgID, b.expandVars(st.HelpText, u, st), kb)
 }
 
@@ -144,18 +156,27 @@ func (b *Bot) showClientTutorialCategory(token string, u *db.User, msgID int64, 
 	if len(tuts) > 0 {
 		var kb [][]map[string]string
 		for _, t := range tuts {
+			ce := strings.TrimSpace(t.CustomEmojiID)
 			ic := "📄 "
 			if t.MediaType == "video" {
 				ic = "🎬 "
 			} else if t.MediaType == "photo" {
 				ic = "🖼️ "
 			}
-			kb = append(kb, []map[string]string{btn(ic+truncateRunes(t.Title, 44), fmt.Sprintf("mb:tutid:%d", t.ID))})
+			lbl := ic + truncateRunes(t.Title, 44)
+			if ce != "" {
+				lbl = truncateRunes(t.Title, 44)
+			}
+			m := btn(lbl, fmt.Sprintf("mb:tutid:%d", t.ID))
+			if ce != "" {
+				m["icon_custom_emoji_id"] = ce
+			}
+			kb = append(kb, []map[string]string{m})
 		}
 		if db.BoolVal(st.QuickAppEnabled, true) {
-			kb = append(kb, []map[string]string{btnS("📲 افزودن سریع سرویس من به برنامه", "mb:quickapp:menu", "primary", colOn)})
+			kb = append(kb, []map[string]string{btnSE(st, "order_quickapp", "📲 افزودن سریع سرویس من به برنامه", "mb:quickapp:menu", "primary", colOn)})
 		}
-		kb = append(kb, []map[string]string{btn("‹ دسته‌بندی آموزش‌ها", "mb:help"), btn("‹ منوی اصلی", "mb:home")})
+		kb = append(kb, []map[string]string{btnE(st, "back", "‹ دسته‌بندی آموزش‌ها", "mb:help"), btnE(st, "back_menu", b.btRaw(st, "back_to_menu_btn"), "mb:home")})
 		b.render(token, u.ID, msgID,
 			fmt.Sprintf("<b>%s — لیست آموزش‌ها</b>\n────────────────────\nآموزش مورد نظر را انتخاب کنید:", tutorialCatLabel(osName)), kb)
 		return
@@ -182,9 +203,9 @@ func (b *Bot) showClientTutorialCategory(token string, u *db.User, msgID int64, 
 	}
 	tkb := [][]map[string]string{}
 	if db.BoolVal(st.QuickAppEnabled, true) {
-		tkb = append(tkb, []map[string]string{btnS("📲 افزودن سریع سرویس من به برنامه", "mb:quickapp:menu", "primary", colOn)})
+		tkb = append(tkb, []map[string]string{btnSE(st, "order_quickapp", "📲 افزودن سریع سرویس من به برنامه", "mb:quickapp:menu", "primary", colOn)})
 	}
-	tkb = append(tkb, []map[string]string{btn("‹ انتخاب سیستم‌عامل دیگر", "mb:help"), btn("‹ منوی اصلی", "mb:home")})
+	tkb = append(tkb, []map[string]string{btnE(st, "back", "‹ انتخاب سیستم‌عامل دیگر", "mb:help"), btnE(st, "back_menu", b.btRaw(st, "back_to_menu_btn"), "mb:home")})
 	b.render(token, u.ID, msgID, b.expandVars(txt, u, st), tkb)
 }
 
@@ -203,14 +224,18 @@ func (b *Bot) showClientTutorialItem(token string, u *db.User, msgID, tutID int6
 		if lbl == "" {
 			lbl = "🔗 مشاهده / دانلود آموزش"
 		}
-		kb = append(kb, []map[string]string{ubtnS(lbl, strings.TrimSpace(t.VideoURL), "primary", colOn)})
+		um := ubtnS(lbl, strings.TrimSpace(t.VideoURL), "primary", colOn)
+		if ce := strings.TrimSpace(t.CustomEmojiID); ce != "" {
+			um["icon_custom_emoji_id"] = ce
+		}
+		kb = append(kb, []map[string]string{um})
 	}
 	if db.BoolVal(st.QuickAppEnabled, true) {
-		kb = append(kb, []map[string]string{btnS("📲 افزودن سریع سرویس به برنامه", "mb:quickapp:menu", "success", colOn)})
+		kb = append(kb, []map[string]string{btnSE(st, "order_quickapp", "📲 افزودن سریع سرویس به برنامه", "mb:quickapp:menu", "success", colOn)})
 	}
 	kb = append(kb, []map[string]string{
-		btn("‹ بازگشت", "mb:tut:"+t.Category),
-		btn("‹ منوی اصلی", "mb:home"),
+		btnE(st, "back", "‹ بازگشت", "mb:tut:"+t.Category),
+		btnE(st, "back_menu", b.btRaw(st, "back_to_menu_btn"), "mb:home"),
 	})
 	if tCopy.MediaFileID != "" {
 		b.sendTutorialItemTo(token, u.ID, &tCopy, kb)

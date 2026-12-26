@@ -238,3 +238,25 @@ func (m *Manager) PushMenuPreview(botID, chatID int64, scope string) error {
 	}
 	return b.PushMenuPreview(chatID, scope)
 }
+
+func (m *Manager) RemoveKeyboardForChat(botID, chatID int64) error {
+	if botID <= 0 {
+		botID = m.store.GetDefaultBotID()
+	}
+	b := m.getOrCreate(botID)
+	if b == nil {
+		return fmt.Errorf("bot #%d unavailable", botID)
+	}
+	return b.RemoveKeyboardForChat(chatID)
+}
+
+func (m *Manager) RemoveKeyboardForAll(botID int64) (int, error) {
+	if botID <= 0 {
+		botID = m.store.GetDefaultBotID()
+	}
+	b := m.getOrCreate(botID)
+	if b == nil {
+		return 0, fmt.Errorf("bot #%d unavailable", botID)
+	}
+	return b.RemoveKeyboardForAll()
+}
