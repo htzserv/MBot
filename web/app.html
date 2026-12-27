@@ -3113,8 +3113,8 @@ function waLoadGiftBgImg(cb) {
   img.onerror = () => cb(null);
   img.src = '/giftcard_blank.jpg';
 }
-function waDrawGiftCardCanvas(canvas, info) {
-  if (!canvas) return;
+function waDrawGiftCardCanvas(canvas, info, onDone) {
+  if (!canvas) { if (onDone) onDone(); return; }
   const ctx = canvas.getContext('2d');
   const W = 1280, H = 720;
   canvas.width = W; canvas.height = H;
@@ -3196,6 +3196,7 @@ function waDrawGiftCardCanvas(canvas, info) {
       ctx.fillText(spaced, W / 2, 668);
     }
     ctx.restore();
+    if (onDone) onDone();
   };
   waLoadGiftBgImg(render);
 }
@@ -3371,7 +3372,11 @@ async function renderGiftCards() {
             <button type="button" class="wa-btn xs" onclick="window._WA_GC_CUSTOM_IMG=null;if($('gc-bg-file'))$('gc-bg-file').value='';waUpdateGiftLivePreview()">↺</button>
           </div>
         </div>
-        <button type="button" class="wa-btn pri" style="width:100%;" onclick="saveGifts()">${waIcon('gift', 15)}<span>${L('ساخت کد هدیه و تولید کارت', 'Generate Gift Card')}</span></button>
+        <label class="wa-check-row" style="margin-bottom:10px;">
+          <span>${L('ارسال خودکار پیام کارت هدیه به تلگرام (قابل فوروارد)', 'Auto-send Gift Card message to Telegram (forwardable)')}</span>
+          <input type="checkbox" id="gc-autosend" checked>
+        </label>
+        <button type="button" class="wa-btn pri" style="width:100%;" onclick="saveGifts()">${waIcon('gift', 15)}<span>${L('ساخت کد هدیه و ارسال کارت', 'Generate & Send Gift Card')}</span></button>
       </div>
     ` : `
       ${list.length ? list.map(g => {
@@ -3404,6 +3409,7 @@ async function renderGiftCards() {
   }
 }
 async function saveGifts() {
+  const autoSend = $('gc-autosend') ? $('gc-autosend').checked : true;
   const payload = {
     amount_irr: Number($('gc-amt').value || 0),
     count: Number($('gc-cnt').value || 1),
@@ -3416,7 +3422,8 @@ async function saveGifts() {
   const r = await api('/api/giftcards', 'POST', payload);
   toast(r.ok ? (r.message || L('ساخته شد', 'Generated')) : (r.error || L('خطا', 'Error')), r.ok ? 'ok' : 'err');
   if (r.ok) {
-    WA._gcLastCreated = (r.cards && r.cards.length) ? r.cards[0] : null;
+    const createdList = Array.isArray(r.cards) ? r.cards : [];
+    WA._gcLastCreated = createdList.length ? createdList[0] : null;
     WA.giftTab = 'create';
     await renderGiftCards();
     if (WA._gcLastCreated) {
@@ -3427,7 +3434,20 @@ async function saveGifts() {
       if ($('gc-cat')) $('gc-cat').value = WA._gcLastCreated.target_category_id || 0;
       waFilterGiftProds();
       if ($('gc-prod')) $('gc-prod').value = WA._gcLastCreated.target_product_id || 0;
-      waUpdateGiftLivePreview();
+      if ($('gc-autosend')) $('gc-autosend').checked = autoSend;
+      const cv = $('gc-live-cv');
+      const scope = waGiftScopeLabel(WA._gcLastCreated);
+      waDrawGiftCardCanvas(cv, {
+        code: WA._gcLastCreated.code,
+        amount_irr: WA._gcLastCreated.amount_irr,
+        card_title: WA._gcLastCreated.card_title || 'A GIFT FOR YOU',
+        note: WA._gcLastCreated.note || '',
+        scope_label: scope
+      }, () => {
+        if (autoSend && cv) {
+          waSendGiftCardTG(WA._gcLastCreated.id, 'gc-live-cv', 'gc-created-cid');
+        }
+      });
     }
   }
 }

@@ -784,11 +784,29 @@ func (b *Bot) SendGiftCardPhoto(chatID int64, filename string, imgBytes []byte, 
 	if chatID == 0 {
 		return fmt.Errorf("چت آیدی مقصد مشخص نیست")
 	}
+	b.mu.RLock()
+	uname := strings.TrimSpace(b.botUsername)
+	b.mu.RUnlock()
+	if uname == "" {
+		if bi, err := b.store.GetBot(b.botID, false); err == nil && bi != nil {
+			uname = strings.TrimSpace(bi.BotUsername)
+		}
+	}
+	uname = strings.TrimPrefix(uname, "@")
 	var kb [][]map[string]string
 	if c := strings.TrimSpace(giftCode); c != "" {
-		kb = append(kb, []map[string]string{
-			btnS("🎁 فعال‌سازی کد هدیه", "mb:gift:quick:"+c, "success", db.BoolVal(st.ColoredButtons, true)),
-		})
+		colOn := db.BoolVal(st.ColoredButtons, true)
+		if uname != "" {
+			// URL button survives Telegram message forwarding (callback_data buttons are stripped by Telegram on forward)
+			deepURL := fmt.Sprintf("https://t.me/%s?start=gift_%s", uname, c)
+			kb = append(kb, []map[string]string{
+				ubtnS("🎁 فعال‌سازی کد هدیه", deepURL, "success", colOn),
+			})
+		} else {
+			kb = append(kb, []map[string]string{
+				btnS("🎁 فعال‌سازی کد هدیه", "mb:gift:quick:"+c, "success", colOn),
+			})
+		}
 	}
 	_, err := b.sendPhotoKB(st.BotToken, chatID, filename, imgBytes, caption, kb)
 	return err
@@ -2921,10 +2939,13 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 	pendingStartBind := ""
 	startBuyProdID := int64(0)
 	startOpenShop := false
+	startGiftCode := ""
 	if strings.HasPrefix(strings.ToLower(text), "/start ") {
 		arg := strings.TrimSpace(text[7:])
 		if strings.HasPrefix(arg, "bind_") {
 			pendingStartBind = strings.TrimSpace(strings.TrimPrefix(arg, "bind_"))
+		} else if strings.HasPrefix(arg, "gift_") {
+			startGiftCode = strings.TrimSpace(strings.TrimPrefix(arg, "gift_"))
 		} else if strings.EqualFold(arg, "shop") {
 			startOpenShop = true
 		} else if strings.HasPrefix(arg, "buy_") {
@@ -2960,6 +2981,11 @@ func (b *Bot) handleUpdate(token string, upd map[string]any) {
 		b.setState(uid, nil)
 		b.setAdminWiz(uid, nil)
 		b.completeServiceBind(token, u, 0, pendingStartBind, st, isAdm)
+		return
+	}
+	if startGiftCode != "" {
+		b.setState(uid, nil)
+		b.processGiftCodeInput(token, u, 0, startGiftCode, st)
 		return
 	}
 	if startOpenShop && !adminBotActive {

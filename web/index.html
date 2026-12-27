@@ -1725,7 +1725,11 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
                       <button type="button" class="btn sm" onclick="window._IDX_GC_CUSTOM_IMG=null;$('gc-bg-file').value='';idxUpdateGiftPreview()">↺ پیش‌فرض</button>
                     </div>
                   </div>
-                  <button type="button" class="btn pri" style="width:100%;" onclick="createGiftCards()">🎁 ساخت کد هدیه و تولید کارت</button>
+                  <label class="chk" style="margin-bottom:10px;">
+                    <span>ارسال خودکار پیام و تصویر کارت هدیه در تلگرام پس از ساخت (قابل فوروارد با دکمه فعال‌سازی)</span>
+                    <input type="checkbox" id="gc-autosend" checked>
+                  </label>
+                  <button type="button" class="btn pri" style="width:100%;" onclick="createGiftCards()">🎁 ساخت کد هدیه و ارسال کارت</button>
                 </div>
               </div>
 
@@ -7351,8 +7355,8 @@ function idxGiftScopeLabel(g) {
   }
   return '';
 }
-function idxDrawGiftCanvas(canvas, info) {
-  if (!canvas) return;
+function idxDrawGiftCanvas(canvas, info, onDone) {
+  if (!canvas) { if (onDone) onDone(); return; }
   const ctx = canvas.getContext('2d');
   const W = 1280, H = 720;
   canvas.width = W; canvas.height = H;
@@ -7422,6 +7426,7 @@ function idxDrawGiftCanvas(canvas, info) {
       ctx.fillText(spaced, W / 2, 668);
     }
     ctx.restore();
+    if (onDone) onDone();
   });
 }
 function idxFilterGiftProds() {
@@ -7530,6 +7535,7 @@ async function loadGiftCards() {
 }
 
 async function createGiftCards() {
+  const autoSend = $('gc-autosend') ? $('gc-autosend').checked : true;
   const r = await api('/api/giftcards', 'POST', {
     amount_irr: parseInt($('gc-amt').value || '0', 10),
     count: parseInt($('gc-cnt').value || '1', 10),
@@ -7542,10 +7548,20 @@ async function createGiftCards() {
   toast(r.message || r.error || 'Done', r.ok ? 'ok' : 'bad');
   if (r.ok) {
     if (r.cards && r.cards.length) {
-      window._IDX_GC_ACTIVE = r.cards[0];
-      if ($('idx-gc-send-cid')) $('idx-gc-send-cid').value = r.cards[0].target_user_id || '';
+      const g = r.cards[0];
+      window._IDX_GC_ACTIVE = g;
+      if ($('idx-gc-send-cid')) $('idx-gc-send-cid').value = g.target_user_id || '';
       if ($('idx-gc-ready-bar')) $('idx-gc-ready-bar').classList.remove('hidden');
-      idxUpdateGiftPreview();
+      if ($('gc-prev-code-pill')) $('gc-prev-code-pill').textContent = g.code;
+      idxDrawGiftCanvas($('idx-gc-cv'), {
+        code: g.code,
+        amount_irr: g.amount_irr,
+        card_title: g.card_title || 'A GIFT FOR YOU',
+        note: g.note || '',
+        scope_label: idxGiftScopeLabel(g)
+      }, () => {
+        if (autoSend) idxSendGiftCardTG();
+      });
     }
     loadGiftCards();
   }
