@@ -106,7 +106,7 @@ func (s *Server) handleSendGiftCardPhoto(w http.ResponseWriter, r *http.Request)
 	}
 	caption := strings.TrimSpace(r.FormValue("caption"))
 	if caption == "" {
-		st := s.store.GetSettings(botID)
+		st := s.store.GetBotSettings(botID)
 		brand := strings.TrimSpace(st.BrandName)
 		if brand == "" {
 			brand = "DEDPROXY"
