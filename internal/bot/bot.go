@@ -5188,7 +5188,6 @@ func (b *Bot) startCryptoPayment(token string, u *db.User, msgID, pid, customAmo
 }
 
 func (b *Bot) handleWizardInput(token string, u *db.User, userMsgID int64, active *tgState, text, caption string, hasPhoto bool, receiptFileID, receiptType string, st db.Settings) {
-	colOn := db.BoolVal(st.ColoredButtons, true)
 	switch active.Step {
 	case "service_lookup":
 		b.handleServiceLookupInput(token, u, userMsgID, active, text, st)
