@@ -136,11 +136,11 @@ func (s *Store) ExportBotBackupJSON(botID int64) ([]byte, error) {
 	pkg.TGAdmins, _ = s.ListTGAdmins(botID)
 	pkg.AdminOps, _ = s.ListAdminBotOperators(botID)
 	pkg.GiftCards = nil
-	if gRows, gerr := s.db.Query(`SELECT id, bot_id, code, amount_irr, note, used, used_by, used_at, created_at FROM gift_cards WHERE bot_id = ? ORDER BY id DESC`, botID); gerr == nil {
+	if gRows, gerr := s.db.Query(`SELECT id, bot_id, code, amount_irr, note, card_title, target_user_id, target_category_id, target_product_id, used, used_by, used_at, created_at FROM gift_cards WHERE bot_id = ? ORDER BY id DESC`, botID); gerr == nil {
 		for gRows.Next() {
 			var g GiftCard
 			var uInt int
-			if gRows.Scan(&g.ID, &g.BotID, &g.Code, &g.AmountIRR, &g.Note, &uInt, &g.UsedBy, &g.UsedAt, &g.CreatedAt) == nil {
+			if gRows.Scan(&g.ID, &g.BotID, &g.Code, &g.AmountIRR, &g.Note, &g.CardTitle, &g.TargetUserID, &g.TargetCategoryID, &g.TargetProductID, &uInt, &g.UsedBy, &g.UsedAt, &g.CreatedAt) == nil {
 				g.Used = uInt == 1
 				pkg.GiftCards = append(pkg.GiftCards, g)
 			}
@@ -462,8 +462,8 @@ func (s *Store) RestoreBotBackupJSONWithRole(botID int64, raw []byte, isSuper bo
 	}
 
 	for _, g := range pkg.GiftCards {
-		res, err := tx.Exec("INSERT OR IGNORE INTO gift_cards(bot_id, code, amount_irr, note, used, used_by, used_at, created_at) VALUES(?,?,?,?,?,?,?,?)",
-			botID, g.Code, g.AmountIRR, g.Note, b2i(g.Used), g.UsedBy, g.UsedAt, g.CreatedAt)
+		res, err := tx.Exec("INSERT OR IGNORE INTO gift_cards(bot_id, code, amount_irr, note, card_title, target_user_id, target_category_id, target_product_id, used, used_by, used_at, created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+			botID, g.Code, g.AmountIRR, g.Note, g.CardTitle, g.TargetUserID, g.TargetCategoryID, g.TargetProductID, b2i(g.Used), g.UsedBy, g.UsedAt, g.CreatedAt)
 		if err == nil {
 			if n, _ := res.RowsAffected(); n > 0 {
 				counts["gift_cards"]++

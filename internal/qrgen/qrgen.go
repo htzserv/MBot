@@ -384,22 +384,23 @@ func GeneratePNG(content string, opt Options) ([]byte, error) {
 
 	// Dedicated frame-aligned QR placement for the "dedproxy" branded card preset
 	if tpl == "dedproxy" {
-		// White box inside 820x1040 template is (104, 326) -> 612x612
-		boxX := (bw * 104) / 820
-		boxY := (bh * 326) / 1040
-		boxS := (bw * 612) / 820
+		// White box inside 960x980 template is (112, 256) -> 736x640 (square QR centered horizontally & vertically)
+		boxX := (bw * 112) / 960
+		boxY := (bh * 256) / 980
+		boxW := (bw * 736) / 960
+		boxS := (bh * 640) / 980
 		pct := opt.SizePct
 		if pct < 30 || pct > 82 {
 			pct = 56
 		}
-		// Map SizePct (30..82) cleanly to 62%..88% of the inner white square so QR never clips the blue border
-		innerPct := 62 + ((pct - 30) * 26) / 52
+		// Map SizePct (30..82) cleanly to 66%..90% of the inner box height so QR never clips the blue border
+		innerPct := 66 + ((pct - 30) * 24) / 52
 		qrSize := (boxS * innerPct) / 100
 		if qrSize < 180 {
 			qrSize = 180
 		}
-		if qrSize > boxS-40 {
-			qrSize = boxS - 40
+		if qrSize > boxS-36 {
+			qrSize = boxS - 36
 		}
 		q, err := qrcode.New(content, qrcode.Medium)
 		if err != nil {
@@ -407,7 +408,7 @@ func GeneratePNG(content string, opt Options) ([]byte, error) {
 		}
 		q.DisableBorder = true
 		qrImg := q.Image(qrSize)
-		qx := boxX + (boxS-qrSize)/2
+		qx := boxX + (boxW-qrSize)/2
 		qy := boxY + (boxS-qrSize)/2
 		draw.Draw(canvas, image.Rect(qx, qy, qx+qrSize, qy+qrSize), qrImg, qrImg.Bounds().Min, draw.Over)
 		var out bytes.Buffer

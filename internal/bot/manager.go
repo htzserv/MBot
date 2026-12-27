@@ -307,3 +307,14 @@ func (m *Manager) RemoveKeyboardForAll(botID int64) (int, error) {
 	}
 	return b.RemoveKeyboardForAll()
 }
+
+func (m *Manager) SendGiftCardPhoto(botID, chatID int64, filename string, imgBytes []byte, caption, giftCode string) error {
+	if botID <= 0 {
+		botID = m.store.GetDefaultBotID()
+	}
+	b := m.getExisting(botID)
+	if b == nil {
+		return fmt.Errorf("bot #%d unavailable", botID)
+	}
+	return b.SendGiftCardPhoto(chatID, filename, imgBytes, caption, giftCode)
+}

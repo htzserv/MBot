@@ -789,38 +789,6 @@ body.light .wa-tg-btn.c-amber, body.light .wa-tg-btn.c-yellow { background: colo
 .wa-swatch.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--surface2)); color: var(--accent); }
 .wa-swatch-dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
 
-/* ── Custom Hex Color Studio ── */
-.hex-studio-box {
-  border: 1px solid var(--border-hi); border-radius: 14px; padding: 12px;
-  background: var(--bg2); margin: 10px 0 12px;
-}
-.hex-row {
-  display: flex; align-items: center; gap: 7px; margin-bottom: 8px; flex-wrap: wrap;
-}
-.hex-picker {
-  width: 36px; height: 34px; padding: 2px; border-radius: 9px;
-  border: 1px solid var(--border-hi); background: var(--surface); cursor: pointer; flex-shrink: 0;
-}
-.hex-palette {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
-  gap: 5px; max-height: 155px; overflow-y: auto; padding: 4px 2px; margin-top: 6px;
-}
-.hex-chip {
-  display: flex; align-items: center; gap: 6px; padding: 5px 8px;
-  border-radius: 9px; border: 1px solid var(--border); background: var(--surface);
-  font-size: .68rem; font-weight: 700; cursor: pointer; text-align: start;
-  overflow: hidden; white-space: nowrap;
-}
-.hex-chip:hover { border-color: var(--accent); }
-.hex-dot {
-  width: 13px; height: 13px; border-radius: 50%; flex-shrink: 0;
-  border: 1px solid rgba(255,255,255,.25);
-}
-.hex-live-prev {
-  margin-top: 10px; padding: 12px; border-radius: 13px;
-  border: 1.5px solid var(--border); transition: all .15s ease;
-}
-
 /* ── Interactive Clickable Keyboard Preview & Hold-to-Drag ── */
 .wa-tg-btn.is-interactive {
   cursor: pointer; padding: 11px 10px; border-radius: 12px; font-size: .8rem; font-weight: 800;
@@ -1215,8 +1183,6 @@ const WA = {
   lang: localStorage.getItem('mb_wa_lang') || 'fa',
   theme: waNormalizeTheme(localStorage.getItem('mb_wa_theme') || 'dark'),
   accent: localStorage.getItem('mb_wa_accent') || 'sky',
-  customColors: (()=>{ try { return JSON.parse(localStorage.getItem('mb_ui_custom_colors') || '{}') || {}; } catch (_) { return {}; } })(),
-  hexTarget: 'accent',
   data: null,
   liveClient: null,
   wizInbounds: [],
@@ -1340,7 +1306,8 @@ function waApplyTheme() {
   const eff = waResolveTheme(WA.theme);
   document.body.dataset.theme = eff;
   document.body.classList.toggle('light', eff === 'light');
-  waApplyCustomColors(WA.customColors);
+  const _accMap = {sky:'#38bdf8',cyan:'#06b6d4',indigo:'#818cf8',emerald:'#10b981',amber:'#f59e0b',rose:'#f43f5e',purple:'#a855f7'};
+  document.documentElement.style.setProperty('--sys-accent', _accMap[WA.accent] || '#38bdf8');
   const metaHex = eff === 'light' ? '#f4f7fc' : (eff === 'amoled' ? '#000000' : '#0c1017');
   if ($('wa-meta-theme')) $('wa-meta-theme').content = metaHex;
   waSyncTGChrome(eff);
@@ -1942,9 +1909,6 @@ async function waLoadBootstrap(showShell = false) {
   }
   WA.data = r;
   if (r.version) WA.version = r.version;
-  if (r && r.settings) {
-    waApplyCustomColors(r.settings.ui_custom_colors || {});
-  }
   WA.botID = r.bot_id || WA.botID || 1;
   WA.role = r.role || 'bot_admin';
   WA.isSuper = !!r.is_super;
@@ -2237,7 +2201,7 @@ function renderHubSettings() {
     <div class="wa-card" style="padding:12px;">
       <div class="wa-between" style="margin-bottom:6px;">
         <strong style="font-size:.82rem;">${en ? 'Theme Mode' : 'حالت تم'}</strong>
-        <button type="button" class="wa-btn xs" onclick="WA.settingsTab='style';waGo('settings')">${waIcon('palette', 12)}<span>${en ? 'Colors & Hex' : 'رنگ‌ها و هکس'}</span></button>
+        <button type="button" class="wa-btn xs" onclick="WA.settingsTab='style';waGo('settings')">${waIcon('palette', 12)}<span>${en ? 'Theme & Colors' : 'تم و رنگ‌ها'}</span></button>
       </div>
       ${waThemeGridHTML()}
     </div>
@@ -2276,11 +2240,11 @@ function renderOverview() {
   const en = WA.lang === 'en';
   const quickCards = [
     ['clients', 'zap', en ? 'Quick Client' : 'کلاینت سریع', en ? 'Create / Find' : 'ساخت و جستجو', ''],
+    ['giftcards', 'gift', en ? 'Gift Cards' : 'کد هدیه', en ? 'List & create card' : 'لیست و ساخت کارت هدیه', ''],
     ['commerce', 'credit', en ? 'Payments' : 'فیش‌های منتظر', (st.payments_wait || 0) + (en ? ' pending' : ' در انتظار'), st.payments_wait > 0 ? 'warn' : '', "WA.commerceTab='payments';waGo('commerce')"],
     ['buttons', 'grid', en ? 'Menu Builder' : 'دکمه‌ساز ربات', en ? 'Menus & submenus' : 'منو و زیرمنو', ''],
     ['servers', 'server', en ? 'Servers' : 'سرورها', `${st.servers_online || 0}/${st.servers_total || 0} ${en ? 'online' : 'آنلاین'}`, st.servers_online > 0 ? 'on' : 'off'],
-    ['tickets', 'inbox', en ? 'Tickets' : 'تیکت‌ها', (st.tickets_open || 0) + (en ? ' open' : ' باز'), st.tickets_open > 0 ? 'warn' : ''],
-    ['backup', 'download', en ? 'Backup' : 'بکاپ', en ? 'Save & restore' : 'ذخیره و بازیابی', '']
+    ['tickets', 'inbox', en ? 'Tickets' : 'تیکت‌ها', (st.tickets_open || 0) + (en ? ' open' : ' باز'), st.tickets_open > 0 ? 'warn' : '']
   ];
 
   $('view-overview').innerHTML = `
@@ -3138,42 +3102,334 @@ async function saveCoupon() {
 async function waToggleCoupon(id) { await api('/api/coupons/' + id + '/toggle', 'POST'); renderCoupons(); }
 async function waDelCoupon(id) { if (!(await waConfirm(L('این کوپن حذف شود؟', 'Delete this coupon?')))) return; await api('/api/coupons/' + id, 'DELETE'); renderCoupons(); }
 
+function waLoadGiftBgImg(cb) {
+  if (window._WA_GC_CUSTOM_IMG) { cb(window._WA_GC_CUSTOM_IMG); return; }
+  if (window._WA_GC_BG_IMG && window._WA_GC_BG_IMG.complete && window._WA_GC_BG_IMG.naturalWidth > 0) {
+    cb(window._WA_GC_BG_IMG); return;
+  }
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+  img.onload = () => { window._WA_GC_BG_IMG = img; cb(img); };
+  img.onerror = () => cb(null);
+  img.src = '/giftcard_blank.jpg';
+}
+function waDrawGiftCardCanvas(canvas, info) {
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const W = 1280, H = 720;
+  canvas.width = W; canvas.height = H;
+  const render = (bgImg) => {
+    ctx.clearRect(0, 0, W, H);
+    if (bgImg) {
+      ctx.drawImage(bgImg, 0, 0, W, H);
+    } else {
+      const gr = ctx.createLinearGradient(0, 0, W, H);
+      gr.addColorStop(0, '#040c1b'); gr.addColorStop(1, '#0b1e3d');
+      ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H);
+      ctx.strokeStyle = '#d4a14f'; ctx.lineWidth = 4;
+      ctx.strokeRect(120, 415, 1040, 102);
+    }
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    // 1. Gift Code inside the gold capsule (center: 640, 468)
+    const code = String(info.code || 'GIFT-XXXX-XXXX-XXXX-XXXX').toUpperCase();
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.65)';
+    ctx.shadowBlur = 12;
+    ctx.fillStyle = '#ffffff';
+    let fontSize = 46;
+    ctx.font = `800 ${fontSize}px "JetBrains Mono", "Segoe UI", ui-monospace, monospace`;
+    while (ctx.measureText(code).width > 930 && fontSize > 24) {
+      fontSize -= 2;
+      ctx.font = `800 ${fontSize}px "JetBrains Mono", "Segoe UI", ui-monospace, monospace`;
+    }
+    ctx.fillText(code, W / 2, 468);
+    ctx.restore();
+
+    // 2. Amount (Metallic Gold Gradient) at y=574
+    const amtNum = Number(info.amount_irr || 0);
+    const amtTxt = amtNum > 0 ? (amtNum.toLocaleString('en-US') + ' تومان') : '—';
+    ctx.save();
+    const gGrad = ctx.createLinearGradient(W / 2 - 180, 550, W / 2 + 180, 595);
+    gGrad.addColorStop(0, '#fde68a');
+    gGrad.addColorStop(0.5, '#f59e0b');
+    gGrad.addColorStop(1, '#fef08a');
+    ctx.shadowColor = 'rgba(0,0,0,0.75)';
+    ctx.shadowBlur = 10;
+    ctx.fillStyle = gGrad;
+    ctx.font = '900 32px Vazirmatn, Tahoma, system-ui, sans-serif';
+    ctx.fillText(amtTxt, W / 2, 574);
+    ctx.restore();
+
+    // 3. Card Title & Reason at y=624
+    const title = String(info.card_title || '').trim() || 'A GIFT FOR YOU';
+    const note = String(info.note || '').trim();
+    const midLine = note ? `${title}  •  ${note}` : title;
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.75)';
+    ctx.shadowBlur = 8;
+    ctx.fillStyle = '#e2e8f0';
+    let subSz = 22;
+    ctx.font = `700 ${subSz}px Vazirmatn, Tahoma, system-ui, sans-serif`;
+    while (ctx.measureText(midLine).width > 920 && subSz > 14) {
+      subSz -= 1;
+      ctx.font = `700 ${subSz}px Vazirmatn, Tahoma, system-ui, sans-serif`;
+    }
+    ctx.fillText(midLine, W / 2, 624);
+    ctx.restore();
+
+    // 4. Footer: Product/Category restriction OR spaced brand name at y=668
+    const scopeTxt = String(info.scope_label || '').trim();
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.7)';
+    ctx.shadowBlur = 6;
+    if (scopeTxt) {
+      ctx.fillStyle = '#7dd3fc';
+      ctx.font = '700 18px Vazirmatn, Tahoma, system-ui, sans-serif';
+      ctx.fillText(scopeTxt, W / 2, 668);
+    } else {
+      const brand = String((WA.data && WA.data.settings && WA.data.settings.brand_name) || 'DEDPROXY').trim().toUpperCase();
+      const spaced = /^[A-Z0-9\s\-_]+$/.test(brand) ? brand.split('').join(' ') : brand;
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '700 17px "Segoe UI", Vazirmatn, sans-serif';
+      ctx.fillText(spaced, W / 2, 668);
+    }
+    ctx.restore();
+  };
+  waLoadGiftBgImg(render);
+}
+function waGiftScopeLabel(g) {
+  const prods = WA._gcProds || [];
+  const cats = WA._gcCats || [];
+  if (g.target_product_id > 0) {
+    const p = prods.find(x => x.id === g.target_product_id);
+    return (WA.lang === 'en' ? 'Product: ' : 'مخصوص محصول: ') + (p ? p.name : ('#' + g.target_product_id));
+  }
+  if (g.target_category_id > 0) {
+    const c = cats.find(x => x.id === g.target_category_id);
+    return (WA.lang === 'en' ? 'Category: ' : 'مخصوص دسته‌بندی: ') + (c ? c.name : ('#' + g.target_category_id));
+  }
+  return '';
+}
+function waDownloadCanvasPNG(canvasId, filename) {
+  const cv = $(canvasId); if (!cv) return;
+  const a = document.createElement('a');
+  a.download = filename || 'giftcard.png';
+  a.href = cv.toDataURL('image/png');
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  toast(L('تصویر کارت هدیه دانلود شد', 'Gift card image downloaded'), 'ok');
+}
+async function waSendGiftCardTG(cardId, canvasId, chatInputId) {
+  const cv = $(canvasId); if (!cv) return;
+  const chatId = chatInputId && $(chatInputId) ? String($(chatInputId).value || '').trim() : '';
+  cv.toBlob(async (blob) => {
+    if (!blob) { toast(L('خطا در ساخت تصویر', 'Image render failed'), 'err'); return; }
+    const fd = new FormData();
+    fd.append('photo', blob, 'giftcard.png');
+    if (chatId) fd.append('chat_id', chatId);
+    const r = await api('/api/giftcards/' + cardId + '/send', 'POST', fd);
+    toast(r.ok ? (r.message || L('کارت در تلگرام ارسال شد', 'Sent to Telegram')) : (r.error || L('خطا در ارسال', 'Send failed')), r.ok ? 'ok' : 'err');
+  }, 'image/png');
+}
+function waPickCustomGiftBg(input) {
+  const f = input && input.files && input.files[0];
+  if (!f) { window._WA_GC_CUSTOM_IMG = null; waUpdateGiftLivePreview(); return; }
+  const reader = new FileReader();
+  reader.onload = () => {
+    const im = new Image();
+    im.onload = () => { window._WA_GC_CUSTOM_IMG = im; waUpdateGiftLivePreview(); toast(L('قالب خام سفارشی اعمال شد', 'Custom template loaded'), 'ok'); };
+    im.src = reader.result;
+  };
+  reader.readAsDataURL(f);
+}
+function waFilterGiftProds() {
+  const catId = Number($('gc-cat')?.value || 0);
+  const pSel = $('gc-prod'); if (!pSel) return;
+  const prods = WA._gcProds || [];
+  const list = catId > 0 ? prods.filter(p => p.category_id === catId) : prods;
+  pSel.innerHTML = `<option value="0">${catId > 0 ? L('همه محصولات این دسته‌بندی', 'All products in category') : L('همه محصولات (شارژ کیف پول)', 'All / Wallet Credit')}</option>` +
+    list.map(p => `<option value="${p.id}">${esc(p.name)} (${fmt(p.price_irr)} T)</option>`).join('');
+  waUpdateGiftLivePreview();
+}
+function waUpdateGiftLivePreview() {
+  const cv = $('gc-live-cv'); if (!cv) return;
+  const catId = Number($('gc-cat')?.value || 0);
+  const prodId = Number($('gc-prod')?.value || 0);
+  const lastCode = (WA._gcLastCreated && WA._gcLastCreated.code) ? WA._gcLastCreated.code : 'GIFT-XXXX-XXXX-XXXX-XXXX';
+  waDrawGiftCardCanvas(cv, {
+    code: lastCode,
+    amount_irr: Number($('gc-amt')?.value || 0),
+    card_title: $('gc-title')?.value || 'A GIFT FOR YOU',
+    note: $('gc-note')?.value || '',
+    scope_label: waGiftScopeLabel({ target_category_id: catId, target_product_id: prodId })
+  });
+}
+function waOpenGiftCardModal(id) {
+  const g = (WA._gcList || []).find(x => x.id === id);
+  if (!g) return;
+  const scope = waGiftScopeLabel(g);
+  waOpenModal(L('کارت هدیه ', 'Gift Card ') + g.code, `
+    <div style="border-radius:14px;overflow:hidden;border:1px solid var(--border);margin-bottom:10px;background:#040c1b;">
+      <canvas id="gc-modal-cv" width="1280" height="720" style="width:100%;height:auto;display:block;"></canvas>
+    </div>
+    <div class="wa-row" style="gap:6px;flex-wrap:wrap;margin-bottom:10px;">
+      <span class="wa-pill ok mono">${fmt(g.amount_irr)} T</span>
+      ${g.target_user_id ? `<span class="wa-pill sky mono">👤 TG: ${g.target_user_id}</span>` : `<span class="wa-pill">${L('عمومی', 'Any User')}</span>`}
+      ${scope ? `<span class="wa-pill pur">${esc(scope)}</span>` : `<span class="wa-pill">${L('شارژ کیف پول', 'Wallet')}</span>`}
+    </div>
+    <div class="wa-field">
+      <label>${L('آیدی عددی تلگرام مقصد برای ارسال تصویر کارت (خالی = ارسال برای ادمین)', 'Target Telegram Chat ID (empty = Admin)')}</label>
+      <input id="gc-send-cid" type="number" class="wa-inp mono" value="${g.target_user_id || ''}" placeholder="${L('مثلاً 123456789 یا خالی برای ارسال به خودتان', 'e.g. 123456789 or empty for self')}">
+    </div>
+    <div class="wa-grid2" style="gap:8px;margin-bottom:8px;">
+      <button type="button" class="wa-btn ok" onclick="waDownloadCanvasPNG('gc-modal-cv','giftcard-${escJS(g.code)}.png')">${waIcon('download', 14)}<span>${L('دانلود PNG', 'Download PNG')}</span></button>
+      <button type="button" class="wa-btn pri" onclick="waSendGiftCardTG(${g.id},'gc-modal-cv','gc-send-cid')">${waIcon('send', 14)}<span>${L('ارسال در تلگرام', 'Send to TG')}</span></button>
+    </div>
+    <button type="button" class="wa-btn" style="width:100%;" onclick="copyText('${escJS(g.code)}')">${waIcon('copy', 14)}<span>${L('کپی کد هدیه', 'Copy Gift Code')}</span></button>
+  `);
+  setTimeout(() => waDrawGiftCardCanvas($('gc-modal-cv'), {
+    code: g.code, amount_irr: g.amount_irr, card_title: g.card_title, note: g.note, scope_label: scope
+  }), 30);
+}
 async function renderGiftCards() {
   const r = await api('/api/giftcards');
   const list = (r && r.cards) || [];
+  WA._gcList = list;
+  WA._gcCats = (r && r.categories) || (WA.data && WA.data.categories) || [];
+  WA._gcProds = (r && r.products) || (WA.data && WA.data.products) || [];
+  if (!WA.giftTab) WA.giftTab = 'list';
+  const activeCnt = list.filter(x => !x.used).length;
   $('view-giftcards').innerHTML = `
     <div class="wa-sec-bar">
-      <div class="wa-sec-title">${waIcon('gift', 18)}<span>${L('کارت‌های هدیه', 'Gift Cards')}</span></div>
-      <button type="button" class="wa-btn pri sm" onclick="openGiftModal()">${waIcon('plus', 14)}<span>${L('تولید کارت', 'Generate')}</span></button>
+      <div class="wa-sec-title">${waIcon('gift', 18)}<span>${L('کد هدیه و کارت هدیه', 'Gift Cards Studio')}</span></div>
+      <span class="wa-pill ok mono">${activeCnt} ${L('فعال', 'Active')}</span>
     </div>
-    ${list.length ? list.map(g => `
-      <div class="wa-item-card stripe" style="--stripe:${g.used ? 'var(--muted)' : 'var(--green)'};">
-        <div class="wa-between">
-          <strong class="mono">${esc(g.code)}</strong>
-          <span class="wa-pill ${g.used ? 'bad' : 'ok'}">${fmt(g.amount_irr)} T</span>
+    <div class="wa-scope-seg" style="grid-template-columns:1fr 1fr;margin-bottom:10px;">
+      <button type="button" class="wa-scope-btn ${WA.giftTab==='list'?'active':''}" onclick="WA.giftTab='list';renderGiftCards()">${L('کدهای هدیه', 'Gift Codes')} (${list.length})</button>
+      <button type="button" class="wa-scope-btn ${WA.giftTab==='create'?'active':''}" onclick="WA.giftTab='create';WA._gcLastCreated=null;renderGiftCards()">+ ${L('ساخت کد هدیه', 'Create Gift Card')}</button>
+    </div>
+    ${WA.giftTab === 'create' ? `
+      <div class="wa-card">
+        <div style="font-size:.82rem;font-weight:900;color:var(--accent);margin-bottom:8px;">${L('پیش‌نمایش زنده کارت هدیه (خام DEDPROXY)', 'Live Gift Card Preview')}</div>
+        <div style="border-radius:14px;overflow:hidden;border:1px solid var(--border);margin-bottom:10px;background:#040c1b;">
+          <canvas id="gc-live-cv" width="1280" height="720" style="width:100%;height:auto;display:block;"></canvas>
         </div>
-        <div style="font-size:.71rem;color:var(--muted);margin-top:3px;">${esc(g.note || '')} · ${g.used ? (L('مصرف‌شده توسط #', 'Used by #') + g.used_by) : L('آماده استفاده', 'Available')}</div>
-        <div class="wa-tools">
-          <button type="button" class="wa-btn xs" onclick="copyText('${escJS(g.code)}')">${waIcon('copy', 13)}<span>${L('کپی', 'Copy')}</span></button>
-          ${!g.used ? `<button type="button" class="wa-btn xs bad" onclick="waDelGift(${g.id})">${waIcon('trash', 13)}</button>` : ''}
+        ${WA._gcLastCreated ? `
+          <div class="wa-card" style="padding:10px;border-color:var(--green);margin-bottom:10px;">
+            <div class="wa-between" style="margin-bottom:6px;">
+              <strong style="color:var(--green);font-size:.8rem;">✓ ${L('کارت هدیه آماده شد:', 'Gift Card Ready:')}</strong>
+              <span class="wa-pill ok mono">${esc(WA._gcLastCreated.code)}</span>
+            </div>
+            <div class="wa-field" style="margin-bottom:8px;">
+              <label>${L('ارسال تصویر کارت به آیدی تلگرام (خالی = ارسال برای ادمین)', 'Send Card Image to TG Chat ID')}</label>
+              <input id="gc-created-cid" type="number" class="wa-inp mono" value="${WA._gcLastCreated.target_user_id || ''}" placeholder="123456789">
+            </div>
+            <div class="wa-grid3" style="gap:6px;">
+              <button type="button" class="wa-btn xs ok" onclick="waDownloadCanvasPNG('gc-live-cv','giftcard-${escJS(WA._gcLastCreated.code)}.png')">${waIcon('download', 13)}<span>${L('دانلود PNG', 'Download')}</span></button>
+              <button type="button" class="wa-btn xs pri" onclick="waSendGiftCardTG(${WA._gcLastCreated.id},'gc-live-cv','gc-created-cid')">${waIcon('send', 13)}<span>${L('ارسال تلگرام', 'Send TG')}</span></button>
+              <button type="button" class="wa-btn xs" onclick="copyText('${escJS(WA._gcLastCreated.code)}')">${waIcon('copy', 13)}<span>${L('کپی کد', 'Copy')}</span></button>
+            </div>
+          </div>` : ''}
+        <div class="wa-grid2">
+          <div class="wa-field"><label>${L('مبلغ کارت هدیه (تومان)', 'Amount (T)')}</label><input id="gc-amt" type="number" class="wa-inp mono" value="50000" oninput="waUpdateGiftLivePreview()"></div>
+          <div class="wa-field"><label>${L('تعداد کارت (۱ تا ۵۰)', 'Count (1-50)')}</label><input id="gc-cnt" type="number" class="wa-inp mono" value="1" min="1" max="50"></div>
         </div>
-      </div>`).join('') : `<div class="wa-card"><div class="wa-empty">${L('کارت هدیه‌ای وجود ندارد', 'No gift cards yet')}</div></div>`}
+        <div class="wa-row" style="gap:5px;flex-wrap:wrap;margin:-4px 0 10px;">
+          ${[50000,100000,200000,500000].map(v => `<button type="button" class="wa-btn xs" onclick="$('gc-amt').value=${v};waUpdateGiftLivePreview()">${fmt(v)} T</button>`).join('')}
+        </div>
+        <div class="wa-field">
+          <label>${L('آیدی عددی تلگرام کاربر (اختیاری — فقط همین کاربر می‌تواند استفاده کند)', 'Target Telegram User ID (optional — lock to 1 user)')}</label>
+          <input id="gc-uid" type="number" class="wa-inp mono" placeholder="${L('خالی = همه کاربران مجازند', 'Empty = any user')}">
+        </div>
+        <div class="wa-grid2">
+          <div class="wa-field">
+            <label>${L('محدودیت دسته‌بندی محصول', 'Restrict to Category')}</label>
+            <select id="gc-cat" class="wa-sel" onchange="waFilterGiftProds()">
+              <option value="0">${L('بدون محدودیت (شارژ کیف پول)', 'No Restriction (Wallet)')}</option>
+              ${WA._gcCats.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="wa-field">
+            <label>${L('محدودیت محصول خاص', 'Restrict to Product')}</label>
+            <select id="gc-prod" class="wa-sel" onchange="waUpdateGiftLivePreview()">
+              <option value="0">${L('همه محصولات (شارژ کیف پول)', 'All / Wallet Credit')}</option>
+              ${WA._gcProds.map(p => `<option value="${p.id}">${esc(p.name)} (${fmt(p.price_irr)} T)</option>`).join('')}
+            </select>
+          </div>
+        </div>
+        <div class="wa-grid2">
+          <div class="wa-field"><label>${L('متن روی کارت (عنوان)', 'Card Title Text')}</label><input id="gc-title" class="wa-inp" value="A GIFT FOR YOU" placeholder="A GIFT FOR YOU" oninput="waUpdateGiftLivePreview()"></div>
+          <div class="wa-field"><label>${L('دلیل / مناسبت هدیه', 'Reason / Occasion')}</label><input id="gc-note" class="wa-inp" placeholder="${L('مثلاً: هدیه وفاداری یا جبران قطعی', 'e.g. Loyalty Reward')}" oninput="waUpdateGiftLivePreview()"></div>
+        </div>
+        <div class="wa-field">
+          <label>${L('تصویر خام دلخواه کارت (اختیاری — پیش‌فرض: قالب DEDPROXY)', 'Custom Blank Card Image (optional)')}</label>
+          <div class="wa-row" style="gap:6px;">
+            <input type="file" id="gc-bg-file" accept="image/*" class="wa-inp" style="flex:1;" onchange="waPickCustomGiftBg(this)">
+            <button type="button" class="wa-btn xs" onclick="window._WA_GC_CUSTOM_IMG=null;if($('gc-bg-file'))$('gc-bg-file').value='';waUpdateGiftLivePreview()">↺</button>
+          </div>
+        </div>
+        <button type="button" class="wa-btn pri" style="width:100%;" onclick="saveGifts()">${waIcon('gift', 15)}<span>${L('ساخت کد هدیه و تولید کارت', 'Generate Gift Card')}</span></button>
+      </div>
+    ` : `
+      ${list.length ? list.map(g => {
+        const scope = waGiftScopeLabel(g);
+        return `
+        <div class="wa-item-card stripe" style="--stripe:${g.used ? 'var(--muted)' : 'var(--green)'};">
+          <div class="wa-between">
+            <strong class="mono">${esc(g.code)}</strong>
+            <span class="wa-pill ${g.used ? 'bad' : 'ok'}">${fmt(g.amount_irr)} T</span>
+          </div>
+          <div style="font-size:.71rem;color:var(--muted);margin-top:4px;line-height:1.6;">
+            ${g.card_title ? `<b>${esc(g.card_title)}</b> · ` : ''}${esc(g.note || '')}
+            ${g.used ? `· ${L('مصرف‌شده توسط #', 'Used by #')}${g.used_by}` : `· ${L('آماده استفاده', 'Available')}`}
+          </div>
+          <div class="wa-row" style="gap:5px;flex-wrap:wrap;margin-top:4px;">
+            ${g.target_user_id ? `<span class="wa-pill sky mono">👤 ${g.target_user_id}</span>` : ''}
+            ${scope ? `<span class="wa-pill pur">${esc(scope)}</span>` : ''}
+          </div>
+          <div class="wa-tools">
+            <button type="button" class="wa-btn xs pri" onclick="waOpenGiftCardModal(${g.id})">${waIcon('gift', 13)}<span>${L('کارت و ارسال', 'Card & Send')}</span></button>
+            <button type="button" class="wa-btn xs" onclick="copyText('${escJS(g.code)}')">${waIcon('copy', 13)}<span>${L('کپی', 'Copy')}</span></button>
+            ${!g.used ? `<button type="button" class="wa-btn xs bad" onclick="waDelGift(${g.id})">${waIcon('trash', 13)}</button>` : ''}
+          </div>
+        </div>`;
+      }).join('') : `<div class="wa-card"><div class="wa-empty">${L('کارت هدیه‌ای وجود ندارد', 'No gift cards yet')}</div></div>`}
+    `}
   `;
-}
-function openGiftModal() {
-  waOpenModal(L('تولید کارت هدیه', 'Generate Gift Cards'), `
-    <div class="wa-grid2">
-      <div class="wa-field"><label>${L('مبلغ (تومان)', 'Amount (T)')}</label><input id="gc-amt" type="number" class="wa-inp mono" value="50000"></div>
-      <div class="wa-field"><label>${L('تعداد (۱ تا ۵۰)', 'Count (1-50)')}</label><input id="gc-cnt" type="number" class="wa-inp mono" value="1" min="1" max="50"></div>
-    </div>
-    <div class="wa-field"><label>${L('یادداشت (اختیاری)', 'Note (optional)')}</label><input id="gc-note" class="wa-inp"></div>
-    <button type="button" class="wa-btn pri" style="width:100%;" onclick="saveGifts()">${L('تولید', 'Generate')}</button>
-  `);
+  if (WA.giftTab === 'create') {
+    setTimeout(waUpdateGiftLivePreview, 25);
+  }
 }
 async function saveGifts() {
-  const r = await api('/api/giftcards', 'POST', { amount_irr: Number($('gc-amt').value || 0), count: Number($('gc-cnt').value || 1), note: $('gc-note').value.trim() });
+  const payload = {
+    amount_irr: Number($('gc-amt').value || 0),
+    count: Number($('gc-cnt').value || 1),
+    note: ($('gc-note')?.value || '').trim(),
+    card_title: ($('gc-title')?.value || '').trim() || 'A GIFT FOR YOU',
+    target_user_id: Number($('gc-uid')?.value || 0) || 0,
+    target_category_id: Number($('gc-cat')?.value || 0) || 0,
+    target_product_id: Number($('gc-prod')?.value || 0) || 0
+  };
+  const r = await api('/api/giftcards', 'POST', payload);
   toast(r.ok ? (r.message || L('ساخته شد', 'Generated')) : (r.error || L('خطا', 'Error')), r.ok ? 'ok' : 'err');
-  if (r.ok) { waCloseModal(); renderGiftCards(); }
+  if (r.ok) {
+    WA._gcLastCreated = (r.cards && r.cards.length) ? r.cards[0] : null;
+    WA.giftTab = 'create';
+    await renderGiftCards();
+    if (WA._gcLastCreated) {
+      if ($('gc-amt')) $('gc-amt').value = WA._gcLastCreated.amount_irr;
+      if ($('gc-title')) $('gc-title').value = WA._gcLastCreated.card_title || 'A GIFT FOR YOU';
+      if ($('gc-note')) $('gc-note').value = WA._gcLastCreated.note || '';
+      if ($('gc-uid')) $('gc-uid').value = WA._gcLastCreated.target_user_id || '';
+      if ($('gc-cat')) $('gc-cat').value = WA._gcLastCreated.target_category_id || 0;
+      waFilterGiftProds();
+      if ($('gc-prod')) $('gc-prod').value = WA._gcLastCreated.target_product_id || 0;
+      waUpdateGiftLivePreview();
+    }
+  }
 }
 async function waDelGift(id) {
   if (!(await waConfirm(L('این کارت هدیه حذف شود؟', 'Delete this gift card?')))) return;
@@ -3755,12 +4011,12 @@ function buildSvcCardPreviewHTML(st) {
     if (on('order_addvol')) r2.push(mk(byK('order_addvol')));
     if (on('order_adddays')) r2.push(mk(byK('order_adddays')));
     if (r2.length) rows.push(r2);
-    const r3 = [];
-    if (on('order_cfgs')) r3.push(mk(byK('order_cfgs')));
-    if (on('order_revoke')) r3.push(mk(byK('order_revoke')));
-    if (on('order_resettr')) r3.push(mk(byK('order_resettr')));
-    if (on('order_delete')) r3.push(mk(byK('order_delete')));
-    if (r3.length) rows.push(r3);
+    const rest = [];
+    if (on('order_cfgs')) rest.push(mk(byK('order_cfgs')));
+    if (on('order_revoke')) rest.push(mk(byK('order_revoke')));
+    if (on('order_resettr')) rest.push(mk(byK('order_resettr')));
+    if (on('order_delete')) rest.push(mk(byK('order_delete')));
+    for (let i = 0; i < rest.length; i += 2) rows.push(rest.slice(i, i + 2));
     if (on('order_quickapp')) rows.push([mk(byK('order_quickapp'))]);
   } else {
     const ordered = waGetOrderedSvcCoreBtns(st).filter(it => waSvcBtnOn(st, it));
@@ -5015,149 +5271,6 @@ async function waMLHeartbeat() {
   toast(r.ok ? L('لایسنس تایید شد', 'License verified') : (r.error || L('خطا', 'Error')), r.ok ? 'ok' : 'err');
 }
 
-const COLOR_HEX_NAMES = [
-  ['VioletRed2','#EE3A8C'],['Bulgarian Rose','#480607'],['Blue1','#0000FF'],['Black','#000000'],
-  ['Beaver','#9F8170'],['Barn Red','#7C0A02'],['Azure1','#F0FFFF'],
-  ['SkyBlue','#87CEEB'],['DeepSkyBlue','#00BFFF'],['DodgerBlue','#1E90FF'],['CornflowerBlue','#6495ED'],
-  ['RoyalBlue','#4169E1'],['SteelBlue','#4682B4'],['Cyan','#00FFFF'],['Turquoise','#40E0D0'],
-  ['MediumTurquoise','#48D1CC'],['DarkTurquoise','#00CED1'],['Teal','#008080'],['Aquamarine','#7FFFD4'],
-  ['SpringGreen','#00FF7F'],['MediumSpringGreen','#00FA9A'],['SeaGreen','#2E8B57'],['MediumSeaGreen','#3CB371'],
-  ['Emerald','#50C878'],['LimeGreen','#32CD32'],['ForestGreen','#228B22'],['Chartreuse','#7FFF00'],
-  ['Gold','#FFD700'],['Amber','#FFBF00'],['Orange','#FFA500'],['DarkOrange','#FF8C00'],
-  ['Coral','#FF7F50'],['Tomato','#FF6347'],['OrangeRed','#FF4500'],['Crimson','#DC143C'],
-  ['FireBrick','#B22222'],['IndianRed','#CD5C5C'],['Salmon','#FA8072'],['LightCoral','#F08080'],
-  ['Burgundy','#800020'],['Maroon','#800000'],['DeepPink','#FF1493'],['HotPink','#FF69B4'],
-  ['Magenta','#FF00FF'],['Orchid','#DA70D6'],['MediumOrchid','#BA55D3'],['DarkOrchid','#9932CC'],
-  ['BlueViolet','#8A2BE2'],['MediumPurple','#9370DB'],['SlateBlue','#6A5ACD'],['Indigo','#4B0082'],
-  ['LightPurple','#B19CD9'],['Violet','#EE82EE'],['Plum','#DDA0DD'],['GoldenRod','#DAA520'],
-  ['Khaki','#F0E68C'],['Chocolate','#D2691E'],['SlateGray','#708090'],['DarkSlateGray','#2F4F4F'],
-  ['MidnightBlue','#191970'],['Navy','#000080'],['Silver','#C0C0C0'],['White','#FFFFFF']
-];
-function normalizeHexColor(v) {
-  let s = String(v || '').trim();
-  if (!s) return '';
-  const named = COLOR_HEX_NAMES.find(([n]) => n.toLowerCase() === s.toLowerCase());
-  if (named) return named[1].toUpperCase();
-  if (/^[0-9a-fA-F]{3}$/.test(s) || /^[0-9a-fA-F]{6}$/.test(s)) s = '#' + s;
-  if (/^#[0-9a-fA-F]{3}$/.test(s)) {
-    return ('#' + s[1]+s[1] + s[2]+s[2] + s[3]+s[3]).toUpperCase();
-  }
-  if (/^#[0-9a-fA-F]{6}$/.test(s)) return s.toUpperCase();
-  return '';
-}
-
-const WA_HEX_TARGETS = [
-  ['accent', 'رنگ اصلی (Accent)', 'Accent'],
-  ['field_bg', 'پس‌زمینه فیلدها', 'Field BG'],
-  ['field_bd', 'حاشیه فیلدها', 'Field Border'],
-  ['field_tx', 'متن فیلدها', 'Field Text'],
-  ['card_bg', 'پس‌زمینه کارت‌ها', 'Card BG']
-];
-function waLoadLocalCustomColors() {
-  try { return JSON.parse(localStorage.getItem('mb_ui_custom_colors') || '{}') || {}; } catch (_) { return {}; }
-}
-function waApplyCustomColors(obj) {
-  const c = Object.assign({}, obj || {});
-  WA.customColors = c;
-  try { localStorage.setItem('mb_ui_custom_colors', JSON.stringify(c)); } catch (_) {}
-  const r = document.documentElement.style;
-  const acc = normalizeHexColor(c.accent);
-  if (acc) {
-    r.setProperty('--sys-accent', acc);
-  } else {
-    const _accMap = {sky:'#38bdf8',cyan:'#06b6d4',indigo:'#818cf8',emerald:'#10b981',amber:'#f59e0b',rose:'#f43f5e',purple:'#a855f7'};
-    r.setProperty('--sys-accent', _accMap[WA.accent] || '#38bdf8');
-  }
-  const setOrDel = (cssVar, val) => {
-    const hx = normalizeHexColor(val);
-    if (hx) r.setProperty(cssVar, hx);
-    else r.removeProperty(cssVar);
-  };
-  setOrDel('--field-bg', c.field_bg);
-  setOrDel('--field-bd', c.field_bd);
-  setOrDel('--field-tx', c.field_tx);
-  setOrDel('--card-bg', c.card_bg);
-}
-function waSetHexTarget(k) {
-  WA.hexTarget = k;
-  waHaptic('selection');
-  document.querySelectorAll('.wa-hex-tab').forEach(el => el.classList.toggle('active', el.dataset.hk === k));
-  waSyncHexControls();
-}
-function waSyncHexControls() {
-  const k = WA.hexTarget || 'accent';
-  const cur = normalizeHexColor((WA.customColors || {})[k]);
-  if ($('hex-inp-txt')) $('hex-inp-txt').value = cur || '';
-  if ($('hex-inp-col')) $('hex-inp-col').value = cur || '#38BDF8';
-  waUpdateHexPreview();
-}
-function waPickHexColor(raw, fromColorInput = false) {
-  const k = WA.hexTarget || 'accent';
-  const hx = normalizeHexColor(raw);
-  if (!hx && raw.trim() !== '') return;
-  const next = Object.assign({}, WA.customColors || {});
-  if (hx) next[k] = hx; else delete next[k];
-  waApplyCustomColors(next);
-  if (!fromColorInput && $('hex-inp-col') && hx) $('hex-inp-col').value = hx;
-  if (fromColorInput && $('hex-inp-txt')) $('hex-inp-txt').value = hx;
-  waUpdateHexPreview();
-}
-function waClearHexField() {
-  const k = WA.hexTarget || 'accent';
-  const next = Object.assign({}, WA.customColors || {});
-  delete next[k];
-  waApplyCustomColors(next);
-  waSyncHexControls();
-}
-function waFilterHexPalette(q) {
-  const box = $('wa-hex-pal'); if (!box) return;
-  const s = String(q || '').trim().toLowerCase();
-  const list = s ? COLOR_HEX_NAMES.filter(([n, h]) => n.toLowerCase().includes(s) || h.toLowerCase().includes(s)) : COLOR_HEX_NAMES;
-  box.innerHTML = list.map(([n, h]) => `
-    <button type="button" class="hex-chip" onclick="waPickHexColor('${h}', false);if($('hex-inp-txt'))$('hex-inp-txt').value='${h}';">
-      <span class="hex-dot" style="background:${h};"></span>
-      <span style="overflow:hidden;text-overflow:ellipsis;">${n}</span>
-    </button>`).join('') || `<div style="font-size:.72rem;color:var(--muted);padding:8px;">${L('رنگی یافت نشد', 'No matching color')}</div>`;
-}
-function waUpdateHexPreview() {
-  const p = $('wa-hex-prev'); if (!p) return;
-  const c = WA.customColors || {};
-  const acc = normalizeHexColor(c.accent) || getComputedStyle(document.documentElement).getPropertyValue('--sys-accent').trim() || '#38BDF8';
-  const fbg = normalizeHexColor(c.field_bg) || '';
-  const fbd = normalizeHexColor(c.field_bd) || '';
-  const ftx = normalizeHexColor(c.field_tx) || '';
-  const cbg = normalizeHexColor(c.card_bg) || '';
-  p.style.background = cbg || 'var(--surface)';
-  p.style.borderColor = fbd || 'var(--border-hi)';
-  const inpStyle = `${fbg ? 'background:'+fbg+' !important;' : ''}${fbd ? 'border-color:'+fbd+' !important;' : ''}${ftx ? 'color:'+ftx+' !important;' : ''}`;
-  p.innerHTML = `
-    <div class="wa-between" style="margin-bottom:8px;">
-      <strong style="font-size:.78rem;color:${acc};">${L('پیش‌نمایش زنده فیلدها و کارت', 'Live Fields & Card Preview')}</strong>
-      <span class="wa-pill mono" style="color:${acc};border-color:${acc};">${acc}</span>
-    </div>
-    <div class="wa-grid2" style="gap:8px;margin-bottom:8px;">
-      <input type="text" class="wa-inp" style="${inpStyle}" value="${L('نمونه فیلد متنی (Custom Hex)', 'Sample text input (Custom Hex)')}" readonly>
-      <select class="wa-sel" style="${inpStyle}"><option>${L('نمونه لیست کشویی', 'Sample select menu')}</option></select>
-    </div>
-    <div class="wa-row" style="gap:6px;">
-      <span class="wa-btn sm" style="background:${acc};color:#fff;border-color:transparent;">${L('دکمه اصلی', 'Primary')}</span>
-      <span class="wa-btn sm" style="border-color:${fbd || acc};color:${ftx || 'var(--text)'};">${L('دکمه فرعی', 'Secondary')}</span>
-    </div>`;
-}
-async function waSaveCustomColorsServer() {
-  const r = await api('/api/settings', 'POST', { ui_custom_colors: WA.customColors || {} });
-  if (r.ok && r.settings) WA.data.settings = r.settings;
-  toast(r.ok ? L('رنگ‌های هکس ذخیره و در همه پنل‌ها سینک شد', 'Hex colors saved & synced across panels') : (r.error || L('خطا', 'Error')), r.ok ? 'ok' : 'err');
-}
-async function waResetCustomColors() {
-  waApplyCustomColors({ accent: '', field_bg: '', field_bd: '', field_tx: '', card_bg: '' });
-  WA.customColors = {};
-  try { localStorage.removeItem('mb_ui_custom_colors'); } catch (_) {}
-  waSyncHexControls();
-  await api('/api/settings', 'POST', { ui_custom_colors: {} });
-  toast(L('رنگ‌های سفارشی به حالت پیش‌فرض بازگشت', 'Custom colors reset to defaults'), 'ok');
-}
-
 const WA_ACCENTS = [
   ['sky', 'آبی آسمانی', 'Sky', '#38bdf8'],
   ['cyan', 'فیروزه‌ای', 'Cyan', '#06b6d4'],
@@ -5172,9 +5285,7 @@ function waSetAccent(key) {
   const found = WA_ACCENTS.find(x => x[0] === key) || WA_ACCENTS[0];
   WA.accent = found[0];
   localStorage.setItem('mb_wa_accent', found[0]);
-  const _cc = Object.assign({}, WA.customColors || {}); delete _cc.accent; waApplyCustomColors(_cc);
   document.documentElement.style.setProperty('--sys-accent', found[3]);
-  waUpdateHexPreview();
   waHaptic('selection');
   document.querySelectorAll('.wa-swatch[data-acc]').forEach(el => el.classList.toggle('active', el.dataset.acc === found[0]));
   toast(L('رنگ اصلی پنل تغییر کرد', 'Accent color updated'), 'ok');
@@ -5255,28 +5366,6 @@ function renderSettings() {
         <div style="font-size:.8rem;font-weight:800;margin:4px 0 6px;">${L('رنگ تاکیدی مینی‌اپ و وب‌اپ', 'App Accent Color')}</div>
         <div class="wa-swatch-grid">
           ${WA_ACCENTS.map(([k, fa, enLbl, hex]) => `<button type="button" class="wa-swatch ${(WA.accent||'sky')===k?'active':''}" data-acc="${k}" onclick="waSetAccent('${k}')"><span class="wa-swatch-dot" style="background:${hex};"></span><span>${L(fa, enLbl)}</span></button>`).join('')}
-        </div>
-        <div class="hex-studio-box">
-          <div class="wa-between" style="margin-bottom:8px;">
-            <strong style="font-size:.8rem;color:var(--accent);">${L('استودیو رنگ‌های هکس سفارشی (Color-Hex)', 'Custom Hex Color Studio')}</strong>
-            <div class="wa-row" style="gap:5px;">
-              <button type="button" class="wa-btn xs pri" onclick="waSaveCustomColorsServer()">${L('ذخیره و سینک', 'Save & Sync')}</button>
-              <button type="button" class="wa-btn xs" onclick="waResetCustomColors()">${L('ریست', 'Reset')}</button>
-            </div>
-          </div>
-          <div class="wa-chips" style="margin-bottom:8px;">
-            ${WA_HEX_TARGETS.map(([hk, hfa, hen]) => `<button type="button" class="wa-chip wa-hex-tab ${(WA.hexTarget||'accent')===hk?'active':''}" data-hk="${hk}" onclick="waSetHexTarget('${hk}')">${L(hfa, hen)}</button>`).join('')}
-          </div>
-          <div class="hex-row">
-            <input type="color" id="hex-inp-col" class="hex-picker" value="${normalizeHexColor((WA.customColors||{})[WA.hexTarget||'accent']) || '#38BDF8'}" oninput="waPickHexColor(this.value, true)">
-            <input type="text" id="hex-inp-txt" class="wa-inp mono" style="flex:1;min-width:130px;" placeholder="${L('#DC143C یا Crimson', '#DC143C or Crimson')}" value="${esc(normalizeHexColor((WA.customColors||{})[WA.hexTarget||'accent']))}" oninput="waPickHexColor(this.value, false)">
-            <button type="button" class="wa-btn sm" onclick="waClearHexField()">${L('حذف رنگ', 'Clear')}</button>
-          </div>
-          <input type="text" class="wa-inp" style="margin-bottom:4px;font-size:.76rem;" placeholder="${L('جستجوی نام رنگ (مثلاً Crimson, Gold, Teal, #FF...)', 'Search color name or hex (Crimson, Gold, Teal...)')}" oninput="waFilterHexPalette(this.value)">
-          <div id="wa-hex-pal" class="hex-palette">
-            ${COLOR_HEX_NAMES.map(([n, h]) => `<button type="button" class="hex-chip" onclick="waPickHexColor('${h}', false);if($('hex-inp-txt'))$('hex-inp-txt').value='${h}';"><span class="hex-dot" style="background:${h};"></span><span style="overflow:hidden;text-overflow:ellipsis;">${n}</span></button>`).join('')}
-          </div>
-          <div id="wa-hex-prev" class="hex-live-prev"></div>
         </div>
         <div style="font-size:.78rem;font-weight:800;color:var(--accent);margin:10px 0 6px;">${L('استایل پیام‌ها و افکت‌های تلگرام', 'Telegram Message Style & Effects')}</div>
         <div class="wa-grid3">
@@ -5498,7 +5587,6 @@ function renderSettings() {
       <button type="button" class="wa-btn pri" style="width:100%;margin-top:12px;" onclick="saveSettingsTab()">${waIcon('check', 15)}<span>${L('ذخیره و اعمال تنظیمات این بخش', 'Save & Apply This Section')}</span></button>
     </div>
   `;
-  if (WA.settingsTab === 'style') waUpdateHexPreview();
 }
 
 function waAddBotCmd() {

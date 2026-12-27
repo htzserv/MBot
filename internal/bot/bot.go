@@ -770,6 +770,30 @@ func (b *Bot) SendMessage(chatID int64, html string) {
 	}
 }
 
+func (b *Bot) SendGiftCardPhoto(chatID int64, filename string, imgBytes []byte, caption, giftCode string) error {
+	st := b.settings()
+	if !st.BotEnabled || strings.TrimSpace(st.BotToken) == "" {
+		return fmt.Errorf("ربات فعال نیست یا توکن تنظیم نشده")
+	}
+	if chatID == 0 {
+		ids := b.superAdminIDs(st)
+		if len(ids) > 0 {
+			chatID = ids[0]
+		}
+	}
+	if chatID == 0 {
+		return fmt.Errorf("چت آیدی مقصد مشخص نیست")
+	}
+	var kb [][]map[string]string
+	if c := strings.TrimSpace(giftCode); c != "" {
+		kb = append(kb, []map[string]string{
+			btnS("🎁 فعال‌سازی کد هدیه", "mb:gift:quick:"+c, "success", db.BoolVal(st.ColoredButtons, true)),
+		})
+	}
+	_, err := b.sendPhotoKB(st.BotToken, chatID, filename, imgBytes, caption, kb)
+	return err
+}
+
 func (b *Bot) NotifySuperAdmins(html string) {
 	st := b.settings()
 	if !st.BotEnabled || strings.TrimSpace(st.BotToken) == "" {
@@ -4004,7 +4028,7 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 			}
 		}
 		encSub := url.QueryEscape(o.SubURL)
-		encName := url.QueryEscape(subName)
+		encName := url.PathEscape(subName)
 		addAppBtn(db.BoolVal(st.QuickAppV2Box, true), "v2box", "quickapp_v2box", "📦 افزودن به V2Box (آیفون / اندروید / مک)", "v2box://install-sub?url="+encSub+"&name="+encName)
 		addAppBtn(db.BoolVal(st.QuickAppIncy, true), "incy", "quickapp_incy", "🛡 افزودن به Incy (آیفون / اندروید)", "incy://add/"+o.SubURL)
 		addAppBtn(db.BoolVal(st.QuickAppV2rayNG, true), "v2rayng", "quickapp_v2rayng", "🤖 افزودن به v2rayNG (اندروید)", "v2rayng://install-sub?url="+encSub+"&name="+encName+"#"+encName)
@@ -4083,6 +4107,20 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 		b.render(token, uid, msgID, b.bt(st, u, "gift_prompt"), [][]map[string]string{
 			{btn("‹ بازگشت به کیف پول", "mb:wallet")},
 		})
+
+	case strings.HasPrefix(data, "mb:gift:quick:"):
+		code := strings.TrimSpace(strings.TrimPrefix(data, "mb:gift:quick:"))
+		b.setState(uid, nil)
+		b.processGiftCodeInput(token, u, 0, code, st)
+
+	case strings.HasPrefix(data, "mb:gift:use:"):
+		parts := strings.Split(strings.TrimPrefix(data, "mb:gift:use:"), ":")
+		if len(parts) == 2 {
+			gid, _ := strconv.ParseInt(parts[0], 10, 64)
+			pid, _ := strconv.ParseInt(parts[1], 10, 64)
+			b.setState(uid, nil)
+			b.buyWithGiftCard(token, u, msgID, gid, pid, st)
+		}
 
 	case data == "mb:topup:card":
 		b.showCardTopupModePicker(token, u, msgID, st)
@@ -4731,6 +4769,170 @@ func (b *Bot) buyWithWallet(token string, u *db.User, msgID, pid int64, customNa
 	b.showOrderDetail(token, u.ID, msgID, delivered.ID, true)
 }
 
+func (b *Bot) processGiftCodeInput(token string, u *db.User, msgID int64, rawCode string, st db.Settings) {
+	colOn := db.BoolVal(st.ColoredButtons, true)
+	g, err := b.store.PreviewGiftCard(b.botID, u.ID, rawCode)
+	if err != nil {
+		b.render(token, u.ID, msgID, "✕ "+esc(err.Error())+"\n\nکد دیگری ارسال کنید یا بازگردید:", [][]map[string]string{{btn("‹ بازگشت به کیف پول", "mb:wallet")}})
+		return
+	}
+	// General wallet gift card (no product/category restriction)
+	if g.TargetProductID == 0 && g.TargetCategoryID == 0 {
+		amt, newBal, gerr := b.store.RedeemGiftCard(b.botID, u.ID, g.Code)
+		if gerr != nil {
+			b.render(token, u.ID, msgID, "✕ "+esc(gerr.Error()), [][]map[string]string{{btn("‹ بازگشت به کیف پول", "mb:wallet")}})
+			return
+		}
+		b.setState(u.ID, nil)
+		b.LogOpsTopic("referrals", fmt.Sprintf(
+			"🎁 <b>کارت هدیه استفاده شد</b>\n────────────────────\n▪ کاربر: <b>%s</b> (<code>%d</code>)\n▪ کد: <code>%s</code> | مبلغ: <b>+%d تومان</b>\n▪ موجودی جدید: <b>%d تومان</b>",
+			esc(u.FullName), u.ID, esc(g.Code), amt, newBal,
+		))
+		msg := b.bt(st, u, "gift_success", "{amount}", strconv.FormatInt(amt, 10), "{balance}", strconv.FormatInt(newBal, 10))
+		if g.Note != "" {
+			msg += "\n▪ بابت: <b>" + esc(g.Note) + "</b>"
+		}
+		b.render(token, u.ID, msgID, msg, [][]map[string]string{
+			{btnS("◆ رفتن به فروشگاه", "mb:shop", "primary", colOn)},
+			{btn(b.btRaw(st, "back_to_menu_btn"), "mb:home")},
+		})
+		return
+	}
+
+	b.setState(u.ID, nil)
+	// Product-restricted gift card
+	if g.TargetProductID > 0 {
+		p, perr := b.store.GetProduct(g.TargetProductID)
+		if perr != nil || p == nil || p.BotID != b.botID || !p.Enabled {
+			b.render(token, u.ID, msgID, "✕ محصول تعیین‌شده برای این کارت هدیه در حال حاضر فعال نیست.", [][]map[string]string{{btn(b.btRaw(st, "back_to_menu_btn"), "mb:home")}})
+			return
+		}
+		remPay := p.PriceIRR - g.AmountIRR
+		if remPay < 0 {
+			remPay = 0
+		}
+		lines := []string{
+			fmt.Sprintf("▪ کد هدیه: <code>%s</code>", esc(g.Code)),
+			fmt.Sprintf("▪ محصول مجاز: <b>%s</b>", esc(p.Name)),
+			fmt.Sprintf("▪ قیمت محصول: <b>%d تومان</b>", p.PriceIRR),
+			fmt.Sprintf("▪ اعتبار کارت هدیه: <b>%d تومان</b>", g.AmountIRR),
+			fmt.Sprintf("▪ قابل پرداخت از کیف پول: <b>%d تومان</b>", remPay),
+		}
+		if g.Note != "" {
+			lines = append(lines, "▪ مناسبت: <b>"+esc(g.Note)+"</b>")
+		}
+		btnTxt := "🎁 تایید و دریافت رایگان محصول"
+		if remPay > 0 {
+			btnTxt = fmt.Sprintf("🎁 تایید و پرداخت %d تومان باقی‌مانده", remPay)
+		}
+		b.render(token, u.ID, msgID, b.formatCard(st, "کارت هدیه اختصاصی محصول", lines), [][]map[string]string{
+			{btnS(btnTxt, fmt.Sprintf("mb:gift:use:%d:%d", g.ID, p.ID), "success", colOn)},
+			{btn(b.btRaw(st, "back_to_menu_btn"), "mb:home")},
+		})
+		return
+	}
+
+	// Category-restricted gift card
+	prods, _ := b.store.ListProducts(b.botID, g.TargetCategoryID, true)
+	var catName string
+	if cats, cerr := b.store.ListCategories(b.botID, false); cerr == nil {
+		for _, c := range cats {
+			if c.ID == g.TargetCategoryID {
+				catName = c.Name
+				break
+			}
+		}
+	}
+	if len(prods) == 0 {
+		b.render(token, u.ID, msgID, "✕ هیچ محصول فعالی در دسته‌بندی مجاز این کارت هدیه یافت نشد.", [][]map[string]string{{btn(b.btRaw(st, "back_to_menu_btn"), "mb:home")}})
+		return
+	}
+	lines := []string{
+		fmt.Sprintf("▪ کد هدیه: <code>%s</code>", esc(g.Code)),
+		fmt.Sprintf("▪ اعتبار کارت هدیه: <b>%d تومان</b>", g.AmountIRR),
+	}
+	if catName != "" {
+		lines = append(lines, "▪ دسته‌بندی مجاز: <b>"+esc(catName)+"</b>")
+	}
+	if g.Note != "" {
+		lines = append(lines, "▪ مناسبت: <b>"+esc(g.Note)+"</b>")
+	}
+	lines = append(lines, "▪ یکی از محصولات زیر را برای اعمال این کارت هدیه انتخاب کنید:")
+	var kb [][]map[string]string
+	for _, p := range prods {
+		if p.GroupID > 0 && p.GroupID != u.GroupID {
+			continue
+		}
+		rem := p.PriceIRR - g.AmountIRR
+		if rem < 0 {
+			rem = 0
+		}
+		lbl := fmt.Sprintf("🎁 %s (رایگان با هدیه)", p.Name)
+		if rem > 0 {
+			lbl = fmt.Sprintf("🎁 %s (باقی‌مانده: %d T)", p.Name, rem)
+		}
+		kb = append(kb, []map[string]string{btnS(lbl, fmt.Sprintf("mb:gift:use:%d:%d", g.ID, p.ID), "primary", colOn)})
+	}
+	kb = append(kb, []map[string]string{btn(b.btRaw(st, "back_to_menu_btn"), "mb:home")})
+	b.render(token, u.ID, msgID, b.formatCard(st, "انتخاب محصول برای کارت هدیه", lines), kb)
+}
+
+func (b *Bot) buyWithGiftCard(token string, u *db.User, msgID, giftID, pid int64, st db.Settings) {
+	p, err := b.store.GetProduct(pid)
+	if err != nil || p == nil || p.BotID != b.botID || !p.Enabled || (p.GroupID > 0 && p.GroupID != u.GroupID) {
+		b.render(token, u.ID, msgID, "✕ این محصول در حال حاضر در دسترس نیست.", [][]map[string]string{{btn("‹ فروشگاه", "mb:shop")}})
+		return
+	}
+	if p.Kind == "digital_stock" && p.StockAvail <= 0 {
+		b.render(token, u.ID, msgID, "✕ موجودی این کالا به اتمام رسیده است.", [][]map[string]string{{btn("‹ فروشگاه", "mb:shop")}})
+		return
+	}
+	giftAmt, walletPaid, rerr := b.store.RedeemGiftCardForPurchase(b.botID, u.ID, giftID, p.ID, p.CategoryID, p.PriceIRR)
+	if rerr != nil {
+		b.render(token, u.ID, msgID, "✕ "+esc(rerr.Error()), [][]map[string]string{
+			{btn("◈ شارژ کیف پول", "mb:wallet")},
+			{btn(b.btRaw(st, "back_to_menu_btn"), "mb:home")},
+		})
+		return
+	}
+	ord := &db.Order{
+		BotID:       b.botID,
+		OrderCode:   randCode("ORD-"),
+		UserID:      u.ID,
+		ProductID:   p.ID,
+		ProductName: p.Name,
+		ProductKind: p.Kind,
+		ServerID:    p.ServerID,
+		AmountIRR:   walletPaid,
+		AmountUSD:   p.PriceUSD,
+		Status:      "pending",
+	}
+	oid, err := b.store.CreateOrder(ord)
+	if err != nil {
+		b.store.RefundGiftCard(b.botID, giftID)
+		if walletPaid > 0 {
+			_, _ = b.store.AdjustUserBalance(b.botID, u.ID, walletPaid)
+		}
+		b.render(token, u.ID, msgID, "✕ خطای ثبت سفارش (کارت هدیه بازگردانده شد).", [][]map[string]string{{btn("‹ منو", "mb:home")}})
+		return
+	}
+	b.render(token, u.ID, msgID, b.bt(st, u, "order_creating"), nil)
+	delivered, ferr := b.fulfiller.FulfillOrderOpts(oid, false, "")
+	if ferr != nil {
+		b.store.RefundGiftCard(b.botID, giftID)
+		if walletPaid > 0 {
+			_, _ = b.store.AdjustUserBalance(b.botID, u.ID, walletPaid)
+		}
+		b.render(token, u.ID, msgID, "✕ خطا در تحویل خودکار (کارت هدیه و مبلغ به حساب شما بازگشت داده شد):\n<code>"+esc(ferr.Error())+"</code>", [][]map[string]string{{btn("‹ منوی اصلی", "mb:home")}})
+		return
+	}
+	b.LogOpsTopic("referrals", fmt.Sprintf(
+		"🎁 <b>خرید محصول با کارت هدیه</b>\n────────────────────\n▪ کاربر: <b>%s</b> (<code>%d</code>)\n▪ محصول: <b>%s</b>\n▪ اعتبار هدیه: <b>%d تومان</b> | پرداختی کیف پول: <b>%d تومان</b>",
+		esc(u.FullName), u.ID, esc(p.Name), giftAmt, walletPaid,
+	))
+	b.showOrderDetail(token, u.ID, msgID, delivered.ID, true)
+}
+
 func (b *Bot) startCardPayment(token string, u *db.User, msgID, pid, customAmountIRR int64, customName string, st db.Settings) {
 	b.startCardPaymentMode(token, u, msgID, pid, customAmountIRR, customName, "", st)
 }
@@ -4993,20 +5195,7 @@ func (b *Bot) handleWizardInput(token string, u *db.User, userMsgID int64, activ
 		return
 	case "gift_code":
 		b.deleteMsg(token, u.ID, userMsgID)
-		amt, newBal, gerr := b.store.RedeemGiftCard(b.botID, u.ID, text)
-		if gerr != nil {
-			b.render(token, u.ID, active.MenuMsgID, "✕ "+esc(gerr.Error())+"\n\nکد دیگری ارسال کنید یا بازگردید:", [][]map[string]string{{btn("‹ بازگشت به کیف پول", "mb:wallet")}})
-			return
-		}
-		b.setState(u.ID, nil)
-		b.LogOpsTopic("referrals", fmt.Sprintf(
-			"🎁 <b>کارت هدیه استفاده شد</b>\n────────────────────\n▪ کاربر: <b>%s</b> (<code>%d</code>)\n▪ کد: <code>%s</code> | مبلغ: <b>+%d تومان</b>\n▪ موجودی جدید: <b>%d تومان</b>",
-			esc(u.FullName), u.ID, esc(text), amt, newBal,
-		))
-		b.render(token, u.ID, active.MenuMsgID, b.bt(st, u, "gift_success", "{amount}", strconv.FormatInt(amt, 10), "{balance}", strconv.FormatInt(newBal, 10)), [][]map[string]string{
-			{btnS("◆ رفتن به فروشگاه", "mb:shop", "primary", colOn)},
-			{btn(b.btRaw(st, "back_to_menu_btn"), "mb:home")},
-		})
+		b.processGiftCodeInput(token, u, active.MenuMsgID, text, st)
 
 	case "topup_amt":
 		b.deleteMsg(token, u.ID, userMsgID)
@@ -5380,13 +5569,13 @@ func (b *Bot) buildOrderCard(o *db.Order, refresh bool) (string, bool, [][]map[s
 			avail["order_delete"] = svcBtnItem{key: "order_delete", btn: btnSE(st, "order_delete", "✕ حذف سرویس", fmt.Sprintf("mb:delord:ask:%d", o.ID), "danger", colOn)}
 		}
 		if db.BoolVal(st.QuickAppEnabled, true) && o.SubURL != "" {
-			avail["order_quickapp"] = svcBtnItem{key: "order_quickapp", btn: btnSE(st, "order_quickapp", "▸ افزودن سریع به برنامه (V2Box / Incy / v2rayNG / NPV / v2RayTun)", fmt.Sprintf("mb:quickapp:%d", o.ID), "primary", colOn), defFW: true}
+			avail["order_quickapp"] = svcBtnItem{key: "order_quickapp", btn: btnSE(st, "order_quickapp", "▸ افزودن سریع به برنامه", fmt.Sprintf("mb:quickapp:%d", o.ID), "primary", colOn), defFW: true}
 		}
 
 		layout := strings.ToLower(strings.TrimSpace(st.ServiceCardLayout))
 		hasCustom := (layout != "" && layout != "classic") || len(st.ServiceCardOrder) > 0 || len(st.ButtonFullWidth) > 0
 		if !hasCustom {
-			// Default classic row grouping
+			// Clean 2-column classic grouping so buttons match message width and never clip
 			row1 := []map[string]string{avail["order_refresh"].btn}
 			if it, ok := avail["order_renew"]; ok {
 				row1 = append(row1, it.btn)
@@ -5402,14 +5591,18 @@ func (b *Bot) buildOrderCard(o *db.Order, refresh bool) (string, bool, [][]map[s
 			if len(row2) > 0 {
 				kb = append(kb, row2)
 			}
-			var row3 []map[string]string
+			var rest []map[string]string
 			for _, k := range []string{"order_cfgs", "order_revoke", "order_resettr", "order_delete"} {
 				if it, ok := avail[k]; ok {
-					row3 = append(row3, it.btn)
+					rest = append(rest, it.btn)
 				}
 			}
-			if len(row3) > 0 {
-				kb = append(kb, row3)
+			for i := 0; i < len(rest); i += 2 {
+				end := i + 2
+				if end > len(rest) {
+					end = len(rest)
+				}
+				kb = append(kb, rest[i:end])
 			}
 			if it, ok := avail["order_quickapp"]; ok {
 				kb = append(kb, []map[string]string{it.btn})

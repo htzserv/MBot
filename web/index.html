@@ -138,14 +138,9 @@ a { color: inherit; text-decoration: none; }
 .field { margin-bottom: 12px; }
 .field label { display: block; font-size: 12px; font-weight: 700; color: var(--mut); margin-bottom: 5px; }
 .inp, .sel, .ta {
-  width: 100%; background: var(--field-bg, var(--sf3)); border: 1px solid var(--field-bd, var(--bd)); border-radius: var(--r-sm);
-  padding: 9px 12px; font-size: 13px; color: var(--field-tx, var(--tx)); outline: none;
+  width: 100%; background: var(--sf3); border: 1px solid var(--bd); border-radius: var(--r-sm);
+  padding: 9px 12px; font-size: 13px; color: var(--tx); outline: none;
 }
-.idx-hex-box { border: 1px solid var(--bd-hi); border-radius: 12px; padding: 12px; background: var(--sf3); margin-top: 12px; }
-.idx-hex-pal { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 5px; max-height: 160px; overflow-y: auto; padding: 4px 2px; margin-top: 6px; }
-.idx-hex-chip { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 8px; border: 1px solid var(--bd); background: var(--sf); font-size: 11px; font-weight: 700; cursor: pointer; text-align: start; overflow: hidden; white-space: nowrap; }
-.idx-hex-chip:hover { border-color: var(--ac); }
-.idx-hex-dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; border: 1px solid rgba(255,255,255,.25); }
 .inp:focus, .sel:focus, .ta:focus { border-color: var(--ac); }
 .ta { min-height: 88px; resize: vertical; }
 .chk { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 12px; border-radius: 10px; background: var(--sf3); border: 1px solid var(--bd); margin-bottom: 8px; cursor: pointer; font-size: 12.5px; font-weight: 600; }
@@ -1372,6 +1367,10 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
                 <span>⚙️ دکمه‌های ربات ادمین</span>
                 <small>کم و زیاد کردن دکمه‌های مدیریت</small>
               </button>
+              <button type="button" class="ba-quick-btn" onclick="goTab('giftcards')">
+                <span>🎁 کد هدیه و ساخت کارت</span>
+                <small>لیست کدها و طراحی کارت هدیه</small>
+              </button>
               <button type="button" class="ba-quick-btn" onclick="goSettingsTab('backup')">
                 <span>💾 بکاپ و بازیابی ربات</span>
                 <small>ذخیره و ریستور اختصاصی همین ربات</small>
@@ -1395,6 +1394,22 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
           <div class="kpi ok"><div class="kpi-l">کاربران و سفارش فعال</div><div class="kpi-v mono" id="k-users">0</div><div class="kpi-s" id="k-ords">0 سفارش فعال</div></div>
           <div class="kpi warn"><div class="kpi-l">در انتظار تایید مالی</div><div class="kpi-v mono" id="k-wait">0</div><div class="kpi-s" id="k-stock">0 موجودی انبار دیجیتال</div></div>
           <div class="kpi ok"><div class="kpi-l">فروش کل (تومان)</div><div class="kpi-v mono" id="k-rev">0</div><div class="kpi-s">تراکنش‌های تاییدشده</div></div>
+        </div>
+
+        <div class="card" style="margin-bottom:14px;">
+          <div class="card-b" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:12px 16px;">
+            <div style="display:flex;align-items:center;gap:10px;">
+              <span style="font-size:20px;">🎁</span>
+              <div>
+                <div style="font-weight:800;font-size:13.5px;">کد هدیه و استودیو ساخت کارت هدیه</div>
+                <div style="font-size:11.5px;color:var(--mut);">مدیریت لیست کدها، محدودیت روی کاربر یا محصول و تولید تصویر اختصاصی کارت هدیه</div>
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn sm" onclick="goTab('giftcards');switchGiftSubTab('list')">📋 کدهای هدیه</button>
+              <button type="button" class="btn pri sm" onclick="goTab('giftcards');switchGiftSubTab('create')">+ ساخت کد هدیه</button>
+            </div>
+          </div>
         </div>
 
         <div class="card">
@@ -1640,35 +1655,105 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
           </div>
         </div>
       </section>
-      <!-- 3D. GIFT CARDS / VOUCHERS -->
+      <!-- 3D. GIFT CARDS / VOUCHERS STUDIO -->
       <section id="tab-giftcards" class="hidden">
         <div class="page-wrap">
-          <div class="grid2">
-            <div class="card">
-              <div class="card-h"><div class="card-t">ساخت کارت هدیه / شارژ کیف پول</div></div>
-              <div class="card-b">
-                <div class="grid2">
-                  <div class="field"><label>مبلغ هر کارت (تومان)</label><input id="gc-amt" type="number" class="inp mono" value="100000"></div>
-                  <div class="field"><label>تعداد کارت (۱ تا ۵۰)</label><input id="gc-cnt" type="number" min="1" max="50" class="inp mono" value="5"></div>
-                </div>
-                <div class="field"><label>توضیح / یادداشت (اختیاری)</label><input id="gc-note" class="inp" placeholder="مثلاً: کمپین تخفیف یا هدیه VIP"></div>
-                <button type="button" class="btn pri" onclick="createGiftCards()">ساخت کارت‌های هدیه</button>
-              </div>
+          <div style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:14px;">
+            <div style="display:flex;gap:8px;">
+              <button type="button" class="btn pri sm" id="gc-tab-btn-list" onclick="switchGiftSubTab('list')">📋 کدهای هدیه</button>
+              <button type="button" class="btn sm" id="gc-tab-btn-create" onclick="switchGiftSubTab('create')">+ ساخت کد هدیه</button>
             </div>
+            <div style="display:flex;gap:6px;">
+              <button type="button" class="btn sm" onclick="copyUnusedGiftCards()">کپی کدهای فعال</button>
+              <button type="button" class="btn sm" onclick="loadGiftCards()">↻ بروزرسانی</button>
+            </div>
+          </div>
 
+          <div id="gc-pane-list">
             <div class="card">
               <div class="card-h">
-                <div class="card-t">لیست کارت‌های هدیه</div>
-                <div style="display:flex;gap:6px;">
-                  <button type="button" class="btn sm" onclick="copyUnusedGiftCards()">کپی کدهای فعال</button>
-                  <button type="button" class="btn sm" onclick="loadGiftCards()">↻</button>
-                </div>
+                <div class="card-t">لیست کدهای هدیه</div>
+                <span class="pill ok mono" id="gc-active-badge">0 فعال</span>
               </div>
               <div class="tbl-wrap">
                 <table>
-                  <thead><tr><th>کد کارت</th><th>مبلغ</th><th>وضعیت</th><th>عملیات</th></tr></thead>
+                  <thead><tr><th>کد هدیه و عنوان</th><th>مبلغ</th><th>محدودیت کاربر / محصول</th><th>وضعیت</th><th>عملیات</th></tr></thead>
                   <tbody id="tb-giftcards"></tbody>
                 </table>
+              </div>
+            </div>
+          </div>
+
+          <div id="gc-pane-create" class="hidden">
+            <div class="grid2">
+              <div class="card">
+                <div class="card-h"><div class="card-t">ساخت کد هدیه جدید</div></div>
+                <div class="card-b">
+                  <div class="grid2">
+                    <div class="field"><label>مبلغ کارت هدیه (تومان)</label><input id="gc-amt" type="number" class="inp mono" value="100000" oninput="idxUpdateGiftPreview()"></div>
+                    <div class="field"><label>تعداد کارت (۱ تا ۵۰)</label><input id="gc-cnt" type="number" min="1" max="50" class="inp mono" value="1"></div>
+                  </div>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;margin:-4px 0 12px;">
+                    <button type="button" class="btn sm" onclick="$('gc-amt').value=50000;idxUpdateGiftPreview()">۵۰٬۰۰۰ T</button>
+                    <button type="button" class="btn sm" onclick="$('gc-amt').value=100000;idxUpdateGiftPreview()">۱۰۰٬۰۰۰ T</button>
+                    <button type="button" class="btn sm" onclick="$('gc-amt').value=200000;idxUpdateGiftPreview()">۲۰۰٬۰۰۰ T</button>
+                    <button type="button" class="btn sm" onclick="$('gc-amt').value=500000;idxUpdateGiftPreview()">۵۰۰٬۰۰۰ T</button>
+                  </div>
+                  <div class="field"><label>آیدی عددی تلگرام کاربر (اختیاری — اگر وارد شود فقط همین یک کاربر می‌تواند استفاده کند)</label><input id="gc-uid" type="number" class="inp mono" placeholder="خالی = قابل استفاده برای همه کاربران"></div>
+                  <div class="grid2">
+                    <div class="field">
+                      <label>محدودیت دسته‌بندی محصول (اختیاری)</label>
+                      <select id="gc-cat" class="sel" onchange="idxFilterGiftProds()">
+                        <option value="0">بدون محدودیت (شارژ کیف پول)</option>
+                      </select>
+                    </div>
+                    <div class="field">
+                      <label>محدودیت محصول خاص (اختیاری)</label>
+                      <select id="gc-prod" class="sel" onchange="idxUpdateGiftPreview()">
+                        <option value="0">همه محصولات (شارژ کیف پول)</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="grid2">
+                    <div class="field"><label>متن روی کارت (عنوان)</label><input id="gc-title" class="inp" value="A GIFT FOR YOU" placeholder="A GIFT FOR YOU" oninput="idxUpdateGiftPreview()"></div>
+                    <div class="field"><label>دلیل / مناسبت هدیه</label><input id="gc-note" class="inp" placeholder="مثلاً: هدیه وفاداری / عید نوروز" oninput="idxUpdateGiftPreview()"></div>
+                  </div>
+                  <div class="field">
+                    <label>قالب خام کارت هدیه (پیش‌فرض: قالب DEDPROXY — قابل جایگزینی با تصویر دلخواه)</label>
+                    <div style="display:flex;gap:6px;align-items:center;">
+                      <input type="file" id="gc-bg-file" accept="image/*" class="inp" style="flex:1;" onchange="idxPickGiftBg(this)">
+                      <button type="button" class="btn sm" onclick="window._IDX_GC_CUSTOM_IMG=null;$('gc-bg-file').value='';idxUpdateGiftPreview()">↺ پیش‌فرض</button>
+                    </div>
+                  </div>
+                  <button type="button" class="btn pri" style="width:100%;" onclick="createGiftCards()">🎁 ساخت کد هدیه و تولید کارت</button>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-h">
+                  <div class="card-t">پیش‌نمایش زنده و خروجی کارت هدیه</div>
+                  <span class="pill sky mono" id="gc-prev-code-pill">GIFT-XXXX-XXXX-XXXX-XXXX</span>
+                </div>
+                <div class="card-b">
+                  <div style="border-radius:12px;overflow:hidden;border:1px solid var(--bd);margin-bottom:12px;background:#040c1b;">
+                    <canvas id="idx-gc-cv" width="1280" height="720" style="width:100%;height:auto;display:block;"></canvas>
+                  </div>
+                  <div id="idx-gc-ready-bar" class="hidden" style="padding:10px;border:1px solid var(--ok);border-radius:10px;margin-bottom:10px;background:rgba(16,185,129,.08);">
+                    <div style="font-size:12px;font-weight:800;color:var(--ok);margin-bottom:8px;">✓ کارت هدیه ساخته شد — آماده دانلود یا ارسال مستقیم در تلگرام</div>
+                    <div class="field" style="margin-bottom:8px;">
+                      <label>آیدی عددی تلگرام مقصد (خالی = ارسال برای ادمین)</label>
+                      <input id="idx-gc-send-cid" type="number" class="inp mono" placeholder="مثلاً 123456789 یا خالی برای ارسال به خودتان">
+                    </div>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                      <button type="button" class="btn ok sm" onclick="idxDownloadGiftPNG()">⬇ دانلود تصویر کارت (PNG)</button>
+                      <button type="button" class="btn pri sm" onclick="idxSendGiftCardTG()">✈ ارسال کارت در تلگرام</button>
+                      <button type="button" class="btn sm" onclick="if(window._IDX_GC_ACTIVE)copyText(window._IDX_GC_ACTIVE.code)">📋 کپی کد</button>
+                    </div>
+                  </div>
+                  <div style="font-size:11.5px;color:var(--mut);line-height:1.7;">
+                    هر تغییری در مبلغ، متن روی کارت، دلیل یا محصول بدهید، تصویر کارت به‌صورت زنده بروزرسانی می‌شود.
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -3400,30 +3485,6 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
                       <button type="button" class="ui-swatch" data-ua="amber" onclick="setUIPref('accent','amber')"><span class="dot" style="background:#f59e0b;"></span><span>کهربایی</span></button>
                       <button type="button" class="ui-swatch" data-ua="rose" onclick="setUIPref('accent','rose')"><span class="dot" style="background:#f43f5e;"></span><span>رز</span></button>
                     </div>
-                  </div>
-                  <div class="idx-hex-box">
-                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
-                      <b style="font-size:12.5px;color:var(--ac);">رنگ‌های هکس سفارشی فیلدها (Color-Hex) با پیش‌نمایش زنده</b>
-                      <div style="display:flex;gap:6px;">
-                        <button type="button" class="btn pri sm" onclick="idxSaveCustomColors()">ذخیره و سینک در همه پنل‌ها</button>
-                        <button type="button" class="btn sm" onclick="idxResetCustomColors()">ریست</button>
-                      </div>
-                    </div>
-                    <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px;" id="idx-hex-tabs">
-                      <button type="button" class="btn pri sm idx-ht" data-hk="accent" onclick="idxSetHexTarget('accent')">رنگ اصلی (Accent)</button>
-                      <button type="button" class="btn sm idx-ht" data-hk="field_bg" onclick="idxSetHexTarget('field_bg')">پس‌زمینه فیلدها</button>
-                      <button type="button" class="btn sm idx-ht" data-hk="field_bd" onclick="idxSetHexTarget('field_bd')">حاشیه فیلدها</button>
-                      <button type="button" class="btn sm idx-ht" data-hk="field_tx" onclick="idxSetHexTarget('field_tx')">متن فیلدها</button>
-                      <button type="button" class="btn sm idx-ht" data-hk="card_bg" onclick="idxSetHexTarget('card_bg')">پس‌زمینه کارت‌ها</button>
-                    </div>
-                    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
-                      <input type="color" id="idx-hex-col" value="#38BDF8" style="width:38px;height:34px;padding:2px;border-radius:8px;border:1px solid var(--bd-hi);background:var(--sf);cursor:pointer;" oninput="idxPickHex(this.value, true)">
-                      <input type="text" id="idx-hex-txt" class="inp mono" style="flex:1;min-width:150px;" placeholder="#DC143C یا Crimson" oninput="idxPickHex(this.value, false)">
-                      <button type="button" class="btn sm" onclick="idxClearHexTarget()">پاک کردن این فیلد</button>
-                    </div>
-                    <input type="text" class="inp" style="margin-bottom:4px;font-size:12px;" placeholder="جستجوی نام رنگ Color-Hex (مثل Crimson, Gold, DodgerBlue, Teal, #...)" oninput="idxRenderHexPalette(this.value)">
-                    <div id="idx-hex-pal" class="idx-hex-pal"></div>
-                    <div id="idx-hex-prev" style="margin-top:10px;padding:12px;border-radius:12px;border:1.5px solid var(--bd-hi);"></div>
                   </div>
                 </div>
               </div>
@@ -5400,7 +5461,6 @@ async function loadSettings() {
   if ($('st-rules-txt')) $('st-rules-txt').value = s.rules_text || '';
   if ($('st-maint-en')) $('st-maint-en').checked = !!s.maintenance_mode;
   if ($('st-maint-txt')) $('st-maint-txt').value = s.maintenance_text || '';
-  if (s.ui_custom_colors && Object.keys(s.ui_custom_colors).length) idxApplyCustomColors(s.ui_custom_colors);
   if ($('st-lite-en')) $('st-lite-en').checked = !!s.lite_mode;
   const _lf = (s.lite_features && s.lite_features.length) ? s.lite_features : ['shop', 'lookup'];
   document.querySelectorAll('.st-lite-feat').forEach(el => { el.checked = _lf.includes(el.value); });
@@ -6193,7 +6253,7 @@ const BOT_OPERATORS = [
   { k: 'welcome',     t: 'خوش‌آمدگویی و معرفی ربات',    d: 'بنر و پیام خوش‌آمدگویی ربات را همراه دکمه‌های دسترسی سریع نمایش می‌دهد.' },
   { k: 'invite',      t: 'دعوت از دیگران (بنر و اشتراک)', d: 'کارت تبلیغاتی دعوت به همراه لینک اختصاصی و دکمه اشتراک‌گذاری مستقیم تلگرام ارسال می‌کند.' },
   { k: 'referral',    t: 'زیرمجموعه‌گیری و آمار درآمد',  d: 'داشبورد کامل زیرمجموعه‌گیری شامل تعداد دعوت‌ها، لیست آخرین افراد دعوت‌شده، درصد پورسانت و کل درآمد.' },
-  { k: 'quick_app',   t: 'افزودن سریع سرورها به برنامه', d: 'تمام سرویس‌های فعال کاربر را می‌آورد و با یک کلیک در v2rayNG، Hiddify، Streisand، V2Box و Happ ایمپورت می‌کند.' },
+  { k: 'quick_app',   t: 'افزودن سریع سرورها به برنامه', d: 'تمام سرویس‌های فعال کاربر را می‌آورد و با یک کلیک در V2Box، Incy، v2rayNG، NPV Tunnel، v2RayTun، Hiddify، Streisand و Happ ایمپورت می‌کند.' },
   { k: 'status',      t: 'وضعیت سرورها',                  d: 'وضعیت آنلاین/آفلاین سرورها را به مشتری نشان می‌دهد و لینک صفحه وضعیت را باز می‌کند.' },
     { k: 'wheel',       t: 'گردونه شانس',                  d: 'گردونه شانس دوره‌ای را باز می‌کند تا کاربر شانس برنده شدن شارژ رایگان کیف پول را امتحان کند.' },
   { k: 'gift_redeem', t: 'اعمال کارت هدیه (شارژ با کد)', d: 'از کاربر کد کارت هدیه (GIFT-...) می‌گیرد و مبلغ آن را به کیف پول اضافه می‌کند.' },
@@ -6599,120 +6659,6 @@ function applyUIPrefs() {
   if ($('ui-density')) $('ui-density').value = p.density === 'compact' ? 'compact' : 'normal';
   if ($('ui-radius')) $('ui-radius').value = String(rad);
   if ($('ui-accordion')) $('ui-accordion').checked = !!p.accordion;
-  idxApplyCustomColors();
-  if ($('idx-hex-pal') && !$('idx-hex-pal').children.length) idxRenderHexPalette('');
-}
-const COLOR_HEX_NAMES = [
-  ['VioletRed2','#EE3A8C'],['Bulgarian Rose','#480607'],['Blue1','#0000FF'],['Black','#000000'],
-  ['Beaver','#9F8170'],['Barn Red','#7C0A02'],['Azure1','#F0FFFF'],
-  ['SkyBlue','#87CEEB'],['DeepSkyBlue','#00BFFF'],['DodgerBlue','#1E90FF'],['CornflowerBlue','#6495ED'],
-  ['RoyalBlue','#4169E1'],['SteelBlue','#4682B4'],['Cyan','#00FFFF'],['Turquoise','#40E0D0'],
-  ['MediumTurquoise','#48D1CC'],['DarkTurquoise','#00CED1'],['Teal','#008080'],['Aquamarine','#7FFFD4'],
-  ['SpringGreen','#00FF7F'],['MediumSpringGreen','#00FA9A'],['SeaGreen','#2E8B57'],['MediumSeaGreen','#3CB371'],
-  ['Emerald','#50C878'],['LimeGreen','#32CD32'],['ForestGreen','#228B22'],['Chartreuse','#7FFF00'],
-  ['Gold','#FFD700'],['Amber','#FFBF00'],['Orange','#FFA500'],['DarkOrange','#FF8C00'],
-  ['Coral','#FF7F50'],['Tomato','#FF6347'],['OrangeRed','#FF4500'],['Crimson','#DC143C'],
-  ['FireBrick','#B22222'],['IndianRed','#CD5C5C'],['Salmon','#FA8072'],['LightCoral','#F08080'],
-  ['Burgundy','#800020'],['Maroon','#800000'],['DeepPink','#FF1493'],['HotPink','#FF69B4'],
-  ['Magenta','#FF00FF'],['Orchid','#DA70D6'],['MediumOrchid','#BA55D3'],['DarkOrchid','#9932CC'],
-  ['BlueViolet','#8A2BE2'],['MediumPurple','#9370DB'],['SlateBlue','#6A5ACD'],['Indigo','#4B0082'],
-  ['LightPurple','#B19CD9'],['Violet','#EE82EE'],['Plum','#DDA0DD'],['GoldenRod','#DAA520'],
-  ['Khaki','#F0E68C'],['Chocolate','#D2691E'],['SlateGray','#708090'],['DarkSlateGray','#2F4F4F'],
-  ['MidnightBlue','#191970'],['Navy','#000080'],['Silver','#C0C0C0'],['White','#FFFFFF']
-];
-function normalizeHexColor(v) {
-  let s = String(v || '').trim();
-  if (!s) return '';
-  const named = COLOR_HEX_NAMES.find(([n]) => n.toLowerCase() === s.toLowerCase());
-  if (named) return named[1].toUpperCase();
-  if (/^[0-9a-fA-F]{3}$/.test(s) || /^[0-9a-fA-F]{6}$/.test(s)) s = '#' + s;
-  if (/^#[0-9a-fA-F]{3}$/.test(s)) {
-    return ('#' + s[1]+s[1] + s[2]+s[2] + s[3]+s[3]).toUpperCase();
-  }
-  if (/^#[0-9a-fA-F]{6}$/.test(s)) return s.toUpperCase();
-  return '';
-}
-
-let IDX_HEX_TARGET = 'accent';
-function idxGetCustomColors() {
-  try { return JSON.parse(localStorage.getItem('mb_ui_custom_colors') || '{}') || {}; } catch (_) { return {}; }
-}
-function idxApplyCustomColors(obj) {
-  const c = Object.assign({}, idxGetCustomColors(), obj || {});
-  try { localStorage.setItem('mb_ui_custom_colors', JSON.stringify(c)); } catch (_) {}
-  const r = document.documentElement.style;
-  const acc = normalizeHexColor(c.accent);
-  if (acc) {
-    r.setProperty('--ac', acc);
-    r.setProperty('--ac2', `color-mix(in srgb, ${acc} 70%, #818cf8)`);
-    r.setProperty('--ac-s', `color-mix(in srgb, ${acc} 14%, transparent)`);
-    r.setProperty('--bd-hi', `color-mix(in srgb, ${acc} 46%, transparent)`);
-  }
-  const setOrDel = (k, v) => { const hx = normalizeHexColor(v); if (hx) r.setProperty(k, hx); else r.removeProperty(k); };
-  setOrDel('--field-bg', c.field_bg);
-  setOrDel('--field-bd', c.field_bd);
-  setOrDel('--field-tx', c.field_tx);
-  setOrDel('--card-bg', c.card_bg);
-  idxUpdateHexPreview();
-}
-function idxSetHexTarget(k) {
-  IDX_HEX_TARGET = k;
-  document.querySelectorAll('.idx-ht').forEach(el => el.classList.toggle('pri', el.dataset.hk === k));
-  const cur = normalizeHexColor(idxGetCustomColors()[k]);
-  if ($('idx-hex-txt')) $('idx-hex-txt').value = cur || '';
-  if ($('idx-hex-col')) $('idx-hex-col').value = cur || '#38BDF8';
-  idxUpdateHexPreview();
-}
-function idxPickHex(raw, fromCol = false) {
-  const hx = normalizeHexColor(raw);
-  if (!hx && String(raw || '').trim() !== '') return;
-  const next = idxGetCustomColors();
-  if (hx) next[IDX_HEX_TARGET] = hx; else delete next[IDX_HEX_TARGET];
-  idxApplyCustomColors(next);
-  if (!fromCol && $('idx-hex-col') && hx) $('idx-hex-col').value = hx;
-  if (fromCol && $('idx-hex-txt')) $('idx-hex-txt').value = hx;
-}
-function idxClearHexTarget() {
-  const next = idxGetCustomColors();
-  delete next[IDX_HEX_TARGET];
-  idxApplyCustomColors(next);
-  if (IDX_HEX_TARGET === 'accent') applyUIPrefs();
-  idxSetHexTarget(IDX_HEX_TARGET);
-}
-function idxRenderHexPalette(q = '') {
-  const box = $('idx-hex-pal'); if (!box) return;
-  const s = String(q || '').trim().toLowerCase();
-  const list = s ? COLOR_HEX_NAMES.filter(([n, h]) => n.toLowerCase().includes(s) || h.toLowerCase().includes(s)) : COLOR_HEX_NAMES;
-  box.innerHTML = list.map(([n, h]) => `
-    <button type="button" class="idx-hex-chip" onclick="idxPickHex('${h}', false);if($('idx-hex-txt'))$('idx-hex-txt').value='${h}';">
-      <span class="idx-hex-dot" style="background:${h};"></span>
-      <span style="overflow:hidden;text-overflow:ellipsis;">${n}</span>
-    </button>`).join('') || '<div style="font-size:11px;color:var(--mut);padding:6px;">رنگی یافت نشد</div>';
-}
-function idxUpdateHexPreview() {
-  const p = $('idx-hex-prev'); if (!p) return;
-  const c = idxGetCustomColors();
-  const acc = normalizeHexColor(c.accent) || getComputedStyle(document.documentElement).getPropertyValue('--ac').trim() || '#38BDF8';
-  const fbg = normalizeHexColor(c.field_bg) || '';
-  const fbd = normalizeHexColor(c.field_bd) || '';
-  const ftx = normalizeHexColor(c.field_tx) || '';
-  const cbg = normalizeHexColor(c.card_bg) || '';
-  p.style.background = cbg || 'var(--sf)';
-  p.style.borderColor = fbd || 'var(--bd-hi)';
-  const sty = `${fbg ? 'background:'+fbg+';' : ''}${fbd ? 'border-color:'+fbd+';' : ''}${ftx ? 'color:'+ftx+';' : ''}`;
-  p.innerHTML = `
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
-      <b style="font-size:12.5px;color:${acc};">پیش‌نمایش زنده فیلدها و کارت</b>
-      <span class="pill mono" style="color:${acc};border-color:${acc};">${acc}</span>
-    </div>
-    <div class="grid2" style="gap:8px;margin-bottom:8px;">
-      <input type="text" class="inp" style="${sty}" value="نمونه فیلد متنی (Custom Hex)" readonly>
-      <select class="sel" style="${sty}"><option>نمونه لیست کشویی</option></select>
-    </div>
-    <div style="display:flex;gap:8px;">
-      <span class="btn sm" style="background:${acc};color:#fff;border-color:transparent;">دکمه اصلی</span>
-      <span class="btn sm" style="border-color:${fbd || acc};color:${ftx || 'var(--tx)'};">دکمه فرعی</span>
-    </div>`;
 }
 
 function idxApplyBtnPreset(pid) {
@@ -6731,19 +6677,6 @@ function idxApplyBtnPreset(pid) {
   });
   if (typeof renderBotPreview === 'function') renderBotPreview();
   toast('پریست دکمه‌ها اعمال شد — برای ثبت نهایی ذخیره را بزنید', 'ok');
-}
-
-async function idxSaveCustomColors() {
-  const r = await api('/api/settings', 'POST', { ui_custom_colors: idxGetCustomColors() });
-  toast(r.ok ? 'رنگ‌های هکس ذخیره و در همه پنل‌ها سینک شد' : (r.error || 'خطا'), r.ok ? 'ok' : 'bad');
-}
-async function idxResetCustomColors() {
-  try { localStorage.removeItem('mb_ui_custom_colors'); } catch (_) {}
-  ['--field-bg','--field-bd','--field-tx','--card-bg'].forEach(k => document.documentElement.style.removeProperty(k));
-  applyUIPrefs();
-  idxSetHexTarget(IDX_HEX_TARGET);
-  await api('/api/settings', 'POST', { ui_custom_colors: {} });
-  toast('رنگ‌های سفارشی به حالت پیش‌فرض بازگشت', 'ok');
 }
 
 
@@ -7375,21 +7308,224 @@ async function loadAnalyticsChart() {
   }
 }
 
+let GC_CATS = [];
+let GC_PRODS = [];
+function switchGiftSubTab(mode) {
+  const isCreate = mode === 'create';
+  if ($('gc-pane-list')) $('gc-pane-list').classList.toggle('hidden', isCreate);
+  if ($('gc-pane-create')) $('gc-pane-create').classList.toggle('hidden', !isCreate);
+  if ($('gc-tab-btn-list')) $('gc-tab-btn-list').classList.toggle('pri', !isCreate);
+  if ($('gc-tab-btn-create')) $('gc-tab-btn-create').classList.toggle('pri', isCreate);
+  if (isCreate) setTimeout(idxUpdateGiftPreview, 30);
+}
+function idxLoadGiftBg(cb) {
+  if (window._IDX_GC_CUSTOM_IMG) { cb(window._IDX_GC_CUSTOM_IMG); return; }
+  if (window._IDX_GC_BG_IMG && window._IDX_GC_BG_IMG.complete && window._IDX_GC_BG_IMG.naturalWidth > 0) {
+    cb(window._IDX_GC_BG_IMG); return;
+  }
+  const im = new Image();
+  im.crossOrigin = 'anonymous';
+  im.onload = () => { window._IDX_GC_BG_IMG = im; cb(im); };
+  im.onerror = () => cb(null);
+  im.src = '/giftcard_blank.jpg';
+}
+function idxPickGiftBg(input) {
+  const f = input && input.files && input.files[0];
+  if (!f) { window._IDX_GC_CUSTOM_IMG = null; idxUpdateGiftPreview(); return; }
+  const rd = new FileReader();
+  rd.onload = () => {
+    const im = new Image();
+    im.onload = () => { window._IDX_GC_CUSTOM_IMG = im; idxUpdateGiftPreview(); toast('تصویر خام سفارشی بارگذاری شد', 'ok'); };
+    im.src = rd.result;
+  };
+  rd.readAsDataURL(f);
+}
+function idxGiftScopeLabel(g) {
+  if (g.target_product_id > 0) {
+    const p = (GC_PRODS || []).find(x => x.id === g.target_product_id);
+    return 'مخصوص محصول: ' + (p ? p.name : ('#' + g.target_product_id));
+  }
+  if (g.target_category_id > 0) {
+    const c = (GC_CATS || []).find(x => x.id === g.target_category_id);
+    return 'مخصوص دسته‌بندی: ' + (c ? c.name : ('#' + g.target_category_id));
+  }
+  return '';
+}
+function idxDrawGiftCanvas(canvas, info) {
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const W = 1280, H = 720;
+  canvas.width = W; canvas.height = H;
+  idxLoadGiftBg((bgImg) => {
+    ctx.clearRect(0, 0, W, H);
+    if (bgImg) {
+      ctx.drawImage(bgImg, 0, 0, W, H);
+    } else {
+      const gr = ctx.createLinearGradient(0, 0, W, H);
+      gr.addColorStop(0, '#040c1b'); gr.addColorStop(1, '#0b1e3d');
+      ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H);
+    }
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    const code = String(info.code || 'GIFT-XXXX-XXXX-XXXX-XXXX').toUpperCase();
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.65)'; ctx.shadowBlur = 12;
+    ctx.fillStyle = '#ffffff';
+    let fz = 46;
+    ctx.font = `800 ${fz}px "JetBrains Mono", "Segoe UI", ui-monospace, monospace`;
+    while (ctx.measureText(code).width > 930 && fz > 24) {
+      fz -= 2;
+      ctx.font = `800 ${fz}px "JetBrains Mono", "Segoe UI", ui-monospace, monospace`;
+    }
+    ctx.fillText(code, W / 2, 468);
+    ctx.restore();
+
+    const amt = Number(info.amount_irr || 0);
+    const amtTxt = amt > 0 ? (amt.toLocaleString('en-US') + ' تومان') : '—';
+    ctx.save();
+    const gGrad = ctx.createLinearGradient(W / 2 - 180, 550, W / 2 + 180, 595);
+    gGrad.addColorStop(0, '#fde68a'); gGrad.addColorStop(0.5, '#f59e0b'); gGrad.addColorStop(1, '#fef08a');
+    ctx.shadowColor = 'rgba(0,0,0,0.75)'; ctx.shadowBlur = 10;
+    ctx.fillStyle = gGrad;
+    ctx.font = '900 32px Vazirmatn, Tahoma, system-ui, sans-serif';
+    ctx.fillText(amtTxt, W / 2, 574);
+    ctx.restore();
+
+    const title = String(info.card_title || '').trim() || 'A GIFT FOR YOU';
+    const note = String(info.note || '').trim();
+    const midLine = note ? `${title}  •  ${note}` : title;
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.75)'; ctx.shadowBlur = 8;
+    ctx.fillStyle = '#e2e8f0';
+    let sz = 22;
+    ctx.font = `700 ${sz}px Vazirmatn, Tahoma, system-ui, sans-serif`;
+    while (ctx.measureText(midLine).width > 920 && sz > 14) {
+      sz -= 1;
+      ctx.font = `700 ${sz}px Vazirmatn, Tahoma, system-ui, sans-serif`;
+    }
+    ctx.fillText(midLine, W / 2, 624);
+    ctx.restore();
+
+    const scope = String(info.scope_label || '').trim();
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.7)'; ctx.shadowBlur = 6;
+    if (scope) {
+      ctx.fillStyle = '#7dd3fc';
+      ctx.font = '700 18px Vazirmatn, Tahoma, system-ui, sans-serif';
+      ctx.fillText(scope, W / 2, 668);
+    } else {
+      const brand = String(($('st-brand') && $('st-brand').value) || 'DEDPROXY').trim().toUpperCase();
+      const spaced = /^[A-Z0-9\s\-_]+$/.test(brand) ? brand.split('').join(' ') : brand;
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '700 17px "Segoe UI", Vazirmatn, sans-serif';
+      ctx.fillText(spaced, W / 2, 668);
+    }
+    ctx.restore();
+  });
+}
+function idxFilterGiftProds() {
+  const catId = parseInt($('gc-cat')?.value || '0', 10) || 0;
+  const sel = $('gc-prod'); if (!sel) return;
+  const list = catId > 0 ? (GC_PRODS || []).filter(p => p.category_id === catId) : (GC_PRODS || []);
+  sel.innerHTML = `<option value="0">${catId > 0 ? 'همه محصولات این دسته‌بندی' : 'همه محصولات (شارژ کیف پول)'}</option>` +
+    list.map(p => `<option value="${p.id}">${esc(p.name)} (${fmt(p.price_irr)} T)</option>`).join('');
+  idxUpdateGiftPreview();
+}
+function idxUpdateGiftPreview() {
+  const active = window._IDX_GC_ACTIVE;
+  const code = active ? active.code : 'GIFT-XXXX-XXXX-XXXX-XXXX';
+  if ($('gc-prev-code-pill')) $('gc-prev-code-pill').textContent = code;
+  idxDrawGiftCanvas($('idx-gc-cv'), {
+    code,
+    amount_irr: parseInt($('gc-amt')?.value || '0', 10) || 0,
+    card_title: ($('gc-title')?.value || '').trim() || 'A GIFT FOR YOU',
+    note: ($('gc-note')?.value || '').trim(),
+    scope_label: idxGiftScopeLabel({
+      target_category_id: parseInt($('gc-cat')?.value || '0', 10) || 0,
+      target_product_id: parseInt($('gc-prod')?.value || '0', 10) || 0
+    })
+  });
+}
+function idxPreviewExistingGift(id) {
+  const g = (LAST_GIFTCARDS || []).find(x => x.id === id);
+  if (!g) return;
+  window._IDX_GC_ACTIVE = g;
+  switchGiftSubTab('create');
+  if ($('gc-amt')) $('gc-amt').value = g.amount_irr || 0;
+  if ($('gc-title')) $('gc-title').value = g.card_title || 'A GIFT FOR YOU';
+  if ($('gc-note')) $('gc-note').value = g.note || '';
+  if ($('gc-uid')) $('gc-uid').value = g.target_user_id || '';
+  if ($('gc-cat')) $('gc-cat').value = g.target_category_id || 0;
+  idxFilterGiftProds();
+  if ($('gc-prod')) $('gc-prod').value = g.target_product_id || 0;
+  if ($('idx-gc-send-cid')) $('idx-gc-send-cid').value = g.target_user_id || '';
+  if ($('idx-gc-ready-bar')) $('idx-gc-ready-bar').classList.remove('hidden');
+  idxUpdateGiftPreview();
+}
+function idxDownloadGiftPNG() {
+  const cv = $('idx-gc-cv'); if (!cv) return;
+  const code = (window._IDX_GC_ACTIVE && window._IDX_GC_ACTIVE.code) || 'preview';
+  const a = document.createElement('a');
+  a.download = 'giftcard-' + code + '.png';
+  a.href = cv.toDataURL('image/png');
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  toast('تصویر کارت هدیه دانلود شد', 'ok');
+}
+function idxSendGiftCardTG() {
+  const g = window._IDX_GC_ACTIVE;
+  const cv = $('idx-gc-cv');
+  if (!g || !cv) return toast('ابتدا کارت هدیه را بسازید یا انتخاب کنید', 'bad');
+  const cid = ($('idx-gc-send-cid')?.value || '').trim();
+  cv.toBlob(async (blob) => {
+    if (!blob) return toast('خطا در تولید تصویر', 'bad');
+    const fd = new FormData();
+    fd.append('photo', blob, 'giftcard-' + g.code + '.png');
+    if (cid) fd.append('chat_id', cid);
+    const r = await api('/api/giftcards/' + g.id + '/send', 'POST', fd);
+    toast(r.ok ? (r.message || 'کارت هدیه در تلگرام ارسال شد') : (r.error || 'خطا در ارسال'), r.ok ? 'ok' : 'bad');
+  }, 'image/png');
+}
+
 async function loadGiftCards() {
   const r = await api('/api/giftcards');
   const list = (r && r.cards) || [];
   LAST_GIFTCARDS = list;
+  GC_CATS = (r && r.categories) || [];
+  GC_PRODS = (r && r.products) || [];
+  if ($('gc-cat')) {
+    const prevCat = $('gc-cat').value || '0';
+    $('gc-cat').innerHTML = '<option value="0">بدون محدودیت (شارژ کیف پول)</option>' +
+      GC_CATS.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
+    $('gc-cat').value = prevCat;
+    idxFilterGiftProds();
+  }
+  const activeCnt = list.filter(x => !x.used).length;
+  if ($('gc-active-badge')) $('gc-active-badge').textContent = activeCnt + ' فعال';
   if ($('tb-giftcards')) {
-    $('tb-giftcards').innerHTML = list.map(g => `
+    $('tb-giftcards').innerHTML = list.map(g => {
+      const scope = idxGiftScopeLabel(g);
+      return `
       <tr>
-        <td class="mono"><b>${esc(g.code)}</b>${g.note ? `<div style="font-size:10.5px;color:var(--mut);">${esc(g.note)}</div>` : ''}</td>
-        <td class="mono">${fmt(g.amount_irr)} T</td>
+        <td>
+          <div class="mono"><b>${esc(g.code)}</b></div>
+          ${(g.card_title || g.note) ? `<div style="font-size:11px;color:var(--mut);">${esc(g.card_title || '')}${g.card_title && g.note ? ' · ' : ''}${esc(g.note || '')}</div>` : ''}
+        </td>
+        <td class="mono"><b>${fmt(g.amount_irr)} T</b></td>
+        <td>
+          ${g.target_user_id ? `<span class="pill sky mono">👤 ${g.target_user_id}</span> ` : '<span class="pill">همه کاربران</span> '}
+          ${scope ? `<span class="pill" style="border-color:var(--ac);color:var(--ac);">${esc(scope)}</span>` : '<span class="pill">کیف پول</span>'}
+        </td>
         <td><span class="pill ${g.used ? '' : 'ok'}">${g.used ? ('استفاده توسط ' + g.used_by) : 'فعال'}</span></td>
         <td style="white-space:nowrap;">
+          <button class="btn pri sm" onclick="idxPreviewExistingGift(${g.id})">🖼 کارت / ارسال</button>
           <button class="btn sm" onclick="copyText('${escJS(g.code)}')">کپی</button>
           ${!g.used ? `<button class="btn bad sm" onclick="api('/api/giftcards/${g.id}','DELETE').then(loadGiftCards)">حذف</button>` : ''}
         </td>
-      </tr>`).join('') || '<tr><td colspan="4" style="text-align:center;color:var(--mut);padding:20px;">کارت هدیه‌ای ثبت نشده</td></tr>';
+      </tr>`;
+    }).join('') || '<tr><td colspan="5" style="text-align:center;color:var(--mut);padding:20px;">کارت هدیه‌ای ثبت نشده</td></tr>';
   }
 }
 
@@ -7397,10 +7533,22 @@ async function createGiftCards() {
   const r = await api('/api/giftcards', 'POST', {
     amount_irr: parseInt($('gc-amt').value || '0', 10),
     count: parseInt($('gc-cnt').value || '1', 10),
-    note: $('gc-note').value.trim()
+    note: ($('gc-note')?.value || '').trim(),
+    card_title: ($('gc-title')?.value || '').trim() || 'A GIFT FOR YOU',
+    target_user_id: parseInt($('gc-uid')?.value || '0', 10) || 0,
+    target_category_id: parseInt($('gc-cat')?.value || '0', 10) || 0,
+    target_product_id: parseInt($('gc-prod')?.value || '0', 10) || 0
   });
   toast(r.message || r.error || 'Done', r.ok ? 'ok' : 'bad');
-  if (r.ok) { $('gc-note').value = ''; loadGiftCards(); }
+  if (r.ok) {
+    if (r.cards && r.cards.length) {
+      window._IDX_GC_ACTIVE = r.cards[0];
+      if ($('idx-gc-send-cid')) $('idx-gc-send-cid').value = r.cards[0].target_user_id || '';
+      if ($('idx-gc-ready-bar')) $('idx-gc-ready-bar').classList.remove('hidden');
+      idxUpdateGiftPreview();
+    }
+    loadGiftCards();
+  }
 }
 
 function copyUnusedGiftCards() {

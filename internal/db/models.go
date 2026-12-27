@@ -480,8 +480,7 @@ type Settings struct {
 	// GitHub Updater
 	UpdaterRepo  string `json:"updater_repo"`
 	UpdaterToken string `json:"updater_token"`
-	PublicURL      string            `json:"public_url"`
-	UICustomColors map[string]string `json:"ui_custom_colors,omitempty"`
+	PublicURL      string `json:"public_url"`
 }
 
 func BoolVal(p *bool, def bool) bool {
@@ -669,15 +668,19 @@ type AuditLog struct {
 }
 
 type GiftCard struct {
-	ID        int64  `json:"id"`
-	BotID     int64  `json:"bot_id"`
-	Code      string `json:"code"`
-	AmountIRR int64  `json:"amount_irr"`
-	Note      string `json:"note"`
-	Used      bool   `json:"used"`
-	UsedBy    int64  `json:"used_by"`
-	UsedAt    int64  `json:"used_at"`
-	CreatedAt int64  `json:"created_at"`
+	ID               int64  `json:"id"`
+	BotID            int64  `json:"bot_id"`
+	Code             string `json:"code"`
+	AmountIRR        int64  `json:"amount_irr"`
+	Note             string `json:"note"`
+	CardTitle        string `json:"card_title"`
+	TargetUserID     int64  `json:"target_user_id"`
+	TargetCategoryID int64  `json:"target_category_id"`
+	TargetProductID  int64  `json:"target_product_id"`
+	Used             bool   `json:"used"`
+	UsedBy           int64  `json:"used_by"`
+	UsedAt           int64  `json:"used_at"`
+	CreatedAt        int64  `json:"created_at"`
 }
 
 type DailyStat struct {

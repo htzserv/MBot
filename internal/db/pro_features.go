@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"math"
 	"strings"
@@ -55,16 +56,55 @@ func genGiftCode() (string, error) {
 	return "GIFT-" + h[:4] + "-" + h[4:8] + "-" + h[8:12] + "-" + h[12:], nil
 }
 
+type GiftCardCreateInput struct {
+	AmountIRR        int64
+	Count            int
+	Note             string
+	CardTitle        string
+	TargetUserID     int64
+	TargetCategoryID int64
+	TargetProductID  int64
+}
+
 func (s *Store) CreateGiftCards(botID, amountIRR int64, count int, note string) ([]GiftCard, error) {
+	return s.CreateGiftCardsEx(botID, GiftCardCreateInput{
+		AmountIRR: amountIRR,
+		Count:     count,
+		Note:      note,
+	})
+}
+
+func (s *Store) CreateGiftCardsEx(botID int64, in GiftCardCreateInput) ([]GiftCard, error) {
 	botID = normBotID(botID)
-	if amountIRR < 1000 {
+	if in.AmountIRR < 1000 {
 		return nil, errors.New("مبلغ کارت هدیه باید حداقل ۱۰۰۰ تومان باشد")
 	}
+	count := in.Count
 	if count <= 0 {
 		count = 1
 	}
 	if count > 50 {
 		count = 50
+	}
+	note := strings.TrimSpace(in.Note)
+	title := strings.TrimSpace(in.CardTitle)
+	targetUID := in.TargetUserID
+	if targetUID < 0 {
+		targetUID = 0
+	}
+	targetCatID := in.TargetCategoryID
+	if targetCatID < 0 {
+		targetCatID = 0
+	}
+	targetProdID := in.TargetProductID
+	if targetProdID < 0 {
+		targetProdID = 0
+	}
+	// If a specific product is selected, ensure its category is recorded too if missing
+	if targetProdID > 0 && targetCatID == 0 {
+		if p, err := s.GetProduct(targetProdID); err == nil && p != nil && p.BotID == botID {
+			targetCatID = p.CategoryID
+		}
 	}
 	now := time.Now().Unix()
 	s.mu.Lock()
@@ -80,14 +120,26 @@ func (s *Store) CreateGiftCards(botID, amountIRR int64, count int, note string) 
 			_ = tx.Rollback()
 			return nil, gerr
 		}
-		res, err := tx.Exec("INSERT INTO gift_cards(bot_id, code, amount_irr, note, used, used_by, used_at, created_at) VALUES(?,?,?,?,0,0,0,?)",
-			botID, code, amountIRR, strings.TrimSpace(note), now)
+		res, err := tx.Exec(`INSERT INTO gift_cards(bot_id, code, amount_irr, note, card_title, target_user_id, target_category_id, target_product_id, used, used_by, used_at, created_at)
+			VALUES(?,?,?,?,?,?,?,?,0,0,0,?)`,
+			botID, code, in.AmountIRR, note, title, targetUID, targetCatID, targetProdID, now)
 		if err != nil {
 			_ = tx.Rollback()
 			return nil, err
 		}
 		id, _ := res.LastInsertId()
-		out = append(out, GiftCard{ID: id, BotID: botID, Code: code, AmountIRR: amountIRR, Note: strings.TrimSpace(note), CreatedAt: now})
+		out = append(out, GiftCard{
+			ID:               id,
+			BotID:            botID,
+			Code:             code,
+			AmountIRR:        in.AmountIRR,
+			Note:             note,
+			CardTitle:        title,
+			TargetUserID:     targetUID,
+			TargetCategoryID: targetCatID,
+			TargetProductID:  targetProdID,
+			CreatedAt:        now,
+		})
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, err
@@ -96,7 +148,8 @@ func (s *Store) CreateGiftCards(botID, amountIRR int64, count int, note string) 
 }
 
 func (s *Store) ListGiftCards(botID int64) ([]GiftCard, error) {
-	rows, err := s.db.Query("SELECT id, bot_id, code, amount_irr, note, used, used_by, used_at, created_at FROM gift_cards WHERE bot_id=? ORDER BY used ASC, id DESC LIMIT 120",
+	rows, err := s.db.Query(`SELECT id, bot_id, code, amount_irr, note, card_title, target_user_id, target_category_id, target_product_id, used, used_by, used_at, created_at
+		FROM gift_cards WHERE bot_id=? ORDER BY used ASC, id DESC LIMIT 150`,
 		normBotID(botID))
 	if err != nil {
 		return nil, err
@@ -106,7 +159,7 @@ func (s *Store) ListGiftCards(botID int64) ([]GiftCard, error) {
 	for rows.Next() {
 		var g GiftCard
 		var used int
-		if rows.Scan(&g.ID, &g.BotID, &g.Code, &g.AmountIRR, &g.Note, &used, &g.UsedBy, &g.UsedAt, &g.CreatedAt) == nil {
+		if rows.Scan(&g.ID, &g.BotID, &g.Code, &g.AmountIRR, &g.Note, &g.CardTitle, &g.TargetUserID, &g.TargetCategoryID, &g.TargetProductID, &used, &g.UsedBy, &g.UsedAt, &g.CreatedAt) == nil {
 			g.Used = used == 1
 			out = append(out, g)
 		}
@@ -114,12 +167,58 @@ func (s *Store) ListGiftCards(botID int64) ([]GiftCard, error) {
 	return out, nil
 }
 
+func (s *Store) GetGiftCard(botID, id int64) (*GiftCard, error) {
+	var g GiftCard
+	var used int
+	err := s.db.QueryRow(`SELECT id, bot_id, code, amount_irr, note, card_title, target_user_id, target_category_id, target_product_id, used, used_by, used_at, created_at
+		FROM gift_cards WHERE bot_id=? AND id=?`, normBotID(botID), id).
+		Scan(&g.ID, &g.BotID, &g.Code, &g.AmountIRR, &g.Note, &g.CardTitle, &g.TargetUserID, &g.TargetCategoryID, &g.TargetProductID, &used, &g.UsedBy, &g.UsedAt, &g.CreatedAt)
+	if err != nil {
+		return nil, err
+	}
+	g.Used = used == 1
+	return &g, nil
+}
+
+func (s *Store) PreviewGiftCard(botID, userID int64, code string) (*GiftCard, error) {
+	botID = normBotID(botID)
+	code = strings.ToUpper(strings.TrimSpace(code))
+	if code == "" {
+		return nil, errors.New("کد کارت هدیه را وارد کنید")
+	}
+	var g GiftCard
+	var used int
+	err := s.db.QueryRow(`SELECT id, bot_id, code, amount_irr, note, card_title, target_user_id, target_category_id, target_product_id, used, used_by, used_at, created_at
+		FROM gift_cards WHERE bot_id=? AND code=?`, botID, code).
+		Scan(&g.ID, &g.BotID, &g.Code, &g.AmountIRR, &g.Note, &g.CardTitle, &g.TargetUserID, &g.TargetCategoryID, &g.TargetProductID, &used, &g.UsedBy, &g.UsedAt, &g.CreatedAt)
+	if err != nil {
+		return nil, errors.New("کد کارت هدیه نامعتبر است")
+	}
+	g.Used = used == 1
+	if g.Used {
+		return nil, errors.New("این کارت هدیه قبلاً استفاده شده است")
+	}
+	if g.TargetUserID > 0 && g.TargetUserID != userID {
+		return nil, errors.New("این کارت هدیه اختصاصی برای کاربر دیگری صادر شده است")
+	}
+	if g.AmountIRR <= 0 {
+		return nil, errors.New("مبلغ کارت هدیه نامعتبر است")
+	}
+	return &g, nil
+}
+
 func (s *Store) DeleteGiftCard(botID, id int64) error {
 	_, err := s.db.Exec("DELETE FROM gift_cards WHERE id=? AND bot_id=? AND used=0", id, normBotID(botID))
 	return err
 }
 
-// RedeemGiftCard atomically marks a gift card as used and credits the user's wallet.
+func (s *Store) RefundGiftCard(botID, giftID int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, _ = s.db.Exec("UPDATE gift_cards SET used=0, used_by=0, used_at=0 WHERE id=? AND bot_id=?", giftID, normBotID(botID))
+}
+
+// RedeemGiftCard atomically marks a wallet gift card as used and credits the user's wallet.
 func (s *Store) RedeemGiftCard(botID, userID int64, code string) (int64, int64, error) {
 	botID = normBotID(botID)
 	code = strings.ToUpper(strings.TrimSpace(code))
@@ -128,14 +227,21 @@ func (s *Store) RedeemGiftCard(botID, userID int64, code string) (int64, int64, 
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	var id, amt int64
+	var id, amt, targetUID, targetCat, targetProd int64
 	var used int
-	err := s.db.QueryRow("SELECT id, amount_irr, used FROM gift_cards WHERE bot_id=? AND code=?", botID, code).Scan(&id, &amt, &used)
+	err := s.db.QueryRow("SELECT id, amount_irr, target_user_id, target_category_id, target_product_id, used FROM gift_cards WHERE bot_id=? AND code=?", botID, code).
+		Scan(&id, &amt, &targetUID, &targetCat, &targetProd, &used)
 	if err != nil {
 		return 0, 0, errors.New("کد کارت هدیه نامعتبر است")
 	}
 	if used == 1 {
 		return 0, 0, errors.New("این کارت هدیه قبلاً استفاده شده است")
+	}
+	if targetUID > 0 && targetUID != userID {
+		return 0, 0, errors.New("این کارت هدیه اختصاصی برای کاربر دیگری صادر شده است")
+	}
+	if targetProd > 0 || targetCat > 0 {
+		return 0, 0, errors.New("این کارت هدیه فقط برای خرید محصول مشخص‌شده قابل استفاده است")
 	}
 	if amt <= 0 {
 		return 0, 0, errors.New("مبلغ کارت هدیه نامعتبر است")
@@ -173,6 +279,70 @@ func (s *Store) RedeemGiftCard(botID, userID int64, code string) (int64, int64, 
 	}
 	committed = true
 	return amt, nextBal, nil
+}
+
+// RedeemGiftCardForPurchase atomically consumes a product/category-restricted gift card and deducts any remaining amount from wallet.
+func (s *Store) RedeemGiftCardForPurchase(botID, userID, giftID, productID, categoryID, productPrice int64) (giftAmt int64, walletPaid int64, err error) {
+	botID = normBotID(botID)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var amt, targetUID, targetCat, targetProd int64
+	var used int
+	err = s.db.QueryRow("SELECT amount_irr, target_user_id, target_category_id, target_product_id, used FROM gift_cards WHERE bot_id=? AND id=?", botID, giftID).
+		Scan(&amt, &targetUID, &targetCat, &targetProd, &used)
+	if err != nil {
+		return 0, 0, errors.New("کارت هدیه یافت نشد")
+	}
+	if used == 1 {
+		return 0, 0, errors.New("این کارت هدیه قبلاً استفاده شده است")
+	}
+	if targetUID > 0 && targetUID != userID {
+		return 0, 0, errors.New("این کارت هدیه اختصاصی برای کاربر دیگری صادر شده است")
+	}
+	if targetProd > 0 && targetProd != productID {
+		return 0, 0, errors.New("این کارت هدیه فقط برای محصول مشخص‌شده معتبر است")
+	}
+	if targetProd == 0 && targetCat > 0 && targetCat != categoryID {
+		return 0, 0, errors.New("این کارت هدیه فقط برای محصولات دسته‌بندی مشخص‌شده معتبر است")
+	}
+	needWallet := productPrice - amt
+	if needWallet < 0 {
+		needWallet = 0
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return 0, 0, err
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			_ = tx.Rollback()
+		}
+	}()
+	if needWallet > 0 {
+		var bal int64
+		if err := tx.QueryRow("SELECT balance_irr FROM users WHERE bot_id=? AND id=?", botID, userID).Scan(&bal); err != nil {
+			return 0, 0, err
+		}
+		if bal < needWallet {
+			return 0, 0, fmt.Errorf("موجودی کیف پول کافی نیست (مبلغ باقی‌مانده پس از اعمال کارت هدیه: %d تومان)", needWallet)
+		}
+		if _, err := tx.Exec("UPDATE users SET balance_irr=balance_irr-? WHERE bot_id=? AND id=? AND balance_irr>=?", needWallet, botID, userID, needWallet); err != nil {
+			return 0, 0, err
+		}
+	}
+	res, err := tx.Exec("UPDATE gift_cards SET used=1, used_by=?, used_at=? WHERE id=? AND used=0", userID, time.Now().Unix(), giftID)
+	if err != nil {
+		return 0, 0, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return 0, 0, errors.New("این کارت هدیه قبلاً استفاده شده است")
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, 0, err
+	}
+	committed = true
+	return amt, needWallet, nil
 }
 
 // ── Analytics (Last 7 Days Revenue, Orders, New Users, Payment Methods & Top Products) ──

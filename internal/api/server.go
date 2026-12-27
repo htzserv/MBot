@@ -85,6 +85,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/audit", s.authBotAdmin(s.handleListAuditLogs))
 	mux.HandleFunc("GET /api/giftcards", s.authBotAdmin(s.handleListGiftCards))
 	mux.HandleFunc("POST /api/giftcards", s.authBotAdmin(s.handleCreateGiftCards))
+	mux.HandleFunc("POST /api/giftcards/{id}/send", s.authBotAdmin(s.handleSendGiftCardPhoto))
 	mux.HandleFunc("DELETE /api/giftcards/{id}", s.authBotAdmin(s.handleDeleteGiftCard))
 	mux.HandleFunc("GET /api/export/orders.csv", s.authBotAdmin(s.handleExportOrdersCSV))
 	mux.HandleFunc("GET /api/export/users.csv", s.authBotAdmin(s.handleExportUsersCSV))
@@ -450,13 +451,14 @@ func (s *Server) handleQuickAppRedirect(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	encSub := url.QueryEscape(sub)
-	encName := url.QueryEscape(name)
+	encName := url.PathEscape(name)
 	var deepLink, altLink, appTitle, extraTip string
 	switch app {
 	case "v2box":
 		appTitle = "V2Box"
 		deepLink = "v2box://install-sub?url=" + encSub + "&name=" + encName
-		altLink = "v2box://install-config?url=" + encSub
+		altLink = "v2box://install-sub?url=" + sub + "&name=" + encName
+		extraTip = "در برخی نسخه‌های V2Box (به‌خصوص اندروید) می‌توانید روی «کپی لینک اشتراک» بزنید و داخل برنامه از تب Configs ➔ دکمه + ➔ Add Subscription لینک را وارد کنید."
 	case "incy":
 		appTitle = "Incy"
 		deepLink = "incy://add/" + sub

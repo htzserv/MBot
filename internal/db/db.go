@@ -452,6 +452,10 @@ func (s *Store) migrate() error {
 			code TEXT UNIQUE NOT NULL,
 			amount_irr INTEGER NOT NULL DEFAULT 0,
 			note TEXT NOT NULL DEFAULT '',
+			card_title TEXT NOT NULL DEFAULT '',
+			target_user_id INTEGER NOT NULL DEFAULT 0,
+			target_category_id INTEGER NOT NULL DEFAULT 0,
+			target_product_id INTEGER NOT NULL DEFAULT 0,
 			used INTEGER NOT NULL DEFAULT 0,
 			used_by INTEGER NOT NULL DEFAULT 0,
 			used_at INTEGER NOT NULL DEFAULT 0,
@@ -578,6 +582,10 @@ func (s *Store) migrate() error {
 		"ALTER TABLE servers_3xui ADD COLUMN show_link INTEGER NOT NULL DEFAULT 1",
 		"ALTER TABLE servers_3xui ADD COLUMN show_flags INTEGER NOT NULL DEFAULT 1",
 		"ALTER TABLE categories ADD COLUMN bot_id INTEGER NOT NULL DEFAULT 1",
+		"ALTER TABLE gift_cards ADD COLUMN card_title TEXT NOT NULL DEFAULT ''",
+		"ALTER TABLE gift_cards ADD COLUMN target_user_id INTEGER NOT NULL DEFAULT 0",
+		"ALTER TABLE gift_cards ADD COLUMN target_category_id INTEGER NOT NULL DEFAULT 0",
+		"ALTER TABLE gift_cards ADD COLUMN target_product_id INTEGER NOT NULL DEFAULT 0",
 		"ALTER TABLE categories ADD COLUMN custom_emoji_id TEXT NOT NULL DEFAULT ''",
 		"ALTER TABLE products ADD COLUMN bot_id INTEGER NOT NULL DEFAULT 1",
 		"ALTER TABLE products ADD COLUMN custom_emoji_id TEXT NOT NULL DEFAULT ''",
@@ -1270,6 +1278,9 @@ func defaultSettings() Settings {
 		QuickAppStreisand:     BoolPtr(true),
 		QuickAppV2Box:         BoolPtr(true),
 		QuickAppHapp:          BoolPtr(true),
+		QuickAppIncy:          BoolPtr(true),
+		QuickAppNPV:           BoolPtr(true),
+		QuickAppV2rayTun:      BoolPtr(true),
 		QRSizePct:             56,
 		QRPadding:             18,
 		ClientCreateMode:      "auto",
@@ -1471,6 +1482,9 @@ func normalizeSettings(st *Settings) {
 	if st.QuickAppStreisand == nil { st.QuickAppStreisand = BoolPtr(true) }
 	if st.QuickAppV2Box == nil { st.QuickAppV2Box = BoolPtr(true) }
 	if st.QuickAppHapp == nil { st.QuickAppHapp = BoolPtr(true) }
+	if st.QuickAppIncy == nil { st.QuickAppIncy = BoolPtr(true) }
+	if st.QuickAppNPV == nil { st.QuickAppNPV = BoolPtr(true) }
+	if st.QuickAppV2rayTun == nil { st.QuickAppV2rayTun = BoolPtr(true) }
 	if st.TrialMaxPerUsr <= 0 {
 		st.TrialMaxPerUsr = 1
 	}
