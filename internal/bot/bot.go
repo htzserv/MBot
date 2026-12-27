@@ -784,9 +784,9 @@ func (b *Bot) SendGiftCardPhoto(chatID int64, filename string, imgBytes []byte, 
 	if chatID == 0 {
 		return fmt.Errorf("چت آیدی مقصد مشخص نیست")
 	}
-	b.mu.RLock()
+	b.mu.Lock()
 	uname := strings.TrimSpace(b.botUsername)
-	b.mu.RUnlock()
+	b.mu.Unlock()
 	if uname == "" {
 		if bi, err := b.store.GetBot(b.botID, false); err == nil && bi != nil {
 			uname = strings.TrimSpace(bi.BotUsername)
