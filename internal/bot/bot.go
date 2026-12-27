@@ -4005,10 +4005,13 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 		}
 		encSub := url.QueryEscape(o.SubURL)
 		encName := url.QueryEscape(subName)
-		addAppBtn(db.BoolVal(st.QuickAppV2rayNG, true), "v2rayng", "quickapp_v2rayng", "🤖 افزودن به v2rayNG (اندروید)", "v2rayng://install-sub?url="+encSub+"&name="+encName)
+		addAppBtn(db.BoolVal(st.QuickAppV2Box, true), "v2box", "quickapp_v2box", "📦 افزودن به V2Box (آیفون / اندروید / مک)", "v2box://install-sub?url="+encSub+"&name="+encName)
+		addAppBtn(db.BoolVal(st.QuickAppIncy, true), "incy", "quickapp_incy", "🛡 افزودن به Incy (آیفون / اندروید)", "incy://add/"+o.SubURL)
+		addAppBtn(db.BoolVal(st.QuickAppV2rayNG, true), "v2rayng", "quickapp_v2rayng", "🤖 افزودن به v2rayNG (اندروید)", "v2rayng://install-sub?url="+encSub+"&name="+encName+"#"+encName)
+		addAppBtn(db.BoolVal(st.QuickAppNPV, true), "npv", "quickapp_npv", "⚡ افزودن به NPV Tunnel (اندروید / آیفون)", "npvtunnel://import/"+o.SubURL)
+		addAppBtn(db.BoolVal(st.QuickAppV2rayTun, true), "v2raytun", "quickapp_v2raytun", "🚀 افزودن به v2RayTun (آیفون / اندروید / ویندوز)", "v2raytun://import/"+encSub)
 		addAppBtn(db.BoolVal(st.QuickAppHiddify, true), "hiddify", "quickapp_hiddify", "🌐 افزودن به Hiddify (اندروید/آیفون/ویندوز/مک)", "hiddify://import/"+o.SubURL+"#"+encName)
 		addAppBtn(db.BoolVal(st.QuickAppStreisand, true), "streisand", "quickapp_streisand", "🍎 افزودن به Streisand (آیفون)", "streisand://import/"+o.SubURL)
-		addAppBtn(db.BoolVal(st.QuickAppV2Box, true), "v2box", "quickapp_v2box", "📦 افزودن به V2Box (آیفون / مک)", "v2box://install-sub?url="+encSub+"&name="+encName)
 		addAppBtn(db.BoolVal(st.QuickAppHapp, true), "happ", "quickapp_happ", "⚡ افزودن به Happ (اندروید / آیفون)", "happ://add/"+o.SubURL)
 		qkb = append(qkb, []map[string]string{btnE(st, "back", "‹ بازگشت به سرویس", fmt.Sprintf("mb:ord:%d", o.ID)), btnE(st, "back_menu", b.btRaw(st, "back_to_menu_btn"), "mb:home")})
 		qIntro := strings.TrimSpace(st.QuickAppText)
@@ -5347,41 +5350,128 @@ func (b *Bot) buildOrderCard(o *db.Order, refresh bool) (string, bool, [][]map[s
 
 	var kb [][]map[string]string
 	if o.ProductKind == "vpn_3xui" {
-		row1 := []map[string]string{btnE(st, "order_refresh", "↻ بروزرسانی مصرف", fmt.Sprintf("mb:ordref:%d", o.ID))}
-		if o.ProductID > 0 && db.BoolVal(st.ClientCanRenew, true) {
-			row1 = append(row1, btnSE(st, "order_renew", "▸ تمدید سریع", fmt.Sprintf("mb:renew:%d", o.ID), "success", colOn))
+		type svcBtnItem struct {
+			key   string
+			btn   map[string]string
+			defFW bool
 		}
-		kb = append(kb, row1)
-
-		var row2 []map[string]string
+		avail := map[string]svcBtnItem{
+			"order_refresh": {key: "order_refresh", btn: btnE(st, "order_refresh", "↻ بروزرسانی مصرف", fmt.Sprintf("mb:ordref:%d", o.ID))},
+		}
+		if o.ProductID > 0 && db.BoolVal(st.ClientCanRenew, true) {
+			avail["order_renew"] = svcBtnItem{key: "order_renew", btn: btnSE(st, "order_renew", "▸ تمدید سریع", fmt.Sprintf("mb:renew:%d", o.ID), "success", colOn)}
+		}
 		if db.BoolVal(st.ClientCanAddVolume, true) {
-			row2 = append(row2, btnE(st, "order_addvol", "+ حجم اضافه", fmt.Sprintf("mb:addvol:%d", o.ID)))
+			avail["order_addvol"] = svcBtnItem{key: "order_addvol", btn: btnE(st, "order_addvol", "+ حجم اضافه", fmt.Sprintf("mb:addvol:%d", o.ID))}
 		}
 		if db.BoolVal(st.ClientCanAddTime, true) {
-			row2 = append(row2, btnE(st, "order_adddays", "+ زمان اضافه", fmt.Sprintf("mb:adddays:%d", o.ID)))
+			avail["order_adddays"] = svcBtnItem{key: "order_adddays", btn: btnE(st, "order_adddays", "+ زمان اضافه", fmt.Sprintf("mb:adddays:%d", o.ID))}
 		}
-		if len(row2) > 0 {
-			kb = append(kb, row2)
-		}
-
-		var row3 []map[string]string
 		if db.BoolVal(st.ClientCanViewConfigs, true) && o.SubURL != "" {
-			row3 = append(row3, btnE(st, "order_cfgs", "▫ کانفیگ‌های تکی", fmt.Sprintf("mb:cfgs:%d", o.ID)))
+			avail["order_cfgs"] = svcBtnItem{key: "order_cfgs", btn: btnE(st, "order_cfgs", "▫ کانفیگ‌های تکی", fmt.Sprintf("mb:cfgs:%d", o.ID))}
 		}
 		if db.BoolVal(st.ClientCanRevokeSub, true) {
-			row3 = append(row3, btnSE(st, "order_revoke", "↻ تغییر لینک", fmt.Sprintf("mb:revoke:%d", o.ID), "danger", colOn))
+			avail["order_revoke"] = svcBtnItem{key: "order_revoke", btn: btnSE(st, "order_revoke", "↻ تغییر لینک", fmt.Sprintf("mb:revoke:%d", o.ID), "danger", colOn)}
 		}
 		if db.BoolVal(st.ClientCanResetTraffic, false) {
-			row3 = append(row3, btnE(st, "order_resettr", "↻ ریست حجم", fmt.Sprintf("mb:resettr:%d", o.ID)))
+			avail["order_resettr"] = svcBtnItem{key: "order_resettr", btn: btnE(st, "order_resettr", "↻ ریست حجم", fmt.Sprintf("mb:resettr:%d", o.ID))}
 		}
 		if db.BoolVal(st.ClientCanDeleteService, true) {
-			row3 = append(row3, btnSE(st, "order_delete", "✕ حذف سرویس", fmt.Sprintf("mb:delord:ask:%d", o.ID), "danger", colOn))
-		}
-		if len(row3) > 0 {
-			kb = append(kb, row3)
+			avail["order_delete"] = svcBtnItem{key: "order_delete", btn: btnSE(st, "order_delete", "✕ حذف سرویس", fmt.Sprintf("mb:delord:ask:%d", o.ID), "danger", colOn)}
 		}
 		if db.BoolVal(st.QuickAppEnabled, true) && o.SubURL != "" {
-			kb = append(kb, []map[string]string{btnSE(st, "order_quickapp", "▸ افزودن سریع به برنامه (v2rayNG / Hiddify / iOS)", fmt.Sprintf("mb:quickapp:%d", o.ID), "primary", colOn)})
+			avail["order_quickapp"] = svcBtnItem{key: "order_quickapp", btn: btnSE(st, "order_quickapp", "▸ افزودن سریع به برنامه (V2Box / Incy / v2rayNG / NPV / v2RayTun)", fmt.Sprintf("mb:quickapp:%d", o.ID), "primary", colOn), defFW: true}
+		}
+
+		layout := strings.ToLower(strings.TrimSpace(st.ServiceCardLayout))
+		hasCustom := (layout != "" && layout != "classic") || len(st.ServiceCardOrder) > 0 || len(st.ButtonFullWidth) > 0
+		if !hasCustom {
+			// Default classic row grouping
+			row1 := []map[string]string{avail["order_refresh"].btn}
+			if it, ok := avail["order_renew"]; ok {
+				row1 = append(row1, it.btn)
+			}
+			kb = append(kb, row1)
+			var row2 []map[string]string
+			if it, ok := avail["order_addvol"]; ok {
+				row2 = append(row2, it.btn)
+			}
+			if it, ok := avail["order_adddays"]; ok {
+				row2 = append(row2, it.btn)
+			}
+			if len(row2) > 0 {
+				kb = append(kb, row2)
+			}
+			var row3 []map[string]string
+			for _, k := range []string{"order_cfgs", "order_revoke", "order_resettr", "order_delete"} {
+				if it, ok := avail[k]; ok {
+					row3 = append(row3, it.btn)
+				}
+			}
+			if len(row3) > 0 {
+				kb = append(kb, row3)
+			}
+			if it, ok := avail["order_quickapp"]; ok {
+				kb = append(kb, []map[string]string{it.btn})
+			}
+		} else {
+			// Dynamic columns, full-width sizing, and custom ordering
+			defOrder := []string{"order_refresh", "order_renew", "order_addvol", "order_adddays", "order_cfgs", "order_revoke", "order_resettr", "order_delete", "order_quickapp"}
+			var ordered []svcBtnItem
+			seen := map[string]bool{}
+			for _, k := range st.ServiceCardOrder {
+				if it, ok := avail[k]; ok && !seen[k] {
+					seen[k] = true
+					ordered = append(ordered, it)
+				}
+			}
+			for _, k := range defOrder {
+				if it, ok := avail[k]; ok && !seen[k] {
+					seen[k] = true
+					ordered = append(ordered, it)
+				}
+			}
+			cols := 2
+			hero := false
+			switch layout {
+			case "grid1":
+				cols = 1
+			case "grid3":
+				cols = 3
+			case "hero2":
+				cols = 2
+				hero = true
+			case "hero3":
+				cols = 3
+				hero = true
+			default: // grid2 or classic with custom order/fw
+				cols = 2
+			}
+			var cur []map[string]string
+			flush := func() {
+				if len(cur) > 0 {
+					kb = append(kb, cur)
+					cur = nil
+				}
+			}
+			for idx, it := range ordered {
+				fw := it.defFW
+				if st.ButtonFullWidth != nil {
+					if v, has := st.ButtonFullWidth[it.key]; has {
+						fw = v
+					}
+				}
+				if cols == 1 || fw || (hero && idx == 0) {
+					flush()
+					kb = append(kb, []map[string]string{it.btn})
+					continue
+				}
+				cur = append(cur, it.btn)
+				if len(cur) >= cols {
+					flush()
+				}
+			}
+			flush()
 		}
 	} else if o.ProductKind == "mlicense" && o.SubID != "" {
 		kb = append(kb,
@@ -5394,7 +5484,15 @@ func (b *Bot) buildOrderCard(o *db.Order, refresh bool) (string, bool, [][]map[s
 			},
 		)
 	}
-	kb = append(kb, []map[string]string{btnE(st, "back_orders", "‹ لیست سفارش‌ها", "mb:orders"), btnE(st, "back_menu", b.btRaw(st, "back_to_menu_btn"), "mb:home")})
+	backOrdersBtn := btnE(st, "back_orders", "‹ لیست سفارش‌ها", "mb:orders")
+	backMenuBtn := btnE(st, "back_menu", b.btRaw(st, "back_to_menu_btn"), "mb:home")
+	fwBO := st.ButtonFullWidth != nil && st.ButtonFullWidth["back_orders"]
+	fwBM := st.ButtonFullWidth != nil && st.ButtonFullWidth["back_menu"]
+	if strings.ToLower(strings.TrimSpace(st.ServiceCardLayout)) == "grid1" || fwBO || fwBM {
+		kb = append(kb, []map[string]string{backOrdersBtn}, []map[string]string{backMenuBtn})
+	} else {
+		kb = append(kb, []map[string]string{backOrdersBtn, backMenuBtn})
+	}
 	return cardOut, showQR && o.SubURL != "", kb
 }
 

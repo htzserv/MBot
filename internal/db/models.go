@@ -289,6 +289,9 @@ type Settings struct {
 	ButtonEmojis           map[string]string `json:"button_emojis,omitempty"`    // key -> Telegram custom_emoji_id for service/shop/nav/tutorial buttons
 	ButtonStyles           map[string]string `json:"button_styles,omitempty"`    // key -> Telegram native style ("default" | "primary" | "success" | "danger")
 	ButtonLabels           map[string]string `json:"button_labels,omitempty"`    // key -> custom button label override
+	ButtonFullWidth        map[string]bool   `json:"button_full_width,omitempty"` // key -> force full-width row on service card
+	ServiceCardLayout      string            `json:"service_card_layout,omitempty"` // ""|"classic"|"grid1"|"grid2"|"grid3"|"hero2"|"hero3"
+	ServiceCardOrder       []string          `json:"service_card_order,omitempty"`  // custom button order for service card
 	MsgEffectWelcome    string `json:"msg_effect_welcome"` // Telegram message_effect_id (fire/party/heart/thumbs/star)
 	MsgEffectOrder      string `json:"msg_effect_order"`
 	MsgEffectWheel      string `json:"msg_effect_wheel"`
@@ -330,11 +333,14 @@ type Settings struct {
 	// Quick Add to App (1-Click Deep-Link Import)
 	QuickAppEnabled   *bool  `json:"quick_app_enabled"`
 	QuickAppText      string `json:"quick_app_text"`
-	QuickAppV2rayNG   *bool `json:"quick_app_v2rayng"`
-	QuickAppHiddify   *bool `json:"quick_app_hiddify"`
-	QuickAppStreisand *bool `json:"quick_app_streisand"`
-	QuickAppV2Box     *bool `json:"quick_app_v2box"`
-	QuickAppHapp      *bool `json:"quick_app_happ"`
+	QuickAppV2rayNG   *bool  `json:"quick_app_v2rayng"`
+	QuickAppHiddify   *bool  `json:"quick_app_hiddify"`
+	QuickAppStreisand *bool  `json:"quick_app_streisand"`
+	QuickAppV2Box     *bool  `json:"quick_app_v2box"`
+	QuickAppHapp      *bool  `json:"quick_app_happ"`
+	QuickAppIncy      *bool  `json:"quick_app_incy"`
+	QuickAppNPV       *bool  `json:"quick_app_npv"`
+	QuickAppV2rayTun  *bool  `json:"quick_app_v2raytun"`
 	QRSizePct   int    `json:"qr_size_pct"` // 35..80
 	QRPadding   int    `json:"qr_padding"`  // 8..36
 

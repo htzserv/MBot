@@ -2975,7 +2975,7 @@ async function renderBroadcast() {
       </div>
       <div class="wa-grid2">
         <div class="wa-field"><label>قالب</label><select id="qr-tpl" class="wa-sel">
-          ${['','cyber_dark','midnight_gold','emerald_mesh','clean_light','custom'].map(x => `<option value="${x}" ${(st.qr_template||'')===x?'selected':''}>${x||'بدون قالب'}</option>`).join('')}
+          ${['','dedproxy','cyber_dark','midnight_gold','emerald_mesh','royal_purple','crimson_neon','ocean_wave','sunset_glow','clean_light','custom'].map(x => `<option value="${x}" ${(st.qr_template||'')===x?'selected':''}>${x==='dedproxy'?'dedproxy 🛡':(x||'بدون قالب')}</option>`).join('')}
         </select></div>
         <div class="wa-field"><label>موقعیت QR</label><select id="qr-pos" class="wa-sel">
           ${['center','top','bottom'].map(x => `<option value="${x}" ${(st.qr_position||'center')===x?'selected':''}>${x}</option>`).join('')}
@@ -3689,7 +3689,7 @@ function renderSettings() {
         <label class="wa-check-row"><span>فعال‌سازی پس‌زمینه برنددار روی QR</span><input type="checkbox" id="st-qren" ${st.qr_bg_enabled?'checked':''}></label>
         <div class="wa-grid2">
           <div class="wa-field"><label>قالب QR</label><select id="st-qrtpl" class="wa-sel">
-            ${['cyber_dark','midnight_gold','emerald_mesh','clean_light','custom'].map(x => `<option value="${x}" ${(st.qr_template||'cyber_dark')===x?'selected':''}>${x}</option>`).join('')}
+            ${['dedproxy','cyber_dark','midnight_gold','emerald_mesh','royal_purple','crimson_neon','ocean_wave','sunset_glow','clean_light','custom'].map(x => `<option value="${x}" ${(st.qr_template||'cyber_dark')===x?'selected':''}>${x==='dedproxy'?'dedproxy 🛡':x}</option>`).join('')}
           </select></div>
           <div class="wa-field"><label>موقعیت QR</label><select id="st-qrpos" class="wa-sel">
             ${['center','top','bottom'].map(x => `<option value="${x}" ${(st.qr_position||'center')===x?'selected':''}>${x}</option>`).join('')}
@@ -3824,11 +3824,14 @@ function renderSettings() {
         <div style="font-size:.78rem;font-weight:800;color:var(--accent);margin:10px 0 6px;">افزودن سریع به اپلیکیشن (Quick App) و آموزش متنی</div>
         <label class="wa-check-row"><span>فعال‌سازی دکمه‌های Quick App</span><input type="checkbox" id="s-qaen" ${st.quick_app_enabled!==false ? 'checked' : ''}></label>
         <div class="wa-field"><label>متن راهنمای Quick App</label><input id="s-qatxt" class="wa-inp" value="${esc(st.quick_app_text || '')}"></div>
-        <div class="wa-grid3">
+        <div class="wa-grid2">
+          <label class="wa-check-row"><span>V2Box</span><input type="checkbox" id="s-qab" ${st.quick_app_v2box!==false?'checked':''}></label>
+          <label class="wa-check-row"><span>Incy</span><input type="checkbox" id="s-qaincy" ${st.quick_app_incy!==false?'checked':''}></label>
           <label class="wa-check-row"><span>v2rayNG</span><input type="checkbox" id="s-qav" ${st.quick_app_v2rayng!==false?'checked':''}></label>
+          <label class="wa-check-row"><span>NPV Tunnel</span><input type="checkbox" id="s-qanpv" ${st.quick_app_npv!==false?'checked':''}></label>
+          <label class="wa-check-row"><span>v2RayTun</span><input type="checkbox" id="s-qatun" ${st.quick_app_v2raytun!==false?'checked':''}></label>
           <label class="wa-check-row"><span>Hiddify</span><input type="checkbox" id="s-qah" ${st.quick_app_hiddify!==false?'checked':''}></label>
           <label class="wa-check-row"><span>Streisand</span><input type="checkbox" id="s-qas" ${st.quick_app_streisand!==false?'checked':''}></label>
-          <label class="wa-check-row"><span>V2Box</span><input type="checkbox" id="s-qab" ${st.quick_app_v2box!==false?'checked':''}></label>
           <label class="wa-check-row"><span>Happ</span><input type="checkbox" id="s-qap" ${st.quick_app_happ!==false?'checked':''}></label>
         </div>
         <div class="wa-grid2">
@@ -3959,6 +3962,8 @@ async function saveSettingsTab() {
       quick_app_text: $('s-qatxt').value, quick_app_v2rayng: $('s-qav').checked,
       quick_app_hiddify: $('s-qah').checked, quick_app_streisand: $('s-qas').checked,
       quick_app_v2box: $('s-qab').checked, quick_app_happ: $('s-qap').checked,
+      quick_app_incy: $('s-qaincy').checked, quick_app_npv: $('s-qanpv').checked,
+      quick_app_v2raytun: $('s-qatun').checked,
       tutorial_android: $('s-tand').value, tutorial_ios: $('s-tios').value,
       tutorial_windows: $('s-twin').value, tutorial_mac: $('s-tmac').value
     };

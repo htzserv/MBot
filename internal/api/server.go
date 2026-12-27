@@ -451,17 +451,37 @@ func (s *Server) handleQuickAppRedirect(w http.ResponseWriter, r *http.Request) 
 	}
 	encSub := url.QueryEscape(sub)
 	encName := url.QueryEscape(name)
-	var deepLink string
+	var deepLink, altLink, appTitle, extraTip string
 	switch app {
+	case "v2box":
+		appTitle = "V2Box"
+		deepLink = "v2box://install-sub?url=" + encSub + "&name=" + encName
+		altLink = "v2box://install-config?url=" + encSub
+	case "incy":
+		appTitle = "Incy"
+		deepLink = "incy://add/" + sub
+		altLink = "incy://import/" + sub
 	case "v2rayng":
-		deepLink = "v2rayng://install-sub?url=" + encSub + "&name=" + encName
+		appTitle = "v2rayNG"
+		deepLink = "v2rayng://install-sub?url=" + encSub + "&name=" + encName + "#" + encName
+		altLink = "v2rayng://install-config?url=" + encSub
+	case "npv":
+		appTitle = "NPV Tunnel"
+		deepLink = "npvtunnel://import/" + sub
+		altLink = "napsternetv://import?url=" + encSub
+		extraTip = "در برخی نسخه‌های NPV Tunnel می‌توانید لینک اشتراک زیر را کپی کرده و در برنامه از بخش Configs ➔ + ➔ Add Subscription وارد کنید."
+	case "v2raytun":
+		appTitle = "v2RayTun"
+		deepLink = "v2raytun://import/" + encSub
+		altLink = "v2raytun://import/" + sub
 	case "hiddify":
+		appTitle = "Hiddify"
 		deepLink = "hiddify://import/" + sub + "#" + encName
 	case "streisand":
+		appTitle = "Streisand"
 		deepLink = "streisand://import/" + sub
-	case "v2box":
-		deepLink = "v2box://install-sub?url=" + encSub + "&name=" + encName
 	case "happ":
+		appTitle = "Happ"
 		deepLink = "happ://add/" + sub
 	default:
 		http.Error(w, "unsupported app", http.StatusBadRequest)
@@ -470,7 +490,17 @@ func (s *Server) handleQuickAppRedirect(w http.ResponseWriter, r *http.Request) 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	escDeep := html.EscapeString(deepLink)
-	_, _ = fmt.Fprintf(w, `<!DOCTYPE html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="0;url=%s"><title>افزودن به برنامه</title><style>body{font-family:system-ui,sans-serif;background:#0b1120;color:#e2e8f0;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;text-align:center}.card{background:#111827;border:1px solid #1e293b;border-radius:16px;padding:24px;max-width:360px}a{display:inline-block;margin-top:16px;padding:12px 22px;border-radius:10px;background:#0284c7;color:#fff;text-decoration:none;font-weight:700}</style></head><body><div class="card"><h3>در حال باز کردن اپلیکیشن...</h3><p>اگر برنامه به صورت خودکار باز نشد روی دکمه زیر بزنید:</p><a href="%s">باز کردن در برنامه</a></div><script>window.location.href=%q;</script></body></html>`, escDeep, escDeep, deepLink)
+	escSub := html.EscapeString(sub)
+	escTitle := html.EscapeString(appTitle)
+	altHTML := ""
+	if altLink != "" {
+		altHTML = fmt.Sprintf(`<a class="btn sec" href="%s">روش جایگزین باز کردن در %s</a>`, html.EscapeString(altLink), escTitle)
+	}
+	tipHTML := ""
+	if extraTip != "" {
+		tipHTML = fmt.Sprintf(`<p class="tip">%s</p>`, html.EscapeString(extraTip))
+	}
+	_, _ = fmt.Fprintf(w, `<!DOCTYPE html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="0;url=%s"><title>افزودن به %s</title><style>body{font-family:system-ui,-apple-system,sans-serif;background:#091426;color:#e2e8f0;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:16px;text-align:center}.card{background:#0f1d34;border:1px solid #1e3a5f;border-radius:18px;padding:24px;max-width:390px;width:100%%;box-shadow:0 12px 36px rgba(0,0,0,.45)}h3{margin:0 0 8px;font-size:19px}p{margin:6px 0;font-size:13.5px;color:#94a3b8;line-height:1.6}.tip{background:#122544;border:1px solid #1e4b82;border-radius:10px;padding:9px 11px;font-size:12px;color:#bfdbfe;margin-top:12px}.btn{display:block;width:100%%;box-sizing:border-box;margin-top:10px;padding:12px 16px;border-radius:11px;background:#1e88e5;color:#fff;text-decoration:none;font-weight:700;border:0;cursor:pointer;font-size:14px}.btn.sec{background:#1e293b;color:#cbd5e1;border:1px solid #334155;font-size:13px}.btn.cp{background:#0f766e}.subbox{margin-top:12px;padding:9px;border-radius:10px;background:#07101f;border:1px solid #1e293b;font-family:monospace;font-size:11.5px;color:#93c5fd;word-break:break-all;direction:ltr;text-align:left}</style></head><body><div class="card"><h3>در حال باز کردن %s...</h3><p>اگر برنامه به‌صورت خودکار باز نشد روی دکمه زیر بزنید:</p><a class="btn" href="%s">باز کردن در %s</a>%s<button type="button" class="btn cp" onclick="copySub()">کپی لینک اشتراک</button><div class="subbox" id="sub-txt">%s</div>%s</div><script>function copySub(){var t=document.getElementById('sub-txt').textContent;if(navigator.clipboard){navigator.clipboard.writeText(t).then(function(){alert('لینک اشتراک کپی شد');}).catch(fb);}else{fb();}function fb(){var a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();try{document.execCommand('copy');alert('لینک اشتراک کپی شد');}catch(e){}a.remove();}}setTimeout(function(){window.location.href=%q;},120);</script></body></html>`, escDeep, escTitle, escTitle, escDeep, escTitle, altHTML, escSub, tipHTML, deepLink)
 }
 
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {

@@ -3517,17 +3517,26 @@ function waActionLabel(act) {
   return f ? (WA.lang === 'en' ? (f[2] || f[1]) : f[1]) : (act || '—');
 }
 const WA_SVC_CARD_BTNS = [
-  { key: 'order_refresh',  label: 'بروزرسانی مصرف',         labelEn: 'Refresh Usage',    toggle: null,                        defOn: true,  style: '' },
-  { key: 'order_renew',    label: 'تمدید سریع',             labelEn: 'Quick Renew',      toggle: 'client_can_renew',          defOn: true,  style: 'success' },
-  { key: 'order_addvol',   label: '+ حجم اضافه',            labelEn: '+ Add Volume',     toggle: 'client_can_add_volume',     defOn: true,  style: '' },
-  { key: 'order_adddays',  label: '+ زمان اضافه',           labelEn: '+ Add Time',       toggle: 'client_can_add_time',       defOn: true,  style: '' },
-  { key: 'order_cfgs',     label: 'کانفیگ‌های تکی',         labelEn: 'Single Configs',   toggle: 'client_can_view_configs',   defOn: true,  style: '' },
-  { key: 'order_revoke',   label: 'تغییر لینک (Revoke)',    labelEn: 'Revoke Sub Link',  toggle: 'client_can_revoke_sub',     defOn: true,  style: 'danger' },
-  { key: 'order_resettr',  label: 'ریست حجم',               labelEn: 'Reset Traffic',    toggle: 'client_can_reset_traffic',  defOn: false, style: '' },
-  { key: 'order_delete',   label: 'حذف سرویس',              labelEn: 'Delete Service',   toggle: 'client_can_delete_service', defOn: true,  style: 'danger' },
-  { key: 'order_quickapp', label: 'افزودن سریع به برنامه',  labelEn: 'Quick App Import', toggle: 'quick_app_enabled',         defOn: true,  style: 'primary' },
-  { key: 'back_orders',    label: 'لیست سفارش‌ها',          labelEn: 'Orders List',      toggle: null,                        defOn: true,  style: '' },
-  { key: 'back_menu',      label: 'منوی اصلی',              labelEn: 'Main Menu',        toggle: null,                        defOn: true,  style: '' }
+  { key: 'order_refresh',  label: 'بروزرسانی مصرف',         labelEn: 'Refresh Usage',    toggle: null,                        defOn: true,  style: '',        core: true,  defFW: false },
+  { key: 'order_renew',    label: 'تمدید سریع',             labelEn: 'Quick Renew',      toggle: 'client_can_renew',          defOn: true,  style: 'success', core: true,  defFW: false },
+  { key: 'order_addvol',   label: '+ حجم اضافه',            labelEn: '+ Add Volume',     toggle: 'client_can_add_volume',     defOn: true,  style: '',        core: true,  defFW: false },
+  { key: 'order_adddays',  label: '+ زمان اضافه',           labelEn: '+ Add Time',       toggle: 'client_can_add_time',       defOn: true,  style: '',        core: true,  defFW: false },
+  { key: 'order_cfgs',     label: 'کانفیگ‌های تکی',         labelEn: 'Single Configs',   toggle: 'client_can_view_configs',   defOn: true,  style: '',        core: true,  defFW: false },
+  { key: 'order_revoke',   label: 'تغییر لینک (Revoke)',    labelEn: 'Revoke Sub Link',  toggle: 'client_can_revoke_sub',     defOn: true,  style: 'danger',  core: true,  defFW: false },
+  { key: 'order_resettr',  label: 'ریست حجم',               labelEn: 'Reset Traffic',    toggle: 'client_can_reset_traffic',  defOn: false, style: '',        core: true,  defFW: false },
+  { key: 'order_delete',   label: 'حذف سرویس',              labelEn: 'Delete Service',   toggle: 'client_can_delete_service', defOn: true,  style: 'danger',  core: true,  defFW: false },
+  { key: 'order_quickapp', label: 'افزودن سریع به برنامه',  labelEn: 'Quick App Import', toggle: 'quick_app_enabled',         defOn: true,  style: 'primary', core: true,  defFW: true  },
+  { key: 'back_orders',    label: 'لیست سفارش‌ها',          labelEn: 'Orders List',      toggle: null,                        defOn: true,  style: '',        core: false, defFW: false },
+  { key: 'back_menu',      label: 'منوی اصلی',              labelEn: 'Main Menu',        toggle: null,                        defOn: true,  style: '',        core: false, defFW: false }
+];
+const WA_SVC_CORE_KEYS = WA_SVC_CARD_BTNS.filter(x => x.core).map(x => x.key);
+const WA_SVC_LAYOUT_OPTS = [
+  ['classic', 'کلاسیک (پیش‌فرض)',       'Classic (Default)'],
+  ['grid1',   '۱ ستونه (همه تمام‌عرض)',  '1 Column (All Full Width)'],
+  ['grid2',   '۲ ستونه منظم',           '2 Columns Grid'],
+  ['grid3',   '۳ ستونه فشرده',          '3 Columns Grid'],
+  ['hero2',   'دکمه اول تمام‌عرض + ۲ ستونه', 'Hero + 2 Columns'],
+  ['hero3',   'دکمه اول تمام‌عرض + ۳ ستونه', 'Hero + 3 Columns']
 ];
 const WA_EXTRA_EMOJI_GROUPS = [
   ['فروشگاه و پرداخت', 'Shop & Payment', [
@@ -3542,8 +3551,9 @@ const WA_EXTRA_EMOJI_GROUPS = [
   ['آموزش‌ها و افزودن سریع به اپ', 'Tutorials & Quick Apps', [
     ['tut_android', 'آموزش اندروید'], ['tut_ios', 'آموزش آیفون'], ['tut_windows', 'آموزش ویندوز'],
     ['tut_mac', 'آموزش مک'], ['tut_linux', 'آموزش لینوکس'], ['tut_general', 'آموزش عمومی'],
-    ['quickapp_v2rayng', 'v2rayNG'], ['quickapp_hiddify', 'Hiddify'], ['quickapp_streisand', 'Streisand'],
-    ['quickapp_v2box', 'V2Box'], ['quickapp_happ', 'Happ']
+    ['quickapp_v2box', 'V2Box'], ['quickapp_incy', 'Incy'], ['quickapp_v2rayng', 'v2rayNG'],
+    ['quickapp_npv', 'NPV Tunnel'], ['quickapp_v2raytun', 'v2RayTun'],
+    ['quickapp_hiddify', 'Hiddify'], ['quickapp_streisand', 'Streisand'], ['quickapp_happ', 'Happ']
   ]]
 ];
 
@@ -3556,10 +3566,64 @@ function waFindSvcBtnMeta(key) {
   if (f) return f;
   for (const [, , pairs] of WA_EXTRA_EMOJI_GROUPS) {
     for (const [k, lbl] of pairs) {
-      if (k === key) return { key: k, label: lbl, labelEn: lbl, toggle: null, defOn: true, style: '' };
+      if (k === key) return { key: k, label: lbl, labelEn: lbl, toggle: null, defOn: true, style: '', core: false, defFW: false };
     }
   }
-  return { key, label: key, labelEn: key, toggle: null, defOn: true, style: '' };
+  return { key, label: key, labelEn: key, toggle: null, defOn: true, style: '', core: false, defFW: false };
+}
+function waGetOrderedSvcCoreBtns(st) {
+  const byK = (k) => WA_SVC_CARD_BTNS.find(x => x.key === k);
+  const custom = Array.isArray(st && st.service_card_order) ? st.service_card_order : [];
+  const out = [];
+  const seen = new Set();
+  custom.forEach(k => {
+    const it = byK(k);
+    if (it && it.core && !seen.has(k)) { seen.add(k); out.push(it); }
+  });
+  WA_SVC_CORE_KEYS.forEach(k => {
+    const it = byK(k);
+    if (it && !seen.has(k)) { seen.add(k); out.push(it); }
+  });
+  return out;
+}
+function waSvcBtnFullWidth(st, item) {
+  const m = (st && st.button_full_width && typeof st.button_full_width === 'object') ? st.button_full_width : {};
+  if (Object.prototype.hasOwnProperty.call(m, item.key)) return !!m[item.key];
+  return !!item.defFW;
+}
+function waMutSvcLayout(val) {
+  if (!WA.data || !WA.data.settings) return;
+  WA.data.settings.service_card_layout = String(val || 'classic').trim().toLowerCase();
+  const pv = $('wa-svc-preview');
+  if (pv) pv.innerHTML = buildSvcCardPreviewHTML(WA.data.settings);
+}
+function waMutSvcFullWidth(key, val) {
+  if (!WA.data || !WA.data.settings) return;
+  if (!WA.data.settings.button_full_width || typeof WA.data.settings.button_full_width !== 'object') WA.data.settings.button_full_width = {};
+  WA.data.settings.button_full_width[key] = !!val;
+  const pv = $('wa-svc-preview');
+  if (pv) pv.innerHTML = buildSvcCardPreviewHTML(WA.data.settings);
+}
+function waMoveSvcBtn(key, dir) {
+  const st = WA.data && WA.data.settings;
+  if (!st) return;
+  const ord = waGetOrderedSvcCoreBtns(st).map(x => x.key);
+  const idx = ord.indexOf(key);
+  const ni = idx + dir;
+  if (idx < 0 || ni < 0 || ni >= ord.length) return;
+  [ord[idx], ord[ni]] = [ord[ni], ord[idx]];
+  st.service_card_order = ord;
+  waHaptic('selection');
+  renderButtons();
+}
+function waResetSvcLayout() {
+  const st = WA.data && WA.data.settings;
+  if (!st) return;
+  st.service_card_layout = 'classic';
+  st.service_card_order = [];
+  st.button_full_width = {};
+  waHaptic('light');
+  renderButtons();
 }
 function waResolveSvcBtnStyle(st, item) {
   const styles = (st && st.button_styles && typeof st.button_styles === 'object') ? st.button_styles : {};
@@ -3622,6 +3686,7 @@ function waResetSvcBtn(key) {
   if (st.button_styles) delete st.button_styles[key];
   if (st.button_labels) delete st.button_labels[key];
   if (st.button_emojis) delete st.button_emojis[key];
+  if (st.button_full_width) delete st.button_full_width[key];
   waHaptic('light');
   renderButtons();
   openSvcBtnEditorModal(key);
@@ -3629,13 +3694,16 @@ function waResetSvcBtn(key) {
 function openSvcBtnEditorModal(key) {
   const st = (WA.data && WA.data.settings) || {};
   const item = waFindSvcBtnMeta(key);
+  const isSvcCard = WA_SVC_CARD_BTNS.some(x => x.key === key);
   const isOn = waSvcBtnOn(st, item);
+  const isFW = waSvcBtnFullWidth(st, item);
   const curStyle = waResolveSvcBtnStyle(st, item);
   const curLabel = (st.button_labels && st.button_labels[key]) ? st.button_labels[key] : '';
   const curEmoji = (st.button_emojis && st.button_emojis[key]) ? st.button_emojis[key] : '';
   const defLabel = WA.lang === 'en' ? (item.labelEn || item.label) : item.label;
   waOpenModal(L('ویرایش دکمه: ', 'Edit Button: ') + defLabel, `
     ${item.toggle ? `<label class="wa-check-row"><span>${L('نمایش دکمه (روشن / خاموش)', 'Visible (Enabled)')}</span><input type="checkbox" ${isOn ? 'checked' : ''} onchange="waMutSvcToggle('${escJS(item.toggle)}',this.checked);renderButtons()"></label>` : ''}
+    ${isSvcCard ? `<label class="wa-check-row"><span>${L('دکمه تمام‌عرض (یک سطر کامل)', 'Full-Width Button (Single Row)')}</span><input type="checkbox" ${isFW ? 'checked' : ''} onchange="waMutSvcFullWidth('${escJS(key)}',this.checked);renderButtons()"></label>` : ''}
     <div class="wa-field">
       <label>${L('عنوان دلخواه دکمه (خالی = پیش‌فرض)', 'Custom Label (empty = default)')}</label>
       <input id="sbe-lbl" class="wa-inp" value="${esc(curLabel)}" placeholder="${esc(defLabel)}" oninput="waMutBtnLabel('${escJS(key)}',this.value);const r=$('sbm-inp-${escJS(key)}');if(r)r.value=this.value;">
@@ -3671,28 +3739,62 @@ function buildSvcCardPreviewHTML(st) {
     const lbl = waResolveSvcBtnLabel(st, item);
     return `<button type="button" class="wa-tg-btn is-interactive ${cls}" onclick="openSvcBtnEditorModal('${escJS(item.key)}')">${hasE ? '<span style="font-size:.7rem;">💎</span>' : ''}<span>${esc(lbl)}</span></button>`;
   };
-  const on = (k) => waSvcBtnOn(st, WA_SVC_CARD_BTNS.find(x => x.key === k));
   const byK = (k) => WA_SVC_CARD_BTNS.find(x => x.key === k);
+  const on = (k) => waSvcBtnOn(st, byK(k));
+  const layout = String(st.service_card_layout || '').trim().toLowerCase();
+  const fwMap = (st.button_full_width && typeof st.button_full_width === 'object') ? st.button_full_width : {};
+  const hasCustomOrder = Array.isArray(st.service_card_order) && st.service_card_order.length > 0;
+  const hasCustomFW = Object.keys(fwMap).length > 0;
+  const hasCustom = (layout !== '' && layout !== 'classic') || hasCustomOrder || hasCustomFW;
   const rows = [];
-  const r1 = [mk(byK('order_refresh'))];
-  if (on('order_renew')) r1.push(mk(byK('order_renew')));
-  rows.push(r1);
-  const r2 = [];
-  if (on('order_addvol')) r2.push(mk(byK('order_addvol')));
-  if (on('order_adddays')) r2.push(mk(byK('order_adddays')));
-  if (r2.length) rows.push(r2);
-  const r3 = [];
-  if (on('order_cfgs')) r3.push(mk(byK('order_cfgs')));
-  if (on('order_revoke')) r3.push(mk(byK('order_revoke')));
-  if (on('order_resettr')) r3.push(mk(byK('order_resettr')));
-  if (on('order_delete')) r3.push(mk(byK('order_delete')));
-  if (r3.length) rows.push(r3);
-  if (on('order_quickapp')) rows.push([mk(byK('order_quickapp'))]);
-  rows.push([mk(byK('back_orders')), mk(byK('back_menu'))]);
+  if (!hasCustom) {
+    const r1 = [mk(byK('order_refresh'))];
+    if (on('order_renew')) r1.push(mk(byK('order_renew')));
+    rows.push(r1);
+    const r2 = [];
+    if (on('order_addvol')) r2.push(mk(byK('order_addvol')));
+    if (on('order_adddays')) r2.push(mk(byK('order_adddays')));
+    if (r2.length) rows.push(r2);
+    const r3 = [];
+    if (on('order_cfgs')) r3.push(mk(byK('order_cfgs')));
+    if (on('order_revoke')) r3.push(mk(byK('order_revoke')));
+    if (on('order_resettr')) r3.push(mk(byK('order_resettr')));
+    if (on('order_delete')) r3.push(mk(byK('order_delete')));
+    if (r3.length) rows.push(r3);
+    if (on('order_quickapp')) rows.push([mk(byK('order_quickapp'))]);
+  } else {
+    const ordered = waGetOrderedSvcCoreBtns(st).filter(it => waSvcBtnOn(st, it));
+    let cols = 2, hero = false;
+    if (layout === 'grid1') cols = 1;
+    else if (layout === 'grid3') cols = 3;
+    else if (layout === 'hero2') { cols = 2; hero = true; }
+    else if (layout === 'hero3') { cols = 3; hero = true; }
+    let cur = [];
+    const flush = () => { if (cur.length) { rows.push(cur); cur = []; } };
+    ordered.forEach((it, idx) => {
+      const fw = waSvcBtnFullWidth(st, it);
+      if (cols === 1 || fw || (hero && idx === 0)) {
+        flush();
+        rows.push([mk(it)]);
+        return;
+      }
+      cur.push(mk(it));
+      if (cur.length >= cols) flush();
+    });
+    flush();
+  }
+  const fwBO = !!fwMap['back_orders'];
+  const fwBM = !!fwMap['back_menu'];
+  if (layout === 'grid1' || fwBO || fwBM) {
+    rows.push([mk(byK('back_orders'))]);
+    rows.push([mk(byK('back_menu'))]);
+  } else {
+    rows.push([mk(byK('back_orders')), mk(byK('back_menu'))]);
+  }
   return `
     <div class="wa-tg-prev">
       <div class="wa-between" style="margin-bottom:8px;">
-        <span style="font-size:.73rem;font-weight:800;color:var(--accent);">${L('برای ویرایش رنگ، نام و ایموجی روی هر دکمه بزنید', 'Tap any button to edit color, label & emoji')}</span>
+        <span style="font-size:.73rem;font-weight:800;color:var(--accent);">${L('برای ویرایش رنگ، اندازه (تمام‌عرض)، نام و ایموجی روی هر دکمه بزنید', 'Tap any button to edit color, size, label & emoji')}</span>
         <span class="wa-pill sky mono">💎 ${L('قابل ویرایش', 'Interactive')}</span>
       </div>
       <div class="wa-tg-bubble"><b>${esc(st.brand_name || 'MBot')}</b> — ${L('جزئیات سرویس مشتری (مصرف و لینک اشتراک)', 'Customer service details (usage & sub link)')}</div>
@@ -3716,6 +3818,10 @@ async function saveServiceButtonsAndEmojis() {
     const tv = String(v || '').trim();
     if (tv) cleanLbl[k] = tv;
   });
+  const cleanFW = {};
+  Object.entries(st.button_full_width || {}).forEach(([k, v]) => {
+    cleanFW[k] = !!v;
+  });
   const payload = {
     client_can_renew: st.client_can_renew !== false,
     client_can_add_volume: st.client_can_add_volume !== false,
@@ -3725,16 +3831,20 @@ async function saveServiceButtonsAndEmojis() {
     client_can_reset_traffic: !!st.client_can_reset_traffic,
     client_can_delete_service: st.client_can_delete_service !== false,
     quick_app_enabled: st.quick_app_enabled !== false,
+    colored_buttons: st.colored_buttons !== false,
+    service_card_layout: String(st.service_card_layout || 'classic').trim().toLowerCase(),
+    service_card_order: Array.isArray(st.service_card_order) ? st.service_card_order : [],
     msg_header_custom_emoji_id: (st.msg_header_custom_emoji_id || '').trim(),
     msg_bullet_custom_emoji_id: (st.msg_bullet_custom_emoji_id || '').trim(),
     button_emojis: cleanEm,
     button_styles: cleanSt,
-    button_labels: cleanLbl
+    button_labels: cleanLbl,
+    button_full_width: cleanFW
   };
   const r = await api('/api/settings', 'POST', payload);
   if (!r.ok) { toast(r.error || L('خطا در ذخیره', 'Save failed'), 'err'); return; }
   if (r.settings) WA.data.settings = r.settings;
-  toast(L('دکمه‌های کارت سرویس، رنگ‌ها و ایموجی‌ها ذخیره شد', 'Service buttons, colors & emojis saved'), 'ok');
+  toast(L('چیدمان، اندازه، رنگ‌ها و دکمه‌های کارت سرویس ذخیره شد', 'Service card layout, sizes & buttons saved'), 'ok');
   renderButtons();
 }
 
@@ -3869,37 +3979,66 @@ function renderButtons() {
 
       <div id="wa-svc-preview">${buildSvcCardPreviewHTML(st)}</div>
 
-      <div class="wa-card" style="padding:11px;font-size:.73rem;color:var(--muted);line-height:1.6;">
-        💡 ${L('برای پیدا کردن شناسه عددی هر ایموجی پریمیوم تلگرام، در <b>ربات ادمین ← تنظیمات ربات‌ها ← استخراج ID ایموجی پریمیوم</b> ایموجی را بفرستید و کد عددی آن را اینجا قرار دهید.', 'To find a Telegram Custom Emoji numeric ID, send the emoji inside <b>Admin Bot → Bot Settings → Extract Custom Emoji ID</b> and paste it below.')}
+      <div class="wa-card">
+        <div class="wa-between" style="margin-bottom:8px;">
+          <div style="font-size:.8rem;font-weight:900;color:var(--accent);">${L('چیدمان، تعداد ستون‌ها و اندازه دکمه‌های کارت سرویس', 'Service Card Layout, Columns & Sizing')}</div>
+          <button type="button" class="wa-btn xs" onclick="waResetSvcLayout()">↺ ${L('کلاسیک', 'Reset')}</button>
+        </div>
+        <div class="wa-grid2" style="gap:8px;align-items:end;">
+          <div class="wa-field" style="margin:0;">
+            <label>${L('تعداد ستون و چیدمان', 'Columns & Layout')}</label>
+            <select class="wa-sel" onchange="waMutSvcLayout(this.value)">
+              ${WA_SVC_LAYOUT_OPTS.map(([v, fa, en]) => `<option value="${v}" ${(st.service_card_layout || 'classic') === v ? 'selected' : ''}>${WA.lang === 'en' ? en : fa}</option>`).join('')}
+            </select>
+          </div>
+          <label class="wa-check-row" style="margin:0;">
+            <span>${L('رنگ‌بندی دکمه‌ها', 'Colored Buttons')}</span>
+            <input type="checkbox" ${st.colored_buttons !== false ? 'checked' : ''} onchange="WA.data.settings.colored_buttons=this.checked;const pv=$('wa-svc-preview');if(pv)pv.innerHTML=buildSvcCardPreviewHTML(WA.data.settings);">
+          </label>
+        </div>
       </div>
 
       <div class="wa-card">
-        <div style="font-size:.8rem;font-weight:900;color:var(--accent);margin-bottom:8px;">${L('دکمه‌های کارت سرویس مشتری (انتخاب، رنگ، عنوان و ایموجی)', 'Customer Service Card Buttons')}</div>
+        <div style="font-size:.8rem;font-weight:900;color:var(--accent);margin-bottom:8px;">${L('دکمه‌های کارت سرویس مشتری (چیدمان، تمام‌عرض، رنگ، عنوان و ایموجی)', 'Customer Service Card Buttons')}</div>
         <div class="wa-bm-list">
-        ${WA_SVC_CARD_BTNS.map(it => {
-          const isOn = waSvcBtnOn(st, it);
-          const effCol = waResolveSvcBtnStyle(st, it);
-          const colMeta = WA_TG_NATIVE_COLORS.find(([ck]) => ck === effCol) || WA_TG_NATIVE_COLORS[0];
-          const curLbl = (st.button_labels && st.button_labels[it.key]) ? st.button_labels[it.key] : '';
-          const defLbl = WA.lang === 'en' ? it.labelEn : it.label;
-          return `
-            <div class="wa-bm-row ${isOn ? '' : 'is-off'}">
-              <div class="wa-bm-top">
-                ${it.toggle ? `<label class="wa-switch"><input type="checkbox" ${isOn ? 'checked' : ''} onchange="waMutSvcToggle('${it.toggle}',this.checked);renderButtons()"><span class="wa-switch-sl"></span></label>` : `<span class="wa-pill ok">${L('ثابت', 'Fixed')}</span>`}
-                <input type="text" id="sbm-inp-${esc(it.key)}" class="wa-bm-inp" value="${esc(curLbl)}" placeholder="${esc(defLbl)}" oninput="waMutBtnLabel('${escJS(it.key)}',this.value)">
-              </div>
-              <div class="wa-bm-bot">
-                <div class="wa-row" style="gap:5px;">
-                  <span class="wa-pill" style="display:inline-flex;align-items:center;gap:4px;"><span class="cdot" style="width:8px;height:8px;border-radius:50%;background:${colMeta[3]};display:inline-block;"></span>${esc(WA.lang === 'en' ? colMeta[2] : colMeta[1])}</span>
-                  ${(em[it.key] || '').trim() ? '<span class="wa-pill ok mono" title="Telegram Custom Emoji ID">💎</span>' : ''}
+        ${(() => {
+          const coreOrdered = waGetOrderedSvcCoreBtns(st);
+          const navBtns = WA_SVC_CARD_BTNS.filter(x => !x.core);
+          const allSvc = [...coreOrdered, ...navBtns];
+          return allSvc.map((it) => {
+            const isOn = waSvcBtnOn(st, it);
+            const isFW = waSvcBtnFullWidth(st, it);
+            const coreIdx = it.core ? coreOrdered.findIndex(x => x.key === it.key) : -1;
+            const effCol = waResolveSvcBtnStyle(st, it);
+            const colMeta = WA_TG_NATIVE_COLORS.find(([ck]) => ck === effCol) || WA_TG_NATIVE_COLORS[0];
+            const curLbl = (st.button_labels && st.button_labels[it.key]) ? st.button_labels[it.key] : '';
+            const defLbl = WA.lang === 'en' ? it.labelEn : it.label;
+            return `
+              <div class="wa-bm-row ${isOn ? '' : 'is-off'}">
+                <div class="wa-bm-top">
+                  ${it.toggle ? `<label class="wa-switch"><input type="checkbox" ${isOn ? 'checked' : ''} onchange="waMutSvcToggle('${it.toggle}',this.checked);renderButtons()"><span class="wa-switch-sl"></span></label>` : `<span class="wa-pill ok">${L('ثابت', 'Fixed')}</span>`}
+                  <input type="text" id="sbm-inp-${esc(it.key)}" class="wa-bm-inp" value="${esc(curLbl)}" placeholder="${esc(defLbl)}" oninput="waMutBtnLabel('${escJS(it.key)}',this.value)">
                 </div>
-                <div class="wa-bm-acts">
-                  <button type="button" class="wa-btn xs" onclick="openSvcBtnEditorModal('${escJS(it.key)}')">${waIcon('edit', 13)}<span>${L('ویرایش', 'Edit')}</span></button>
+                <div class="wa-bm-bot">
+                  <div class="wa-row" style="gap:5px;flex-wrap:wrap;">
+                    <span class="wa-pill" style="display:inline-flex;align-items:center;gap:4px;"><span class="cdot" style="width:8px;height:8px;border-radius:50%;background:${colMeta[3]};display:inline-block;"></span>${esc(WA.lang === 'en' ? colMeta[2] : colMeta[1])}</span>
+                    ${isFW ? `<span class="wa-pill sky">${L('تمام‌عرض', 'Full')}</span>` : ''}
+                    ${(em[it.key] || '').trim() ? '<span class="wa-pill ok mono" title="Telegram Custom Emoji ID">💎</span>' : ''}
+                  </div>
+                  <div class="wa-bm-acts">
+                    ${it.core ? `<button type="button" class="wa-btn xs" ${coreIdx===0?'disabled':''} onclick="waMoveSvcBtn('${escJS(it.key)}',-1)" title="${L('بالا', 'Up')}">↑</button><button type="button" class="wa-btn xs" ${coreIdx===coreOrdered.length-1?'disabled':''} onclick="waMoveSvcBtn('${escJS(it.key)}',1)" title="${L('پایین', 'Down')}">↓</button>` : ''}
+                    <button type="button" class="wa-btn xs ${isFW ? 'pri' : ''}" onclick="waMutSvcFullWidth('${escJS(it.key)}',${!isFW});renderButtons()" title="${L('تمام‌عرض / عادی', 'Toggle Full Width')}">↔</button>
+                    <button type="button" class="wa-btn xs" onclick="openSvcBtnEditorModal('${escJS(it.key)}')">${waIcon('edit', 13)}<span>${L('ویرایش', 'Edit')}</span></button>
+                  </div>
                 </div>
-              </div>
-            </div>`;
-        }).join('')}
+              </div>`;
+          }).join('');
+        })()}
         </div>
+      </div>
+
+      <div class="wa-card" style="padding:11px;font-size:.73rem;color:var(--muted);line-height:1.6;">
+        💡 ${L('برای پیدا کردن شناسه عددی هر ایموجی پریمیوم تلگرام، در <b>ربات ادمین ← تنظیمات ربات‌ها ← استخراج ID ایموجی پریمیوم</b> ایموجی را بفرستید و کد عددی آن را اینجا قرار دهید.', 'To find a Telegram Custom Emoji numeric ID, send the emoji inside <b>Admin Bot → Bot Settings → Extract Custom Emoji ID</b> and paste it below.')}
       </div>
 
       <div class="wa-card">
@@ -4404,7 +4543,7 @@ async function renderBroadcast() {
       </div>
       <div class="wa-grid2">
         <div class="wa-field"><label>${L('قالب', 'Template')}</label><select id="qr-tpl" class="wa-sel">
-          ${['','cyber_dark','midnight_gold','emerald_mesh','clean_light','custom'].map(x => `<option value="${x}" ${(st.qr_template||'')===x?'selected':''}>${x||L('بدون قالب', 'None')}</option>`).join('')}
+          ${['','dedproxy','cyber_dark','midnight_gold','emerald_mesh','royal_purple','crimson_neon','ocean_wave','sunset_glow','clean_light','custom'].map(x => `<option value="${x}" ${(st.qr_template||'')===x?'selected':''}>${x==='dedproxy'?'dedproxy 🛡':(x||L('بدون قالب', 'None'))}</option>`).join('')}
         </select></div>
         <div class="wa-field"><label>${L('موقعیت QR', 'QR Position')}</label><select id="qr-pos" class="wa-sel">
           ${['center','top','bottom'].map(x => `<option value="${x}" ${(st.qr_position||'center')===x?'selected':''}>${x}</option>`).join('')}
@@ -5164,7 +5303,7 @@ function renderSettings() {
         <label class="wa-check-row"><span>${L('فعال‌سازی پس‌زمینه برنددار روی QR', 'Enable Branded QR Background')}</span><input type="checkbox" id="st-qren" ${st.qr_bg_enabled?'checked':''}></label>
         <div class="wa-grid2">
           <div class="wa-field"><label>${L('قالب QR', 'QR Template')}</label><select id="st-qrtpl" class="wa-sel">
-            ${['cyber_dark','midnight_gold','emerald_mesh','clean_light','custom'].map(x => `<option value="${x}" ${(st.qr_template||'cyber_dark')===x?'selected':''}>${x}</option>`).join('')}
+            ${['dedproxy','cyber_dark','midnight_gold','emerald_mesh','royal_purple','crimson_neon','ocean_wave','sunset_glow','clean_light','custom'].map(x => `<option value="${x}" ${(st.qr_template||'cyber_dark')===x?'selected':''}>${x==='dedproxy'?'dedproxy 🛡':x}</option>`).join('')}
           </select></div>
           <div class="wa-field"><label>${L('موقعیت QR', 'QR Position')}</label><select id="st-qrpos" class="wa-sel">
             ${['center','top','bottom'].map(x => `<option value="${x}" ${(st.qr_position||'center')===x?'selected':''}>${x}</option>`).join('')}
@@ -5299,11 +5438,14 @@ function renderSettings() {
         <div style="font-size:.78rem;font-weight:800;color:var(--accent);margin:10px 0 6px;">${L('افزودن سریع به اپلیکیشن (Quick App) و آموزش متنی', 'Quick App Import & Text Tutorials')}</div>
         <label class="wa-check-row"><span>${L('فعال‌سازی دکمه‌های Quick App', 'Enable Quick App Buttons')}</span><input type="checkbox" id="s-qaen" ${st.quick_app_enabled!==false ? 'checked' : ''}></label>
         <div class="wa-field"><label>${L('متن راهنمای Quick App', 'Quick App Hint Text')}</label><input id="s-qatxt" class="wa-inp" value="${esc(st.quick_app_text || '')}"></div>
-        <div class="wa-grid3">
+        <div class="wa-grid2">
+          <label class="wa-check-row"><span>V2Box</span><input type="checkbox" id="s-qab" ${st.quick_app_v2box!==false?'checked':''}></label>
+          <label class="wa-check-row"><span>Incy</span><input type="checkbox" id="s-qaincy" ${st.quick_app_incy!==false?'checked':''}></label>
           <label class="wa-check-row"><span>v2rayNG</span><input type="checkbox" id="s-qav" ${st.quick_app_v2rayng!==false?'checked':''}></label>
+          <label class="wa-check-row"><span>NPV Tunnel</span><input type="checkbox" id="s-qanpv" ${st.quick_app_npv!==false?'checked':''}></label>
+          <label class="wa-check-row"><span>v2RayTun</span><input type="checkbox" id="s-qatun" ${st.quick_app_v2raytun!==false?'checked':''}></label>
           <label class="wa-check-row"><span>Hiddify</span><input type="checkbox" id="s-qah" ${st.quick_app_hiddify!==false?'checked':''}></label>
           <label class="wa-check-row"><span>Streisand</span><input type="checkbox" id="s-qas" ${st.quick_app_streisand!==false?'checked':''}></label>
-          <label class="wa-check-row"><span>V2Box</span><input type="checkbox" id="s-qab" ${st.quick_app_v2box!==false?'checked':''}></label>
           <label class="wa-check-row"><span>Happ</span><input type="checkbox" id="s-qap" ${st.quick_app_happ!==false?'checked':''}></label>
         </div>
         <div class="wa-grid2">
@@ -5438,6 +5580,8 @@ async function saveSettingsTab() {
       quick_app_text: $('s-qatxt').value, quick_app_v2rayng: $('s-qav').checked,
       quick_app_hiddify: $('s-qah').checked, quick_app_streisand: $('s-qas').checked,
       quick_app_v2box: $('s-qab').checked, quick_app_happ: $('s-qap').checked,
+      quick_app_incy: $('s-qaincy').checked, quick_app_npv: $('s-qanpv').checked,
+      quick_app_v2raytun: $('s-qatun').checked,
       tutorial_android: $('s-tand').value, tutorial_ios: $('s-tios').value,
       tutorial_windows: $('s-twin').value, tutorial_mac: $('s-tmac').value
     };

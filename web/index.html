@@ -2676,10 +2676,13 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
                 <label class="chk"><span>فعال‌سازی بخش و دکمه «افزودن سریع سرورها به برنامه» در ربات</span><input type="checkbox" id="st-qa-en" checked onchange="syncFeatureMenuButton('quick_app', this.checked)"></label>
                 <div class="field"><label>متن راهنمای صفحه افزودن سریع به برنامه</label><textarea id="st-qa-txt" class="ta" style="min-height:110px;"></textarea></div>
                 <div class="perm-grid">
+                  <label class="chk" style="margin:0;"><span>V2Box (آیفون / اندروید / مک)</span><input type="checkbox" id="st-qa-v2b" checked></label>
+                  <label class="chk" style="margin:0;"><span>Incy (آیفون / اندروید)</span><input type="checkbox" id="st-qa-incy" checked></label>
                   <label class="chk" style="margin:0;"><span>v2rayNG (اندروید)</span><input type="checkbox" id="st-qa-v2ng" checked></label>
+                  <label class="chk" style="margin:0;"><span>NPV Tunnel (اندروید / آیفون)</span><input type="checkbox" id="st-qa-npv" checked></label>
+                  <label class="chk" style="margin:0;"><span>v2RayTun (آیفون / اندروید / ویندوز)</span><input type="checkbox" id="st-qa-tun" checked></label>
                   <label class="chk" style="margin:0;"><span>Hiddify (همه سیستم‌ها)</span><input type="checkbox" id="st-qa-hid" checked></label>
                   <label class="chk" style="margin:0;"><span>Streisand (آیفون)</span><input type="checkbox" id="st-qa-str" checked></label>
-                  <label class="chk" style="margin:0;"><span>V2Box (آیفون / مک)</span><input type="checkbox" id="st-qa-v2b" checked></label>
                   <label class="chk" style="margin:0;"><span>Happ (اندروید / آیفون)</span><input type="checkbox" id="st-qa-hap" checked></label>
                 </div>
                 <button type="button" class="btn pri" onclick="saveSettings()">ذخیره تنظیمات افزودن سریع</button>
@@ -3057,19 +3060,29 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
                   <label class="chk" style="margin:0;"><span>حذف سرویس توسط کلاینت</span><input type="checkbox" id="pv-c-del" checked></label>
                 </div>
                 <div style="border-top:1px solid var(--bd);margin:12px 0;padding-top:10px;">
-                  <div style="font-size:12px;font-weight:800;color:var(--ac);margin-bottom:8px;">🎨 رنگ، عنوان و ایموجی پریمیوم دکمه‌های کارت سرویس و سیستم</div>
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+                    <div style="font-size:12px;font-weight:800;color:var(--ac);">🎨 چیدمان ستون‌ها، اندازه (تمام‌عرض)، رنگ، عنوان و ایموجی دکمه‌های کارت سرویس</div>
+                    <select id="pv-svc-layout" class="sel" style="width:auto;min-width:210px;padding:5px 8px;font-size:12px;">
+                      <option value="classic">چیدمان کلاسیک (پیش‌فرض)</option>
+                      <option value="grid1">۱ ستونه (همه تمام‌عرض)</option>
+                      <option value="grid2">۲ ستونه منظم</option>
+                      <option value="grid3">۳ ستونه فشرده</option>
+                      <option value="hero2">دکمه اول تمام‌عرض + ۲ ستونه</option>
+                      <option value="hero3">دکمه اول تمام‌عرض + ۳ ستونه</option>
+                    </select>
+                  </div>
                   <div id="idx-svc-btns-grid" class="grid3" style="gap:8px;">
-                    <div class="field"><label>بروزرسانی مصرف</label><input class="inp idx-blbl" data-bk="order_refresh" placeholder="عنوان دلخواه" style="margin-bottom:4px;"><select class="inp idx-bst" data-bk="order_refresh" style="margin-bottom:4px;"><option value="">رنگ پیش‌فرض</option><option value="default">عادی / شفاف</option><option value="primary">آبی (Primary)</option><option value="success">سبز (Success)</option><option value="danger">قرمز (Danger)</option></select><input class="inp mono idx-bemo" data-bk="order_refresh" placeholder="Emoji ID"></div>
-                    <div class="field"><label>تمدید سریع</label><input class="inp idx-blbl" data-bk="order_renew" placeholder="عنوان دلخواه" style="margin-bottom:4px;"><select class="inp idx-bst" data-bk="order_renew" style="margin-bottom:4px;"><option value="">رنگ پیش‌فرض (سبز)</option><option value="default">عادی / شفاف</option><option value="primary">آبی (Primary)</option><option value="success">سبز (Success)</option><option value="danger">قرمز (Danger)</option></select><input class="inp mono idx-bemo" data-bk="order_renew" placeholder="Emoji ID"></div>
-                    <div class="field"><label>+ حجم اضافه</label><input class="inp idx-blbl" data-bk="order_addvol" placeholder="عنوان دلخواه" style="margin-bottom:4px;"><select class="inp idx-bst" data-bk="order_addvol" style="margin-bottom:4px;"><option value="">رنگ پیش‌فرض</option><option value="default">عادی / شفاف</option><option value="primary">آبی (Primary)</option><option value="success">سبز (Success)</option><option value="danger">قرمز (Danger)</option></select><input class="inp mono idx-bemo" data-bk="order_addvol" placeholder="Emoji ID"></div>
-                    <div class="field"><label>+ زمان اضافه</label><input class="inp idx-blbl" data-bk="order_adddays" placeholder="عنوان دلخواه" style="margin-bottom:4px;"><select class="inp idx-bst" data-bk="order_adddays" style="margin-bottom:4px;"><option value="">رنگ پیش‌فرض</option><option value="default">عادی / شفاف</option><option value="primary">آبی (Primary)</option><option value="success">سبز (Success)</option><option value="danger">قرمز (Danger)</option></select><input class="inp mono idx-bemo" data-bk="order_adddays" placeholder="Emoji ID"></div>
-                    <div class="field"><label>کانفیگ‌های تکی</label><input class="inp idx-blbl" data-bk="order_cfgs" placeholder="عنوان دلخواه" style="margin-bottom:4px;"><select class="inp idx-bst" data-bk="order_cfgs" style="margin-bottom:4px;"><option value="">رنگ پیش‌فرض</option><option value="default">عادی / شفاف</option><option value="primary">آبی (Primary)</option><option value="success">سبز (Success)</option><option value="danger">قرمز (Danger)</option></select><input class="inp mono idx-bemo" data-bk="order_cfgs" placeholder="Emoji ID"></div>
-                    <div class="field"><label>تغییر لینک</label><input class="inp idx-blbl" data-bk="order_revoke" placeholder="عنوان دلخواه" style="margin-bottom:4px;"><select class="inp idx-bst" data-bk="order_revoke" style="margin-bottom:4px;"><option value="">رنگ پیش‌فرض (قرمز)</option><option value="default">عادی / شفاف</option><option value="primary">آبی (Primary)</option><option value="success">سبز (Success)</option><option value="danger">قرمز (Danger)</option></select><input class="inp mono idx-bemo" data-bk="order_revoke" placeholder="Emoji ID"></div>
-                    <div class="field"><label>ریست حجم</label><input class="inp idx-blbl" data-bk="order_resettr" placeholder="عنوان دلخواه" style="margin-bottom:4px;"><select class="inp idx-bst" data-bk="order_resettr" style="margin-bottom:4px;"><option value="">رنگ پیش‌فرض</option><option value="default">عادی / شفاف</option><option value="primary">آبی (Primary)</option><option value="success">سبز (Success)</option><option value="danger">قرمز (Danger)</option></select><input class="inp mono idx-bemo" data-bk="order_resettr" placeholder="Emoji ID"></div>
-                    <div class="field"><label>حذف سرویس</label><input class="inp idx-blbl" data-bk="order_delete" placeholder="عنوان دلخواه" style="margin-bottom:4px;"><select class="inp idx-bst" data-bk="order_delete" style="margin-bottom:4px;"><option value="">رنگ پیش‌فرض (قرمز)</option><option value="default">عادی / شفاف</option><option value="primary">آبی (Primary)</option><option value="success">سبز (Success)</option><option value="danger">قرمز (Danger)</option></select><input class="inp mono idx-bemo" data-bk="order_delete" placeholder="Emoji ID"></div>
-                    <div class="field"><label>افزودن سریع به اپ</label><input class="inp idx-blbl" data-bk="order_quickapp" placeholder="عنوان دلخواه" style="margin-bottom:4px;"><select class="inp idx-bst" data-bk="order_quickapp" style="margin-bottom:4px;"><option value="">رنگ پیش‌فرض (آبی)</option><option value="default">عادی / شفاف</option><option value="primary">آبی (Primary)</option><option value="success">سبز (Success)</option><option value="danger">قرمز (Danger)</option></select><input class="inp mono idx-bemo" data-bk="order_quickapp" placeholder="Emoji ID"></div>
-                    <div class="field"><label>لیست سفارش‌ها</label><input class="inp idx-blbl" data-bk="back_orders" placeholder="عنوان دلخواه" style="margin-bottom:4px;"><select class="inp idx-bst" data-bk="back_orders" style="margin-bottom:4px;"><option value="">رنگ پیش‌فرض</option><option value="default">عادی / شفاف</option><option value="primary">آبی (Primary)</option><option value="success">سبز (Success)</option><option value="danger">قرمز (Danger)</option></select><input class="inp mono idx-bemo" data-bk="back_orders" placeholder="Emoji ID"></div>
-                    <div class="field"><label>بازگشت به منو</label><input class="inp idx-blbl" data-bk="back_menu" placeholder="عنوان دلخواه" style="margin-bottom:4px;"><select class="inp idx-bst" data-bk="back_menu" style="margin-bottom:4px;"><option value="">رنگ پیش‌فرض</option><option value="default">عادی / شفاف</option><option value="primary">آبی (Primary)</option><option value="success">سبز (Success)</option><option value="danger">قرمز (Danger)</option></select><input class="inp mono idx-bemo" data-bk="back_menu" placeholder="Emoji ID"></div>
+                    <div class="field"><label>بروزرسانی مصرف</label><input class="inp idx-blbl" data-bk="order_refresh" placeholder="عنوان دلخواه" style="margin-bottom:4px;"><select class="inp idx-bst" data-bk="order_refresh" style="margin-bottom:4px;"><option value="">رنگ پیش‌فرض</option><option value="default">عادی / شفاف</option><option value="primary">آبی (Primary)</option><option value="success">سبز (Success)</option><option value="danger">قرمز (Danger)</option></select><input class="inp mono idx-bemo" data-bk="order_refresh" placeholder="Emoji ID"><label class="chk" style="margin:4px 0 0;font-size:11px;"><span>تمام‌عرض</span><input type="checkbox" class="idx-bfw" data-bk="order_refresh"></label></div>
+                    <div class="field"><label>تمدید سریع</label><input class="inp idx-blbl" data-bk="order_renew" placeholder="عنوان دلخواه" style="margin-bottom:4px;"><select class="inp idx-bst" data-bk="order_renew" style="margin-bottom:4px;"><option value="">رنگ پیش‌فرض (سبز)</option><option value="default">عادی / شفاف</option><option value="primary">آبی (Primary)</option><option value="success">سبز (Success)</option><option value="danger">قرمز (Danger)</option></select><input class="inp mono idx-bemo" data-bk="order_renew" placeholder="Emoji ID"><label class="chk" style="margin:4px 0 0;font-size:11px;"><span>تمام‌عرض</span><input type="checkbox" class="idx-bfw" data-bk="order_renew"></label></div>
+                    <div class="field"><label>+ حجم اضافه</label><input class="inp idx-blbl" data-bk="order_addvol" placeholder="عنوان دلخواه" style="margin-bottom:4px;"><select class="inp idx-bst" data-bk="order_addvol" style="margin-bottom:4px;"><option value="">رنگ پیش‌فرض</option><option value="default">عادی / شفاف</option><option value="primary">آبی (Primary)</option><option value="success">سبز (Success)</option><option value="danger">قرمز (Danger)</option></select><input class="inp mono idx-bemo" data-bk="order_addvol" placeholder="Emoji ID"><label class="chk" style="margin:4px 0 0;font-size:11px;"><span>تمام‌عرض</span><input type="checkbox" class="idx-bfw" data-bk="order_addvol"></label></div>
+                    <div class="field"><label>+ زمان اضافه</label><input class="inp idx-blbl" data-bk="order_adddays" placeholder="عنوان دلخواه" style="margin-bottom:4px;"><select class="inp idx-bst" data-bk="order_adddays" style="margin-bottom:4px;"><option value="">رنگ پیش‌فرض</option><option value="default">عادی / شفاف</option><option value="primary">آبی (Primary)</option><option value="success">سبز (Success)</option><option value="danger">قرمز (Danger)</option></select><input class="inp mono idx-bemo" data-bk="order_adddays" placeholder="Emoji ID"><label class="chk" style="margin:4px 0 0;font-size:11px;"><span>تمام‌عرض</span><input type="checkbox" class="idx-bfw" data-bk="order_adddays"></label></div>
+                    <div class="field"><label>کانفیگ‌های تکی</label><input class="inp idx-blbl" data-bk="order_cfgs" placeholder="عنوان دلخواه" style="margin-bottom:4px;"><select class="inp idx-bst" data-bk="order_cfgs" style="margin-bottom:4px;"><option value="">رنگ پیش‌فرض</option><option value="default">عادی / شفاف</option><option value="primary">آبی (Primary)</option><option value="success">سبز (Success)</option><option value="danger">قرمز (Danger)</option></select><input class="inp mono idx-bemo" data-bk="order_cfgs" placeholder="Emoji ID"><label class="chk" style="margin:4px 0 0;font-size:11px;"><span>تمام‌عرض</span><input type="checkbox" class="idx-bfw" data-bk="order_cfgs"></label></div>
+                    <div class="field"><label>تغییر لینک</label><input class="inp idx-blbl" data-bk="order_revoke" placeholder="عنوان دلخواه" style="margin-bottom:4px;"><select class="inp idx-bst" data-bk="order_revoke" style="margin-bottom:4px;"><option value="">رنگ پیش‌فرض (قرمز)</option><option value="default">عادی / شفاف</option><option value="primary">آبی (Primary)</option><option value="success">سبز (Success)</option><option value="danger">قرمز (Danger)</option></select><input class="inp mono idx-bemo" data-bk="order_revoke" placeholder="Emoji ID"><label class="chk" style="margin:4px 0 0;font-size:11px;"><span>تمام‌عرض</span><input type="checkbox" class="idx-bfw" data-bk="order_revoke"></label></div>
+                    <div class="field"><label>ریست حجم</label><input class="inp idx-blbl" data-bk="order_resettr" placeholder="عنوان دلخواه" style="margin-bottom:4px;"><select class="inp idx-bst" data-bk="order_resettr" style="margin-bottom:4px;"><option value="">رنگ پیش‌فرض</option><option value="default">عادی / شفاف</option><option value="primary">آبی (Primary)</option><option value="success">سبز (Success)</option><option value="danger">قرمز (Danger)</option></select><input class="inp mono idx-bemo" data-bk="order_resettr" placeholder="Emoji ID"><label class="chk" style="margin:4px 0 0;font-size:11px;"><span>تمام‌عرض</span><input type="checkbox" class="idx-bfw" data-bk="order_resettr"></label></div>
+                    <div class="field"><label>حذف سرویس</label><input class="inp idx-blbl" data-bk="order_delete" placeholder="عنوان دلخواه" style="margin-bottom:4px;"><select class="inp idx-bst" data-bk="order_delete" style="margin-bottom:4px;"><option value="">رنگ پیش‌فرض (قرمز)</option><option value="default">عادی / شفاف</option><option value="primary">آبی (Primary)</option><option value="success">سبز (Success)</option><option value="danger">قرمز (Danger)</option></select><input class="inp mono idx-bemo" data-bk="order_delete" placeholder="Emoji ID"><label class="chk" style="margin:4px 0 0;font-size:11px;"><span>تمام‌عرض</span><input type="checkbox" class="idx-bfw" data-bk="order_delete"></label></div>
+                    <div class="field"><label>افزودن سریع به اپ</label><input class="inp idx-blbl" data-bk="order_quickapp" placeholder="عنوان دلخواه" style="margin-bottom:4px;"><select class="inp idx-bst" data-bk="order_quickapp" style="margin-bottom:4px;"><option value="">رنگ پیش‌فرض (آبی)</option><option value="default">عادی / شفاف</option><option value="primary">آبی (Primary)</option><option value="success">سبز (Success)</option><option value="danger">قرمز (Danger)</option></select><input class="inp mono idx-bemo" data-bk="order_quickapp" placeholder="Emoji ID"><label class="chk" style="margin:4px 0 0;font-size:11px;"><span>تمام‌عرض</span><input type="checkbox" class="idx-bfw" data-bk="order_quickapp" data-deffw="1" checked></label></div>
+                    <div class="field"><label>لیست سفارش‌ها</label><input class="inp idx-blbl" data-bk="back_orders" placeholder="عنوان دلخواه" style="margin-bottom:4px;"><select class="inp idx-bst" data-bk="back_orders" style="margin-bottom:4px;"><option value="">رنگ پیش‌فرض</option><option value="default">عادی / شفاف</option><option value="primary">آبی (Primary)</option><option value="success">سبز (Success)</option><option value="danger">قرمز (Danger)</option></select><input class="inp mono idx-bemo" data-bk="back_orders" placeholder="Emoji ID"><label class="chk" style="margin:4px 0 0;font-size:11px;"><span>تمام‌عرض</span><input type="checkbox" class="idx-bfw" data-bk="back_orders"></label></div>
+                    <div class="field"><label>بازگشت به منو</label><input class="inp idx-blbl" data-bk="back_menu" placeholder="عنوان دلخواه" style="margin-bottom:4px;"><select class="inp idx-bst" data-bk="back_menu" style="margin-bottom:4px;"><option value="">رنگ پیش‌فرض</option><option value="default">عادی / شفاف</option><option value="primary">آبی (Primary)</option><option value="success">سبز (Success)</option><option value="danger">قرمز (Danger)</option></select><input class="inp mono idx-bemo" data-bk="back_menu" placeholder="Emoji ID"><label class="chk" style="margin:4px 0 0;font-size:11px;"><span>تمام‌عرض</span><input type="checkbox" class="idx-bfw" data-bk="back_menu"></label></div>
                     <div class="field"><label>پرداخت کیف پول</label><input class="inp mono idx-bemo" data-bk="pay_wallet" placeholder="Emoji ID"></div>
                     <div class="field"><label>کارت‌به‌کارت</label><input class="inp mono idx-bemo" data-bk="pay_card" placeholder="Emoji ID"></div>
                     <div class="field"><label>درگاه ارزی</label><input class="inp mono idx-bemo" data-bk="pay_crypto" placeholder="Emoji ID"></div>
@@ -3098,9 +3111,10 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
                 <div class="card-b">
                   <label class="chk"><span>فعال‌سازی بکگراند اختصاصی پشت QR Code</span><input type="checkbox" id="qr-bg-en" onchange="refreshQRPreview()"></label>
                   <div class="field">
-                    <label>انتخاب مدل بکگراند QR (۸ مدل طراحی‌شده آماده + تصویر آپلودی شما)</label>
+                    <label>انتخاب مدل بکگراند QR (۹ مدل طراحی‌شده آماده + تصویر آپلودی شما)</label>
                     <input type="hidden" id="qr-tpl" value="cyber_dark">
                     <div class="qr-tpl-grid" id="qr-tpl-grid">
+                      <div class="qr-tpl-card" data-qt="dedproxy" onclick="pickQRTemplate('dedproxy')"><div class="qr-tpl-sw" style="background:linear-gradient(180deg,#0d1e34,#081425);border:2px solid #1e88e5;"><span style="background:#fff;border:1px solid #1e88e5;"></span></div><b>DEDPROXY 🛡</b></div>
                       <div class="qr-tpl-card" data-qt="cyber_dark" onclick="pickQRTemplate('cyber_dark')"><div class="qr-tpl-sw" style="background:linear-gradient(135deg,#080d1c,#0ea5e9 55%,#4f46e5);"><span></span></div><b>سایبری تاریک</b></div>
                       <div class="qr-tpl-card" data-qt="midnight_gold" onclick="pickQRTemplate('midnight_gold')"><div class="qr-tpl-sw" style="background:linear-gradient(135deg,#0a0a0e,#ca8a04 60%,#78350f);"><span></span></div><b>طلایی لوکس</b></div>
                       <div class="qr-tpl-card" data-qt="emerald_mesh" onclick="pickQRTemplate('emerald_mesh')"><div class="qr-tpl-sw" style="background:linear-gradient(135deg,#051012,#10b981 60%,#0e7490);"><span></span></div><b>زمردی مدرن</b></div>
@@ -5336,6 +5350,9 @@ async function loadSettings() {
   if ($('st-qa-str')) $('st-qa-str').checked = s.quick_app_streisand !== false;
   if ($('st-qa-v2b')) $('st-qa-v2b').checked = s.quick_app_v2box !== false;
   if ($('st-qa-hap')) $('st-qa-hap').checked = s.quick_app_happ !== false;
+  if ($('st-qa-incy')) $('st-qa-incy').checked = s.quick_app_incy !== false;
+  if ($('st-qa-npv')) $('st-qa-npv').checked = s.quick_app_npv !== false;
+  if ($('st-qa-tun')) $('st-qa-tun').checked = s.quick_app_v2raytun !== false;
   if ($('qr-bg-en')) $('qr-bg-en').checked = !!s.qr_bg_enabled;
   if ($('qr-tpl')) $('qr-tpl').value = s.qr_template || 'cyber_dark';
   if ($('qr-pos')) $('qr-pos').value = s.qr_position || 'center';
@@ -5397,9 +5414,15 @@ async function loadSettings() {
   window._LAST_BTN_EMOJIS = Object.assign({}, (s.button_emojis && typeof s.button_emojis === 'object') ? s.button_emojis : {});
   window._LAST_BTN_STYLES = Object.assign({}, (s.button_styles && typeof s.button_styles === 'object') ? s.button_styles : {});
   window._LAST_BTN_LABELS = Object.assign({}, (s.button_labels && typeof s.button_labels === 'object') ? s.button_labels : {});
+  window._LAST_BTN_FW = Object.assign({}, (s.button_full_width && typeof s.button_full_width === 'object') ? s.button_full_width : {});
+  if ($('pv-svc-layout')) $('pv-svc-layout').value = s.service_card_layout || 'classic';
   document.querySelectorAll('.idx-bemo[data-bk]').forEach(el => { el.value = window._LAST_BTN_EMOJIS[el.dataset.bk] || ''; });
   document.querySelectorAll('.idx-bst[data-bk]').forEach(el => { el.value = window._LAST_BTN_STYLES[el.dataset.bk] || ''; });
   document.querySelectorAll('.idx-blbl[data-bk]').forEach(el => { el.value = window._LAST_BTN_LABELS[el.dataset.bk] || ''; });
+  document.querySelectorAll('.idx-bfw[data-bk]').forEach(el => {
+    const k = el.dataset.bk;
+    el.checked = Object.prototype.hasOwnProperty.call(window._LAST_BTN_FW, k) ? !!window._LAST_BTN_FW[k] : (el.dataset.deffw === '1');
+  });
   if ($('st-eff-wel')) $('st-eff-wel').value = s.msg_effect_welcome || '';
   if ($('st-eff-ord')) $('st-eff-ord').value = s.msg_effect_order || '';
   if ($('st-eff-whl')) $('st-eff-whl').value = s.msg_effect_wheel || '';
@@ -5570,6 +5593,17 @@ async function saveSettings() {
       });
       return m;
     })(),
+    service_card_layout: $('pv-svc-layout')?.value || 'classic',
+    button_full_width: (() => {
+      const m = Object.assign({}, window._LAST_BTN_FW || {});
+      document.querySelectorAll('.idx-bfw[data-bk]').forEach(el => {
+        const defFW = el.dataset.deffw === '1';
+        if (el.checked !== defFW || Object.prototype.hasOwnProperty.call(m, el.dataset.bk)) {
+          m[el.dataset.bk] = !!el.checked;
+        }
+      });
+      return m;
+    })(),
     msg_effect_welcome: $('st-eff-wel')?.value || '',
     msg_effect_order: $('st-eff-ord')?.value || '',
     msg_effect_wheel: $('st-eff-whl')?.value || '',
@@ -5598,6 +5632,9 @@ async function saveSettings() {
     quick_app_streisand: $('st-qa-str') ? $('st-qa-str').checked : true,
     quick_app_v2box: $('st-qa-v2b') ? $('st-qa-v2b').checked : true,
     quick_app_happ: $('st-qa-hap') ? $('st-qa-hap').checked : true,
+    quick_app_incy: $('st-qa-incy') ? $('st-qa-incy').checked : true,
+    quick_app_npv: $('st-qa-npv') ? $('st-qa-npv').checked : true,
+    quick_app_v2raytun: $('st-qa-tun') ? $('st-qa-tun').checked : true,
     qr_position: $('qr-pos')?.value || 'center',
     qr_size_pct: parseInt($('qr-sz')?.value || '56', 10) || 56,
     qr_padding: parseInt($('qr-pad')?.value || '18', 10) || 18,

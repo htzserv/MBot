@@ -103,6 +103,12 @@ func (s *Server) handleSaveSettings(w http.ResponseWriter, r *http.Request) {
 		if _, has := rawKeys["button_labels"]; has {
 			st.ButtonLabels = nil
 		}
+		if _, has := rawKeys["button_full_width"]; has {
+			st.ButtonFullWidth = nil
+		}
+		if _, has := rawKeys["service_card_order"]; has {
+			st.ServiceCardOrder = nil
+		}
 	}
 	if err := json.Unmarshal(rawBody, &st); err != nil {
 		writeJSON(w, 400, map[string]any{"ok": false, "error": "invalid JSON: " + err.Error()})

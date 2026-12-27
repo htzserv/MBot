@@ -2,6 +2,7 @@ package qrgen
 
 import (
 	"bytes"
+	_ "embed"
 	"image"
 	"image/color"
 	"image/draw"
@@ -14,6 +15,9 @@ import (
 
 	qrcode "github.com/skip2/go-qrcode"
 )
+
+//go:embed preset_dedproxy.png
+var dedproxyPresetPNG []byte
 
 var (
 	presetCacheMu sync.RWMutex
@@ -46,7 +50,7 @@ type Options struct {
 
 func IsPresetTemplate(tpl string) bool {
 	switch strings.ToLower(strings.TrimSpace(tpl)) {
-	case "cyber_dark", "midnight_gold", "emerald_mesh", "royal_purple", "crimson_neon", "ocean_wave", "sunset_glow", "clean_light":
+	case "dedproxy", "cyber_dark", "midnight_gold", "emerald_mesh", "royal_purple", "crimson_neon", "ocean_wave", "sunset_glow", "clean_light":
 		return true
 	}
 	return false
@@ -184,6 +188,14 @@ func drawWaveLines(dst *image.RGBA, w, h int, col color.RGBA) {
 }
 
 func renderPresetBackground(tpl string) *image.RGBA {
+	if strings.ToLower(strings.TrimSpace(tpl)) == "dedproxy" && len(dedproxyPresetPNG) > 0 {
+		if dec, _, err := image.Decode(bytes.NewReader(dedproxyPresetPNG)); err == nil {
+			b := dec.Bounds()
+			rgba := image.NewRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
+			draw.Draw(rgba, rgba.Bounds(), dec, b.Min, draw.Src)
+			return rgba
+		}
+	}
 	const w, h = 720, 720
 	dst := image.NewRGBA(image.Rect(0, 0, w, h))
 
@@ -369,6 +381,41 @@ func GeneratePNG(content string, opt Options) ([]byte, error) {
 
 	canvas := image.NewRGBA(image.Rect(0, 0, bw, bh))
 	draw.Draw(canvas, canvas.Bounds(), bgImg, b.Min, draw.Src)
+
+	// Dedicated frame-aligned QR placement for the "dedproxy" branded card preset
+	if tpl == "dedproxy" {
+		// White box inside 820x1040 template is (104, 326) -> 612x612
+		boxX := (bw * 104) / 820
+		boxY := (bh * 326) / 1040
+		boxS := (bw * 612) / 820
+		pct := opt.SizePct
+		if pct < 30 || pct > 82 {
+			pct = 56
+		}
+		// Map SizePct (30..82) cleanly to 62%..88% of the inner white square so QR never clips the blue border
+		innerPct := 62 + ((pct - 30) * 26) / 52
+		qrSize := (boxS * innerPct) / 100
+		if qrSize < 180 {
+			qrSize = 180
+		}
+		if qrSize > boxS-40 {
+			qrSize = boxS - 40
+		}
+		q, err := qrcode.New(content, qrcode.Medium)
+		if err != nil {
+			return nil, err
+		}
+		q.DisableBorder = true
+		qrImg := q.Image(qrSize)
+		qx := boxX + (boxS-qrSize)/2
+		qy := boxY + (boxS-qrSize)/2
+		draw.Draw(canvas, image.Rect(qx, qy, qx+qrSize, qy+qrSize), qrImg, qrImg.Bounds().Min, draw.Over)
+		var out bytes.Buffer
+		if err := png.Encode(&out, canvas); err != nil {
+			return nil, err
+		}
+		return out.Bytes(), nil
+	}
 
 	pct := opt.SizePct
 	if pct < 30 || pct > 82 {
