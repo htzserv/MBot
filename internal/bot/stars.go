@@ -27,7 +27,7 @@ func (b *Bot) startStarsPayment(token string, u *db.User, msgID, pid int64, cust
 		return
 	}
 	p, err := b.store.GetProduct(pid)
-	if err != nil || p.BotID != b.botID || !p.Enabled || (p.GroupID > 0 && p.GroupID != u.GroupID) {
+	if err != nil || p.BotID != b.botID || !b.isProductAllowedForUser(u, p, st) {
 		b.render(token, u.ID, msgID, b.bt(st, u, "product_unavailable"), [][]map[string]string{{btn("‹ فروشگاه", "mb:shop")}})
 		return
 	}
@@ -36,6 +36,7 @@ func (b *Bot) startStarsPayment(token string, u *db.User, msgID, pid int64, cust
 		return
 	}
 	finalIRR, ac := b.effectivePrice(u, p)
+	_, effUSD, _ := b.userProductPrice(u, p, st)
 	if finalIRR <= 0 {
 		b.buyWithWallet(token, u, msgID, pid, customName)
 		return
@@ -53,7 +54,7 @@ func (b *Bot) startStarsPayment(token string, u *db.User, msgID, pid int64, cust
 		ProductKind: p.Kind,
 		ServerID:    p.ServerID,
 		AmountIRR:   finalIRR,
-		AmountUSD:   p.PriceUSD,
+		AmountUSD:   effUSD,
 		ClientEmail: clientEmail,
 		Status:      "pending",
 	})

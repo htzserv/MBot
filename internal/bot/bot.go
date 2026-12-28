@@ -3500,28 +3500,29 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 		b.showProductDetail(token, u, msgID, pid, st)
 
 	case data == "mb:custom:start":
-		if !st.AllowCustomVolume && !st.AllowCustomDuration {
+		if !b.isCustomPlanAllowedForUser(u, st) {
 			b.showCategories(token, u, msgID, st)
 			return
 		}
+		perGB, perDay, _, _ := b.userCustomRates(u, st)
 		if st.AllowCustomVolume {
 			b.setState(uid, &tgState{Step: "custom_gb", CustomDays: 30, MenuMsgID: msgID})
 			b.render(token, uid, msgID, b.bt(st, u, "custom_plan_gb",
-				"{price}", strconv.FormatInt(st.PricePerGBIRR, 10),
+				"{price}", strconv.FormatInt(perGB, 10),
 				"{min}", strconv.Itoa(st.MinCustomGB),
 				"{max}", strconv.Itoa(st.MaxCustomGB),
 			), [][]map[string]string{{btn("× انصراف", "mb:shop")}})
 		} else {
 			b.setState(uid, &tgState{Step: "custom_days", CustomGB: 50, MenuMsgID: msgID})
 			b.render(token, uid, msgID, b.bt(st, u, "custom_plan_days",
-				"{price}", strconv.FormatInt(st.PricePerDayIRR, 10),
+				"{price}", strconv.FormatInt(perDay, 10),
 				"{min}", strconv.Itoa(st.MinCustomDays),
 				"{max}", strconv.Itoa(st.MaxCustomDays),
 			), [][]map[string]string{{btn("× انصراف", "mb:shop")}})
 		}
 
 	case strings.HasPrefix(data, "mb:custom:pay:"):
-		if !st.AllowCustomVolume && !st.AllowCustomDuration {
+		if !b.isCustomPlanAllowedForUser(u, st) {
 			return
 		}
 		parts := strings.Split(strings.TrimPrefix(data, "mb:custom:pay:"), ":")
@@ -3542,7 +3543,7 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 			b.render(token, uid, msgID, "✕ مقادیر حجم یا مدت انتخاب‌شده خارج از بازه مجاز است.", [][]map[string]string{{btn("‹ فروشگاه", "mb:shop")}})
 			return
 		}
-		if b.needsCustomName(st) {
+		if b.needsCustomNameForUser(u, st) {
 			b.setState(uid, &tgState{Step: "custom_name", BuyMethod: "custom_plan", CustomGB: gb, CustomDays: days, MenuMsgID: msgID})
 			b.render(token, uid, msgID, b.bt(st, u, "custom_name_prompt"), b.customNamePromptKB(st, "mb:shop"))
 			return
@@ -3551,7 +3552,7 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 
 	case strings.HasPrefix(data, "mb:coupon:"):
 		pid, _ := strconv.ParseInt(strings.TrimPrefix(data, "mb:coupon:"), 10, 64)
-		if p, perr := b.store.GetProduct(pid); perr != nil || p.BotID != b.botID || !p.Enabled || (p.GroupID > 0 && p.GroupID != u.GroupID) {
+		if p, perr := b.store.GetProduct(pid); perr != nil || p.BotID != b.botID || !b.isProductAllowedForUser(u, p, st) {
 			return
 		}
 		b.setState(uid, &tgState{Step: "coupon_code", ProductID: pid, MenuMsgID: msgID})
@@ -3581,7 +3582,7 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 
 	case strings.HasPrefix(data, "mb:buy:wallet:"):
 		pid, _ := strconv.ParseInt(strings.TrimPrefix(data, "mb:buy:wallet:"), 10, 64)
-		if p, perr := b.store.GetProduct(pid); perr == nil && p.BotID == b.botID && p.Enabled && (p.GroupID == 0 || p.GroupID == u.GroupID) && p.Kind == "vpn_3xui" && b.needsCustomName(st) {
+		if p, perr := b.store.GetProduct(pid); perr == nil && p.BotID == b.botID && b.isProductAllowedForUser(u, p, st) && p.Kind == "vpn_3xui" && b.needsCustomNameForUser(u, st) {
 			b.setState(uid, &tgState{Step: "custom_name", ProductID: pid, BuyMethod: "wallet", MenuMsgID: msgID})
 			b.render(token, uid, msgID, "<b>▸ نام دلخواه کانفیگ</b>\n────────────────────\nنام انگلیسی دلخواه برای سرویس خود ارسال کنید (مثلاً <code>myvpn</code>):", b.customNamePromptKB(st, fmt.Sprintf("mb:prod:%d", pid)))
 			return
@@ -3598,7 +3599,7 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 	case strings.HasPrefix(data, "mb:buy:card:"):
 		pid, _ := strconv.ParseInt(strings.TrimPrefix(data, "mb:buy:card:"), 10, 64)
 		p, perr := b.store.GetProduct(pid)
-		if perr != nil || p.BotID != b.botID || !p.Enabled || (p.GroupID > 0 && p.GroupID != u.GroupID) {
+		if perr != nil || p.BotID != b.botID || !b.isProductAllowedForUser(u, p, st) {
 			b.render(token, uid, msgID, b.bt(st, u, "product_unavailable"), [][]map[string]string{{btn("‹ فروشگاه", "mb:shop")}})
 			return
 		}
@@ -3606,7 +3607,7 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 			b.render(token, uid, msgID, b.bt(st, u, "product_out_of_stock"), [][]map[string]string{{btn("‹ فروشگاه", "mb:shop")}})
 			return
 		}
-		if p.Kind == "vpn_3xui" && b.needsCustomName(st) {
+		if p.Kind == "vpn_3xui" && b.needsCustomNameForUser(u, st) {
 			b.setState(uid, &tgState{Step: "custom_name", ProductID: pid, BuyMethod: "card", MenuMsgID: msgID})
 			b.render(token, uid, msgID, b.bt(st, u, "custom_name_prompt"), b.customNamePromptKB(st, fmt.Sprintf("mb:prod:%d", pid)))
 			return
@@ -3616,7 +3617,7 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 	case strings.HasPrefix(data, "mb:buy:crypto:"):
 		pid, _ := strconv.ParseInt(strings.TrimPrefix(data, "mb:buy:crypto:"), 10, 64)
 		p, perr := b.store.GetProduct(pid)
-		if perr != nil || p.BotID != b.botID || !p.Enabled || (p.GroupID > 0 && p.GroupID != u.GroupID) {
+		if perr != nil || p.BotID != b.botID || !b.isProductAllowedForUser(u, p, st) {
 			b.render(token, uid, msgID, b.bt(st, u, "product_unavailable"), [][]map[string]string{{btn("‹ فروشگاه", "mb:shop")}})
 			return
 		}
@@ -3624,7 +3625,7 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 			b.render(token, uid, msgID, b.bt(st, u, "product_out_of_stock"), [][]map[string]string{{btn("‹ فروشگاه", "mb:shop")}})
 			return
 		}
-		if p.Kind == "vpn_3xui" && b.needsCustomName(st) {
+		if p.Kind == "vpn_3xui" && b.needsCustomNameForUser(u, st) {
 			b.setState(uid, &tgState{Step: "custom_name", ProductID: pid, BuyMethod: "crypto", MenuMsgID: msgID})
 			b.render(token, uid, msgID, b.bt(st, u, "custom_name_prompt"), b.customNamePromptKB(st, fmt.Sprintf("mb:prod:%d", pid)))
 			return
@@ -3634,7 +3635,7 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 	case strings.HasPrefix(data, "mb:buy:stars:"):
 		pid, _ := strconv.ParseInt(strings.TrimPrefix(data, "mb:buy:stars:"), 10, 64)
 		p, perr := b.store.GetProduct(pid)
-		if perr != nil || p.BotID != b.botID || !p.Enabled || (p.GroupID > 0 && p.GroupID != u.GroupID) {
+		if perr != nil || p.BotID != b.botID || !b.isProductAllowedForUser(u, p, st) {
 			b.render(token, uid, msgID, b.bt(st, u, "product_unavailable"), [][]map[string]string{{btn("‹ فروشگاه", "mb:shop")}})
 			return
 		}
@@ -3642,7 +3643,7 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 			b.render(token, uid, msgID, b.bt(st, u, "product_out_of_stock"), [][]map[string]string{{btn("‹ فروشگاه", "mb:shop")}})
 			return
 		}
-		if p.Kind == "vpn_3xui" && b.needsCustomName(st) {
+		if p.Kind == "vpn_3xui" && b.needsCustomNameForUser(u, st) {
 			b.setState(uid, &tgState{Step: "custom_name", ProductID: pid, BuyMethod: "stars", MenuMsgID: msgID})
 			b.render(token, uid, msgID, b.bt(st, u, "custom_name_prompt"), b.customNamePromptKB(st, fmt.Sprintf("mb:prod:%d", pid)))
 			return
@@ -3926,7 +3927,8 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 		b.showOrderDetail(token, uid, msgID, oid, true)
 
 	case strings.HasPrefix(data, "mb:cfgs:"):
-		if !db.BoolVal(st.ClientCanViewConfigs, true) {
+		stEff := b.effectiveDeliverySettings(u, st)
+		if !db.BoolVal(stEff.ClientCanViewConfigs, true) {
 			return
 		}
 		oid, _ := strconv.ParseInt(strings.TrimPrefix(data, "mb:cfgs:"), 10, 64)
@@ -3951,14 +3953,16 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 		b.sendKB(token, uid, sb.String(), [][]map[string]string{{btn("‹ بازگشت به سفارش", fmt.Sprintf("mb:ord:%d", oid))}})
 
 	case strings.HasPrefix(data, "mb:renew:"):
-		if !db.BoolVal(st.ClientCanRenew, true) {
+		stEff := b.effectiveDeliverySettings(u, st)
+		if !db.BoolVal(stEff.ClientCanRenew, true) {
 			return
 		}
 		oid, _ := strconv.ParseInt(strings.TrimPrefix(data, "mb:renew:"), 10, 64)
 		b.renewOrderWithWallet(token, u, msgID, oid)
 
 	case strings.HasPrefix(data, "mb:addvol:"):
-		if !db.BoolVal(st.ClientCanAddVolume, true) {
+		stEff := b.effectiveDeliverySettings(u, st)
+		if !db.BoolVal(stEff.ClientCanAddVolume, true) {
 			return
 		}
 		oid, _ := strconv.ParseInt(strings.TrimPrefix(data, "mb:addvol:"), 10, 64)
@@ -3967,10 +3971,12 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 			return
 		}
 		b.setState(uid, &tgState{Step: "add_vol", OrderID: oid, MenuMsgID: msgID})
-		b.sendKB(token, uid, b.bt(st, u, "add_vol_prompt", "{price}", strconv.FormatInt(st.PricePerGBIRR, 10), "{balance}", strconv.FormatInt(u.BalanceIRR, 10)), [][]map[string]string{{btn("× انصراف", fmt.Sprintf("mb:ord:%d", oid))}})
+		perGB, _, _, _ := b.userCustomRates(u, st)
+		b.sendKB(token, uid, b.bt(st, u, "add_vol_prompt", "{price}", strconv.FormatInt(perGB, 10), "{balance}", strconv.FormatInt(u.BalanceIRR, 10)), [][]map[string]string{{btn("× انصراف", fmt.Sprintf("mb:ord:%d", oid))}})
 
 	case strings.HasPrefix(data, "mb:adddays:"):
-		if !db.BoolVal(st.ClientCanAddTime, true) {
+		stEff := b.effectiveDeliverySettings(u, st)
+		if !db.BoolVal(stEff.ClientCanAddTime, true) {
 			return
 		}
 		oid, _ := strconv.ParseInt(strings.TrimPrefix(data, "mb:adddays:"), 10, 64)
@@ -3979,10 +3985,12 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 			return
 		}
 		b.setState(uid, &tgState{Step: "add_days", OrderID: oid, MenuMsgID: msgID})
-		b.sendKB(token, uid, b.bt(st, u, "add_days_prompt", "{price}", strconv.FormatInt(st.PricePerDayIRR, 10), "{balance}", strconv.FormatInt(u.BalanceIRR, 10)), [][]map[string]string{{btn("× انصراف", fmt.Sprintf("mb:ord:%d", oid))}})
+		_, perDay, _, _ := b.userCustomRates(u, st)
+		b.sendKB(token, uid, b.bt(st, u, "add_days_prompt", "{price}", strconv.FormatInt(perDay, 10), "{balance}", strconv.FormatInt(u.BalanceIRR, 10)), [][]map[string]string{{btn("× انصراف", fmt.Sprintf("mb:ord:%d", oid))}})
 
 	case strings.HasPrefix(data, "mb:revoke:"):
-		if !db.BoolVal(st.ClientCanRevokeSub, true) {
+		stEff := b.effectiveDeliverySettings(u, st)
+		if !db.BoolVal(stEff.ClientCanRevokeSub, true) {
 			return
 		}
 		oid, _ := strconv.ParseInt(strings.TrimPrefix(data, "mb:revoke:"), 10, 64)
@@ -4082,7 +4090,8 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 		return
 
 	case strings.HasPrefix(data, "mb:delord:ask:"):
-		if !db.BoolVal(st.ClientCanDeleteService, true) {
+		stEff := b.effectiveDeliverySettings(u, st)
+		if !db.BoolVal(stEff.ClientCanDeleteService, true) {
 			return
 		}
 		oid, _ := strconv.ParseInt(strings.TrimPrefix(data, "mb:delord:ask:"), 10, 64)
@@ -4096,7 +4105,8 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 		})
 
 	case strings.HasPrefix(data, "mb:delord:yes:"):
-		if !db.BoolVal(st.ClientCanDeleteService, true) {
+		stEff := b.effectiveDeliverySettings(u, st)
+		if !db.BoolVal(stEff.ClientCanDeleteService, true) {
 			return
 		}
 		oid, _ := strconv.ParseInt(strings.TrimPrefix(data, "mb:delord:yes:"), 10, 64)
@@ -4113,7 +4123,8 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 		})
 
 	case strings.HasPrefix(data, "mb:resettr:"):
-		if !db.BoolVal(st.ClientCanResetTraffic, false) {
+		stEff := b.effectiveDeliverySettings(u, st)
+		if !db.BoolVal(stEff.ClientCanResetTraffic, false) {
 			return
 		}
 		oid, _ := strconv.ParseInt(strings.TrimPrefix(data, "mb:resettr:"), 10, 64)
@@ -4342,12 +4353,14 @@ func (b *Bot) handleCallback(token string, u *db.User, msgID int64, data string,
 
 // hasOtherProducts reports whether any visible non-VPN product (accounts, gift cards, premium, stars...) exists.
 func (b *Bot) hasOtherProducts(u *db.User) bool {
+	st := b.settings()
 	prods, _ := b.store.ListProducts(b.botID, 0, true)
-	for _, p := range prods {
+	for i := range prods {
+		p := &prods[i]
 		if p.Kind == "vpn_3xui" || p.Kind == "mlicense" {
 			continue
 		}
-		if p.GroupID > 0 && u.GroupID != p.GroupID {
+		if !b.isProductAllowedForUser(u, p, st) {
 			continue
 		}
 		return true
@@ -4368,14 +4381,15 @@ func (b *Bot) showShopSections(token string, u *db.User, msgID int64, st db.Sett
 func (b *Bot) showOtherProducts(token string, u *db.User, msgID int64, st db.Settings) {
 	prods, _ := b.store.ListProducts(b.botID, 0, true)
 	var kb [][]map[string]string
-	for _, p := range prods {
+	for i := range prods {
+		p := &prods[i]
 		if p.Kind == "vpn_3xui" || p.Kind == "mlicense" {
 			continue
 		}
-		if p.GroupID > 0 && u.GroupID != p.GroupID {
+		if !b.isProductAllowedForUser(u, p, st) {
 			continue
 		}
-		price := b.applyGroupDiscount(u, p.PriceIRR)
+		price, _, _ := b.userProductPrice(u, p, st)
 		lbl := fmt.Sprintf("◆ %s · %d تومان", p.Name, price)
 		if p.Kind == "digital_stock" {
 			lbl = fmt.Sprintf("◆ %s (%d عدد) · %d تومان", p.Name, p.StockAvail, price)
@@ -4397,8 +4411,9 @@ func (b *Bot) showOtherProducts(token string, u *db.User, msgID int64, st db.Set
 func (b *Bot) showCategories(token string, u *db.User, msgID int64, st db.Settings) {
 	prods, _ := b.store.ListProducts(b.botID, 0, true)
 	hasVPN, hasOther := false, false
-	for _, p := range prods {
-		if p.GroupID > 0 && u.GroupID != p.GroupID {
+	for i := range prods {
+		p := &prods[i]
+		if !b.isProductAllowedForUser(u, p, st) {
 			continue
 		}
 		if p.Kind == "vpn_3xui" {
@@ -4412,7 +4427,7 @@ func (b *Bot) showCategories(token string, u *db.User, msgID int64, st db.Settin
 		var kb [][]map[string]string
 		kb = append(kb, []map[string]string{btnSE(st, "shop_vpn", "خرید سرویس VPN", "mb:shop:vpn", "primary", colOn)})
 		kb = append(kb, []map[string]string{btnSE(st, "shop_other", "خرید دیگر محصولات (اکانت، پرمیوم، استارز، گیفت کارت)", "mb:shop:other", "success", colOn)})
-		if (st.AllowCustomVolume || st.AllowCustomDuration) && (!b.isLiteFor(u, st) || liteActionAllowed("custom_plan", st)) {
+		if b.isCustomPlanAllowedForUser(u, st) {
 			kb = append(kb, []map[string]string{btnSE(st, "custom_plan", "▸ ساخت سرویس دلخواه (حجم / زمان)", "mb:custom:start", "cyan", colOn)})
 		}
 		kb = append(kb, []map[string]string{btnE(st, "back_menu", b.btRaw(st, "back_to_menu_btn"), "mb:home")})
@@ -4427,8 +4442,9 @@ func (b *Bot) showCategoriesByGroup(token string, u *db.User, msgID int64, group
 	allProds, _ := b.store.ListProducts(b.botID, 0, true)
 	catMatch := map[int64]bool{}
 	uncatMatch := false
-	for _, p := range allProds {
-		if p.GroupID > 0 && u.GroupID != p.GroupID {
+	for i := range allProds {
+		p := &allProds[i]
+		if !b.isProductAllowedForUser(u, p, st) {
 			continue
 		}
 		if groupKind == "vpn" && p.Kind != "vpn_3xui" {
@@ -4444,7 +4460,7 @@ func (b *Bot) showCategoriesByGroup(token string, u *db.User, msgID int64, group
 		}
 	}
 	var kb [][]map[string]string
-	if groupKind != "other" && (st.AllowCustomVolume || st.AllowCustomDuration) && (!b.isLiteFor(u, st) || liteActionAllowed("custom_plan", st)) {
+	if groupKind != "other" && b.isCustomPlanAllowedForUser(u, st) {
 		kb = append(kb, []map[string]string{btnSE(st, "custom_plan", "▸ ساخت سرویس دلخواه (حجم / زمان)", "mb:custom:start", "primary", db.BoolVal(st.ColoredButtons, true))})
 	}
 	if groupKind != "" {
@@ -4463,7 +4479,7 @@ func (b *Bot) showCategoriesByGroup(token string, u *db.User, msgID int64, group
 			}
 			kb = append(kb, []map[string]string{m})
 		}
-		if uncatMatch || len(kb) == 0 || (len(kb) == 1 && groupKind == "vpn" && (st.AllowCustomVolume || st.AllowCustomDuration)) {
+		if uncatMatch || len(kb) == 0 || (len(kb) == 1 && groupKind == "vpn" && b.isCustomPlanAllowedForUser(u, st)) {
 			b.showProductsFiltered(token, u, msgID, 0, groupKind, st)
 			return
 		}
@@ -4471,7 +4487,11 @@ func (b *Bot) showCategoriesByGroup(token string, u *db.User, msgID int64, group
 		b.render(token, u.ID, msgID, b.bt(st, u, "shop_categories"), kb)
 		return
 	}
+	_, _, catRulesActive := b.activeUserCategoryConfig(u, st)
 	for _, c := range cats {
+		if catRulesActive && !catMatch[c.ID] {
+			continue
+		}
 		ce := strings.TrimSpace(c.CustomEmojiID)
 		var m map[string]string
 		if ce != "" {
@@ -4482,7 +4502,7 @@ func (b *Bot) showCategoriesByGroup(token string, u *db.User, msgID int64, group
 		}
 		kb = append(kb, []map[string]string{m})
 	}
-	if len(cats) == 0 {
+	if len(cats) == 0 || (catRulesActive && len(catMatch) == 0) {
 		b.showProducts(token, u, msgID, 0, st)
 		return
 	}
@@ -4493,17 +4513,17 @@ func (b *Bot) showCategoriesByGroup(token string, u *db.User, msgID int64, group
 func (b *Bot) showProducts(token string, u *db.User, msgID, catID int64, st db.Settings) {
 	prods, _ := b.store.ListProducts(b.botID, catID, true)
 	var kb [][]map[string]string
-	if catID == 0 && (st.AllowCustomVolume || st.AllowCustomDuration) {
+	if catID == 0 && b.isCustomPlanAllowedForUser(u, st) {
 		kb = append(kb, []map[string]string{btnSE(st, "custom_plan", "▸ ساخت سرویس دلخواه (حجم / زمان)", "mb:custom:start", "primary", db.BoolVal(st.ColoredButtons, true))})
 	}
 	shown := 0
-	for _, p := range prods {
-		// Group visibility guard
-		if p.GroupID > 0 && u.GroupID != p.GroupID {
+	for i := range prods {
+		p := &prods[i]
+		if !b.isProductAllowedForUser(u, p, st) {
 			continue
 		}
 		shown++
-		price := b.applyGroupDiscount(u, p.PriceIRR)
+		price, _, _ := b.userProductPrice(u, p, st)
 		ce := strings.TrimSpace(p.CustomEmojiID)
 		lbl := fmt.Sprintf("◆ %s · %d تومان", p.Name, price)
 		if p.Kind == "digital_stock" {
@@ -4537,8 +4557,9 @@ func (b *Bot) showProductsFiltered(token string, u *db.User, msgID, catID int64,
 	prods, _ := b.store.ListProducts(b.botID, catID, true)
 	var kb [][]map[string]string
 	shown := 0
-	for _, p := range prods {
-		if p.GroupID > 0 && u.GroupID != p.GroupID {
+	for i := range prods {
+		p := &prods[i]
+		if !b.isProductAllowedForUser(u, p, st) {
 			continue
 		}
 		if groupKind == "vpn" && p.Kind != "vpn_3xui" {
@@ -4548,7 +4569,7 @@ func (b *Bot) showProductsFiltered(token string, u *db.User, msgID, catID int64,
 			continue
 		}
 		shown++
-		price := b.applyGroupDiscount(u, p.PriceIRR)
+		price, _, _ := b.userProductPrice(u, p, st)
 		ce := strings.TrimSpace(p.CustomEmojiID)
 		lbl := fmt.Sprintf("◆ %s · %d تومان", p.Name, price)
 		if p.Kind == "digital_stock" {
@@ -4575,30 +4596,11 @@ func (b *Bot) showProductsFiltered(token string, u *db.User, msgID, catID int64,
 }
 
 func (b *Bot) applyGroupDiscount(u *db.User, priceIRR int64) int64 {
-	if u == nil || priceIRR <= 0 {
-		return priceIRR
-	}
-	pct := 0
-	if u.GroupID > 0 {
-		if g, err := b.store.GetUserGroup(u.GroupID); err == nil && g.BotID == b.botID && g.DiscountPercent > 0 {
-			pct = g.DiscountPercent
-		}
-	}
-	if ag := b.store.GetAgentByTelegram(b.botID, u.ID); ag != nil && ag.HasDiscount() && ag.DiscountPercent > pct {
-		pct = ag.DiscountPercent
-	}
-	if pct <= 0 {
-		return priceIRR
-	}
-	disc := (priceIRR * int64(pct)) / 100
-	if priceIRR-disc < 0 {
-		return 0
-	}
-	return priceIRR - disc
+	return b.applyDiscountsWithTier(u, priceIRR, b.settings())
 }
 
 func (b *Bot) effectivePrice(u *db.User, p *db.Product) (int64, *activeCoupon) {
-	base := b.applyGroupDiscount(u, p.PriceIRR)
+	base, _, _ := b.userProductPrice(u, p, b.settings())
 	if ac := b.getCoupon(u.ID, p.ID); ac != nil {
 		return ac.FinalIRR, ac
 	}
@@ -4607,11 +4609,12 @@ func (b *Bot) effectivePrice(u *db.User, p *db.Product) (int64, *activeCoupon) {
 
 func (b *Bot) showProductDetail(token string, u *db.User, msgID, pid int64, st db.Settings) {
 	p, err := b.store.GetProduct(pid)
-	if err != nil || p.BotID != b.botID || !p.Enabled || (p.GroupID > 0 && p.GroupID != u.GroupID) {
+	if err != nil || p.BotID != b.botID || !b.isProductAllowedForUser(u, p, st) {
 		b.showCategories(token, u, msgID, st)
 		return
 	}
 	finalIRR, ac := b.effectivePrice(u, p)
+	_, effUSD, tierLbl := b.userProductPrice(u, p, st)
 	kindLbl := "سرویس VPN (3X-UI)"
 	extra := ""
 	if p.Kind == "vpn_3xui" {
@@ -4638,13 +4641,24 @@ func (b *Bot) showProductDetail(token string, u *db.User, msgID, pid int64, st d
 		kindLbl = "سرویس اختصاصی / سرور"
 	}
 	priceLine := fmt.Sprintf("<b>%d تومان</b>", finalIRR)
-	if finalIRR < p.PriceIRR && ac == nil {
-		priceLine = fmt.Sprintf("<s>%d</s> → <b>%d تومان</b> (تخفیف گروه %s)", p.PriceIRR, finalIRR, esc(u.GroupName))
+	if finalIRR != p.PriceIRR && ac == nil {
+		tag := tierLbl
+		if u.GroupName != "" {
+			tag = "گروه " + u.GroupName
+		}
+		if _, _, catActive := b.activeUserCategoryConfig(u, st); catActive {
+			tag = "تعرفه " + tierLbl
+		}
+		if finalIRR < p.PriceIRR {
+			priceLine = fmt.Sprintf("<s>%d</s> → <b>%d تومان</b> (%s)", p.PriceIRR, finalIRR, esc(tag))
+		} else {
+			priceLine = fmt.Sprintf("<b>%d تومان</b> (%s)", finalIRR, esc(tag))
+		}
 	} else if ac != nil {
 		priceLine = fmt.Sprintf("<s>%d</s> → <b>%d تومان</b> (کد <code>%s</code>)", p.PriceIRR, finalIRR, esc(ac.Code))
 	}
-	if p.PriceUSD != "" && p.PriceUSD != "0" {
-		priceLine += fmt.Sprintf("  |  <code>$%s</code>", esc(p.PriceUSD))
+	if effUSD != "" && effUSD != "0" {
+		priceLine += fmt.Sprintf("  |  <code>$%s</code>", esc(effUSD))
 	}
 	txt := fmt.Sprintf(
 		"<b>◆ %s</b>\n────────────────────\n▪ نوع: <code>%s</code>%s\n▪ قیمت: %s\n▪ موجودی کیف پول شما: <b>%d تومان</b>",
@@ -4705,12 +4719,11 @@ func (b *Bot) finishCustomPlanBuy(token string, u *db.User, msgID int64, gb, day
 		b.render(token, u.ID, msgID, "✕ مقادیر حجم یا مدت انتخاب‌شده نامعتبر است.", [][]map[string]string{{btn("‹ فروشگاه", "mb:shop")}})
 		return
 	}
-	priceIRR := int64(gb)*st.PricePerGBIRR + int64(days)*st.PricePerDayIRR
+	priceIRR := b.userCustomPlanTotal(u, gb, days, st)
 	if priceIRR < 0 {
 		b.render(token, u.ID, msgID, "✕ محاسبه مبلغ سرویس نامعتبر است.", [][]map[string]string{{btn("‹ فروشگاه", "mb:shop")}})
 		return
 	}
-	priceIRR = b.applyGroupDiscount(u, priceIRR)
 	if _, err := b.store.DeductUserBalanceAtomic(b.botID, u.ID, priceIRR); err != nil {
 		b.render(token, u.ID, msgID, fmt.Sprintf("✕ موجودی کیف پول کافی نیست.\n▪ مبلغ سرویس دلخواه: <b>%d تومان</b>\n▪ موجودی شما: <b>%d تومان</b>", priceIRR, u.BalanceIRR), [][]map[string]string{
 			{btnS("◈ شارژ کیف پول", "mb:wallet", "success", db.BoolVal(st.ColoredButtons, true))},
@@ -4730,8 +4743,9 @@ func (b *Bot) finishCustomPlanBuy(token string, u *db.User, msgID int64, gb, day
 }
 
 func (b *Bot) buyWithWallet(token string, u *db.User, msgID, pid int64, customName string) {
+	st := b.settings()
 	p, err := b.store.GetProduct(pid)
-	if err != nil || p.BotID != b.botID || !p.Enabled || (p.GroupID > 0 && p.GroupID != u.GroupID) {
+	if err != nil || p.BotID != b.botID || !b.isProductAllowedForUser(u, p, st) {
 		b.render(token, u.ID, msgID, "✕ این محصول در حال حاضر در دسترس نیست.", [][]map[string]string{{btn("‹ فروشگاه", "mb:shop")}})
 		return
 	}
@@ -4740,6 +4754,7 @@ func (b *Bot) buyWithWallet(token string, u *db.User, msgID, pid int64, customNa
 		return
 	}
 	finalIRR, ac := b.effectivePrice(u, p)
+	_, effUSD, _ := b.userProductPrice(u, p, st)
 	if finalIRR > 0 {
 		if _, err := b.store.DeductUserBalanceAtomic(b.botID, u.ID, finalIRR); err != nil {
 			b.render(token, u.ID, msgID, "✕ موجودی کیف پول شما کافی نیست.", [][]map[string]string{{btn("◈ شارژ کیف پول", "mb:wallet")}})
@@ -4755,7 +4770,7 @@ func (b *Bot) buyWithWallet(token string, u *db.User, msgID, pid int64, customNa
 		ProductKind: p.Kind,
 		ServerID:    p.ServerID,
 		AmountIRR:   finalIRR,
-		AmountUSD:   p.PriceUSD,
+		AmountUSD:   effUSD,
 		Status:      "pending",
 	}
 	oid, err := b.store.CreateOrder(ord)
@@ -4778,7 +4793,6 @@ func (b *Bot) buyWithWallet(token string, u *db.User, msgID, pid int64, customNa
 		}
 		b.setCoupon(u.ID, nil)
 	}
-	st := b.settings()
 	b.render(token, u.ID, msgID, b.bt(st, u, "order_creating"), nil)
 	delivered, ferr := b.fulfiller.FulfillOrderOpts(oid, false, customName)
 	if ferr != nil {
@@ -4831,18 +4845,19 @@ func (b *Bot) processGiftCodeInput(token string, u *db.User, msgID int64, rawCod
 	// Product-restricted gift card
 	if g.TargetProductID > 0 {
 		p, perr := b.store.GetProduct(g.TargetProductID)
-		if perr != nil || p == nil || p.BotID != b.botID || !p.Enabled {
+		if perr != nil || p == nil || p.BotID != b.botID || !b.isProductAllowedForUser(u, p, st) {
 			b.render(token, u.ID, msgID, "✕ محصول تعیین‌شده برای این کارت هدیه در حال حاضر فعال نیست.", [][]map[string]string{{btn(b.btRaw(st, "back_to_menu_btn"), "mb:home")}})
 			return
 		}
-		remPay := p.PriceIRR - g.AmountIRR
+		prodPrice, _, _ := b.userProductPrice(u, p, st)
+		remPay := prodPrice - g.AmountIRR
 		if remPay < 0 {
 			remPay = 0
 		}
 		lines := []string{
 			fmt.Sprintf("▪ کد هدیه: <code>%s</code>", esc(g.Code)),
 			fmt.Sprintf("▪ محصول مجاز: <b>%s</b>", esc(p.Name)),
-			fmt.Sprintf("▪ قیمت محصول: <b>%d تومان</b>", p.PriceIRR),
+			fmt.Sprintf("▪ قیمت محصول: <b>%d تومان</b>", prodPrice),
 			fmt.Sprintf("▪ اعتبار کارت هدیه: <b>%d تومان</b>", g.AmountIRR),
 			fmt.Sprintf("▪ قابل پرداخت از کیف پول: <b>%d تومان</b>", remPay),
 		}
@@ -4887,11 +4902,13 @@ func (b *Bot) processGiftCodeInput(token string, u *db.User, msgID int64, rawCod
 	}
 	lines = append(lines, "▪ یکی از محصولات زیر را برای اعمال این کارت هدیه انتخاب کنید:")
 	var kb [][]map[string]string
-	for _, p := range prods {
-		if p.GroupID > 0 && p.GroupID != u.GroupID {
+	for i := range prods {
+		p := &prods[i]
+		if !b.isProductAllowedForUser(u, p, st) {
 			continue
 		}
-		rem := p.PriceIRR - g.AmountIRR
+		prodPrice, _, _ := b.userProductPrice(u, p, st)
+		rem := prodPrice - g.AmountIRR
 		if rem < 0 {
 			rem = 0
 		}
@@ -4907,7 +4924,7 @@ func (b *Bot) processGiftCodeInput(token string, u *db.User, msgID int64, rawCod
 
 func (b *Bot) buyWithGiftCard(token string, u *db.User, msgID, giftID, pid int64, st db.Settings) {
 	p, err := b.store.GetProduct(pid)
-	if err != nil || p == nil || p.BotID != b.botID || !p.Enabled || (p.GroupID > 0 && p.GroupID != u.GroupID) {
+	if err != nil || p == nil || p.BotID != b.botID || !b.isProductAllowedForUser(u, p, st) {
 		b.render(token, u.ID, msgID, "✕ این محصول در حال حاضر در دسترس نیست.", [][]map[string]string{{btn("‹ فروشگاه", "mb:shop")}})
 		return
 	}
@@ -4915,7 +4932,8 @@ func (b *Bot) buyWithGiftCard(token string, u *db.User, msgID, giftID, pid int64
 		b.render(token, u.ID, msgID, "✕ موجودی این کالا به اتمام رسیده است.", [][]map[string]string{{btn("‹ فروشگاه", "mb:shop")}})
 		return
 	}
-	giftAmt, walletPaid, rerr := b.store.RedeemGiftCardForPurchase(b.botID, u.ID, giftID, p.ID, p.CategoryID, p.PriceIRR)
+	prodPrice, _, _ := b.userProductPrice(u, p, st)
+	giftAmt, walletPaid, rerr := b.store.RedeemGiftCardForPurchase(b.botID, u.ID, giftID, p.ID, p.CategoryID, prodPrice)
 	if rerr != nil {
 		b.render(token, u.ID, msgID, "✕ "+esc(rerr.Error()), [][]map[string]string{
 			{btn("◈ شارژ کیف پول", "mb:wallet")},
@@ -4978,10 +4996,11 @@ func (b *Bot) startCardPaymentMode(token string, u *db.User, msgID, pid, customA
 	var consumedCouponID int64
 	if pid > 0 {
 		p, err := b.store.GetProduct(pid)
-		if err != nil || p.BotID != b.botID || !p.Enabled || (p.GroupID > 0 && p.GroupID != u.GroupID) {
+		if err != nil || p.BotID != b.botID || !b.isProductAllowedForUser(u, p, st) {
 			return
 		}
 		finalIRR, ac := b.effectivePrice(u, p)
+		_, effUSD, _ := b.userProductPrice(u, p, st)
 		if finalIRR <= 0 {
 			b.buyWithWallet(token, u, msgID, pid, customName)
 			return
@@ -5001,7 +5020,7 @@ func (b *Bot) startCardPaymentMode(token string, u *db.User, msgID, pid, customA
 			ProductKind: p.Kind,
 			ServerID:    p.ServerID,
 			AmountIRR:   finalIRR,
-			AmountUSD:   p.PriceUSD,
+			AmountUSD:   effUSD,
 			ClientEmail: clientEmail,
 			Status:      "pending",
 		})
@@ -5087,16 +5106,17 @@ func (b *Bot) startCryptoPayment(token string, u *db.User, msgID, pid, customAmo
 	var consumedCouponID int64
 	if pid > 0 {
 		p, err := b.store.GetProduct(pid)
-		if err != nil || p.BotID != b.botID || !p.Enabled || (p.GroupID > 0 && p.GroupID != u.GroupID) {
+		if err != nil || p.BotID != b.botID || !b.isProductAllowedForUser(u, p, st) {
 			return
 		}
 		finalIRR, ac := b.effectivePrice(u, p)
+		_, effUSD, _ := b.userProductPrice(u, p, st)
 		if finalIRR <= 0 {
 			b.buyWithWallet(token, u, msgID, pid, customName)
 			return
 		}
 		amountIRR = finalIRR
-		amountUSD = p.PriceUSD
+		amountUSD = effUSD
 		if ac != nil || amountUSD == "" || amountUSD == "0" {
 			amountUSD = fmt.Sprintf("%.2f", float64(finalIRR)/float64(usdRate))
 		}
@@ -5244,10 +5264,11 @@ func (b *Bot) handleWizardInput(token string, u *db.User, userMsgID int64, activ
 			return
 		}
 		if st.AllowCustomDuration {
+			_, perDay, _, _ := b.userCustomRates(u, st)
 			b.setState(u.ID, &tgState{Step: "custom_days", CustomGB: gb, MenuMsgID: active.MenuMsgID})
 			b.render(token, u.ID, active.MenuMsgID, fmt.Sprintf(
 				"<b>▸ ساخت سرویس دلخواه (۲/۲ — مدت اعتبار)</b>\n────────────────────\n▪ حجم انتخابی: <b>%d GB</b>\n▪ قیمت هر روز: <b>%d تومان</b>\n▪ بازه مجاز: <b>%d تا %d روز</b>\n\nتعداد روز مورد نظر را ارسال کنید:",
-				gb, st.PricePerDayIRR, st.MinCustomDays, st.MaxCustomDays,
+				gb, perDay, st.MinCustomDays, st.MaxCustomDays,
 			), [][]map[string]string{{btn("× انصراف", "mb:shop")}})
 			return
 		}
@@ -5293,7 +5314,11 @@ func (b *Bot) handleWizardInput(token string, u *db.User, userMsgID int64, activ
 			return
 		}
 		b.setState(u.ID, nil)
-		cost := b.applyGroupDiscount(u, int64(gb)*st.PricePerGBIRR)
+		perGB, _, customGB, _ := b.userCustomRates(u, st)
+		cost := int64(gb) * perGB
+		if !customGB {
+			cost = b.applyDiscountsWithTier(u, cost, st)
+		}
 		if _, derr := b.store.DeductUserBalanceAtomic(b.botID, u.ID, cost); derr != nil {
 			b.sendKB(token, u.ID, fmt.Sprintf("✕ موجودی کافی نیست (هزینه %dGB: <b>%d تومان</b>).", gb, cost), [][]map[string]string{{btn("◈ شارژ کیف پول", "mb:wallet")}})
 			return
@@ -5314,7 +5339,11 @@ func (b *Bot) handleWizardInput(token string, u *db.User, userMsgID int64, activ
 			return
 		}
 		b.setState(u.ID, nil)
-		cost := b.applyGroupDiscount(u, int64(days)*st.PricePerDayIRR)
+		_, perDay, _, customDay := b.userCustomRates(u, st)
+		cost := int64(days) * perDay
+		if !customDay {
+			cost = b.applyDiscountsWithTier(u, cost, st)
+		}
 		if _, derr := b.store.DeductUserBalanceAtomic(b.botID, u.ID, cost); derr != nil {
 			b.sendKB(token, u.ID, fmt.Sprintf("✕ موجودی کافی نیست (هزینه %d روز: <b>%d تومان</b>).", days, cost), [][]map[string]string{{btn("◈ شارژ کیف پول", "mb:wallet")}})
 			return
@@ -5333,11 +5362,11 @@ func (b *Bot) handleWizardInput(token string, u *db.User, userMsgID int64, activ
 	case "coupon_code":
 		b.deleteMsg(token, u.ID, userMsgID)
 		p, err := b.store.GetProduct(active.ProductID)
-		if err != nil || p.BotID != b.botID || !p.Enabled || (p.GroupID > 0 && p.GroupID != u.GroupID) {
+		if err != nil || p.BotID != b.botID || !b.isProductAllowedForUser(u, p, st) {
 			b.setState(u.ID, nil)
 			return
 		}
-		basePrice := b.applyGroupDiscount(u, p.PriceIRR)
+		basePrice, _, _ := b.userProductPrice(u, p, st)
 		c, finalIRR, verr := b.store.ValidateCoupon(b.botID, text, u.ID, basePrice)
 		if verr != nil {
 			b.render(token, u.ID, active.MenuMsgID, "✕ "+esc(verr.Error())+"\n\nکد دیگری ارسال کنید یا بازگردید:", [][]map[string]string{
@@ -5402,7 +5431,7 @@ func (b *Bot) handleWizardInput(token string, u *db.User, userMsgID int64, activ
 }
 
 func (b *Bot) showCustomPlanConfirm(token string, u *db.User, msgID int64, gb, days int, st db.Settings) {
-	price := b.applyGroupDiscount(u, int64(gb)*st.PricePerGBIRR+int64(days)*st.PricePerDayIRR)
+	price := b.userCustomPlanTotal(u, gb, days, st)
 	txt := b.bt(st, u, "custom_plan_confirm",
 		"{gb}", strconv.Itoa(gb),
 		"{days}", strconv.Itoa(days),
@@ -5473,6 +5502,13 @@ func (b *Bot) DeliverOrderCard(orderID int64) {
 
 func (b *Bot) buildOrderCard(o *db.Order, refresh bool) (string, bool, [][]map[string]string) {
 	st := b.settings()
+	var ownerU *db.User
+	if o != nil && o.UserID > 0 {
+		if u, uerr := b.store.GetUser(b.botID, o.UserID); uerr == nil {
+			ownerU = u
+			st = b.effectiveDeliverySettings(u, st)
+		}
+	}
 	colOn := db.BoolVal(st.ColoredButtons, true)
 	showQR, showDetails, showLink, showFlags := true, true, true, true
 	var srv *db.Server3XUI
@@ -5485,6 +5521,7 @@ func (b *Bot) buildOrderCard(o *db.Order, refresh bool) (string, bool, [][]map[s
 			showFlags = s.ShowFlags
 		}
 	}
+	showQR = b.effectiveShowQR(ownerU, showQR)
 
 	var cardLines []string
 
@@ -5793,12 +5830,13 @@ func (b *Bot) renewOrderWithWallet(token string, u *db.User, msgID, oid int64) {
 	if err != nil || o.BotID != b.botID || o.UserID != u.ID || o.ProductID <= 0 || o.Status != "active" {
 		return
 	}
+	st := b.settings()
 	p, err := b.store.GetProduct(o.ProductID)
-	if err != nil || p.BotID != b.botID || !p.Enabled || (p.GroupID > 0 && p.GroupID != u.GroupID) {
+	if err != nil || p.BotID != b.botID || !b.isProductAllowedForUser(u, p, st) {
 		b.render(token, u.ID, msgID, "✕ پلن اصلی این سرویس دیگر برای تمدید در دسترس نیست.", [][]map[string]string{{btn("‹ بازگشت", fmt.Sprintf("mb:ord:%d", oid))}})
 		return
 	}
-	price := b.applyGroupDiscount(u, p.PriceIRR)
+	price, _, _ := b.userProductPrice(u, p, st)
 	if _, err := b.store.DeductUserBalanceAtomic(b.botID, u.ID, price); err != nil {
 		b.render(token, u.ID, msgID, fmt.Sprintf("✕ موجودی کیف پول کافی نیست (هزینه تمدید: <b>%d تومان</b>).", price), [][]map[string]string{
 			{btn("◈ شارژ کیف پول", "mb:wallet")},
@@ -5935,10 +5973,6 @@ func (b *Bot) handleInlineQuery(token string, st db.Settings, iq map[string]any)
 			b.answerInlineQuery(token, iqID, nil, 5, "", "")
 			return
 		}
-		var userGroupID int64
-		if cu != nil {
-			userGroupID = cu.GroupID
-		}
 		allowShopInline := !b.isLiteFor(cu, st) || liteActionAllowed("shop", st)
 		results := make([]map[string]any, 0, 12)
 		shopLink := b.botDeepLink("shop")
@@ -6037,18 +6071,20 @@ func (b *Bot) handleInlineQuery(token string, st db.Settings, iq map[string]any)
 			}
 		}
 
-		// 3. Products catalog for buying (respecting VIP group visibility & Lite Mode)
+		// 3. Products catalog for buying (respecting VIP group, User Category & Lite Mode)
 		if allowShopInline {
 			if prods, err := b.store.ListProducts(b.botID, 0, true); err == nil {
 				qLow := strings.ToLower(q)
-				for _, p := range prods {
-					if !p.Enabled || (p.GroupID > 0 && userGroupID != p.GroupID) {
+				for i := range prods {
+					p := &prods[i]
+					if !b.isProductAllowedForUser(cu, p, st) {
 						continue
 					}
 					if qLow != "" && !strings.Contains(strings.ToLower(p.Name+" "+p.Description), qLow) {
 						continue
 					}
-					priceTxt := fmt.Sprintf("%d تومان", p.PriceIRR)
+					effIRR, _, _ := b.userProductPrice(cu, p, st)
+					priceTxt := fmt.Sprintf("%d تومان", effIRR)
 					desc := fmt.Sprintf("%s | %d گیگ · %d روز", priceTxt, p.TrafficGB, p.DurationDays)
 					msgTxt := fmt.Sprintf("🛒 <b>%s</b>\n▪ قیمت: <b>%s</b>\n▪ حجم/مدت: <b>%d GB</b> · <b>%d روز</b>", esc(p.Name), esc(priceTxt), p.TrafficGB, p.DurationDays)
 					itemMap := map[string]any{

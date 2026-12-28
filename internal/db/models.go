@@ -140,6 +140,7 @@ type User struct {
 	LangChosen          bool   `json:"lang_chosen"`
 	GroupID             int64  `json:"group_id"`
 	GroupName           string `json:"group_name,omitempty"`
+	UserCategory        string `json:"user_category"` // "" (auto) | "normal" | "admin" | "seller"
 	RulesAccepted       bool   `json:"rules_accepted"`
 	TrialUsed           int    `json:"trial_used"`
 	ReferredBy          int64  `json:"referred_by"`
@@ -417,6 +418,9 @@ type Settings struct {
 	CustomButtons    []CustomButton    `json:"custom_buttons"`
 	MenuButtons      []MenuButton      `json:"menu_buttons"`
 
+	// User Categories (کاربر عادی / ادمین / فروشنده — custom allowed products & pricing per tier)
+	UserCategories map[string]UserCategoryConfig `json:"user_categories,omitempty"`
+
 	// Force-Join Channel
 	ForceJoinEnabled bool   `json:"force_join_enabled"`
 	ForceJoinChannel string `json:"force_join_channel"`
@@ -512,6 +516,24 @@ func BoolPtr(v bool) *bool { return &v }
 type BotCommandItem struct {
 	Command     string `json:"command"`
 	Description string `json:"description"`
+}
+
+type UserCategoryProductRule struct {
+	Enabled  bool   `json:"enabled"`
+	PriceIRR *int64 `json:"price_irr,omitempty"`
+	PriceUSD string `json:"price_usd,omitempty"`
+}
+
+type UserCategoryConfig struct {
+	Enabled            bool                               `json:"enabled"`
+	AllowAllProducts   bool                               `json:"allow_all_products"`
+	AllowCustomPlan    *bool                              `json:"allow_custom_plan,omitempty"`
+	PricePerGBIRR      *int64                             `json:"price_per_gb_irr,omitempty"`
+	PricePerDayIRR     *int64                             `json:"price_per_day_irr,omitempty"`
+	DiscountPercent    int                                `json:"discount_percent,omitempty"`
+	AllowedCategoryIDs []int64                            `json:"allowed_category_ids,omitempty"`
+	ProductRules       map[string]UserCategoryProductRule `json:"product_rules,omitempty"`
+	Note               string                             `json:"note,omitempty"`
 }
 
 type CustomButton struct {

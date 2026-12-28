@@ -206,9 +206,36 @@ func ParseInboundIDs(csv string, serverInboundsJSON string) []int {
 	return out
 }
 
-// GenerateClientEmail builds a 3X-UI client email using the Client User Creation settings.
+// GenerateClientEmail builds a 3X-UI client email using the Client User Creation settings
+// (with per-reseller AgentProfile naming overrides when the buyer is an active Agent).
 func (s *Service) GenerateClientEmail(botID, userID, orderID int64, customName string) string {
 	st := s.Store.GetBotSettings(botID)
+	if ag := s.Store.GetAgentByTelegram(botID, userID); ag != nil {
+		ap := ag.Profile
+		if strings.TrimSpace(ap.UsernamePrefix) != "" {
+			st.UsernamePrefix = ap.UsernamePrefix
+		}
+		if strings.TrimSpace(ap.UsernameSuffix) != "" {
+			st.UsernameSuffix = ap.UsernameSuffix
+		}
+		if strings.TrimSpace(ap.UsernamePattern) != "" {
+			st.UsernamePattern = ap.UsernamePattern
+		}
+		if ap.UsernameSep == "none" {
+			st.UsernameSep = ""
+		} else if strings.TrimSpace(ap.UsernameSep) != "" {
+			st.UsernameSep = ap.UsernameSep
+		}
+		if ap.UsernameRandLen >= 3 && ap.UsernameRandLen <= 12 {
+			st.UsernameRandLen = ap.UsernameRandLen
+		}
+		if strings.TrimSpace(ap.UsernameRandType) != "" {
+			st.UsernameRandType = ap.UsernameRandType
+		}
+		if strings.TrimSpace(ap.UsernameTemplate) != "" {
+			st.UsernameTemplate = ap.UsernameTemplate
+		}
+	}
 	pfx := cleanToken(st.UsernamePrefix, 16)
 	if pfx == "" {
 		pfx = "mb"
@@ -471,7 +498,11 @@ func (s *Service) ProvisionTrial(botID, userID int64) (*db.Order, error) {
 // ProvisionCustomPlan provisions a custom volume/duration 3X-UI client chosen by the user.
 func (s *Service) ProvisionCustomPlan(botID, userID int64, gb, days int, customName string, priceIRR int64) (*db.Order, error) {
 	st := s.Store.GetBotSettings(botID)
+	ag := s.Store.GetAgentByTelegram(botID, userID)
 	srvID := st.CustomPlanServerID
+	if ag != nil && ag.Profile.ServerID > 0 {
+		srvID = ag.Profile.ServerID
+	}
 	if srvID <= 0 {
 		srvs, _ := s.Store.ListServers(botID, false)
 		for _, sv := range srvs {
@@ -488,7 +519,11 @@ func (s *Service) ProvisionCustomPlan(botID, userID int64, gb, days int, customN
 	if err != nil || srv.BotID != botID {
 		return nil, fmt.Errorf("سرور انتخاب‌شده یافت نشد")
 	}
-	inbIDs := ParseInboundIDs("", srv.InboundsJSON)
+	inbCSV := ""
+	if ag != nil && strings.TrimSpace(ag.Profile.InboundIDs) != "" {
+		inbCSV = ag.Profile.InboundIDs
+	}
+	inbIDs := ParseInboundIDs(inbCSV, srv.InboundsJSON)
 	if len(inbIDs) == 0 {
 		return nil, fmt.Errorf("هیچ اینباندی روی سرور %s تنظیم نشده است", srv.Name)
 	}
@@ -521,6 +556,9 @@ func (s *Service) ProvisionCustomPlan(botID, userID int64, gb, days int, customN
 		dur = time.Duration(days) * 24 * time.Hour
 	}
 	ipLim := st.DefaultIPLimit
+	if ag != nil && ag.Profile.DefaultIPLimit != nil && *ag.Profile.DefaultIPLimit >= 0 {
+		ipLim = *ag.Profile.DefaultIPLimit
+	}
 	if ipLim < 0 {
 		ipLim = 0
 	}
@@ -577,7 +615,11 @@ func (s *Service) RenewOrder(orderID int64) (*db.Order, error) {
 	if err != nil {
 		return nil, fmt.Errorf("سرور 3X-UI یافت نشد")
 	}
-	inbIDs := ParseInboundIDs(prod.InboundIDs, srv.InboundsJSON)
+	inbCSV := prod.InboundIDs
+	if ag := s.Store.GetAgentByTelegram(ord.BotID, ord.UserID); ag != nil && strings.TrimSpace(ag.Profile.InboundIDs) != "" {
+		inbCSV = ag.Profile.InboundIDs
+	}
+	inbIDs := ParseInboundIDs(inbCSV, srv.InboundsJSON)
 	ipLim := s.resolveOrderIPLimit(ord.BotID, ord.ProductID)
 	var newExp int64
 	err = s.xuiCall(ord.BotID, srv, func(cli *xui.Client) error {
@@ -886,8 +928,11 @@ func (s *Service) fulfillOrderOpts(orderID int64, sendNotify bool, customName st
 			}
 			return ord, fmt.Errorf("سفارش قابل تحویل نیست")
 		}
+		ag := s.Store.GetAgentByTelegram(ord.BotID, ord.UserID)
 		var srv *db.Server3XUI
-		if prod.ServerID > 0 {
+		if ag != nil && ag.Profile.ServerID > 0 {
+			srv, err = s.Store.GetServer(ag.Profile.ServerID, true)
+		} else if prod.ServerID > 0 {
 			srv, err = s.Store.GetServer(prod.ServerID, true)
 		} else {
 			srv, err = s.Store.PickLeastLoadedServer(ord.BotID)
@@ -897,7 +942,11 @@ func (s *Service) fulfillOrderOpts(orderID int64, sendNotify bool, customName st
 			return nil, fmt.Errorf("no available 3x-ui server: %w", err)
 		}
 		_ = s.Store.UpdateOrderServerID(ord.ID, srv.ID)
-		inbIDs := ParseInboundIDs(prod.InboundIDs, srv.InboundsJSON)
+		inbCSV := prod.InboundIDs
+		if ag != nil && strings.TrimSpace(ag.Profile.InboundIDs) != "" {
+			inbCSV = ag.Profile.InboundIDs
+		}
+		inbIDs := ParseInboundIDs(inbCSV, srv.InboundsJSON)
 		if len(inbIDs) == 0 {
 			_ = s.Store.UpdateOrderDelivery(ord.ID, "failed", "", "", "", "", "no inbounds configured", 0)
 			return nil, fmt.Errorf("no inbounds configured on %s", srv.Name)
@@ -916,6 +965,9 @@ func (s *Service) fulfillOrderOpts(orderID int64, sendNotify bool, customName st
 			dur = time.Duration(prod.DurationDays) * 24 * time.Hour
 		}
 		ipLim := prod.IPLimit
+		if ag != nil && ag.Profile.DefaultIPLimit != nil && *ag.Profile.DefaultIPLimit >= 0 {
+			ipLim = *ag.Profile.DefaultIPLimit
+		}
 		if ipLim < 0 {
 			ipLim = 0
 		}

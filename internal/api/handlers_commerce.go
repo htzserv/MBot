@@ -40,13 +40,14 @@ func (s *Server) handleUpdateUser(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok { return }
 	var req struct {
-		FullName   string `json:"full_name"`
-		Username   string `json:"username"`
-		BalanceIRR int64  `json:"balance_irr"`
-		GroupID    int64  `json:"group_id"`
-		TrialUsed  int    `json:"trial_used"`
-		Blocked    bool   `json:"blocked"`
-		LiteMode   *bool  `json:"lite_mode"`
+		FullName     string  `json:"full_name"`
+		Username     string  `json:"username"`
+		BalanceIRR   int64   `json:"balance_irr"`
+		GroupID      int64   `json:"group_id"`
+		TrialUsed    int     `json:"trial_used"`
+		Blocked      bool    `json:"blocked"`
+		LiteMode     *bool   `json:"lite_mode"`
+		UserCategory *string `json:"user_category"`
 	}
 	if !readJSON(w, r, &req) { return }
 	if req.GroupID > 0 {
@@ -68,6 +69,9 @@ func (s *Server) handleUpdateUser(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.LiteMode != nil {
 		_ = s.store.SetUserLiteMode(botID, id, *req.LiteMode)
+	}
+	if req.UserCategory != nil {
+		_ = s.store.SetUserCategory(botID, id, *req.UserCategory)
 	}
 	s.store.AddAuditLog(botID, r.Header.Get("X-MB-User"), "user.update", fmt.Sprintf("User %d (bal=%d T, grp=%d)", id, req.BalanceIRR, req.GroupID), r.RemoteAddr)
 	writeJSON(w, 200, map[string]any{"ok": true, "message": "اطلاعات کاربر بروزرسانی شد."})

@@ -877,6 +877,63 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
   100% { transform: translateX(176px); }
 }
 
+/* Clean Card-Based Hub Navigation & Per-Reseller Studio */
+.hub-sec-title {
+  font-size: 12px; font-weight: 800; color: var(--mut); margin: 16px 2px 10px;
+  display: flex; align-items: center; gap: 8px;
+}
+.hub-sec-title::after {
+  content: ""; flex: 1; height: 1px; background: var(--bd);
+}
+.hub-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 12px; margin-bottom: 14px;
+}
+.hub-card {
+  display: flex; align-items: flex-start; gap: 12px; padding: 15px 16px;
+  background: var(--sf); border: 1px solid var(--bd); border-radius: var(--r);
+  cursor: pointer; text-align: right; color: var(--tx); text-decoration: none;
+  transition: transform .15s ease, border-color .15s ease, box-shadow .15s ease, background .15s ease;
+}
+.hub-card:hover {
+  transform: translateY(-2px); border-color: var(--bd-hi);
+  background: color-mix(in srgb, var(--ac) 6%, var(--sf));
+  box-shadow: var(--sh);
+}
+.hub-ico {
+  width: 40px; height: 40px; border-radius: 12px; flex-shrink: 0;
+  display: grid; place-items: center;
+  background: color-mix(in srgb, var(--hc, var(--ac)) 15%, var(--sf2));
+  color: var(--hc, var(--ac));
+  border: 1px solid color-mix(in srgb, var(--hc, var(--ac)) 35%, transparent);
+}
+.hub-meta { flex: 1; min-width: 0; }
+.hub-t { font-size: 13.5px; font-weight: 800; margin-bottom: 3px; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.hub-d { font-size: 11.5px; color: var(--mut); line-height: 1.5; }
+.hub-back-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 8px 14px; margin-bottom: 12px; border-radius: var(--r-sm);
+  background: var(--sf); border: 1px solid var(--bd);
+}
+.rail-sep {
+  height: 1px; background: var(--bd); margin: 8px 6px;
+}
+.rail-lbl {
+  font-size: 10.5px; font-weight: 800; color: var(--mut); padding: 4px 10px 3px;
+}
+.ag-subtabs {
+  display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px;
+  padding-bottom: 10px; border-bottom: 1px solid var(--bd);
+}
+.ag-stab {
+  padding: 6px 12px; border-radius: 9px; border: 1px solid var(--bd);
+  background: var(--sf2); color: var(--mut); font-size: 12px; font-weight: 700; cursor: pointer;
+}
+.ag-stab.active {
+  background: var(--ac-s); border-color: var(--ac); color: var(--ac);
+}
+.ag-pane { display: none; }
+.ag-pane.active { display: block; }
 </style>
 </head>
 <body>
@@ -1088,7 +1145,7 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
       </button>
     </div>
 
-    <!-- Pinned Quick Top -->
+    <!-- Clean Minimal Sidebar: Core Daily Ops + 3 Card-Based Settings Hubs -->
     <div class="rail-pin">
       <button class="nav-btn active" data-t="dash" onclick="goTab('dash')">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
@@ -1096,205 +1153,49 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
       </button>
     </div>
 
-    <!-- 1. تنظیمات پنل‌ها -->
-    <div class="rail-grp open" data-grp="panels">
-      <button type="button" class="rail-h-btn" onclick="toggleRailGroup('panels')">
-        <span class="rail-h-l"><span>تنظیمات پنل‌ها</span><span class="rail-h-cnt">4</span></span>
-        <svg class="rail-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
+    <div class="rail-lbl">عملیات روزانه</div>
+    <div style="display:flex;flex-direction:column;gap:3px;">
+      <button class="nav-btn" data-t="users" onclick="goTab('users')">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        <span>لیست خریدارها</span>
       </button>
-      <div class="rail-items"><div class="rail-items-in">
-        <button class="nav-btn super-only" data-t="servers" onclick="goTab('servers')">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>
-          <span>سرورهای 3X-UI</span>
-        </button>
-        <button class="nav-btn super-only" data-t="set:mcontrol" onclick="goSettingsTab('mcontrol')">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><line x1="3" y1="12" x2="21" y2="12"/><path d="M12 3a14 14 0 0 1 0 18 14 14 0 0 1 0-18z"/></svg>
-          <span>اکوسیستم MControl</span>
-        </button>
-        <button class="nav-btn super-only" data-t="set:ssl" onclick="goSettingsTab('ssl')">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-          <span>دامنه و گواهی SSL</span>
-        </button>
-        <button class="nav-btn super-only" data-t="set:web_admins" onclick="goSettingsTab('web_admins')">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-          <span>ادمین‌های پنل وب</span>
-        </button>
-      </div></div>
+      <button class="nav-btn" data-t="orders" onclick="goTab('orders')">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+        <span>سفارش‌ها و سرویس‌ها</span>
+      </button>
+      <button class="nav-btn" data-t="products" onclick="goTab('products')">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+        <span>محصولات و دسته‌ها</span>
+      </button>
+      <button class="nav-btn" data-t="payments" onclick="goTab('payments')">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 12V8H6a2 2 0 0 1-2-2c0-1.1.9-2 2-2h12v4"/><path d="M4 6v12c0 1.1.9 2 2 2h14v-4"/><path d="M18 12a2 2 0 0 0-2 2c0 1.1.9 2 2 2h4v-4h-4z"/></svg>
+        <span>تراکنش‌ها و فیش‌ها</span>
+      </button>
+      <button class="nav-btn" data-t="agents" onclick="goTab('agents')">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><circle cx="12" cy="11" r="3"/></svg>
+        <span>نمایندگان اختصاصی</span>
+      </button>
+      <button class="nav-btn" data-t="user_categories" onclick="goTab('user_categories')">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        <span>دسته‌بندی کاربر</span>
+      </button>
     </div>
 
-    <!-- 2. تنظیمات ربات‌ها (اتصال + زیرشاخه ربات ادمین + زیرشاخه ربات کلاینت) -->
-    <div class="rail-grp open" data-grp="bots">
-      <button type="button" class="rail-h-btn" onclick="toggleRailGroup('bots')">
-        <span class="rail-h-l"><span>تنظیمات ربات‌ها</span><span class="rail-h-cnt">11</span></span>
-        <svg class="rail-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
+    <div class="rail-sep"></div>
+    <div class="rail-lbl">مراکز تنظیمات (کارت‌محور)</div>
+    <div style="display:flex;flex-direction:column;gap:3px;">
+      <button class="nav-btn super-only" data-t="hub_panels" onclick="goTab('hub_panels')">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>
+        <span>تنظیمات پنل‌ها</span>
       </button>
-      <div class="rail-items"><div class="rail-items-in">
-        <button class="nav-btn" data-t="set:bot" onclick="goSettingsTab(IS_SUPERADMIN ? 'bots' : 'bot')">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
-          <span>اتصال و مدیریت ربات‌ها</span>
-        </button>
-
-        <!-- Sub-branch 2A: ربات ادمین -->
-        <div class="rail-sub open" data-sub="bot_admin">
-          <button type="button" class="rail-sub-h" onclick="toggleRailSub('bot_admin')">
-            <span class="rail-sub-l"><span class="rail-sub-dot"></span><span>ربات ادمین</span></span>
-            <svg class="rail-sub-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
-          </button>
-          <div class="rail-sub-items"><div class="rail-sub-in">
-            <button class="nav-btn" data-t="set:admin_bot" onclick="goAdminBotTab('ops')">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><circle cx="12" cy="11" r="3"/></svg>
-              <span>فروشنده‌ها و گزارش‌ها</span>
-            </button>
-            <button class="nav-btn" data-t="set:admin_bot_btns" onclick="goAdminBotTab('btns')">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="4" width="20" height="16" rx="2"/><line x1="6" y1="9" x2="6.01" y2="9"/><line x1="10" y1="9" x2="10.01" y2="9"/><line x1="14" y1="9" x2="14.01" y2="9"/><line x1="18" y1="9" x2="18.01" y2="9"/><line x1="7" y1="15" x2="17" y2="15"/></svg>
-              <span>دکمه‌های ربات ادمین</span>
-            </button>
-            <button class="nav-btn" data-t="set:admin_bot_cfg" onclick="goAdminBotTab('cfg')">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-              <span>تنظیمات ربات ادمین</span>
-            </button>
-            <button class="nav-btn" data-t="set:tg_admins" onclick="goSettingsTab('tg_admins')">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
-              <span>دسترسی ادمین‌های تلگرام</span>
-            </button>
-          </div></div>
-        </div>
-
-        <!-- Sub-branch 2B: ربات کلاینت -->
-        <div class="rail-sub open" data-sub="bot_client">
-          <button type="button" class="rail-sub-h" onclick="toggleRailSub('bot_client')">
-            <span class="rail-sub-l"><span class="rail-sub-dot client"></span><span>ربات کلاینت</span></span>
-            <svg class="rail-sub-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
-          </button>
-          <div class="rail-sub-items"><div class="rail-sub-in">
-            <button class="nav-btn" data-t="set:keyboard" onclick="goSettingsTab('keyboard')">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="4" width="20" height="16" rx="2"/><line x1="6" y1="9" x2="6.01" y2="9"/><line x1="10" y1="9" x2="10.01" y2="9"/><line x1="14" y1="9" x2="14.01" y2="9"/><line x1="18" y1="9" x2="18.01" y2="9"/><line x1="7" y1="15" x2="17" y2="15"/></svg>
-              <span>دکمه‌ها، ظاهر و QR</span>
-            </button>
-            <button class="nav-btn" data-t="set:bot_profile" onclick="goSettingsTab('bot_profile')">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/><path d="M18 4l2 2-2 2"/></svg>
-              <span>پروفایل و محتوا</span>
-            </button>
-            <button class="nav-btn" data-t="set:texts" onclick="goSettingsTab('texts')">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
-              <span>تکست‌ها</span>
-            </button>
-            <button class="nav-btn" data-t="set:provisioning" onclick="goSettingsTab('provisioning')">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
-              <span>ساخت سرویس و گروه‌ها</span>
-            </button>
-            <button class="nav-btn" data-t="set:trial" onclick="goSettingsTab('trial')">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-              <span>تست، دعوت و گردونه</span>
-            </button>
-            <button class="nav-btn" data-t="set:broadcast" onclick="goSettingsTab('broadcast')">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 11l19-9-9 19-2-8-8-2z"/></svg>
-              <span>پیام همگانی</span>
-            </button>
-          </div></div>
-        </div>
-      </div></div>
-    </div>
-
-    <!-- 3. فروشگاه و مشتریان -->
-    <div class="rail-grp" data-grp="store">
-      <button type="button" class="rail-h-btn" onclick="toggleRailGroup('store')">
-        <span class="rail-h-l"><span>فروشگاه و مشتریان</span><span class="rail-h-cnt">5</span></span>
-        <svg class="rail-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
+      <button class="nav-btn" data-t="hub_bots" onclick="goTab('hub_bots')">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+        <span>تنظیمات ربات‌ها</span>
       </button>
-      <div class="rail-items"><div class="rail-items-in">
-        <button class="nav-btn" data-t="users" onclick="goTab('users')">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-          <span>لیست خریدارها</span>
-        </button>
-        <button class="nav-btn" data-t="orders" onclick="goTab('orders')">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-          <span>سفارش‌ها و سرویس‌ها</span>
-        </button>
-        <button class="nav-btn" data-t="products" onclick="goTab('products')">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
-          <span>محصولات، دسته و قیمت‌گذاری</span>
-        </button>
-        <button class="nav-btn" data-t="tutorials" onclick="goTab('tutorials')">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
-          <span>آموزش‌ها</span>
-        </button>
-        <button class="nav-btn" data-t="tickets" onclick="goTab('tickets')">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-          <span>تیکت‌های پشتیبانی</span>
-        </button>
-      </div></div>
-    </div>
-
-    <!-- 4. مالی و درگاه‌ها -->
-    <div class="rail-grp" data-grp="finance">
-      <button type="button" class="rail-h-btn" onclick="toggleRailGroup('finance')">
-        <span class="rail-h-l"><span>مالی و درگاه‌ها</span><span class="rail-h-cnt">6</span></span>
-        <svg class="rail-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
+      <button class="nav-btn" data-t="hub_main" onclick="goTab('hub_main')">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span>تنظیمات اصلی</span>
       </button>
-      <div class="rail-items"><div class="rail-items-in">
-        <button class="nav-btn" data-t="credit" onclick="goTab('credit')">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-          <span>افزایش اعتبار</span>
-        </button>
-        <button class="nav-btn" data-t="payments" onclick="goTab('payments')">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 12V8H6a2 2 0 0 1-2-2c0-1.1.9-2 2-2h12v4"/><path d="M4 6v12c0 1.1.9 2 2 2h14v-4"/><path d="M18 12a2 2 0 0 0-2 2c0 1.1.9 2 2 2h4v-4h-4z"/></svg>
-          <span>تراکنش‌ها و تایید فیش</span>
-        </button>
-        <button class="nav-btn" data-t="coupons" onclick="goTab('coupons')">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
-          <span>کدهای تخفیف</span>
-        </button>
-        <button class="nav-btn" data-t="agents" onclick="goTab('agents')">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-          <span>نمایندگان</span>
-        </button>        <button class="nav-btn" data-t="giftcards" onclick="goTab('giftcards')">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg>
-          <span>کارت‌های هدیه</span>
-        </button>
-        <button class="nav-btn" data-t="set:card" onclick="goSettingsTab('card')">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
-          <span>کارت‌به‌کارت و پیامک</span>
-        </button>
-        <button class="nav-btn" data-t="set:crypto" onclick="goSettingsTab('crypto')">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M9 8h4.5a2 2 0 0 1 0 4H9v4h5a2 2 0 0 0 0-4"/></svg>
-          <span>درگاه ارزی (Crypto)</span>
-        </button>
-      </div></div>
-    </div>
-
-    <!-- 5. تنظیمات کلی -->
-    <div class="rail-grp" data-grp="general">
-      <button type="button" class="rail-h-btn" onclick="toggleRailGroup('general')">
-        <span class="rail-h-l"><span>تنظیمات کلی</span><span class="rail-h-cnt">6</span></span>
-        <svg class="rail-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
-      </button>
-      <div class="rail-items"><div class="rail-items-in">
-        <button class="nav-btn" data-t="set:ui_theme" onclick="goSettingsTab('ui_theme')">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
-          <span>ظاهر و تم داشبورد</span>
-        </button>
-        <button class="nav-btn" data-t="set:backup" onclick="goSettingsTab('backup')">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
-          <span>گروه چندبخشی و بکاپ</span>
-        </button>
-        <button class="nav-btn" data-t="set:security" onclick="goSettingsTab('security')">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-          <span>تغییر رمز و بازیابی</span>
-        </button>
-        <button class="nav-btn super-only" data-t="set:audit" onclick="goSettingsTab('audit')">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-          <span>لاگ فعالیت‌ها (Audit)</span>
-        </button>
-        <button class="nav-btn super-only" data-t="updater" onclick="openUpdateModal()">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-          <span>مرکز بروزرسانی</span>
-        </button>
-        <a class="nav-btn" href="/?mobile=1">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
-          <span>وب‌اپ موبایل (PWA)</span>
-        </a>
-      </div></div>
     </div>
 
     <div style="margin-top:auto;padding-top:10px;border-top:1px solid var(--bd);">
@@ -1340,6 +1241,26 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
     </header>
 
     <main class="content">
+      <div id="hub-back-bar" class="hub-back-bar hidden">
+        <button type="button" class="btn sm" id="hub-back-btn" onclick="goBackToHub()">‹ بازگشت</button>
+        <span style="font-size:12px;color:var(--mut);" id="hub-back-crumb"></span>
+      </div>
+
+      <!-- HUB 1: تنظیمات پنل‌ها -->
+      <section id="tab-hub_panels" class="hidden">
+        <div class="page-wrap" id="hub-panels-body"></div>
+      </section>
+
+      <!-- HUB 2: تنظیمات ربات‌ها -->
+      <section id="tab-hub_bots" class="hidden">
+        <div class="page-wrap" id="hub-bots-body"></div>
+      </section>
+
+      <!-- HUB 3: تنظیمات اصلی (مالی، بکاپ، تم، امنیت، سیستم) -->
+      <section id="tab-hub_main" class="hidden">
+        <div class="page-wrap" id="hub-main-body"></div>
+      </section>
+
       <!-- 1. DASHBOARD -->
       <section id="tab-dash">
 
@@ -1624,44 +1545,291 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
       </section>
 
 
-      <!-- 3C2. AGENTS / RESELLERS -->
+      <!-- 3C2. AGENTS / RESELLERS (Full Per-Reseller Studio: Pricing, Naming, Inbounds & Post-Delivery) -->
       <section id="tab-agents" class="hidden">
         <div class="page-wrap">
-          <div class="grid2">
-            <div class="card">
-              <div class="card-h"><div class="card-t" id="ag-form-title">نماینده جدید</div><button type="button" class="btn sm" onclick="resetAgentForm()">فرم جدید</button></div>
-              <div class="card-b">
-                <input type="hidden" id="ag-id" value="0">
+          <div class="card" style="margin-bottom:14px;">
+            <div class="card-h">
+              <div class="card-t">نمایندگان اختصاصی و رتبه‌بندی فروش</div>
+              <div style="display:flex;gap:6px;">
+                <button type="button" class="btn pri sm" onclick="resetAgentForm()">+ نماینده جدید</button>
+                <button type="button" class="btn sm" onclick="loadAgents()">↻</button>
+              </div>
+            </div>
+            <div class="tbl-wrap">
+              <table>
+                <thead><tr><th>رتبه</th><th>نام / کد / تلگرام</th><th>مزیت و امکانات اختصاصی</th><th>مشتری / فروش</th><th>پورسانت</th><th>عملیات</th></tr></thead>
+                <tbody id="tb-agents"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-h">
+              <div class="card-t" id="ag-form-title">نماینده جدید (تنظیمات کامل اختصاصی)</div>
+              <div style="display:flex;gap:6px;">
+                <button type="button" class="btn sm" onclick="resetAgentForm()">فرم جدید</button>
+                <button type="button" class="btn pri" onclick="saveAgent()">ذخیره نماینده</button>
+              </div>
+            </div>
+            <div class="card-b">
+              <input type="hidden" id="ag-id" value="0">
+              <div class="ag-subtabs">
+                <button type="button" class="ag-stab active" data-agt="base" onclick="switchAgentSubTab('base')">۱. اطلاعات پایه و پورسانت</button>
+                <button type="button" class="ag-stab" data-agt="catalog" onclick="switchAgentSubTab('catalog')">۲. محصولات، دسته‌بندی و قیمت اختصاصی</button>
+                <button type="button" class="ag-stab" data-agt="naming" onclick="switchAgentSubTab('naming')">۳. اسم‌گذاری، سرور و اینباندها</button>
+                <button type="button" class="ag-stab" data-agt="delivery" onclick="switchAgentSubTab('delivery')">۴. گزینه‌های بعد از تحویل یوزر</button>
+              </div>
+
+              <!-- Sub-tab 1: Base & Commission -->
+              <div class="ag-pane active" id="ag-pane-base">
                 <div class="grid2">
                   <div class="field"><label>نام نماینده</label><input id="ag-name" class="inp" placeholder="مثلاً: علی (فروشگاه الف)"></div>
                   <div class="field"><label>کد نمایندگی (خالی = خودکار)</label><input id="ag-code" class="inp mono" placeholder="AG-XXXXXX"></div>
                 </div>
-                <div class="field"><label>آیدی عددی تلگرام (اختیاری — اگر ندهید، نماینده با ورود کد در ربات متصل می‌شود)</label><input id="ag-tg" type="number" class="inp mono" placeholder="123456789"></div>
-                <div class="field"><label>نوع مزیت</label>
-                  <select id="ag-mode" class="sel"><option value="both">تخفیف خرید + پورسانت</option><option value="discount">فقط تخفیف خرید (قیمت نماینده)</option><option value="commission">فقط پورسانت فروش</option></select>
-                </div>
                 <div class="grid2">
+                  <div class="field"><label>آیدی عددی تلگرام کاربر (برای نماینده کردن مستقیم)</label><input id="ag-tg" type="number" class="inp mono" placeholder="123456789"></div>
+                  <div class="field"><label>یا انتخاب سریع از کاربران ربات</label><select id="ag-tg-pick" class="sel" onchange="if(this.value)$('ag-tg').value=this.value"></select></div>
+                </div>
+                <div class="grid3">
+                  <div class="field"><label>نوع مزیت</label>
+                    <select id="ag-mode" class="sel"><option value="both">تخفیف خرید + پورسانت</option><option value="discount">فقط تخفیف خرید (قیمت نماینده)</option><option value="commission">فقط پورسانت فروش</option></select>
+                  </div>
                   <div class="field"><label>درصد تخفیف خرید</label><input id="ag-disc" type="number" min="0" max="100" class="inp mono" value="10"></div>
                   <div class="field"><label>درصد پورسانت</label><input id="ag-comm" type="number" min="0" max="100" class="inp mono" value="10"></div>
                 </div>
-                <label class="chk"><span>دسترسی گزارش فروش و رتبه‌بندی</span><input type="checkbox" id="ag-rep" checked></label>
-                <label class="chk"><span>دسترسی لینک دعوت اختصاصی (کسب پورسانت)</span><input type="checkbox" id="ag-inv" checked></label>
-                <label class="chk"><span>نماینده فعال باشد</span><input type="checkbox" id="ag-en" checked></label>
-                <button type="button" class="btn pri" onclick="saveAgent()">ذخیره نماینده</button>
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;">
+                  <label class="chk" style="margin:0;"><span>دسترسی گزارش فروش و رتبه‌بندی</span><input type="checkbox" id="ag-rep" checked></label>
+                  <label class="chk" style="margin:0;"><span>دسترسی لینک دعوت اختصاصی</span><input type="checkbox" id="ag-inv" checked></label>
+                  <label class="chk" style="margin:0;"><span>نماینده فعال باشد</span><input type="checkbox" id="ag-en" checked></label>
+                </div>
               </div>
-            </div>
-            <div class="card">
-              <div class="card-h"><div class="card-t">نمایندگان و رتبه‌بندی فروش</div><button type="button" class="btn sm" onclick="loadAgents()">↻</button></div>
-              <div class="tbl-wrap">
-                <table>
-                  <thead><tr><th>رتبه</th><th>نام / کد</th><th>مزیت</th><th>مشتری</th><th>فروش</th><th>پورسانت</th><th>عملیات</th></tr></thead>
-                  <tbody id="tb-agents"></tbody>
-                </table>
+
+              <!-- Sub-tab 2: Per-Reseller Catalog & Custom Prices -->
+              <div class="ag-pane" id="ag-pane-catalog">
+                <label class="chk" style="margin-bottom:10px;">
+                  <span>فعال‌سازی لیست محصولات، دسته‌بندی و قیمت اختصاصی فقط برای این نماینده</span>
+                  <input type="checkbox" id="ag-p-usecat" onchange="agMutProf('use_custom_catalog', this.checked); renderAgentCatalogTable()">
+                </label>
+                <div class="grid3" style="margin-bottom:10px;">
+                  <div class="field" style="margin:0;"><label>حالت دسترسی محصولات</label>
+                    <select id="ag-p-all" class="sel" onchange="agMutProf('allow_all_products', this.value==='1'); renderAgentCatalogTable()">
+                      <option value="1">همه محصولات مجاز (به‌جز خاموش‌ها)</option>
+                      <option value="0">فقط محصولات انتخاب‌شده</option>
+                    </select>
+                  </div>
+                  <div class="field" style="margin:0;"><label>سرویس دلخواه (حجم/زمان)</label>
+                    <select id="ag-p-cplan" class="sel" onchange="agMutTriBool('allow_custom_plan', this.value)">
+                      <option value="">پیش‌فرض ربات</option>
+                      <option value="1">مجاز</option>
+                      <option value="0">غیرمجاز</option>
+                    </select>
+                  </div>
+                  <div class="field" style="margin:0;"><label>قیمت هر گیگ / هر روز (تومان)</label>
+                    <div style="display:flex;gap:6px;">
+                      <input id="ag-p-gb" type="number" min="0" class="inp mono" placeholder="هر گیگ" oninput="agMutOptNum('price_per_gb_irr', this.value)">
+                      <input id="ag-p-day" type="number" min="0" class="inp mono" placeholder="هر روز" oninput="agMutOptNum('price_per_day_irr', this.value)">
+                    </div>
+                  </div>
+                </div>
+                <div class="field">
+                  <label>دسته‌بندی‌های مجاز (خالی = همه دسته‌بندی‌ها)</label>
+                  <div id="ag-p-cats-box" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+                </div>
+                <div class="tbl-wrap" style="max-height:320px;overflow-y:auto;">
+                  <table>
+                    <thead><tr><th style="width:76px;">مجاز</th><th>محصول</th><th>قیمت پایه</th><th style="width:175px;">قیمت اختصاصی نماینده (تومان)</th><th style="width:110px;">دلار ($)</th></tr></thead>
+                    <tbody id="ag-p-tb-prods"></tbody>
+                  </table>
+                </div>
+              </div>
+
+              <!-- Sub-tab 3: Per-Reseller Naming, Server & Inbounds -->
+              <div class="ag-pane" id="ag-pane-naming">
+                <div class="grid3">
+                  <div class="field"><label>حالت نام‌گذاری کلاینت</label>
+                    <select id="ag-n-mode" class="sel" onchange="agMutProf('client_create_mode', this.value)">
+                      <option value="">پیش‌فرض ربات</option>
+                      <option value="auto">خودکار (Auto)</option>
+                      <option value="ask">پرسش نام از نماینده</option>
+                      <option value="ask_or_auto">پرسش یا خودکار</option>
+                    </select>
+                  </div>
+                  <div class="field"><label>الگوی اسم‌گذاری</label>
+                    <select id="ag-n-pat" class="sel" onchange="agMutProf('username_pattern', this.value); updateAgentNamingPreview()">
+                      <option value="">پیش‌فرض ربات</option>
+                      <option value="prefix_rand">پیشوند + تصادفی (مثلاً 123_a8f2)</option>
+                      <option value="prefix_seq">پیشوند + شمارنده (مثلاً 123_001)</option>
+                      <option value="prefix_uid_rand">پیشوند + آیدی + تصادفی</option>
+                      <option value="tg_user_seq">یوزرنیم تلگرام + شمارنده</option>
+                      <option value="custom_user">پیشوند + نام دلخواه</option>
+                      <option value="custom_user_rand">پیشوند + نام دلخواه + تصادفی</option>
+                      <option value="custom_tpl">قالب سفارشی (Template)</option>
+                    </select>
+                  </div>
+                  <div class="field"><label>پیشوند اختصاصی (مثلاً 123 یا 3251)</label><input id="ag-n-pfx" class="inp mono" placeholder="123" oninput="agMutProf('username_prefix', this.value.trim()); updateAgentNamingPreview()"></div>
+                </div>
+                <div class="grid4" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;">
+                  <div class="field"><label>پسوند (اختیاری)</label><input id="ag-n-sfx" class="inp mono" placeholder="" oninput="agMutProf('username_suffix', this.value.trim()); updateAgentNamingPreview()"></div>
+                  <div class="field"><label>جداکننده</label>
+                    <select id="ag-n-sep" class="sel mono" onchange="agMutProf('username_sep', this.value); updateAgentNamingPreview()">
+                      <option value="">پیش‌فرض ربات</option>
+                      <option value="_">_</option>
+                      <option value="-">-</option>
+                      <option value="none">بدون جداکننده</option>
+                    </select>
+                  </div>
+                  <div class="field"><label>نوع تصادفی</label>
+                    <select id="ag-n-rtype" class="sel" onchange="agMutProf('username_rand_type', this.value); updateAgentNamingPreview()">
+                      <option value="">پیش‌فرض</option>
+                      <option value="digits">عدد (0-9)</option>
+                      <option value="hex">هگز (a-f0-9)</option>
+                      <option value="letters">حروف</option>
+                      <option value="alnum">حروف و عدد</option>
+                    </select>
+                  </div>
+                  <div class="field"><label>طول تصادفی (۳-۱۲)</label><input id="ag-n-rlen" type="number" min="0" max="12" class="inp mono" placeholder="4" oninput="agMutProf('username_rand_len', parseInt(this.value||'0',10)||0); updateAgentNamingPreview()"></div>
+                </div>
+                <div class="field"><label>قالب دلخواه (برای حالت Template — مثلاً {prefix}_{num})</label><input id="ag-n-tpl" class="inp mono" placeholder="{prefix}_{rand}" oninput="agMutProf('username_template', this.value.trim()); updateAgentNamingPreview()"></div>
+                <div style="padding:8px 12px;border-radius:10px;background:var(--sf2);border:1px solid var(--bd);font-size:12px;margin-bottom:14px;">
+                  پیش‌نمایش اسم کانفیگ این نماینده: <b class="mono" style="color:var(--ac);" id="ag-n-preview">—</b>
+                </div>
+
+                <div style="border-top:1px solid var(--bd);padding-top:12px;">
+                  <div class="grid2">
+                    <div class="field"><label>سرور 3X-UI اختصاصی این نماینده</label><select id="ag-srv" class="sel" onchange="agMutProf('server_id', parseInt(this.value||'0',10)||0); renderAgentInboundsPicker()"></select></div>
+                    <div class="field"><label>اینباندهای مجاز (CSV مثلاً 1,3 — خالی = همه اینباندها)</label><input id="ag-inbs-csv" class="inp mono" placeholder="1,3" oninput="agMutProf('inbound_ids', this.value.trim()); syncAgentInbChecks()"></div>
+                  </div>
+                  <div id="ag-inbs-box" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;"></div>
+                  <div class="field" style="max-width:240px;"><label>سقف IP همزمان (خالی = پیش‌فرض)</label><input id="ag-iplim" type="number" min="0" class="inp mono" placeholder="پیش‌فرض" oninput="agMutOptNum('default_ip_limit', this.value)"></div>
+                </div>
+              </div>
+
+              <!-- Sub-tab 4: Post-Delivery Bot Options -->
+              <div class="ag-pane" id="ag-pane-delivery">
+                <div style="font-size:12px;color:var(--mut);margin-bottom:10px;">مشخص کنید بعد از تحویل سرویس به این نماینده در ربات، چه دکمه‌ها و امکاناتی روی کارت سرویس نمایش داده شود (خالی = پیروی از تنظیمات کلی ربات):</div>
+                <div class="field" style="max-width:300px;">
+                  <label>نوع تحویل کانفیگ</label>
+                  <select id="ag-d-mode" class="sel" onchange="agMutProf('config_delivery_mode', this.value)">
+                    <option value="">پیش‌فرض ربات</option>
+                    <option value="sub_only">فقط لینک اشتراک (Sub)</option>
+                    <option value="configs_only">فقط کانفیگ تکی</option>
+                    <option value="both">لینک اشتراک + کانفیگ تکی</option>
+                  </select>
+                </div>
+                <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;" id="ag-d-grid"></div>
               </div>
             </div>
           </div>
         </div>
       </section>
+      <!-- 3C3. USER CATEGORIES (کاربر عادی / ادمین / فروشنده — محصولات مجاز و قیمت اختصاصی) -->
+      <section id="tab-user_categories" class="hidden">
+        <div class="page-wrap">
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:16px;" id="uc-tier-cards"></div>
+
+          <div class="card" style="margin-bottom:14px;">
+            <div class="card-h">
+              <div>
+                <div class="card-t" id="uc-active-title">تنظیمات فروش و قیمت‌گذاری</div>
+                <div style="font-size:11.5px;color:var(--mut);margin-top:2px;" id="uc-active-sub">تعیین کنید این دسته از کاربران چه محصولاتی بتوانند بخرند/بفروشند و با چه قیمتی.</div>
+              </div>
+              <div style="display:flex;gap:7px;flex-wrap:wrap;">
+                <button type="button" class="btn sm" onclick="loadUserCategories()">↻ بروزرسانی</button>
+                <button type="button" class="btn pri" id="uc-btn-save" onclick="saveCurrentUserCategory()">ذخیره تنظیمات این دسته</button>
+              </div>
+            </div>
+            <div class="card-b">
+              <label class="chk" style="margin-bottom:12px;">
+                <span>فعال‌سازی قوانین فروش و قیمت‌گذاری اختصاصی برای این دسته</span>
+                <input type="checkbox" id="uc-enabled" onchange="ucMutField('enabled', this.checked)">
+              </label>
+
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:10px;">
+                <div class="field" style="margin:0;">
+                  <label>حالت نمایش محصولات</label>
+                  <select id="uc-allow-all" class="sel" onchange="ucMutField('allow_all_products', this.value === '1'); renderUserCategoryProducts()">
+                    <option value="1">همه محصولات مجاز (به‌جز موارد خاموش)</option>
+                    <option value="0">فقط محصولات تیک‌خورده زیر مجاز باشند</option>
+                  </select>
+                </div>
+                <div class="field" style="margin:0;">
+                  <label>تخفیف پیش‌فرض (%) برای محصولات بدون قیمت دستی</label>
+                  <input id="uc-disc" type="number" min="0" max="100" class="inp mono" value="0" oninput="ucMutField('discount_percent', parseInt(this.value||'0',10)||0); renderUserCategoryProducts()">
+                </div>
+                <div class="field" style="margin:0;">
+                  <label>فروش سرویس دلخواه (حجم / زمان)</label>
+                  <select id="uc-custom-plan" class="sel" onchange="ucMutCustomPlan(this.value)">
+                    <option value="">پیروی از تنظیمات ربات</option>
+                    <option value="1">مجاز برای این دسته</option>
+                    <option value="0">غیرفعال برای این دسته</option>
+                  </select>
+                </div>
+              </div>
+
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;">
+                <div class="field" style="margin:0;">
+                  <label>قیمت اختصاصی هر گیگ (تومان — خالی = پیش‌فرض ربات)</label>
+                  <input id="uc-p-gb" type="number" min="0" class="inp mono" placeholder="پیش‌فرض ربات" oninput="ucMutOptInt('price_per_gb_irr', this.value)">
+                </div>
+                <div class="field" style="margin:0;">
+                  <label>قیمت اختصاصی هر روز (تومان — خالی = پیش‌فرض ربات)</label>
+                  <input id="uc-p-day" type="number" min="0" class="inp mono" placeholder="پیش‌فرض ربات" oninput="ucMutOptInt('price_per_day_irr', this.value)">
+                </div>
+                <div class="field" style="margin:0;">
+                  <label>توضیح / یادداشت داخلی (اختیاری)</label>
+                  <input id="uc-note" class="inp" placeholder="مثلاً: تعرفه همکاری فروشندگان..." oninput="ucMutField('note', this.value)">
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card" style="margin-bottom:14px;">
+            <div class="card-h">
+              <div class="card-t">چی بفروشد و قیمتش چند باشد؟ (جدول محصولات و تعرفه اختصاصی)</div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                <input id="uc-prod-q" class="inp" style="width:170px;padding:5px 9px;font-size:12px;" placeholder="جستجوی محصول..." oninput="renderUserCategoryProducts()">
+                <select id="uc-prod-cat" class="sel" style="width:auto;padding:5px 9px;font-size:12px;" onchange="renderUserCategoryProducts()"></select>
+                <button type="button" class="btn sm ok" onclick="ucBulkToggleProducts(true)">انتخاب همه</button>
+                <button type="button" class="btn sm" onclick="ucBulkToggleProducts(false)">لغو همه</button>
+                <button type="button" class="btn sm" onclick="ucBulkClearPrices()">پاک‌کردن قیمت دستی</button>
+              </div>
+            </div>
+            <div class="tbl-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th style="width:92px;">قابل فروش</th>
+                    <th>محصول / دسته</th>
+                    <th>قیمت پایه</th>
+                    <th style="width:190px;">قیمت اختصاصی این دسته (تومان)</th>
+                    <th style="width:120px;">قیمت دلار ($)</th>
+                  </tr>
+                </thead>
+                <tbody id="uc-tb-products"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-h">
+              <div class="card-t" id="uc-users-title">کاربران این دسته</div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                <select id="uc-add-usr-sel" class="sel" style="width:220px;padding:5px 9px;font-size:12px;"></select>
+                <input id="uc-add-usr-id" type="number" class="inp mono" style="width:150px;padding:5px 9px;font-size:12px;" placeholder="یا آیدی عددی تلگرام">
+                <button type="button" class="btn pri sm" onclick="ucAssignUserToActiveTier()">+ افزودن به این دسته</button>
+              </div>
+            </div>
+            <div class="tbl-wrap">
+              <table>
+                <thead><tr><th>آیدی تلگرام</th><th>نام / یوزرنیم</th><th>نحوه عضویت</th><th>تغییر دسته</th></tr></thead>
+                <tbody id="uc-tb-users"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- 3D. GIFT CARDS / VOUCHERS STUDIO -->
       <section id="tab-giftcards" class="hidden">
         <div class="page-wrap">
@@ -1965,7 +2133,7 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
                   <div class="field"><label>پیام حالت نگهداری فنی</label><input id="st-maint-txt" class="inp"></div>
                 </div>
                 <div style="border-top:1px solid var(--bd);margin:14px 0 12px;padding-top:12px;">
-                  <label class="chk"><span>حالت بات لایت (فعال‌سازی نسخه سبک برای کل این ربات)</span><input type="checkbox" id="st-lite-en"></label>
+                  <label class="chk"><span>حالت بات لایت (فعال‌سازی نسخه سبک برای کل این ربات)</span><input type="checkbox" id="st-lite-en" onchange="idxLiteUpdateBadge();renderBotPreview()"></label>
                   <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:8px 0;">
                     <span class="pill ok" id="st-lite-lang-badge">زبان: فقط فارسی (پایه لایت)</span>
                     <div style="display:flex;gap:6px;">
@@ -1973,6 +2141,7 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
                       <button type="button" class="btn sm" onclick="idxLitePreset('all')">روشن کردن همه</button>
                     </div>
                   </div>
+                  <div id="st-lite-live-preview" class="hidden" style="margin:8px 0 10px;"></div>
                   <div style="font-size:11.5px;color:var(--mut);margin:4px 0 8px;">تعیین امکانات روشن و خاموش در حالت لایت (تیک‌دار = روشن، بدون تیک = خاموش):</div>
                   <div style="font-size:11px;font-weight:800;color:var(--ac);margin:6px 0 4px;">پایه لایت (پیش‌فرض)</div>
                   <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:6px;margin-bottom:8px;">
@@ -2853,6 +3022,10 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
                   <span class="pill sky mono" id="pv-mode-lbl">Reply · 8 دکمه</span>
                 </div>
                 <div class="card-b">
+                  <div id="pv-lite-banner" class="hidden" style="margin-bottom:10px;padding:8px 11px;border-radius:10px;border:1px solid color-mix(in srgb,var(--warn) 45%,var(--bd));background:var(--warn-s);font-size:11.5px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                    <span>⚡ <b>حالت بات لایت فعال است</b> — پیش‌نمایش زیر دقیقاً دکمه‌های نمایش‌داده‌شده در تلگرام را نشان می‌دهد.</span>
+                    <button type="button" class="btn sm" onclick="goSettingsTab('bot')">تنظیم امکانات لایت</button>
+                  </div>
                   <div class="tg-sim">
                     <div class="tg-sim-hdr">
                       <div class="tg-sim-av">M</div>
@@ -2867,6 +3040,7 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
                     </div>
                     <div class="tg-sim-kb" id="pv-kb"></div>
                   </div>
+                  <div id="pv-lite-hidden-wrap" class="hidden" style="margin-top:10px;padding:9px 10px;border-radius:10px;border:1px dashed var(--bd);background:var(--sf2);"></div>
                   <div style="font-size:11.5px;color:var(--mut);margin-top:10px;">نکته: دکمه‌های کم‌رنگ با خط‌چین، غیرفعال هستند و برای کاربران تلگرام نمایش داده نمی‌شوند.</div>
                 </div>
               </div>
@@ -4227,6 +4401,15 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
         <div class="field"><label>گروه کاربری</label><select id="eu-grp" class="sel"></select></div>
         <div class="field"><label>تعداد تست مصرف‌شده</label><input id="eu-trl" type="number" min="0" class="inp mono" value="0"></div>
       </div>
+      <div class="field">
+        <label>دسته‌بندی کاربر (تعیین محصولات و قیمت اختصاصی)</label>
+        <select id="eu-ucat" class="sel">
+          <option value="">خودکار (بر اساس نقش کاربر در ربات)</option>
+          <option value="normal">کاربر عادی</option>
+          <option value="seller">فروشنده</option>
+          <option value="admin">ادمین</option>
+        </select>
+      </div>
       <label class="chk"><span>مسدود بودن حساب کاربر (Blocked)</span><input type="checkbox" id="eu-blk"></label>
       <label class="chk"><span>حالت بات لایت برای این کاربر</span><input type="checkbox" id="eu-lite"></label>
 
@@ -4758,8 +4941,119 @@ async function logout() {
   boot();
 }
 
-function goTab(name) {
+let LAST_HUB = '';
+function updateHubBackBar(hubKey, label) {
+  const bar = $('hub-back-bar');
+  if (!bar) return;
+  if (!hubKey) {
+    bar.classList.add('hidden');
+    return;
+  }
+  const names = { hub_panels: 'تنظیمات پنل‌ها', hub_bots: 'تنظیمات ربات‌ها', hub_main: 'تنظیمات اصلی' };
+  $('hub-back-btn').textContent = '‹ بازگشت به ' + (names[hubKey] || 'تنظیمات');
+  $('hub-back-crumb').textContent = (names[hubKey] || '') + (label ? (' / ' + label) : '');
+  bar.classList.remove('hidden');
+}
+function goBackToHub() {
+  if (LAST_HUB) {
+    const target = LAST_HUB;
+    LAST_HUB = '';
+    goTab(target);
+  }
+}
+function openFromHub(hubKey, kind, target, subArg) {
+  LAST_HUB = hubKey;
+  if (kind === 'tab') goTab(target, true);
+  else if (kind === 'set') goSettingsTab(target, true);
+  else if (kind === 'adminbot') { goAdminBotTab(target); updateHubBackBar(hubKey, 'ربات ادمین'); }
+  else if (kind === 'modal' && target === 'updater') openUpdateModal();
+}
+
+function renderHubCard(hubKey, kind, target, icon, color, title, desc, superOnly = false) {
+  if (superOnly && !IS_SUPERADMIN) return '';
+  return `
+    <button type="button" class="hub-card" style="--hc:${color};" onclick="openFromHub('${hubKey}','${kind}','${target}')">
+      <div class="hub-ico">${icon}</div>
+      <div class="hub-meta">
+        <div class="hub-t"><span>${title}</span><span style="color:var(--mut);font-size:13px;">‹</span></div>
+        <div class="hub-d">${desc}</div>
+      </div>
+    </button>`;
+}
+
+function renderHubPanels() {
+  const el = $('hub-panels-body');
+  if (!el) return;
+  el.innerHTML = `
+    <div class="hub-sec-title">زیرساخت، سرورها و دسترسی پنل</div>
+    <div class="hub-grid">
+      ${renderHubCard('hub_panels', 'tab', 'servers', '🖥️', '#38bdf8', 'سرورهای 3X-UI', 'افزودن، تست اتصال و مدیریت سرورها و اینباندها', true)}
+      ${renderHubCard('hub_panels', 'set', 'mcontrol', '🌐', '#06b6d4', 'اکوسیستم MControl', 'اتصال پروکسی SOCKS5، پنل MControl و لایسنس', true)}
+      ${renderHubCard('hub_panels', 'set', 'ssl', '🔒', '#10b981', 'دامنه و گواهی SSL', 'تنظیم دامنه اختصاصی، HTTPS و گواهی Let\'s Encrypt', true)}
+      ${renderHubCard('hub_panels', 'set', 'web_admins', '👤', '#a855f7', 'ادمین‌های پنل وب', 'مدیریت حساب‌های ورود و دسترسی مدیران پنل وب', true)}
+    </div>`;
+}
+
+function renderHubBots() {
+  const el = $('hub-bots-body');
+  if (!el) return;
+  el.innerHTML = `
+    <div class="hub-sec-title">اتصال، فروشندگان و دسته‌بندی</div>
+    <div class="hub-grid">
+      ${renderHubCard('hub_bots', 'set', IS_SUPERADMIN ? 'bots' : 'bot', '🤖', '#38bdf8', 'اتصال و مدیریت ربات‌ها', 'توکن، مدیریت مستر و ساب‌بات‌ها و تنظیم حالت لایت')}
+      ${renderHubCard('hub_bots', 'tab', 'agents', '🤝', '#10b981', 'نمایندگان اختصاصی', 'تعیین قیمت، نوع اسم‌گذاری، اینباند و گزینه‌های بعد از تحویل برای هر نماینده')}
+      ${renderHubCard('hub_bots', 'tab', 'user_categories', '👥', '#6366f1', 'دسته‌بندی کاربر', 'تعیین محصولات مجاز و قیمت برای کاربر عادی، ادمین و فروشنده')}
+      ${renderHubCard('hub_bots', 'adminbot', 'ops', '🛡️', '#f59e0b', 'ربات ادمین (اپراتورها)', 'فروشنده‌ها، گزارش ترافیک، دکمه‌ها و تنظیمات ربات ادمین')}
+      ${renderHubCard('hub_bots', 'set', 'tg_admins', '✅', '#14b8a6', 'دسترسی ادمین‌های تلگرام', 'تعیین سطح دسترسی ادمین‌های تلگرام ربات')}
+    </div>
+    <div class="hub-sec-title">ظاهر، دکمه‌ها و محتوا</div>
+    <div class="hub-grid">
+      ${renderHubCard('hub_bots', 'set', 'keyboard', '⌨️', '#38bdf8', 'دکمه‌ها، ظاهر و QR', 'دکمه‌ساز زنده، پیش‌نمایش لایت، شکل پیام و استودیو QR')}
+      ${renderHubCard('hub_bots', 'set', 'bot_profile', '✨', '#a855f7', 'پروفایل، خوش‌آمدگویی و قوانین', 'نام و بیو ربات، بنر شروع، آموزش اتصال و قوانین')}
+      ${renderHubCard('hub_bots', 'set', 'texts', '📝', '#06b6d4', 'تکست‌ها و پیام‌های ربات', 'ویرایش تمام متن‌ها و پیام‌های پیش‌فرض ربات')}
+      ${renderHubCard('hub_bots', 'tab', 'tutorials', '📘', '#f59e0b', 'مدیریت آموزش‌ها', 'راهنمای اتصال اندروید، iOS، ویندوز و مک')}
+    </div>
+    <div class="hub-sec-title">ساخت سرویس، رشد و تعامل</div>
+    <div class="hub-grid">
+      ${renderHubCard('hub_bots', 'set', 'provisioning', '⚙️', '#10b981', 'ساخت سرویس، پریست و گروه‌ها', 'الگوی نام‌گذاری کلاینت، افزودن سریع به اپ، پریست‌ها و گروه‌ها')}
+      ${renderHubCard('hub_bots', 'set', 'trial', '🎯', '#f43f5e', 'تست رایگان، دعوت و گردونه', 'اکانت تست، عضویت اجباری، رفرال و گردونه شانس')}
+      ${renderHubCard('hub_bots', 'set', 'broadcast', '📢', '#6366f1', 'پیام همگانی (Broadcast)', 'ارسال پیام همگانی به تمام کاربران ربات')}
+      ${renderHubCard('hub_bots', 'tab', 'tickets', '💬', '#06b6d4', 'تیکت‌های پشتیبانی', 'مشاهده و پاسخ به پیام‌های پشتیبانی کاربران')}
+    </div>`;
+}
+
+function renderHubMain() {
+  const el = $('hub-main-body');
+  if (!el) return;
+  el.innerHTML = `
+    <div class="hub-sec-title">مالی، درگاه‌ها و مشوق‌ها</div>
+    <div class="hub-grid">
+      ${renderHubCard('hub_main', 'set', 'card', '💳', '#10b981', 'کارت‌به‌کارت و پیامک بانکی', 'شماره کارت، تایید اتوماتیک پیامکی و ادمین‌های مالی')}
+      ${renderHubCard('hub_main', 'set', 'crypto', '🪙', '#f59e0b', 'درگاه ارزی (Crypto و استارز)', 'NOWPayments، ولت دستی USDT و پرداخت با استارز تلگرام')}
+      ${renderHubCard('hub_main', 'tab', 'credit', '➕', '#38bdf8', 'افزایش اعتبار مشتریان', 'شارژ یا کسر سریع موجودی کیف پول کاربران')}
+      ${renderHubCard('hub_main', 'tab', 'coupons', '🏷️', '#a855f7', 'کدهای تخفیف', 'ساخت و مدیریت کدهای تخفیف درصدی و مبلغی')}
+      ${renderHubCard('hub_main', 'tab', 'giftcards', '🎁', '#f43f5e', 'کارت‌های هدیه (Gift Cards)', 'تولید، پیش‌نمایش گرافیکی و ارسال کارت هدیه')}
+    </div>
+    <div class="hub-sec-title">سیستم، ظاهر و امنیت</div>
+    <div class="hub-grid">
+      ${renderHubCard('hub_main', 'set', 'backup', '💾', '#06b6d4', 'گروه عملیات و بکاپ', 'اتصال سوپرگروه تاپیک‌دار و بکاپ خودکار ربات و کل پنل')}
+      ${renderHubCard('hub_main', 'set', 'ui_theme', '🎨', '#a855f7', 'ظاهر و تم داشبورد', 'انتخاب تم رنگی و چیدمان پنل وب')}
+      ${renderHubCard('hub_main', 'set', 'security', '🔑', '#f59e0b', 'تغییر رمز و بازیابی حساب', 'تغییر رمز عبور و تنظیم ایمیل/سوال امنیتی بازیابی')}
+      ${renderHubCard('hub_main', 'set', 'audit', '📋', '#6366f1', 'لاگ فعالیت‌ها (Audit)', 'تاریخچه رویدادها و تغییرات امنیتی سیستم', true)}
+      ${renderHubCard('hub_main', 'modal', 'updater', '⬆️', '#10b981', 'مرکز بروزرسانی', 'بررسی نسخه جدید و آپدیت از GitHub یا فایل ZIP', true)}
+      <a class="hub-card" style="--hc:#38bdf8;" href="/?mobile=1">
+        <div class="hub-ico">📱</div>
+        <div class="hub-meta">
+          <div class="hub-t"><span>وب‌اپ موبایل (PWA)</span><span style="color:var(--mut);font-size:13px;">‹</span></div>
+          <div class="hub-d">نسخه سریع و موبایل‌پسند پنل مدیریت</div>
+        </div>
+      </a>
+    </div>`;
+}
+
+function goTab(name, keepHub = false) {
   toggleRail(false);
+  if (!keepHub) LAST_HUB = '';
   let catSub = null;
   if (name === 'categories') { name = 'products'; catSub = 'cats'; }
   if (name === 'catalog') name = 'products';
@@ -4767,10 +5061,13 @@ function goTab(name) {
   document.querySelectorAll('main > section').forEach(s => s.classList.add('hidden'));
   const sec = $('tab-' + name);
   if (sec) sec.classList.remove('hidden');
-  document.querySelectorAll('.nav-btn[data-t]').forEach(b => b.classList.toggle('active', b.dataset.t === name));
+  document.querySelectorAll('.nav-btn[data-t]').forEach(b => b.classList.toggle('active', b.dataset.t === name || (LAST_HUB && b.dataset.t === LAST_HUB)));
   syncActiveRailGroup();
   const titles = {
     dash: 'داشبورد',
+    hub_panels: 'تنظیمات پنل‌ها',
+    hub_bots: 'تنظیمات ربات‌ها',
+    hub_main: 'تنظیمات اصلی',
     servers: 'سرورهای 3X-UI',
     categories: 'دسته‌بندی محصولات',
     products: 'محصولات، دسته‌بندی و قیمت‌گذاری',
@@ -4781,17 +5078,23 @@ function goTab(name) {
     payments: 'تراکنش‌ها و تایید فیش',
     credit: 'افزایش اعتبار مشتریان',
     coupons: 'کدهای تخفیف',
-    agents: 'نمایندگان و همکاران',
+    agents: 'نمایندگان اختصاصی',
+    user_categories: 'دسته‌بندی کاربر (کاربر عادی / ادمین / فروشنده)',
     giftcards: 'کارت‌های هدیه و شارژ',
     settings: 'تنظیمات سیستم',
     updater: 'مرکز بروزرسانی'
   };
   $('page-title').textContent = titles[name] || name;
+  updateHubBackBar(keepHub ? LAST_HUB : '', titles[name] || '');
+  if (name === 'hub_panels') renderHubPanels();
+  if (name === 'hub_bots') renderHubBots();
+  if (name === 'hub_main') renderHubMain();
   if (name === 'dash') loadOverview();
   if (name === 'servers') loadServers();
   if (name === 'products') { loadCatalog(); loadSettings(); if (catSub) switchCatalogTab(catSub); }
   if (name === 'coupons') loadCoupons();
   if (name === 'agents') loadAgents();
+  if (name === 'user_categories') loadUserCategories();
   if (name === 'giftcards') loadGiftCards();
   if (name === 'payments') loadPayments();
   if (name === 'credit') loadCreditPage();
@@ -4871,15 +5174,16 @@ function renderSettingsSubbar(sub) {
   return grp.navKey;
 }
 
-function goSettingsTab(sub) {
+function goSettingsTab(sub, keepHub = false) {
   toggleRail(false);
+  if (!keepHub && !LAST_HUB) LAST_HUB = '';
   if (sub === 'appearance') sub = 'keyboard';
   if (sub === 'admins') sub = 'tg_admins';
   if (sub === 'growth') sub = 'trial';
   document.querySelectorAll('main > section').forEach(s => s.classList.add('hidden'));
   $('tab-settings').classList.remove('hidden');
   const navKey = renderSettingsSubbar(sub) || sub;
-  document.querySelectorAll('.nav-btn[data-t]').forEach(b => b.classList.toggle('active', b.dataset.t === ('set:' + navKey)));
+  document.querySelectorAll('.nav-btn[data-t]').forEach(b => b.classList.toggle('active', b.dataset.t === ('set:' + navKey) || (LAST_HUB && b.dataset.t === LAST_HUB)));
   syncActiveRailGroup();
   document.querySelectorAll('.st-pane').forEach(p => p.classList.toggle('active', p.id === 'st-pane-' + sub));
   const subTitles = {
@@ -4916,6 +5220,7 @@ function goSettingsTab(sub) {
     audit: 'لاگ فعالیت‌ها و امنیت (Audit Log)'
   };
   $('page-title').textContent = subTitles[sub] || 'تنظیمات';
+  updateHubBackBar(LAST_HUB, subTitles[sub] || 'تنظیمات');
   if (sub === 'ui_theme') { applyUIPrefs(); return; }
   loadSettings();
   if (sub === 'admin_bot') { loadAdminBotOps(); renderAdminBotBtnsEditor(); }
@@ -5223,15 +5528,19 @@ async function loadTickets() {
 async function loadUsers() {
   const q = ($('usr-search')?.value || '').trim();
   const ur = await api('/api/users' + (q ? ('?q=' + encodeURIComponent(q)) : ''));
-  if ($('tb-users')) $('tb-users').innerHTML = ((ur && ur.users) || []).map(u => `
+  if ($('tb-users')) $('tb-users').innerHTML = ((ur && ur.users) || []).map(u => {
+    const ucLbl = u.user_category === 'admin' ? 'ادمین' : (u.user_category === 'seller' ? 'فروشنده' : (u.user_category === 'normal' ? 'کاربر عادی' : ''));
+    const ucCls = u.user_category === 'admin' ? 'warn' : (u.user_category === 'seller' ? 'ok' : '');
+    return `
     <tr>
       <td class="mono">${u.id}</td>
-      <td><b>${esc(u.full_name)}</b> <span class="mono" style="color:var(--mut);">@${esc(u.username || '—')}</span>${u.group_name ? ` <span class="pill sky" style="font-size:10px;">${esc(u.group_name)}</span>` : ''}</td>
+      <td><b>${esc(u.full_name)}</b> <span class="mono" style="color:var(--mut);">@${esc(u.username || '—')}</span>${ucLbl ? ` <span class="pill ${ucCls}" style="font-size:10px;">${ucLbl}</span>` : ''}${u.group_name ? ` <span class="pill sky" style="font-size:10px;">${esc(u.group_name)}</span>` : ''}</td>
       <td class="mono">${fmt(u.balance_irr)}</td>
       <td class="mono">${u.order_count || 0}</td>
       <td><span class="pill ${u.blocked ? 'bad' : 'ok'}">${u.blocked ? 'مسدود' : 'فعال'}</span></td>
       <td style="white-space:nowrap;"><button class="btn pri sm" onclick="openEditUser(${u.id})">ویرایش</button> <button class="btn ${u.lite_mode ? 'pri' : ''} sm" onclick="togUserLite(${u.id})">${u.lite_mode ? 'لایت: روشن' : 'بات لایت'}</button> <button class="btn ok sm" onclick="adjBal(${u.id})">+/- موجودی</button> <button class="btn ${u.blocked ? 'ok' : 'bad'} sm" onclick="togBlk(${u.id})">${u.blocked ? 'آزاد' : 'مسدود'}</button> <button class="btn bad sm" onclick="deleteUserRow(${u.id})">حذف</button></td>
-    </tr>`).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--mut);padding:24px;">کاربری یافت نشد</td></tr>';
+    </tr>`;
+  }).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--mut);padding:24px;">کاربری یافت نشد</td></tr>';
 }
 async function loadCommerce() {
   if (!$('tab-payments').classList.contains('hidden')) await loadPayments();
@@ -5268,13 +5577,25 @@ function idxLitePreset(mode) {
   const baseKeys = ['shop', 'lookup'];
   document.querySelectorAll('.st-lite-feat').forEach(el => { el.checked = mode === 'all' ? true : baseKeys.includes(el.value); });
   idxLiteUpdateBadge();
+  renderBotPreview();
 }
 function idxLiteUpdateBadge() {
   const b = $('st-lite-lang-badge');
-  if (!b) return;
-  const hasLang = [...document.querySelectorAll('.st-lite-feat:checked')].some(el => el.value === 'lang');
-  b.className = 'pill ' + (hasLang ? 'sky' : 'ok');
-  b.textContent = hasLang ? 'زبان: دوزبانه فعال' : 'زبان: فقط فارسی (پایه لایت)';
+  const feats = [...document.querySelectorAll('.st-lite-feat:checked')].map(el => el.value);
+  const hasLang = feats.includes('lang');
+  if (b) {
+    b.className = 'pill ' + (hasLang ? 'sky' : 'ok');
+    b.textContent = hasLang ? 'زبان: دوزبانه فعال' : 'زبان: فقط فارسی (پایه لایت)';
+  }
+  const lp = $('st-lite-live-preview');
+  if (lp) {
+    const isLite = !!$('st-lite-en')?.checked;
+    lp.classList.toggle('hidden', !isLite);
+    if (isLite) {
+      lp.innerHTML = idxBuildMiniLitePreviewHTML(feats.length ? feats : ['shop', 'lookup'], MENU_BTNS);
+    }
+  }
+  if (typeof renderBotPreview === 'function') renderBotPreview();
 }
 async function togUserLite(uid) { const r = await api('/api/users/' + uid + '/lite', 'POST'); if (r && r.ok) toast(r.lite_mode ? 'حالت بات لایت کاربر فعال شد' : 'حالت بات لایت کاربر غیرفعال شد', 'ok'); loadCommerce(); }
 
@@ -6105,35 +6426,246 @@ function downloadSSLZip() {
 }
 
 
-/* ── Agents ── */
+/* ── Agents (Full Per-Reseller Studio: Pricing, Naming, Inbounds & Post-Delivery) ── */
 let AGENTS = [];
+let AG_META = { products: [], categories: [], servers: [], users: [] };
+let AG_PROF = { allow_all_products: true, product_rules: {}, allowed_category_ids: [] };
+
+const AG_DELIVERY_FIELDS = [
+  ['client_can_renew', 'تمدید سریع سرویس'],
+  ['client_can_add_volume', 'افزایش حجم (+GB)'],
+  ['client_can_add_time', 'افزایش زمان (+روز)'],
+  ['client_can_view_configs', 'مشاهده کانفیگ‌های تکی'],
+  ['client_can_revoke_sub', 'تغییر لینک اشتراک (Revoke)'],
+  ['client_can_reset_traffic', 'ریست ترافیک (صفر کردن حجم)'],
+  ['client_can_delete_service', 'حذف سرویس توسط نماینده'],
+  ['quick_app_enabled', 'دکمه افزودن سریع به برنامه'],
+  ['show_qr', 'ارسال تصویر QR Code']
+];
+
+function switchAgentSubTab(tab) {
+  document.querySelectorAll('.ag-stab').forEach(b => b.classList.toggle('active', b.dataset.agt === tab));
+  document.querySelectorAll('.ag-pane').forEach(p => p.classList.toggle('active', p.id === 'ag-pane-' + tab));
+}
+
+function agDefaultProf() {
+  return { use_custom_catalog: false, allow_all_products: true, allowed_category_ids: [], product_rules: {} };
+}
+
+function agMutProf(k, v) { AG_PROF[k] = v; }
+function agMutTriBool(k, val) {
+  if (val === '1') AG_PROF[k] = true;
+  else if (val === '0') AG_PROF[k] = false;
+  else delete AG_PROF[k];
+}
+function agMutOptNum(k, raw) {
+  const s = String(raw || '').trim();
+  if (s === '') delete AG_PROF[k];
+  else AG_PROF[k] = Math.max(0, parseInt(s, 10) || 0);
+}
+
+function agToggleAllowedCat(cid, on) {
+  const set = new Set((AG_PROF.allowed_category_ids || []).map(Number));
+  if (on) set.add(Number(cid)); else set.delete(Number(cid));
+  AG_PROF.allowed_category_ids = [...set];
+}
+
+function agSetProdRule(pid, field, val) {
+  if (!AG_PROF.product_rules || typeof AG_PROF.product_rules !== 'object') AG_PROF.product_rules = {};
+  const k = String(pid);
+  if (!AG_PROF.product_rules[k]) AG_PROF.product_rules[k] = { enabled: AG_PROF.allow_all_products !== false };
+  if (field === 'enabled') AG_PROF.product_rules[k].enabled = !!val;
+  else if (field === 'price_irr') {
+    if (String(val || '').trim() === '') delete AG_PROF.product_rules[k].price_irr;
+    else AG_PROF.product_rules[k].price_irr = Math.max(0, parseInt(val, 10) || 0);
+  } else if (field === 'price_usd') {
+    if (String(val || '').trim() === '') delete AG_PROF.product_rules[k].price_usd;
+    else AG_PROF.product_rules[k].price_usd = String(val).trim();
+  }
+}
+
+function renderAgentCatalogTable() {
+  const catsBox = $('ag-p-cats-box');
+  if (catsBox) {
+    const selCats = new Set((AG_PROF.allowed_category_ids || []).map(Number));
+    catsBox.innerHTML = (AG_META.categories || []).length
+      ? AG_META.categories.map(c => `<label class="chk" style="margin:0;padding:5px 10px;font-size:11.5px;"><span>${esc(c.name)}</span><input type="checkbox" ${selCats.has(c.id) ? 'checked' : ''} onchange="agToggleAllowedCat(${c.id}, this.checked)"></label>`).join('')
+      : '<span style="font-size:11.5px;color:var(--mut);">دسته‌بندی محصولی ثبت نشده است</span>';
+  }
+  const tb = $('ag-p-tb-prods');
+  if (!tb) return;
+  const rules = AG_PROF.product_rules || {};
+  const allowAll = AG_PROF.allow_all_products !== false;
+  const prods = AG_META.products || [];
+  tb.innerHTML = prods.length ? prods.map(p => {
+    const r = rules[String(p.id)];
+    const on = r ? !!r.enabled : allowAll;
+    const hasP = r && r.price_irr !== undefined && r.price_irr !== null && r.price_irr !== '';
+    return `
+      <tr style="${on ? '' : 'opacity:.5;'}">
+        <td><input type="checkbox" style="width:16px;height:16px;accent-color:var(--ac);" ${on ? 'checked' : ''} onchange="agSetProdRule(${p.id},'enabled',this.checked);renderAgentCatalogTable()"></td>
+        <td><b>${esc(p.name)}</b>${p.category_name ? ` <span class="pill" style="font-size:10px;">${esc(p.category_name)}</span>` : ''}</td>
+        <td class="mono">${fmt(p.price_irr)} T</td>
+        <td><input type="number" min="0" class="inp mono" style="padding:5px 8px;font-size:12px;" value="${hasP ? r.price_irr : ''}" placeholder="قیمت پایه (${fmt(p.price_irr)})" oninput="agSetProdRule(${p.id},'price_irr',this.value)"></td>
+        <td><input type="text" class="inp mono" style="padding:5px 8px;font-size:12px;" value="${esc((r && r.price_usd) || '')}" placeholder="${esc(p.price_usd || '0')}" oninput="agSetProdRule(${p.id},'price_usd',this.value)"></td>
+      </tr>`;
+  }).join('') : '<tr><td colspan="5" style="text-align:center;color:var(--mut);padding:16px;">محصولی ثبت نشده است</td></tr>';
+}
+
+function updateAgentNamingPreview() {
+  const el = $('ag-n-preview'); if (!el) return;
+  const pfx = (AG_PROF.username_prefix || 'mb').trim();
+  const sfx = (AG_PROF.username_suffix || '').trim();
+  const sep = AG_PROF.username_sep === 'none' ? '' : (AG_PROF.username_sep || '_');
+  const pat = AG_PROF.username_pattern || 'prefix_uid_rand';
+  const rlen = (AG_PROF.username_rand_len >= 3 && AG_PROF.username_rand_len <= 12) ? AG_PROF.username_rand_len : 4;
+  const rtok = (AG_PROF.username_rand_type === 'digits' ? '482917365024' : 'a8f2c91b4e7d').slice(0, rlen);
+  const join = (...parts) => parts.filter(Boolean).join(sep);
+  let out = '';
+  if (pat === 'custom_tpl' && AG_PROF.username_template) {
+    out = AG_PROF.username_template.replace(/\{prefix\}/g, pfx).replace(/\{suffix\}/g, sfx).replace(/\{rand\}/g, rtok).replace(/\{num\}/g, '001').replace(/\{uid\}/g, '12345').replace(/\{user\}/g, 'ali');
+  } else if (pat === 'prefix_rand') out = join(pfx, rtok, sfx);
+  else if (pat === 'prefix_seq') out = join(pfx, '001', sfx);
+  else if (pat === 'tg_user_seq') out = join('ali', '1', sfx);
+  else if (pat === 'custom_user') out = join(pfx, 'myvpn', sfx);
+  else if (pat === 'custom_user_rand') out = join(pfx, 'myvpn', rtok, sfx);
+  else out = join(pfx, '12345', rtok, sfx);
+  el.textContent = out || '—';
+}
+
+function renderAgentInboundsPicker() {
+  const box = $('ag-inbs-box'); if (!box) return;
+  const sid = Number(AG_PROF.server_id || 0);
+  const srv = (AG_META.servers || []).find(s => s.id === sid) || (AG_META.servers || [])[0];
+  let inbs = [];
+  if (srv && srv.inbounds_json) {
+    try { inbs = JSON.parse(srv.inbounds_json) || []; } catch (_) {}
+  }
+  const picked = new Set(String(AG_PROF.inbound_ids || '').split(',').map(x => x.trim()).filter(Boolean));
+  if (!inbs.length) {
+    box.innerHTML = '<span style="font-size:11.5px;color:var(--mut);">اینباندی برای سرور انتخاب‌شده ثبت نشده؛ می‌توانید IDها را دستی با کاما وارد کنید.</span>';
+    return;
+  }
+  box.innerHTML = inbs.map(ib => {
+    const idStr = String(ib.id);
+    const on = picked.has(idStr);
+    return `<label class="chk" style="margin:0;padding:5px 10px;font-size:11.5px;"><span>#${ib.id} ${esc(ib.remark || ib.tag || ib.protocol || '')}</span><input type="checkbox" class="ag-inb-chk" value="${idStr}" ${on ? 'checked' : ''} onchange="syncAgentInbsFromChecks()"></label>`;
+  }).join('');
+}
+
+function syncAgentInbsFromChecks() {
+  const vals = [...document.querySelectorAll('.ag-inb-chk:checked')].map(el => el.value);
+  AG_PROF.inbound_ids = vals.join(',');
+  if ($('ag-inbs-csv')) $('ag-inbs-csv').value = AG_PROF.inbound_ids;
+}
+function syncAgentInbChecks() {
+  const picked = new Set(String(AG_PROF.inbound_ids || '').split(',').map(x => x.trim()).filter(Boolean));
+  document.querySelectorAll('.ag-inb-chk').forEach(el => { el.checked = picked.has(el.value); });
+}
+
+function renderAgentDeliveryGrid() {
+  const grid = $('ag-d-grid'); if (!grid) return;
+  grid.innerHTML = AG_DELIVERY_FIELDS.map(([k, lbl]) => {
+    const v = AG_PROF[k];
+    const selVal = v === true ? '1' : (v === false ? '0' : '');
+    return `
+      <div class="field" style="margin:0;">
+        <label>${lbl}</label>
+        <select class="sel" onchange="agMutTriBool('${k}', this.value)">
+          <option value="" ${selVal === '' ? 'selected' : ''}>پیش‌فرض ربات</option>
+          <option value="1" ${selVal === '1' ? 'selected' : ''}>روشن (مجاز)</option>
+          <option value="0" ${selVal === '0' ? 'selected' : ''}>خاموش (مخفی)</option>
+        </select>
+      </div>`;
+  }).join('');
+}
+
+function hydrateAgentProfileUI() {
+  if ($('ag-p-usecat')) $('ag-p-usecat').checked = !!AG_PROF.use_custom_catalog;
+  if ($('ag-p-all')) $('ag-p-all').value = AG_PROF.allow_all_products !== false ? '1' : '0';
+  if ($('ag-p-cplan')) $('ag-p-cplan').value = AG_PROF.allow_custom_plan === true ? '1' : (AG_PROF.allow_custom_plan === false ? '0' : '');
+  if ($('ag-p-gb')) $('ag-p-gb').value = AG_PROF.price_per_gb_irr ?? '';
+  if ($('ag-p-day')) $('ag-p-day').value = AG_PROF.price_per_day_irr ?? '';
+  if ($('ag-n-mode')) $('ag-n-mode').value = AG_PROF.client_create_mode || '';
+  if ($('ag-n-pat')) $('ag-n-pat').value = AG_PROF.username_pattern || '';
+  if ($('ag-n-pfx')) $('ag-n-pfx').value = AG_PROF.username_prefix || '';
+  if ($('ag-n-sfx')) $('ag-n-sfx').value = AG_PROF.username_suffix || '';
+  if ($('ag-n-sep')) $('ag-n-sep').value = AG_PROF.username_sep || '';
+  if ($('ag-n-rtype')) $('ag-n-rtype').value = AG_PROF.username_rand_type || '';
+  if ($('ag-n-rlen')) $('ag-n-rlen').value = AG_PROF.username_rand_len || '';
+  if ($('ag-n-tpl')) $('ag-n-tpl').value = AG_PROF.username_template || '';
+  if ($('ag-srv')) $('ag-srv').value = String(AG_PROF.server_id || 0);
+  if ($('ag-inbs-csv')) $('ag-inbs-csv').value = AG_PROF.inbound_ids || '';
+  if ($('ag-iplim')) $('ag-iplim').value = AG_PROF.default_ip_limit ?? '';
+  if ($('ag-d-mode')) $('ag-d-mode').value = AG_PROF.config_delivery_mode || '';
+  renderAgentCatalogTable();
+  updateAgentNamingPreview();
+  renderAgentInboundsPicker();
+  renderAgentDeliveryGrid();
+}
+
 async function loadAgents() {
-  const r = await api('/api/agents');
+  const [r, pr, cr, sr, ur] = await Promise.all([
+    api('/api/agents'),
+    api('/api/products'),
+    api('/api/categories'),
+    api('/api/servers'),
+    api('/api/users')
+  ]);
   AGENTS = (r && r.agents) || [];
+  AG_META.products = (pr && pr.products) || [];
+  AG_META.categories = (cr && cr.categories) || [];
+  AG_META.servers = (sr && sr.servers) || [];
+  AG_META.users = (ur && ur.users) || [];
+
+  if ($('ag-tg-pick')) {
+    $('ag-tg-pick').innerHTML = '<option value="">انتخاب کاربر...</option>' +
+      AG_META.users.map(u => `<option value="${u.id}">${esc(u.full_name || ('User ' + u.id))} (${u.id})</option>`).join('');
+  }
+  if ($('ag-srv')) {
+    $('ag-srv').innerHTML = '<option value="0">پیش‌فرض محصول / ربات</option>' +
+      AG_META.servers.map(s => `<option value="${s.id}">#${s.id} ${esc(s.name)}</option>`).join('');
+  }
+
   const modeL = { both: 'تخفیف + پورسانت', discount: 'تخفیف', commission: 'پورسانت' };
-  $('tb-agents').innerHTML = AGENTS.map(a => `
+  $('tb-agents').innerHTML = AGENTS.map(a => {
+    const pf = a.profile || {};
+    const badges = [];
+    if (pf.use_custom_catalog) badges.push('<span class="pill ok" style="font-size:10px;">تعرفه اختصاصی</span>');
+    if (pf.username_prefix) badges.push(`<span class="pill sky mono" style="font-size:10px;">Prefix: ${esc(pf.username_prefix)}</span>`);
+    if (pf.inbound_ids) badges.push(`<span class="pill warn mono" style="font-size:10px;">Inb: ${esc(pf.inbound_ids)}</span>`);
+    return `
     <tr>
       <td class="mono">${a.rank}</td>
       <td><b>${esc(a.name)}</b> ${a.enabled ? '' : '<span class="pill bad">غیرفعال</span>'}<br><span class="mono">${esc(a.code)}</span>${a.telegram_id ? ' · <span class="mono">' + a.telegram_id + '</span>' : ' · <span class="pill">متصل نشده</span>'}</td>
-      <td>${modeL[a.mode] || a.mode}<br><span class="mono">${a.discount_percent}% / ${a.commission_percent}%</span></td>
-      <td class="mono">${fmt(a.referrals)}</td>
-      <td class="mono">${fmt(a.sales_irr)} T</td>
+      <td>${modeL[a.mode] || a.mode} <span class="mono">(${a.discount_percent}% / ${a.commission_percent}%)</span><div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px;">${badges.join('')}</div></td>
+      <td class="mono">${fmt(a.referrals)} / ${fmt(a.sales_irr)} T</td>
       <td class="mono">${fmt(a.earnings_irr)} T</td>
-      <td><button class="btn sm" onclick="editAgent(${a.id})">ویرایش</button> <button class="btn bad sm" onclick="delAgent(${a.id})">حذف</button></td>
-    </tr>`).join('') || '<tr><td colspan="7" style="text-align:center;color:var(--mut);">نماینده‌ای ثبت نشده است</td></tr>';
+      <td><button class="btn pri sm" onclick="editAgent(${a.id})">تنظیمات کامل</button> <button class="btn bad sm" onclick="delAgent(${a.id})">حذف</button></td>
+    </tr>`;
+  }).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--mut);padding:20px;">نماینده‌ای ثبت نشده است</td></tr>';
+  hydrateAgentProfileUI();
 }
 function resetAgentForm() {
-  $('ag-form-title').textContent = 'نماینده جدید';
+  $('ag-form-title').textContent = 'نماینده جدید (تنظیمات کامل اختصاصی)';
   $('ag-id').value = 0; $('ag-name').value = ''; $('ag-code').value = ''; $('ag-tg').value = '';
+  if ($('ag-tg-pick')) $('ag-tg-pick').value = '';
   $('ag-mode').value = 'both'; $('ag-disc').value = 10; $('ag-comm').value = 10;
   $('ag-rep').checked = true; $('ag-inv').checked = true; $('ag-en').checked = true;
+  AG_PROF = agDefaultProf();
+  hydrateAgentProfileUI();
+  switchAgentSubTab('base');
 }
 function editAgent(id) {
   const a = AGENTS.find(x => x.id === id); if (!a) return;
-  $('ag-form-title').textContent = 'ویرایش نماینده';
+  $('ag-form-title').textContent = 'ویرایش نماینده: ' + a.name;
   $('ag-id').value = a.id; $('ag-name').value = a.name; $('ag-code').value = a.code; $('ag-tg').value = a.telegram_id || '';
   $('ag-mode').value = a.mode; $('ag-disc').value = a.discount_percent; $('ag-comm').value = a.commission_percent;
   $('ag-rep').checked = !!a.can_report; $('ag-inv').checked = !!a.can_invite; $('ag-en').checked = !!a.enabled;
+  AG_PROF = Object.assign(agDefaultProf(), JSON.parse(JSON.stringify(a.profile || {})));
+  if (!AG_PROF.product_rules) AG_PROF.product_rules = {};
+  if (!AG_PROF.allowed_category_ids) AG_PROF.allowed_category_ids = [];
+  hydrateAgentProfileUI();
 }
 async function saveAgent() {
   const id = parseInt($('ag-id').value || '0', 10);
@@ -6141,16 +6673,304 @@ async function saveAgent() {
     name: $('ag-name').value.trim(), code: $('ag-code').value.trim(),
     telegram_id: parseInt($('ag-tg').value || '0', 10) || 0, mode: $('ag-mode').value,
     discount_percent: parseInt($('ag-disc').value || '0', 10) || 0, commission_percent: parseInt($('ag-comm').value || '0', 10) || 0,
-    can_report: $('ag-rep').checked, can_invite: $('ag-inv').checked, enabled: $('ag-en').checked
+    can_report: $('ag-rep').checked, can_invite: $('ag-inv').checked, enabled: $('ag-en').checked,
+    profile: AG_PROF
   };
   const r = id ? await api('/api/agents/' + id, 'POST', body) : await api('/api/agents', 'POST', body);
-  toast(r.ok ? (id ? 'ذخیره شد' : 'نماینده ساخته شد — کد: ' + (r.code || '')) : (r.error || 'خطا'), r.ok ? 'ok' : 'bad');
+  toast(r.ok ? (id ? 'تنظیمات کامل نماینده ذخیره شد' : 'نماینده ساخته شد — کد: ' + (r.code || '')) : (r.error || 'خطا'), r.ok ? 'ok' : 'bad');
   if (r.ok) { resetAgentForm(); loadAgents(); }
 }
 async function delAgent(id) {
   if (!confirm('این نماینده حذف شود؟')) return;
   await api('/api/agents/' + id, 'DELETE');
   loadAgents();
+}
+
+/* ── User Categories (کاربر عادی / ادمین / فروشنده) ── */
+const UC_TIERS = [
+  { key: 'normal', title: 'کاربر عادی', icon: '👤', desc: 'خریدارهای عادی ربات', color: 'var(--ac)' },
+  { key: 'admin',  title: 'ادمین',      icon: '🛡️', desc: 'مدیران و ادمین‌های ربات', color: 'var(--warn)' },
+  { key: 'seller', title: 'فروشنده',    icon: '🏪', desc: 'فروشنده‌ها و همکاران فروش', color: 'var(--ok)' }
+];
+let UC_STATE = { activeTier: 'normal', categories: {}, products: [], product_categories: [], users: [], tier_counts: {}, default_rates: {} };
+
+function ucGetCfg(tier) {
+  if (!UC_STATE.categories[tier]) {
+    UC_STATE.categories[tier] = { enabled: false, allow_all_products: true, discount_percent: 0, product_rules: {}, note: '' };
+  }
+  if (!UC_STATE.categories[tier].product_rules || typeof UC_STATE.categories[tier].product_rules !== 'object') {
+    UC_STATE.categories[tier].product_rules = {};
+  }
+  return UC_STATE.categories[tier];
+}
+
+async function loadUserCategories() {
+  const r = await api('/api/user-categories');
+  if (!r || !r.ok) return toast((r && r.error) || 'خطا در خواندن دسته‌بندی کاربران', 'bad');
+  UC_STATE.categories = r.categories || {};
+  UC_STATE.products = r.products || [];
+  UC_STATE.product_categories = r.product_categories || [];
+  UC_STATE.users = r.users || [];
+  UC_STATE.tier_counts = r.tier_counts || {};
+  UC_STATE.default_rates = r.default_rates || {};
+  renderUserCategoriesUI();
+}
+
+function selectUserCategoryTier(tier) {
+  UC_STATE.activeTier = tier;
+  renderUserCategoriesUI();
+}
+
+function ucCountAllowedProducts(tier) {
+  const cfg = ucGetCfg(tier);
+  const prods = UC_STATE.products || [];
+  if (!cfg.enabled) return prods.length;
+  let cnt = 0;
+  prods.forEach(p => {
+    const rule = cfg.product_rules[String(p.id)];
+    const ok = rule ? !!rule.enabled : !!cfg.allow_all_products;
+    if (ok) cnt++;
+  });
+  return cnt;
+}
+
+function renderUserCategoriesUI() {
+  const cardsEl = $('uc-tier-cards');
+  if (cardsEl) {
+    cardsEl.innerHTML = UC_TIERS.map(t => {
+      const cfg = ucGetCfg(t.key);
+      const isAct = UC_STATE.activeTier === t.key;
+      const uCnt = UC_STATE.tier_counts[t.key] || 0;
+      const pCnt = ucCountAllowedProducts(t.key);
+      const customPriceCnt = Object.values(cfg.product_rules || {}).filter(x => x && x.price_irr !== undefined && x.price_irr !== null && x.price_irr !== '').length;
+      return `
+        <button type="button" onclick="selectUserCategoryTier('${t.key}')" style="text-align:right;cursor:pointer;padding:14px 16px;border-radius:14px;background:${isAct ? 'color-mix(in srgb,' + t.color + ' 14%, var(--sf))' : 'var(--sf)'};border:1.5px solid ${isAct ? t.color : 'var(--bd)'};box-shadow:${isAct ? '0 0 0 2px color-mix(in srgb,' + t.color + ' 20%, transparent)' : 'none'};transition:all .15s ease;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+            <div style="display:flex;align-items:center;gap:8px;font-weight:900;font-size:15px;color:var(--tx);">
+              <span>${t.icon}</span><span>${t.title}</span>
+            </div>
+            <span class="pill ${cfg.enabled ? 'ok' : ''}" style="font-size:10.5px;">${cfg.enabled ? 'تعرفه فعال' : 'پیش‌فرض'}</span>
+          </div>
+          <div style="font-size:11.5px;color:var(--mut);margin-bottom:8px;">${t.desc}</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;font-size:11px;">
+            <span class="pill sky mono">${uCnt} کاربر</span>
+            <span class="pill mono">${pCnt}/${(UC_STATE.products || []).length} محصول</span>
+            ${customPriceCnt ? `<span class="pill ok mono">${customPriceCnt} قیمت اختصاصی</span>` : ''}
+          </div>
+        </button>`;
+    }).join('');
+  }
+
+  const tierMeta = UC_TIERS.find(t => t.key === UC_STATE.activeTier) || UC_TIERS[0];
+  const cfg = ucGetCfg(tierMeta.key);
+  if ($('uc-active-title')) $('uc-active-title').textContent = `${tierMeta.icon} تنظیمات دسته «${tierMeta.title}»`;
+  if ($('uc-active-sub')) $('uc-active-sub').textContent = `مشخص کنید کاربران دسته «${tierMeta.title}» چه محصولاتی بتوانند خرید/فروش کنند و قیمت هر محصول برایشان چقدر باشد.`;
+  if ($('uc-users-title')) $('uc-users-title').textContent = `کاربران دسته «${tierMeta.title}»`;
+
+  if ($('uc-enabled')) $('uc-enabled').checked = !!cfg.enabled;
+  if ($('uc-allow-all')) $('uc-allow-all').value = cfg.allow_all_products !== false ? '1' : '0';
+  if ($('uc-disc')) $('uc-disc').value = cfg.discount_percent || 0;
+  if ($('uc-custom-plan')) $('uc-custom-plan').value = cfg.allow_custom_plan === true ? '1' : (cfg.allow_custom_plan === false ? '0' : '');
+  const defGB = UC_STATE.default_rates.price_per_gb_irr || 0;
+  const defDay = UC_STATE.default_rates.price_per_day_irr || 0;
+  if ($('uc-p-gb')) {
+    $('uc-p-gb').value = (cfg.price_per_gb_irr !== undefined && cfg.price_per_gb_irr !== null) ? cfg.price_per_gb_irr : '';
+    $('uc-p-gb').placeholder = `پیش‌فرض ربات (${fmt(defGB)} تومان)`;
+  }
+  if ($('uc-p-day')) {
+    $('uc-p-day').value = (cfg.price_per_day_irr !== undefined && cfg.price_per_day_irr !== null) ? cfg.price_per_day_irr : '';
+    $('uc-p-day').placeholder = `پیش‌فرض ربات (${fmt(defDay)} تومان)`;
+  }
+  if ($('uc-note')) $('uc-note').value = cfg.note || '';
+
+  const catSel = $('uc-prod-cat');
+  if (catSel) {
+    const prevVal = catSel.value;
+    catSel.innerHTML = '<option value="0">همه دسته‌بندی‌ها</option>' +
+      (UC_STATE.product_categories || []).map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
+    if ([...catSel.options].some(o => o.value === prevVal)) catSel.value = prevVal;
+  }
+
+  renderUserCategoryProducts();
+  renderUserCategoryUsers();
+}
+
+function ucMutField(k, v) {
+  const cfg = ucGetCfg(UC_STATE.activeTier);
+  cfg[k] = v;
+}
+function ucMutCustomPlan(val) {
+  const cfg = ucGetCfg(UC_STATE.activeTier);
+  if (val === '1') cfg.allow_custom_plan = true;
+  else if (val === '0') cfg.allow_custom_plan = false;
+  else delete cfg.allow_custom_plan;
+}
+function ucMutOptInt(k, raw) {
+  const cfg = ucGetCfg(UC_STATE.activeTier);
+  const s = String(raw || '').trim();
+  if (s === '') delete cfg[k];
+  else cfg[k] = Math.max(0, parseInt(s, 10) || 0);
+}
+function ucEnsureProdRule(pid) {
+  const cfg = ucGetCfg(UC_STATE.activeTier);
+  const k = String(pid);
+  if (!cfg.product_rules[k]) {
+    cfg.product_rules[k] = { enabled: cfg.allow_all_products !== false };
+  }
+  return cfg.product_rules[k];
+}
+function ucSetProdEnabled(pid, on) {
+  const r = ucEnsureProdRule(pid);
+  r.enabled = !!on;
+  renderUserCategoriesUI();
+}
+function ucSetProdPriceIRR(pid, raw) {
+  const r = ucEnsureProdRule(pid);
+  const s = String(raw || '').trim();
+  if (s === '') delete r.price_irr;
+  else r.price_irr = Math.max(0, parseInt(s, 10) || 0);
+}
+function ucSetProdPriceUSD(pid, raw) {
+  const r = ucEnsureProdRule(pid);
+  const s = String(raw || '').trim();
+  if (s === '') delete r.price_usd;
+  else r.price_usd = s;
+}
+function ucBulkToggleProducts(on) {
+  const cfg = ucGetCfg(UC_STATE.activeTier);
+  cfg.allow_all_products = !!on;
+  (UC_STATE.products || []).forEach(p => {
+    const r = ucEnsureProdRule(p.id);
+    r.enabled = !!on;
+  });
+  renderUserCategoriesUI();
+}
+function ucBulkClearPrices() {
+  const cfg = ucGetCfg(UC_STATE.activeTier);
+  Object.keys(cfg.product_rules || {}).forEach(k => {
+    delete cfg.product_rules[k].price_irr;
+    delete cfg.product_rules[k].price_usd;
+  });
+  renderUserCategoriesUI();
+  toast('قیمت‌های دستی این دسته پاک شد (برای اعمال، ذخیره بزنید)', 'ok');
+}
+
+function renderUserCategoryProducts() {
+  const tb = $('uc-tb-products');
+  if (!tb) return;
+  const cfg = ucGetCfg(UC_STATE.activeTier);
+  const q = ($('uc-prod-q')?.value || '').trim().toLowerCase();
+  const catFilter = parseInt($('uc-prod-cat')?.value || '0', 10) || 0;
+  const disc = Math.max(0, Math.min(100, parseInt(cfg.discount_percent || '0', 10) || 0));
+
+  const prods = (UC_STATE.products || []).filter(p => {
+    if (catFilter > 0 && Number(p.category_id) !== catFilter) return false;
+    if (q && !(`${p.name} ${p.category_name || ''} ${p.kind || ''}`).toLowerCase().includes(q)) return false;
+    return true;
+  });
+
+  if (!prods.length) {
+    tb.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--mut);padding:22px;">محصولی ثبت نشده است — ابتدا از بخش «محصولات» کالا اضافه کنید.</td></tr>';
+    return;
+  }
+
+  tb.innerHTML = prods.map(p => {
+    const rule = cfg.product_rules[String(p.id)];
+    const isAllowed = rule ? !!rule.enabled : (cfg.allow_all_products !== false);
+    const hasCustomPrice = rule && rule.price_irr !== undefined && rule.price_irr !== null && rule.price_irr !== '';
+    const autoPrice = disc > 0 ? Math.max(0, Math.floor((p.price_irr * (100 - disc)) / 100)) : p.price_irr;
+    const usdVal = (rule && rule.price_usd) ? rule.price_usd : '';
+    const kindLbl = p.kind === 'vpn_3xui' ? 'VPN' : (p.kind === 'digital_stock' ? 'دیجیتال' : (p.kind === 'mlicense' ? 'لایسنس' : 'سرویس'));
+    return `
+      <tr style="${isAllowed ? '' : 'opacity:.55;'}">
+        <td>
+          <label class="chk" style="margin:0;padding:4px 8px;justify-content:center;">
+            <input type="checkbox" ${isAllowed ? 'checked' : ''} onchange="ucSetProdEnabled(${p.id}, this.checked)">
+          </label>
+        </td>
+        <td>
+          <b>${esc(p.name)}</b> ${!p.enabled ? '<span class="pill bad" style="font-size:10px;">غیرفعال کل</span>' : ''}
+          <div style="font-size:11px;color:var(--mut);margin-top:2px;">
+            <span class="pill" style="font-size:10px;">${kindLbl}</span>
+            ${p.category_name ? `<span>${esc(p.category_name)}</span>` : ''}
+            ${p.kind === 'vpn_3xui' ? `<span class="mono">· ${p.traffic_gb || '∞'}GB / ${p.duration_days || '∞'}d</span>` : ''}
+          </div>
+        </td>
+        <td class="mono">${fmt(p.price_irr)} T</td>
+        <td>
+          <input type="number" min="0" class="inp mono" style="padding:6px 9px;font-size:12.5px;" value="${hasCustomPrice ? rule.price_irr : ''}" placeholder="${fmt(autoPrice)} (خودکار)" oninput="ucSetProdPriceIRR(${p.id}, this.value)">
+        </td>
+        <td>
+          <input type="text" class="inp mono" style="padding:6px 9px;font-size:12px;" value="${esc(usdVal)}" placeholder="${esc(p.price_usd || '0')}" oninput="ucSetProdPriceUSD(${p.id}, this.value)">
+        </td>
+      </tr>`;
+  }).join('');
+}
+
+function renderUserCategoryUsers() {
+  const tier = UC_STATE.activeTier;
+  const users = UC_STATE.users || [];
+  const sel = $('uc-add-usr-sel');
+  if (sel) {
+    const others = users.filter(u => u.effective_category !== tier || u.category_source !== 'explicit');
+    sel.innerHTML = '<option value="">انتخاب کاربر از لیست...</option>' +
+      others.map(u => `<option value="${u.id}">${esc(u.full_name || ('User ' + u.id))} (${u.id})</option>`).join('');
+  }
+  const tb = $('uc-tb-users');
+  if (!tb) return;
+  const inTier = users.filter(u => u.effective_category === tier);
+  if (!inTier.length) {
+    tb.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--mut);padding:20px;">کاربری در این دسته نیست. می‌توانید از بالا کاربر اضافه کنید.</td></tr>';
+    return;
+  }
+  tb.innerHTML = inTier.map(u => {
+    const srcLbl = u.category_source === 'explicit' ? 'تعیین دستی' : (u.category_source === 'auto_admin' ? 'خودکار (ادمین ربات)' : (u.category_source === 'auto_seller' ? 'خودکار (نماینده/اپراتور)' : 'خودکار (پیش‌فرض)'));
+    return `
+      <tr>
+        <td class="mono">${u.id}</td>
+        <td><b>${esc(u.full_name || '—')}</b> ${u.username ? `<span class="mono" style="color:var(--mut);">@${esc(u.username)}</span>` : ''}</td>
+        <td><span class="pill ${u.category_source === 'explicit' ? 'sky' : ''}" style="font-size:10.5px;">${srcLbl}</span></td>
+        <td>
+          <select class="sel" style="width:auto;padding:4px 8px;font-size:11.5px;" onchange="ucChangeUserTier(${u.id}, this.value)">
+            <option value="" ${!u.user_category ? 'selected' : ''}>خودکار</option>
+            <option value="normal" ${u.user_category === 'normal' ? 'selected' : ''}>کاربر عادی</option>
+            <option value="seller" ${u.user_category === 'seller' ? 'selected' : ''}>فروشنده</option>
+            <option value="admin" ${u.user_category === 'admin' ? 'selected' : ''}>ادمین</option>
+          </select>
+        </td>
+      </tr>`;
+  }).join('');
+}
+
+async function saveCurrentUserCategory() {
+  const tier = UC_STATE.activeTier;
+  const cfg = ucGetCfg(tier);
+  const btn = $('uc-btn-save');
+  if (btn) btn.disabled = true;
+  try {
+    const r = await api('/api/user-categories/' + tier, 'POST', cfg);
+    toast(r.ok ? (r.message || 'ذخیره شد') : (r.error || 'خطا در ذخیره'), r.ok ? 'ok' : 'bad');
+    if (r.ok) await loadUserCategories();
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function ucAssignUserToActiveTier() {
+  const uid = parseInt(($('uc-add-usr-id')?.value || '').trim() || ($('uc-add-usr-sel')?.value || ''), 10) || 0;
+  if (uid <= 0) return toast('یک کاربر انتخاب کنید یا آیدی عددی تلگرام وارد نمایید', 'bad');
+  const r = await api('/api/users/' + uid + '/category', 'POST', { user_category: UC_STATE.activeTier });
+  toast(r.ok ? (r.message || 'انجام شد') : (r.error || 'خطا'), r.ok ? 'ok' : 'bad');
+  if (r.ok) {
+    if ($('uc-add-usr-id')) $('uc-add-usr-id').value = '';
+    loadUserCategories();
+  }
+}
+
+async function ucChangeUserTier(uid, newCat) {
+  const r = await api('/api/users/' + uid + '/category', 'POST', { user_category: newCat });
+  toast(r.ok ? (r.message || 'بروزرسانی شد') : (r.error || 'خطا'), r.ok ? 'ok' : 'bad');
+  if (r.ok) loadUserCategories();
 }
 /* ── Coupons & Support Tickets ── */
 async function loadCoupons() {
@@ -6440,6 +7260,125 @@ function resetDefaultMenuButtons() {
   toast('دکمه‌ها به چیدمان پیش‌فرض برگشتند (برای اعمال ذخیره بزنید)', 'ok');
 }
 
+const IDX_LITE_DEFAULTS = [
+  { action: 'shop', label: 'خرید سرویس', color: 'primary', full_width: true },
+  { action: 'lookup', label: 'استعلام سرویس', color: 'cyan', full_width: true },
+  { action: 'orders', label: 'سرویس‌های من', color: '', full_width: false },
+  { action: 'wallet', label: 'کیف پول', color: '', full_width: false },
+  { action: 'topup_card', label: 'افزایش با کارت‌به‌کارت', color: 'success', full_width: false },
+  { action: 'custom_plan', label: 'ساخت سرویس دلخواه', color: 'primary', full_width: false },
+  { action: 'trial', label: 'اکانت تست رایگان', color: 'amber', full_width: false },
+  { action: 'quick_app', label: 'افزودن سریع به برنامه', color: 'cyan', full_width: false },
+  { action: 'profile', label: 'اطلاعات کاربری', color: '', full_width: false },
+  { action: 'support', label: 'پشتیبانی', color: '', full_width: false },
+  { action: 'help', label: 'راهنما و آموزش', color: '', full_width: false },
+  { action: 'rules', label: 'قوانین', color: '', full_width: false },
+  { action: 'coupons', label: 'کد تخفیف', color: '', full_width: false },
+  { action: 'gift_redeem', label: 'کارت هدیه', color: '', full_width: false },
+  { action: 'referral', label: 'زیرمجموعه‌گیری', color: '', full_width: false },
+  { action: 'invite', label: 'دعوت از دیگران', color: 'purple', full_width: false },
+  { action: 'wheel', label: 'گردونه شانس', color: '', full_width: false },
+  { action: 'agent', label: 'نمایندگان', color: '', full_width: false },
+  { action: 'status', label: 'وضعیت سرورها', color: '', full_width: false }
+];
+
+function idxLiteActionAllowed(action, liteFeats) {
+  const act = String(action || '').toLowerCase().trim();
+  if (!act) return false;
+  if (act === 'hide_kb') return true;
+  if (Array.isArray(liteFeats) && liteFeats.length > 0) {
+    return liteFeats.some(f => String(f || '').toLowerCase().trim() === act);
+  }
+  return act === 'shop' || act === 'lookup';
+}
+
+function idxComputeLiteButtons(menuBtns, isLite, liteFeats) {
+  const list = Array.isArray(menuBtns) ? menuBtns : [];
+  if (!isLite) {
+    return {
+      visible: list.map((b, i) => ({ btn: b, idx: i, auto: false })),
+      hiddenByLite: []
+    };
+  }
+  const visible = [];
+  const hiddenByLite = [];
+  const present = {};
+  list.forEach((b, i) => {
+    if (!b) return;
+    const act = String(b.action || '').toLowerCase().trim();
+    if (act) present[act] = true;
+    if (b.admin_only || act === 'admin') {
+      hiddenByLite.push({ btn: b, idx: i });
+      return;
+    }
+    let allowed = false;
+    if (act === 'submenu') {
+      allowed = Array.isArray(b.children) && b.children.some(ch => ch && ch.enabled !== false && !ch.admin_only && ch.action !== 'admin' && ch.action !== 'submenu' && idxLiteActionAllowed(ch.action, liteFeats));
+    } else {
+      allowed = idxLiteActionAllowed(act, liteFeats);
+    }
+    if (!allowed) {
+      hiddenByLite.push({ btn: b, idx: i });
+      return;
+    }
+    if (b.enabled !== false) {
+      visible.push({ btn: b, idx: i, auto: false });
+    } else {
+      hiddenByLite.push({ btn: b, idx: i, disabledOff: true });
+    }
+  });
+  IDX_LITE_DEFAULTS.forEach(ld => {
+    if (idxLiteActionAllowed(ld.action, liteFeats) && !present[ld.action]) {
+      visible.push({ btn: { label: ld.label, action: ld.action, color: ld.color, full_width: ld.full_width, enabled: true }, idx: -1, auto: true });
+      present[ld.action] = true;
+    }
+  });
+  return { visible, hiddenByLite };
+}
+
+function idxAddAutoLiteBtn(action) {
+  const ld = IDX_LITE_DEFAULTS.find(x => x.action === action);
+  if (!ld) return;
+  MENU_BTNS.push({
+    id: 'btn_' + action + '_' + Date.now(),
+    label: ld.label,
+    icon: '',
+    show_icon: false,
+    color: ld.color || '',
+    action: ld.action,
+    payload: '',
+    full_width: !!ld.full_width,
+    admin_only: false,
+    enabled: true
+  });
+  SEL_BTN_IDX = MENU_BTNS.length - 1;
+  if ($('mb-count-in')) $('mb-count-in').value = MENU_BTNS.length;
+  renderBotPreview();
+  selectMenuButton(SEL_BTN_IDX);
+  toast('دکمه به لیست دکمه‌ها اضافه شد تا بتوانید متن و رنگش را ویرایش کنید (ذخیره یادتان نرود)', 'ok');
+}
+
+function idxBuildMiniLitePreviewHTML(liteFeats, menuBtns) {
+  const { visible } = idxComputeLiteButtons(menuBtns, true, liteFeats);
+  const showLang = idxLiteActionAllowed('lang', liteFeats) && !visible.some(v => v.btn && v.btn.action === 'lang');
+  const colored = $('st-btn-color-en') ? $('st-btn-color-en').checked : true;
+  const chips = visible.map(v => {
+    const b = v.btn;
+    const disp = (b.show_icon && b.icon ? (b.icon + ' ') : '') + (b.label || b.action);
+    const cls = ['tg-sim-btn', colored ? safeColorClass(b.color) : '', b.full_width ? 'full-row' : ''].filter(Boolean).join(' ');
+    return `<div class="${cls}" style="padding:6px 8px;font-size:11px;cursor:default;">${esc(disp)}${v.auto ? ' <span style="opacity:.75;font-size:9.5px;">⚡</span>' : ''}</div>`;
+  });
+  if (showLang) chips.push('<div class="tg-sim-btn full-row" style="padding:6px 8px;font-size:11px;cursor:default;">🌐 تغییر زبان / Language</div>');
+  return `
+    <div style="background:linear-gradient(160deg,#0d1628,#0a101d);border:1px solid var(--bd-hi);border-radius:12px;padding:10px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:7px;">
+        <span style="font-size:11px;font-weight:800;color:#fbbf24;">⚡ پیش‌نمایش زنده دکمه‌های ربات لایت در تلگرام</span>
+        <span class="pill sky mono" style="font-size:10px;">${chips.length} دکمه فعال</span>
+      </div>
+      <div class="tg-sim-kb">${chips.length ? chips.join('') : '<div style="grid-column:1/-1;text-align:center;color:var(--mut);font-size:11px;padding:8px;">دکمه‌ای انتخاب نشده است</div>'}</div>
+    </div>`;
+}
+
 function renderBotPreview() {
   if (!$('pv-text') || !$('pv-kb')) return;
   const brand = ($('st-brand')?.value || '').trim() || 'MBot Store';
@@ -6447,8 +7386,19 @@ function renderBotPreview() {
   const mode = $('st-menu-mode')?.value || 'reply';
   const layout = $('st-menu-layout')?.value || 'hero3';
   const colored = $('st-btn-color-en') ? $('st-btn-color-en').checked : true;
+  const isLite = !!$('st-lite-en')?.checked;
+  const checkedFeats = [...document.querySelectorAll('.st-lite-feat:checked')].map(el => el.value);
+  const liteFeats = checkedFeats.length ? checkedFeats : ['shop', 'lookup'];
+  const { visible, hiddenByLite } = idxComputeLiteButtons(MENU_BTNS || [], isLite, liteFeats);
+
+  const showLang = !!$('st-show-lang')?.checked
+    && !visible.some(v => v.btn && v.btn.action === 'lang' && v.btn.enabled !== false)
+    && (!isLite || idxLiteActionAllowed('lang', liteFeats));
+
   const modeNames = { inline: 'Inline', reply: 'Reply Grid', hybrid: 'Hybrid Pro' };
-  $('pv-mode-lbl').textContent = (modeNames[mode] || mode) + ' · ' + (MENU_BTNS.length || 0) + ' دکمه';
+  const visCount = visible.length + (showLang ? 1 : 0);
+  $('pv-mode-lbl').textContent = (isLite ? '⚡ لایت · ' : '') + (modeNames[mode] || mode) + ' · ' + visCount + ' دکمه';
+  if ($('pv-lite-banner')) $('pv-lite-banner').classList.toggle('hidden', !isLite);
 
   let txt = ($('st-welcome')?.value || '')
     .replace(/\{brand\}/g, brand).replace(/\{name\}/g, 'علی')
@@ -6459,17 +7409,22 @@ function renderBotPreview() {
   $('pv-text').textContent = txt.replace(/<[^>]+>/g, '');
 
   const gridCls = (layout === 'grid3' || layout === 'hero3' ? ' cols-3' : '') + (layout === 'hero2' || layout === 'hero3' ? ' hero' : '');
-  const htmlBtns = (MENU_BTNS || []).map((b, i) => {
-    const disp = (b.show_icon && b.icon ? (b.icon + ' ') : '') + (b.label || ('دکمه ' + (i + 1)));
+  const htmlBtns = visible.map((entry, visPos) => {
+    const b = entry.btn;
+    const i = entry.idx;
+    const disp = (b.show_icon && b.icon ? (b.icon + ' ') : '') + (b.label || ('دکمه ' + (visPos + 1)));
     const cls = [
       'tg-sim-btn', 'mb-btn-chip',
       colored ? safeColorClass(b.color) : '',
-      i === SEL_BTN_IDX ? 'selected' : '',
+      !entry.auto && i === SEL_BTN_IDX ? 'selected' : '',
       b.enabled === false ? 'disabled-btn' : '',
       b.full_width ? 'full-row' : ''
     ].filter(Boolean).join(' ');
+    if (entry.auto) {
+      return `<div class="${cls}" onclick="idxAddAutoLiteBtn('${esc(b.action)}')" title="دکمه خودکار حالت لایت — برای سفارشی‌سازی کلیک کنید">${esc(disp)} <span style="opacity:.75;font-size:10px;">⚡</span></div>`;
+    }
     return `<div class="${cls}" onclick="selectMenuButton(${i})">${esc(disp)}</div>`;
-  }).join('') + (($('st-show-lang')?.checked && !(MENU_BTNS || []).some(b => b.action === 'lang' && b.enabled !== false))
+  }).join('') + (showLang
     ? `<div class="tg-sim-btn mb-btn-chip full-row">🌐 تغییر زبان / Language</div>`
     : '');
 
@@ -6490,6 +7445,21 @@ function renderBotPreview() {
     if (kbInl) { kbInl.className = 'hidden'; kbInl.innerHTML = ''; }
     if (inBar) inBar.classList.remove('hidden');
     kbRep.className = 'tg-sim-kb reply-mode' + gridCls; kbRep.innerHTML = htmlBtns;
+  }
+
+  const hidWrap = $('pv-lite-hidden-wrap');
+  if (hidWrap) {
+    if (isLite && hiddenByLite.length) {
+      hidWrap.classList.remove('hidden');
+      hidWrap.innerHTML = `
+        <div style="font-size:11px;font-weight:800;color:var(--mut);margin-bottom:6px;">دکمه‌های مخفی‌شده در حالت لایت (برای ویرایش کلیک کنید — در تلگرام نشان داده نمی‌شوند):</div>
+        <div style="display:flex;flex-wrap:wrap;gap:5px;">
+          ${hiddenByLite.map(h => `<button type="button" class="btn sm ${h.idx === SEL_BTN_IDX ? 'pri' : ''}" style="opacity:.75;font-size:11px;" onclick="selectMenuButton(${h.idx})">${esc(h.btn.label || h.btn.action)}${h.disabledOff ? ' (خاموش)' : ''}</button>`).join('')}
+        </div>`;
+    } else {
+      hidWrap.classList.add('hidden');
+      hidWrap.innerHTML = '';
+    }
   }
   updateWelcomePhotoUI();
 }
@@ -6913,6 +7883,7 @@ function renderBotModePicker(prefix, isLite = false, feats = null) {
         <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:5px;">
           ${arr.map(([k, lbl]) => `<label class="chk" style="margin:0;padding:6px 8px;font-size:11.5px;"><span>${lbl}</span><input type="checkbox" class="${prefix}-lfeat" value="${k}" ${activeFeats.includes(k) ? 'checked' : ''} onchange="updateBotModeBadge('${prefix}')"></label>`).join('')}
         </div>`).join('')}
+      <div id="${prefix}-lite-prev" style="margin-top:10px;">${idxBuildMiniLitePreviewHTML(activeFeats, [])}</div>
     </div>`;
 }
 function setBotModePicker(prefix, isLite) {
@@ -6920,6 +7891,7 @@ function setBotModePicker(prefix, isLite) {
   $(prefix + '-card-full')?.classList.toggle('active', !isLite);
   $(prefix + '-card-lite')?.classList.toggle('active', !!isLite);
   $(prefix + '-lite-box')?.classList.toggle('hidden', !isLite);
+  if (isLite) updateBotModeBadge(prefix);
 }
 function presetBotModePicker(prefix, mode) {
   const baseKeys = ['shop', 'lookup'];
@@ -6930,10 +7902,14 @@ function presetBotModePicker(prefix, mode) {
 }
 function updateBotModeBadge(prefix) {
   const b = $(prefix + '-lite-badge');
-  if (!b) return;
-  const hasLang = [...document.querySelectorAll('.' + prefix + '-lfeat:checked')].some(el => el.value === 'lang');
-  b.className = 'pill ' + (hasLang ? 'sky' : 'ok');
-  b.textContent = hasLang ? 'زبان: دوزبانه فعال' : 'زبان: فقط فارسی (پایه لایت)';
+  const feats = [...document.querySelectorAll('.' + prefix + '-lfeat:checked')].map(el => el.value);
+  const hasLang = feats.includes('lang');
+  if (b) {
+    b.className = 'pill ' + (hasLang ? 'sky' : 'ok');
+    b.textContent = hasLang ? 'زبان: دوزبانه فعال' : 'زبان: فقط فارسی (پایه لایت)';
+  }
+  const pv = $(prefix + '-lite-prev');
+  if (pv) pv.innerHTML = idxBuildMiniLitePreviewHTML(feats.length ? feats : ['shop', 'lookup'], []);
 }
 function readBotModePicker(prefix) {
   const lite = !!BOT_MODE_STATE[prefix];
@@ -7610,6 +8586,7 @@ const CMDK_ITEMS = [
   { t: 'تراکنش‌ها و تایید فیش', g: 'مالی', fn: () => goTab('payments') },
   { t: 'کارت‌های هدیه (Gift Cards)', g: 'مالی', fn: () => goTab('giftcards') },
   { t: 'کدهای تخفیف', g: 'مالی', fn: () => goTab('coupons') },
+  { t: 'دسته‌بندی کاربر (کاربر عادی / ادمین / فروشنده)', g: 'ربات', fn: () => goTab('user_categories') },
   { t: 'اتصال و توکن ربات', g: 'ربات', fn: () => goSettingsTab('bot') },
   { t: 'پروفایل کامل ربات (نام، بیو، توضیحات، آواتار)', g: 'ربات', fn: () => goSettingsTab('bot_profile') },
   { t: 'تکست‌ها و پیام‌های ربات (مدال ویرایش)', g: 'ربات', fn: () => goSettingsTab('texts') },
@@ -7673,6 +8650,7 @@ async function openEditUser(uid) {
   const grps = (gr && gr.groups) || [];
   $('eu-grp').innerHTML = '<option value="0">بدون گروه</option>' + grps.map(g => `<option value="${g.id}">${esc(g.name)} (${g.discount_percent}%)</option>`).join('');
   $('eu-grp').value = String(u.group_id || 0);
+  if ($('eu-ucat')) $('eu-ucat').value = u.user_category || '';
 
   const ords = ur.orders || [];
   $('eu-ords').innerHTML = ords.length ? ords.map(o => `
@@ -7697,7 +8675,8 @@ async function saveEditUser() {
       group_id: parseInt($('eu-grp').value || '0', 10) || 0,
       trial_used: parseInt($('eu-trl').value || '0', 10) || 0,
       blocked: $('eu-blk').checked,
-      lite_mode: !!$('eu-lite')?.checked
+      lite_mode: !!$('eu-lite')?.checked,
+      user_category: $('eu-ucat') ? $('eu-ucat').value : ''
     });
     toast(r.message || r.error || 'Done', r.ok ? 'ok' : 'bad');
     if (r.ok) { closeEditUser(); loadUsers(); }

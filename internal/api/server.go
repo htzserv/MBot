@@ -139,6 +139,10 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/groups", s.authBotAdmin(s.handleCreateUserGroup))
 	mux.HandleFunc("DELETE /api/groups/{id}", s.authBotAdmin(s.handleDeleteUserGroup))
 
+	// User Categories (کاربر عادی / ادمین / فروشنده — custom allowed products & pricing per tier)
+	mux.HandleFunc("GET /api/user-categories", s.auth(s.handleGetUserCategories))
+	mux.HandleFunc("POST /api/user-categories/{tier}", s.authBotAdmin(s.handleSaveUserCategory))
+
 	// Commerce: Users, Orders, Payments (scoped to active bot)
 	mux.HandleFunc("GET /api/users", s.auth(s.handleListUsers))
 	mux.HandleFunc("GET /api/users/{id}", s.auth(s.handleGetUser))
@@ -148,6 +152,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/users/{id}/block", s.authBotAdmin(s.handleToggleBlock))
 	mux.HandleFunc("POST /api/users/{id}/lite", s.authBotAdmin(s.handleToggleUserLite))
 	mux.HandleFunc("POST /api/users/{id}/group", s.authBotAdmin(s.handleSetUserGroup))
+	mux.HandleFunc("POST /api/users/{id}/category", s.authBotAdmin(s.handleSetUserCategory))
 	mux.HandleFunc("GET /api/orders", s.auth(s.handleListOrders))
 	mux.HandleFunc("DELETE /api/orders/{id}", s.authBotAdmin(s.handleDeleteOrder))
 	mux.HandleFunc("POST /api/orders/{id}/deliver", s.authBotAdmin(s.handleManualDeliverOrder))

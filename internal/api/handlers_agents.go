@@ -7,22 +7,23 @@ import (
 )
 
 type agentReq struct {
-	Name              string `json:"name"`
-	Code              string `json:"code"`
-	TelegramID        int64  `json:"telegram_id"`
-	Mode              string `json:"mode"`
-	DiscountPercent   int    `json:"discount_percent"`
-	CommissionPercent int    `json:"commission_percent"`
-	CanReport         bool   `json:"can_report"`
-	CanInvite         bool   `json:"can_invite"`
-	Enabled           bool   `json:"enabled"`
+	Name              string          `json:"name"`
+	Code              string          `json:"code"`
+	TelegramID        int64           `json:"telegram_id"`
+	Mode              string          `json:"mode"`
+	DiscountPercent   int             `json:"discount_percent"`
+	CommissionPercent int             `json:"commission_percent"`
+	CanReport         bool            `json:"can_report"`
+	CanInvite         bool            `json:"can_invite"`
+	Enabled           bool            `json:"enabled"`
+	Profile           db.AgentProfile `json:"profile"`
 }
 
 func (r agentReq) toAgent(botID, id int64) *db.Agent {
 	return &db.Agent{
 		ID: id, BotID: botID, Name: r.Name, Code: r.Code, TelegramID: r.TelegramID, Mode: r.Mode,
 		DiscountPercent: r.DiscountPercent, CommissionPercent: r.CommissionPercent,
-		CanReport: r.CanReport, CanInvite: r.CanInvite, Enabled: r.Enabled,
+		CanReport: r.CanReport, CanInvite: r.CanInvite, Enabled: r.Enabled, Profile: r.Profile,
 	}
 }
 

@@ -629,11 +629,11 @@ func (b *Bot) handleMLicenseOrderCallback(token string, u *db.User, msgID int64,
 			return true
 		}
 		prod, perr := b.store.GetProduct(o.ProductID)
-		if perr != nil || prod.BotID != b.botID || !prod.Enabled || prod.PriceIRR <= 0 {
+		if perr != nil || prod.BotID != b.botID || !b.isProductAllowedForUser(u, prod, st) {
 			b.sendKB(token, uid, "✕ پلن اصلی این لایسنس برای تمدید در دسترس نیست.", nil)
 			return true
 		}
-		price := b.applyGroupDiscount(u, prod.PriceIRR)
+		price, _, _ := b.userProductPrice(u, prod, st)
 		if price > 0 {
 			if _, derr := b.store.DeductUserBalanceAtomic(b.botID, uid, price); derr != nil {
 				b.sendKB(token, uid, fmt.Sprintf("✕ موجودی کیف پول کافی نیست (هزینه تمدید: <b>%d تومان</b>).", price), [][]map[string]string{{btn("◈ افزایش با کارت‌به‌کارت", "mb:topup:card")}})

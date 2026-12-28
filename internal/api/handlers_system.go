@@ -109,6 +109,9 @@ func (s *Server) handleSaveSettings(w http.ResponseWriter, r *http.Request) {
 		if _, has := rawKeys["service_card_order"]; has {
 			st.ServiceCardOrder = nil
 		}
+		if _, has := rawKeys["user_categories"]; has {
+			st.UserCategories = nil
+		}
 	}
 	if err := json.Unmarshal(rawBody, &st); err != nil {
 		writeJSON(w, 400, map[string]any{"ok": false, "error": "invalid JSON: " + err.Error()})

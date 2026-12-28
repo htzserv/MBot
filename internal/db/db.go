@@ -330,6 +330,7 @@ func (s *Store) migrate() error {
 			lang TEXT NOT NULL DEFAULT 'fa',
 			lang_chosen INTEGER NOT NULL DEFAULT 0,
 			group_id INTEGER NOT NULL DEFAULT 0,
+			user_category TEXT NOT NULL DEFAULT '',
 			rules_accepted INTEGER NOT NULL DEFAULT 0,
 			trial_used INTEGER NOT NULL DEFAULT 0,
 			referred_by INTEGER NOT NULL DEFAULT 0,
@@ -403,6 +404,7 @@ func (s *Store) migrate() error {
 			can_report INTEGER NOT NULL DEFAULT 1,
 			can_invite INTEGER NOT NULL DEFAULT 1,
 			enabled INTEGER NOT NULL DEFAULT 1,
+			profile_json TEXT NOT NULL DEFAULT '{}',
 			created_at INTEGER NOT NULL,
 			UNIQUE(bot_id, code)
 		);`,
@@ -622,8 +624,10 @@ func (s *Store) migrate() error {
 		"ALTER TABLE orders ADD COLUMN expiry_notified_day INTEGER NOT NULL DEFAULT 0",
 		"ALTER TABLE orders ADD COLUMN traffic_notified INTEGER NOT NULL DEFAULT 0",
 		"ALTER TABLE users ADD COLUMN lite_mode INTEGER NOT NULL DEFAULT 0",
+		"ALTER TABLE users ADD COLUMN user_category TEXT NOT NULL DEFAULT ''",
 		"ALTER TABLE admin_bot_users ADD COLUMN lite_mode INTEGER NOT NULL DEFAULT 0",
 		"ALTER TABLE tutorials ADD COLUMN custom_emoji_id TEXT NOT NULL DEFAULT ''",
+		"ALTER TABLE agents ADD COLUMN profile_json TEXT NOT NULL DEFAULT '{}'",
 	}
 	for _, q := range alters {
 		_, _ = s.db.Exec(q)
@@ -682,6 +686,7 @@ func (s *Store) migrate() error {
 			lang TEXT NOT NULL DEFAULT 'fa',
 			lang_chosen INTEGER NOT NULL DEFAULT 0,
 			group_id INTEGER NOT NULL DEFAULT 0,
+			user_category TEXT NOT NULL DEFAULT '',
 			rules_accepted INTEGER NOT NULL DEFAULT 0,
 			trial_used INTEGER NOT NULL DEFAULT 0,
 			referred_by INTEGER NOT NULL DEFAULT 0,
@@ -2136,11 +2141,11 @@ func (s *Store) GetUser(botID, id int64) (*User, error) {
 	botID = normBotID(botID)
 	var u User
 	var blk, lm, ra, lc int
-	err := s.db.QueryRow(`SELECT u.id, u.bot_id, u.username, u.full_name, u.balance_irr, u.blocked, COALESCE(u.lite_mode,0), u.lang, COALESCE(u.lang_chosen,0), u.group_id, COALESCE(g.name,''), u.rules_accepted, u.trial_used, u.referred_by, u.referral_earnings_irr, u.created_at, u.last_seen_at,
+	err := s.db.QueryRow(`SELECT u.id, u.bot_id, u.username, u.full_name, u.balance_irr, u.blocked, COALESCE(u.lite_mode,0), u.lang, COALESCE(u.lang_chosen,0), u.group_id, COALESCE(g.name,''), COALESCE(u.user_category,''), u.rules_accepted, u.trial_used, u.referred_by, u.referral_earnings_irr, u.created_at, u.last_seen_at,
 		(SELECT COUNT(*) FROM orders o WHERE o.bot_id = u.bot_id AND o.user_id = u.id),
 		(SELECT COUNT(*) FROM users r WHERE r.bot_id = u.bot_id AND r.referred_by = u.id)
 		FROM users u LEFT JOIN user_groups g ON g.id = u.group_id AND g.bot_id = u.bot_id WHERE u.bot_id = ? AND u.id = ?`, botID, id).
-		Scan(&u.ID, &u.BotID, &u.Username, &u.FullName, &u.BalanceIRR, &blk, &lm, &u.Lang, &lc, &u.GroupID, &u.GroupName, &ra, &u.TrialUsed, &u.ReferredBy, &u.ReferralEarningsIRR, &u.CreatedAt, &u.LastSeenAt, &u.OrderCount, &u.ReferralCount)
+		Scan(&u.ID, &u.BotID, &u.Username, &u.FullName, &u.BalanceIRR, &blk, &lm, &u.Lang, &lc, &u.GroupID, &u.GroupName, &u.UserCategory, &ra, &u.TrialUsed, &u.ReferredBy, &u.ReferralEarningsIRR, &u.CreatedAt, &u.LastSeenAt, &u.OrderCount, &u.ReferralCount)
 	if err != nil {
 		return nil, err
 	}
@@ -2176,7 +2181,7 @@ func (s *Store) ListUsers(botID int64, query string, limit, offset int) ([]User,
 	var total int
 	_ = s.db.QueryRow("SELECT COUNT(*) FROM users u"+where, args...).Scan(&total)
 	qArgs := append(append([]any{}, args...), limit, offset)
-	rows, err := s.db.Query(`SELECT u.id, u.bot_id, u.username, u.full_name, u.balance_irr, u.blocked, COALESCE(u.lite_mode,0), u.lang, COALESCE(u.lang_chosen,0), u.group_id, COALESCE(g.name,''), COALESCE(u.rules_accepted,0), COALESCE(u.trial_used,0), COALESCE(u.referred_by,0), COALESCE(u.referral_earnings_irr,0), u.created_at, u.last_seen_at,
+	rows, err := s.db.Query(`SELECT u.id, u.bot_id, u.username, u.full_name, u.balance_irr, u.blocked, COALESCE(u.lite_mode,0), u.lang, COALESCE(u.lang_chosen,0), u.group_id, COALESCE(g.name,''), COALESCE(u.user_category,''), COALESCE(u.rules_accepted,0), COALESCE(u.trial_used,0), COALESCE(u.referred_by,0), COALESCE(u.referral_earnings_irr,0), u.created_at, u.last_seen_at,
 		(SELECT COUNT(*) FROM orders o WHERE o.bot_id = u.bot_id AND o.user_id = u.id)
 		FROM users u LEFT JOIN user_groups g ON g.id = u.group_id AND g.bot_id = u.bot_id`+where+` ORDER BY u.created_at DESC LIMIT ? OFFSET ?`, qArgs...)
 	if err != nil {
@@ -2187,7 +2192,7 @@ func (s *Store) ListUsers(botID int64, query string, limit, offset int) ([]User,
 	for rows.Next() {
 		var u User
 		var blk, lm, lc, ra int
-		if rows.Scan(&u.ID, &u.BotID, &u.Username, &u.FullName, &u.BalanceIRR, &blk, &lm, &u.Lang, &lc, &u.GroupID, &u.GroupName, &ra, &u.TrialUsed, &u.ReferredBy, &u.ReferralEarningsIRR, &u.CreatedAt, &u.LastSeenAt, &u.OrderCount) == nil {
+		if rows.Scan(&u.ID, &u.BotID, &u.Username, &u.FullName, &u.BalanceIRR, &blk, &lm, &u.Lang, &lc, &u.GroupID, &u.GroupName, &u.UserCategory, &ra, &u.TrialUsed, &u.ReferredBy, &u.ReferralEarningsIRR, &u.CreatedAt, &u.LastSeenAt, &u.OrderCount) == nil {
 			u.Blocked = blk == 1
 			u.LiteMode = lm == 1
 			u.LangChosen = lc == 1
@@ -2385,6 +2390,40 @@ func (s *Store) SetUserBlocked(botID, id int64, blocked bool) error {
 func (s *Store) SetUserLiteMode(botID, id int64, lite bool) error {
 	_, err := s.db.Exec("UPDATE users SET lite_mode=? WHERE bot_id=? AND id=?", b2i(lite), normBotID(botID), id)
 	return err
+}
+
+func NormalizeUserCategory(cat string) string {
+	switch strings.ToLower(strings.TrimSpace(cat)) {
+	case "normal", "regular", "user", "کاربر عادی":
+		return "normal"
+	case "admin", "ادمین":
+		return "admin"
+	case "seller", "reseller", "agent", "فروشنده":
+		return "seller"
+	default:
+		return ""
+	}
+}
+
+func (s *Store) SetUserCategory(botID, id int64, cat string) error {
+	botID = normBotID(botID)
+	cat = NormalizeUserCategory(cat)
+	if id <= 0 {
+		return errors.New("شناسه کاربر نامعتبر است")
+	}
+	res, err := s.db.Exec("UPDATE users SET user_category=? WHERE bot_id=? AND id=?", cat, botID, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		// Allow pre-assigning a Telegram ID before their first /start
+		now := time.Now().Unix()
+		_, err = s.db.Exec(`INSERT OR IGNORE INTO users(bot_id, id, username, full_name, balance_irr, blocked, lite_mode, lang, lang_chosen, group_id, user_category, rules_accepted, trial_used, referred_by, referral_earnings_irr, created_at, last_seen_at)
+			VALUES(?, ?, '', ?, 0, 0, 0, 'fa', 0, 0, ?, 0, 0, 0, 0, ?, ?)`,
+			botID, id, fmt.Sprintf("User %d", id), cat, now, now)
+		return err
+	}
+	return nil
 }
 
 func (s *Store) UpdateUser(botID, id int64, fullName, username string, balanceIRR int64, groupID int64, trialUsed int, blocked bool) error {

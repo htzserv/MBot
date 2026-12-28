@@ -981,6 +981,7 @@ body.light .wa-tg-btn.c-amber, body.light .wa-tg-btn.c-yellow { background: colo
     <section id="view-coupons" class="wa-view"></section>
     <section id="view-giftcards" class="wa-view"></section>
     <section id="view-agents" class="wa-view"></section>
+    <section id="view-user_categories" class="wa-view"></section>
     <section id="view-groups_presets" class="wa-view"></section>
     <section id="view-tickets" class="wa-view"></section>
     <section id="view-buttons" class="wa-view"></section>
@@ -2081,6 +2082,7 @@ function waRenderView(view) {
     coupons: renderCoupons,
     giftcards: renderGiftCards,
     agents: renderAgents,
+    user_categories: renderUserCategories,
     groups_presets: renderGroupsPresets,
     tickets: renderTickets,
     buttons: renderButtons,
@@ -2173,6 +2175,7 @@ function renderHubSales() {
       ${waHubCard('coupons', 'tag', en ? 'Coupons' : 'کوپن تخفیف', en ? 'Percent & fixed discount codes' : 'کدهای تخفیف درصدی و مبلغی', `<span class="wa-pill sky mono">${st.coupons_active || 0}</span>`)}
       ${waHubCard('giftcards', 'gift', en ? 'Gift Cards' : 'کارت هدیه', en ? 'Generate wallet vouchers' : 'تولید و مدیریت کدهای شارژ')}
       ${waHubCard('agents', 'award', en ? 'Agents' : 'نمایندگان', en ? 'Reseller discount & commission' : 'تخفیف و پورسانت همکاری')}
+      ${waHubCard('user_categories', 'users', en ? 'User Categories' : 'دسته‌بندی کاربر', en ? 'Normal, Admin & Seller products & prices' : 'کاربر عادی، ادمین و فروشنده — محصولات و قیمت اختصاصی', `<span class="wa-pill sky">۳ دسته</span>`, 'accent')}
       ${waHubCard('groups_presets', 'layers', en ? 'Groups & Presets' : 'گروه‌ها و پریست‌ها', en ? 'User groups & account presets' : 'گروه‌بندی کاربران و الگوی ساخت')}
       ${waHubCard('analytics', 'bar', en ? 'Analytics & Audit' : 'آمار فروش و لاگ', en ? 'Daily chart & system events' : 'نمودار درآمد و رویدادهای سیستم')}
     </div>
@@ -2208,6 +2211,7 @@ function renderHubSettings() {
     <div class="wa-hub-grp">${en ? 'Bot Menu & Content' : 'منو، دکمه و محتوای ربات'}</div>
     <div class="wa-hub-list">
       ${waHubCard('buttons', 'grid', en ? 'Menu & Submenu Builder' : 'دکمه‌ساز منو و زیرمنو', en ? 'Toggle, rename, reorder & build submenus' : 'روشن/خاموش، تغییر نام، جابجایی و زیرمنو با پیش‌نمایش زنده', `<span class="wa-pill sky">${en ? 'Visual' : 'ساده'}</span>`, 'accent')}
+      ${waHubCard('user_categories', 'users', en ? 'User Categories' : 'دسته‌بندی کاربر', en ? 'Configure products & pricing for Normal, Admin & Seller' : 'تعیین محصولات قابل فروش و قیمت برای کاربر عادی، ادمین و فروشنده', `<span class="wa-pill ok">${en ? 'Pricing' : 'تعرفه'}</span>`, 'ok')}
       ${waHubCard('texts', 'filetext', en ? 'Bot Texts' : 'متون ربات', en ? 'Edit all bot messages' : 'ویرایش و بازنشانی پیام‌های ربات')}
       ${waHubCard('tutorials', 'book', en ? 'Tutorials' : 'آموزش‌ها', en ? 'Connection guides per platform' : 'راهنمای اتصال اندروید، iOS و ویندوز')}
     </div>
@@ -3038,6 +3042,7 @@ function openEditUser(uid) {
       <div class="wa-field"><label>${L('تست استفاده‌شده', 'Trials Used')}</label><input id="eu-trl" type="number" class="wa-inp mono" value="${u.trial_used || 0}"></div>
     </div>
     <div class="wa-field"><label>${L('گروه کاربری', 'User Group')}</label><select id="eu-grp" class="wa-sel"><option value="0">${L('عادی', 'Default')}</option>${grps.map(g => `<option value="${g.id}" ${u.group_id===g.id?'selected':''}>${esc(g.name)}</option>`).join('')}</select></div>
+    <div class="wa-field"><label>${L('دسته‌بندی کاربر', 'User Category')}</label><select id="eu-ucat" class="wa-sel"><option value="" ${!u.user_category?'selected':''}>${L('خودکار (بر اساس نقش)', 'Auto (by role)')}</option><option value="normal" ${u.user_category==='normal'?'selected':''}>${L('کاربر عادی', 'Normal User')}</option><option value="seller" ${u.user_category==='seller'?'selected':''}>${L('فروشنده', 'Seller')}</option><option value="admin" ${u.user_category==='admin'?'selected':''}>${L('ادمین', 'Admin')}</option></select></div>
     <label class="wa-check-row"><span>${L('مسدود', 'Blocked')}</span><input type="checkbox" id="eu-blk" ${u.blocked ? 'checked' : ''}></label>
     <label class="wa-check-row"><span>${L('حالت بات لایت (سبک)', 'Lite Bot Mode')}</span><input type="checkbox" id="eu-lite" ${u.lite_mode ? 'checked' : ''}></label>
     <button type="button" class="wa-btn pri" style="width:100%;" onclick="saveEditUser(${uid})">${L('ذخیره', 'Save')}</button>
@@ -3047,7 +3052,8 @@ async function saveEditUser(uid) {
   const r = await api('/api/users/' + uid, 'PUT', {
     full_name: $('eu-name').value.trim(), username: $('eu-user').value.trim(),
     balance_irr: Number($('eu-bal').value || 0), trial_used: Number($('eu-trl').value || 0),
-    group_id: Number($('eu-grp').value || 0), blocked: $('eu-blk').checked, lite_mode: !!$('eu-lite')?.checked
+    group_id: Number($('eu-grp').value || 0), blocked: $('eu-blk').checked, lite_mode: !!$('eu-lite')?.checked,
+    user_category: $('eu-ucat') ? $('eu-ucat').value : ''
   });
   toast(r.ok ? L('ذخیره شد', 'Saved') : (r.error || L('خطا', 'Error')), r.ok ? 'ok' : 'err');
   if (r.ok) { waCloseModal(); renderUsers($('usr-q')?.value || ''); }
@@ -3466,24 +3472,47 @@ async function renderAgents() {
       <div class="wa-sec-title">${waIcon('award', 18)}<span>${L('نمایندگان', 'Agents')}</span></div>
       <button type="button" class="wa-btn pri sm" onclick="openAgentModal()">${waIcon('plus', 14)}<span>${L('نماینده جدید', 'New Agent')}</span></button>
     </div>
-    ${list.length ? list.map(a => `
+    ${list.length ? list.map(a => {
+      const pf = a.profile || {};
+      return `
       <div class="wa-item-card stripe" style="--stripe:${a.enabled ? 'var(--green)' : 'var(--muted)'};">
         <div class="wa-between">
           <strong>${esc(a.name)}</strong>
           <span class="wa-pill sky mono">${esc(a.code)}</span>
         </div>
         <div style="font-size:.71rem;color:var(--muted);margin-top:3px;" class="mono">TG: ${a.telegram_id || '—'} · ${L('تخفیف:', 'Disc:')} ${a.discount_percent || 0}% · ${L('پورسانت:', 'Comm:')} ${a.commission_percent || 0}%</div>
+        ${(pf.use_custom_catalog || pf.username_prefix || pf.inbound_ids) ? `<div class="wa-row" style="gap:4px;margin-top:5px;">
+          ${pf.use_custom_catalog ? `<span class="wa-pill ok">${L('تعرفه اختصاصی', 'Custom Pricing')}</span>` : ''}
+          ${pf.username_prefix ? `<span class="wa-pill sky mono">Prefix: ${esc(pf.username_prefix)}</span>` : ''}
+          ${pf.inbound_ids ? `<span class="wa-pill warn mono">Inb: ${esc(pf.inbound_ids)}</span>` : ''}
+        </div>` : ''}
         <div class="wa-tools">
           <button type="button" class="wa-btn xs" onclick="copyText('${escJS(a.code)}')">${waIcon('copy', 13)}<span>${L('کد', 'Code')}</span></button>
-          <button type="button" class="wa-btn xs" onclick="openAgentModal(${a.id})">${waIcon('edit', 13)}<span>${L('ویرایش', 'Edit')}</span></button>
+          <button type="button" class="wa-btn xs pri" onclick="openAgentModal(${a.id})">${waIcon('edit', 13)}<span>${L('تنظیمات کامل', 'Full Config')}</span></button>
           <button type="button" class="wa-btn xs bad" onclick="waDelAgent(${a.id})">${waIcon('trash', 13)}</button>
         </div>
-      </div>`).join('') : `<div class="wa-card"><div class="wa-empty">${L('نماینده‌ای ثبت نشده است', 'No agents yet')}</div></div>`}
+      </div>`;
+    }).join('') : `<div class="wa-card"><div class="wa-empty">${L('نماینده‌ای ثبت نشده است', 'No agents yet')}</div></div>`}
   `;
 }
 function openAgentModal(id = 0) {
-  const a = id ? ((WA._agents || []).find(x => x.id === id) || {}) : { mode: 'discount', discount_percent: 10, commission_percent: 10, can_report: true, can_invite: true, enabled: true };
-  waOpenModal(id ? L('ویرایش نماینده', 'Edit Agent') : L('افزودن نماینده', 'Add Agent'), `
+  const a = id ? ((WA._agents || []).find(x => x.id === id) || {}) : { mode: 'both', discount_percent: 10, commission_percent: 10, can_report: true, can_invite: true, enabled: true, profile: { allow_all_products: true, product_rules: {} } };
+  const pf = Object.assign({ allow_all_products: true, product_rules: {} }, JSON.parse(JSON.stringify(a.profile || {})));
+  WA._agProf = pf;
+  const srvs = (WA.data && WA.data.servers) || [];
+  const prods = (WA.data && WA.data.products) || [];
+  const delivOpts = [
+    ['client_can_renew', L('تمدید سریع', 'Renew')],
+    ['client_can_add_volume', L('افزایش حجم', 'Add Volume')],
+    ['client_can_add_time', L('افزایش زمان', 'Add Days')],
+    ['client_can_view_configs', L('کانفیگ تکی', 'View Configs')],
+    ['client_can_revoke_sub', L('تغییر لینک', 'Revoke Sub')],
+    ['client_can_reset_traffic', L('ریست حجم', 'Reset Traffic')],
+    ['client_can_delete_service', L('حذف سرویس', 'Delete Service')],
+    ['quick_app_enabled', L('افزودن به اپ', 'Quick App')],
+    ['show_qr', L('نمایش QR', 'Show QR')]
+  ];
+  waOpenModal(id ? L('تنظیمات کامل نماینده', 'Edit Reseller Profile') : L('افزودن نماینده اختصاصی', 'Add Reseller'), `
     <div class="wa-field"><label>${L('نام', 'Name')}</label><input id="ag-name" class="wa-inp" value="${esc(a.name || '')}"></div>
     <div class="wa-grid2">
       <div class="wa-field"><label>${L('کد (خالی=خودکار)', 'Code (blank=auto)')}</label><input id="ag-code" class="wa-inp mono" value="${esc(a.code || '')}"></div>
@@ -3494,23 +3523,264 @@ function openAgentModal(id = 0) {
       <div class="wa-field"><label>${L('تخفیف %', 'Disc %')}</label><input id="ag-disc" type="number" class="wa-inp mono" value="${a.discount_percent || 0}"></div>
       <div class="wa-field"><label>${L('پورسانت %', 'Comm %')}</label><input id="ag-comm" type="number" class="wa-inp mono" value="${a.commission_percent || 0}"></div>
     </div>
-    <label class="wa-check-row"><span>${L('گزارش‌گیری', 'Can Report')}</span><input type="checkbox" id="ag-rep" ${a.can_report !== false ? 'checked' : ''}></label>
-    <label class="wa-check-row"><span>${L('دعوت کاربر', 'Can Invite')}</span><input type="checkbox" id="ag-inv" ${a.can_invite !== false ? 'checked' : ''}></label>
-    <label class="wa-check-row"><span>${L('فعال', 'Enabled')}</span><input type="checkbox" id="ag-en" ${a.enabled !== false ? 'checked' : ''}></label>
-    <button type="button" class="wa-btn pri" style="width:100%;" onclick="saveAgent(${id})">${L('ذخیره', 'Save')}</button>
+    <div class="wa-grid3" style="margin-bottom:6px;">
+      <label class="wa-check-row" style="padding:7px 9px;font-size:.73rem;"><span>${L('گزارش', 'Report')}</span><input type="checkbox" id="ag-rep" ${a.can_report !== false ? 'checked' : ''}></label>
+      <label class="wa-check-row" style="padding:7px 9px;font-size:.73rem;"><span>${L('دعوت', 'Invite')}</span><input type="checkbox" id="ag-inv" ${a.can_invite !== false ? 'checked' : ''}></label>
+      <label class="wa-check-row" style="padding:7px 9px;font-size:.73rem;"><span>${L('فعال', 'Active')}</span><input type="checkbox" id="ag-en" ${a.enabled !== false ? 'checked' : ''}></label>
+    </div>
+
+    <div style="font-size:.76rem;font-weight:900;color:var(--accent);margin:10px 0 6px;">🏷️ ${L('اسم‌گذاری، سرور و اینباندها', 'Naming, Server & Inbounds')}</div>
+    <div class="wa-grid2">
+      <div class="wa-field"><label>${L('پیشوند اسم (مثلاً 123)', 'Username Prefix')}</label><input id="ag-p-pfx" class="wa-inp mono" value="${esc(pf.username_prefix || '')}" placeholder="123"></div>
+      <div class="wa-field"><label>${L('الگوی اسم‌گذاری', 'Naming Pattern')}</label><select id="ag-p-pat" class="wa-sel">
+        <option value="" ${!pf.username_pattern?'selected':''}>${L('پیش‌فرض ربات', 'Bot Default')}</option>
+        <option value="prefix_rand" ${pf.username_pattern==='prefix_rand'?'selected':''}>prefix_rand</option>
+        <option value="prefix_seq" ${pf.username_pattern==='prefix_seq'?'selected':''}>prefix_seq</option>
+        <option value="prefix_uid_rand" ${pf.username_pattern==='prefix_uid_rand'?'selected':''}>prefix_uid_rand</option>
+        <option value="custom_user" ${pf.username_pattern==='custom_user'?'selected':''}>custom_user</option>
+      </select></div>
+    </div>
+    <div class="wa-grid2">
+      <div class="wa-field"><label>${L('سرور اختصاصی', 'Server Override')}</label><select id="ag-p-srv" class="wa-sel"><option value="0">${L('پیش‌فرض', 'Default')}</option>${srvs.map(s => `<option value="${s.id}" ${pf.server_id===s.id?'selected':''}>#${s.id} ${esc(s.name)}</option>`).join('')}</select></div>
+      <div class="wa-field"><label>${L('اینباندهای مجاز (CSV)', 'Inbound IDs (CSV)')}</label><input id="ag-p-inbs" class="wa-inp mono" value="${esc(pf.inbound_ids || '')}" placeholder="1,3"></div>
+    </div>
+
+    <div style="font-size:.76rem;font-weight:900;color:var(--accent);margin:10px 0 6px;">💰 ${L('محصولات و قیمت اختصاصی نماینده', 'Reseller Products & Custom Prices')}</div>
+    <label class="wa-check-row"><span>${L('فعال‌سازی لیست محصولات و قیمت اختصاصی', 'Enable custom products & prices')}</span><input type="checkbox" id="ag-p-uc" ${pf.use_custom_catalog ? 'checked' : ''}></label>
+    <div style="max-height:170px;overflow-y:auto;margin-bottom:8px;">
+      ${prods.map(p => {
+        const pr = (pf.product_rules && pf.product_rules[String(p.id)]) || {};
+        const on = (pf.product_rules && pf.product_rules[String(p.id)]) ? !!pr.enabled : (pf.allow_all_products !== false);
+        const pv = (pr.price_irr !== undefined && pr.price_irr !== null) ? pr.price_irr : '';
+        return `<div class="wa-row" style="gap:6px;margin-bottom:5px;padding:6px 8px;border-radius:10px;background:var(--bg2);border:1px solid var(--border);">
+          <input type="checkbox" class="wa-ag-pon" data-pid="${p.id}" ${on ? 'checked' : ''} style="width:16px;height:16px;accent-color:var(--accent);">
+          <span style="flex:1;font-size:.74rem;font-weight:700;">${esc(p.name)}</span>
+          <input type="number" min="0" class="wa-inp mono wa-ag-ppr" data-pid="${p.id}" style="width:105px;padding:5px 7px;font-size:.73rem;" value="${pv}" placeholder="${fmt(p.price_irr)}">
+        </div>`;
+      }).join('')}
+    </div>
+
+    <div style="font-size:.76rem;font-weight:900;color:var(--accent);margin:10px 0 6px;">🎛️ ${L('گزینه‌های ربات بعد از تحویل یوزر', 'Post-Delivery Bot Options')}</div>
+    <div class="wa-grid2" style="gap:6px;">
+      ${delivOpts.map(([k, lbl]) => {
+        const v = pf[k];
+        const sv = v === true ? '1' : (v === false ? '0' : '');
+        return `<div class="wa-field" style="margin-bottom:6px;"><label>${lbl}</label><select class="wa-sel wa-ag-deliv" data-dk="${k}" style="padding:6px 8px;font-size:.74rem;"><option value="" ${sv===''?'selected':''}>${L('پیش‌فرض', 'Default')}</option><option value="1" ${sv==='1'?'selected':''}>${L('روشن', 'ON')}</option><option value="0" ${sv==='0'?'selected':''}>${L('خاموش', 'OFF')}</option></select></div>`;
+      }).join('')}
+    </div>
+    <button type="button" class="wa-btn pri" style="width:100%;margin-top:8px;" onclick="saveAgent(${id})">${L('ذخیره نماینده', 'Save Agent')}</button>
   `);
 }
 async function saveAgent(id) {
+  const pf = Object.assign({}, WA._agProf || {});
+  pf.use_custom_catalog = !!$('ag-p-uc')?.checked;
+  pf.username_prefix = ($('ag-p-pfx')?.value || '').trim();
+  pf.username_pattern = ($('ag-p-pat')?.value || '').trim();
+  pf.server_id = Number($('ag-p-srv')?.value || 0);
+  pf.inbound_ids = ($('ag-p-inbs')?.value || '').trim();
+  const rules = Object.assign({}, pf.product_rules || {});
+  document.querySelectorAll('.wa-ag-pon').forEach(el => {
+    const pid = el.dataset.pid;
+    if (!rules[pid]) rules[pid] = {};
+    rules[pid].enabled = !!el.checked;
+  });
+  document.querySelectorAll('.wa-ag-ppr').forEach(el => {
+    const pid = el.dataset.pid;
+    if (!rules[pid]) rules[pid] = { enabled: true };
+    const s = el.value.trim();
+    if (s === '') delete rules[pid].price_irr;
+    else rules[pid].price_irr = Math.max(0, Number(s) || 0);
+  });
+  pf.product_rules = rules;
+  document.querySelectorAll('.wa-ag-deliv').forEach(el => {
+    const k = el.dataset.dk;
+    if (el.value === '1') pf[k] = true;
+    else if (el.value === '0') pf[k] = false;
+    else delete pf[k];
+  });
   const r = await api(id ? '/api/agents/' + id : '/api/agents', 'POST', {
     name: $('ag-name').value.trim(), code: $('ag-code').value.trim(), telegram_id: Number($('ag-tg').value || 0),
     mode: $('ag-mode').value, discount_percent: Number($('ag-disc').value || 0),
     commission_percent: Number($('ag-comm').value || 0), can_report: $('ag-rep').checked,
-    can_invite: $('ag-inv').checked, enabled: $('ag-en').checked
+    can_invite: $('ag-inv').checked, enabled: $('ag-en').checked, profile: pf
   });
   toast(r.ok ? (r.message || L('ذخیره شد', 'Saved')) : (r.error || L('خطا', 'Error')), r.ok ? 'ok' : 'err');
   if (r.ok) { waCloseModal(); renderAgents(); }
 }
 async function waDelAgent(id) { if (!(await waConfirm(L('این نماینده حذف شود؟', 'Delete this agent?')))) return; await api('/api/agents/' + id, 'DELETE'); renderAgents(); }
+
+/* ── User Categories (کاربر عادی / ادمین / فروشنده) ── */
+const WA_UC_TIERS = [
+  { key: 'normal', fa: 'کاربر عادی', en: 'Normal User', icon: '👤' },
+  { key: 'admin',  fa: 'ادمین',      en: 'Admin',       icon: '🛡️' },
+  { key: 'seller', fa: 'فروشنده',    en: 'Seller',      icon: '🏪' }
+];
+WA._uc = WA._uc || { activeTier: 'normal', categories: {}, products: [], product_categories: [], users: [], tier_counts: {}, default_rates: {}, q: '' };
+
+function waUcCfg(tier) {
+  if (!WA._uc.categories[tier]) {
+    WA._uc.categories[tier] = { enabled: false, allow_all_products: true, discount_percent: 0, product_rules: {}, note: '' };
+  }
+  if (!WA._uc.categories[tier].product_rules || typeof WA._uc.categories[tier].product_rules !== 'object') {
+    WA._uc.categories[tier].product_rules = {};
+  }
+  return WA._uc.categories[tier];
+}
+
+async function renderUserCategories(reload = true) {
+  if (reload) {
+    const r = await api('/api/user-categories');
+    if (r && r.ok) {
+      WA._uc.categories = r.categories || {};
+      WA._uc.products = r.products || [];
+      WA._uc.product_categories = r.product_categories || [];
+      WA._uc.users = r.users || [];
+      WA._uc.tier_counts = r.tier_counts || {};
+      WA._uc.default_rates = r.default_rates || {};
+    }
+  }
+  const tier = WA._uc.activeTier || 'normal';
+  const tMeta = WA_UC_TIERS.find(t => t.key === tier) || WA_UC_TIERS[0];
+  const cfg = waUcCfg(tier);
+  const prods = WA._uc.products || [];
+  const q = (WA._uc.q || '').trim().toLowerCase();
+  const filtProds = prods.filter(p => !q || (`${p.name} ${p.category_name || ''}`).toLowerCase().includes(q));
+  const disc = Math.max(0, Math.min(100, Number(cfg.discount_percent || 0)));
+  const inTierUsers = (WA._uc.users || []).filter(u => u.effective_category === tier);
+  const defGB = WA._uc.default_rates.price_per_gb_irr || 0;
+  const defDay = WA._uc.default_rates.price_per_day_irr || 0;
+
+  $('view-user_categories').innerHTML = `
+    <div class="wa-sec-bar">
+      <div class="wa-sec-title">${waIcon('users', 18)}<span>${L('دسته‌بندی کاربر', 'User Categories')}</span></div>
+      <button type="button" class="wa-btn pri sm" onclick="waSaveUserCategory()">${waIcon('check', 14)}<span>${L('ذخیره', 'Save')}</span></button>
+    </div>
+
+    <div class="wa-scope-seg" style="grid-template-columns:repeat(3,1fr);">
+      ${WA_UC_TIERS.map(t => {
+        const c = waUcCfg(t.key);
+        const cnt = WA._uc.tier_counts[t.key] || 0;
+        return `<button type="button" class="wa-scope-btn ${tier===t.key?'active':''}" onclick="WA._uc.activeTier='${t.key}';renderUserCategories(false)">${t.icon} ${L(t.fa, t.en)} (${cnt})${c.enabled ? ' ●' : ''}</button>`;
+      }).join('')}
+    </div>
+
+    <div class="wa-card">
+      <div style="font-size:.82rem;font-weight:900;color:var(--accent);margin-bottom:8px;">${tMeta.icon} ${L('تنظیمات فروش و قیمت دسته', 'Sales & Pricing for')} «${L(tMeta.fa, tMeta.en)}»</div>
+      <label class="wa-check-row"><span>${L('فعال‌سازی قوانین و قیمت اختصاصی این دسته', 'Enable custom sales & pricing rules')}</span><input type="checkbox" ${cfg.enabled ? 'checked' : ''} onchange="waUcCfg('${tier}').enabled=this.checked;renderUserCategories(false)"></label>
+      <div class="wa-grid2">
+        <div class="wa-field"><label>${L('حالت انتخاب محصولات', 'Product Access Mode')}</label>
+          <select class="wa-sel" onchange="waUcCfg('${tier}').allow_all_products=(this.value==='1');renderUserCategories(false)">
+            <option value="1" ${cfg.allow_all_products!==false?'selected':''}>${L('همه مجاز (به‌جز خاموش‌ها)', 'All except disabled')}</option>
+            <option value="0" ${cfg.allow_all_products===false?'selected':''}>${L('فقط انتخاب‌شده‌ها', 'Only selected')}</option>
+          </select>
+        </div>
+        <div class="wa-field"><label>${L('تخفیف پیش‌فرض (%)', 'Default Discount %')}</label><input type="number" min="0" max="100" class="wa-inp mono" value="${cfg.discount_percent || 0}" oninput="waUcCfg('${tier}').discount_percent=Number(this.value||0)"></div>
+      </div>
+      <div class="wa-field"><label>${L('فروش سرویس دلخواه (حجم/زمان)', 'Custom Volume/Days Plan')}</label>
+        <select class="wa-sel" onchange="const c=waUcCfg('${tier}');if(this.value==='1')c.allow_custom_plan=true;else if(this.value==='0')c.allow_custom_plan=false;else delete c.allow_custom_plan;">
+          <option value="" ${cfg.allow_custom_plan===undefined||cfg.allow_custom_plan===null?'selected':''}>${L('پیش‌فرض ربات', 'Bot Default')}</option>
+          <option value="1" ${cfg.allow_custom_plan===true?'selected':''}>${L('مجاز', 'Allowed')}</option>
+          <option value="0" ${cfg.allow_custom_plan===false?'selected':''}>${L('غیرمجاز', 'Disabled')}</option>
+        </select>
+      </div>
+      <div class="wa-grid2">
+        <div class="wa-field"><label>${L('قیمت هر گیگ (تومان)', 'Price/GB (T)')}</label><input type="number" min="0" class="wa-inp mono" value="${cfg.price_per_gb_irr ?? ''}" placeholder="${fmt(defGB)}" oninput="const c=waUcCfg('${tier}');if(this.value.trim()==='')delete c.price_per_gb_irr;else c.price_per_gb_irr=Math.max(0,Number(this.value||0))"></div>
+        <div class="wa-field"><label>${L('قیمت هر روز (تومان)', 'Price/Day (T)')}</label><input type="number" min="0" class="wa-inp mono" value="${cfg.price_per_day_irr ?? ''}" placeholder="${fmt(defDay)}" oninput="const c=waUcCfg('${tier}');if(this.value.trim()==='')delete c.price_per_day_irr;else c.price_per_day_irr=Math.max(0,Number(this.value||0))"></div>
+      </div>
+    </div>
+
+    <div class="wa-card">
+      <div class="wa-between" style="margin-bottom:8px;">
+        <strong style="font-size:.82rem;">${L('چی بفروشد و قیمتش چند باشد؟', 'Allowed Products & Prices')}</strong>
+        <div class="wa-row" style="gap:4px;">
+          <button type="button" class="wa-btn xs ok" onclick="waUcBulkProds(true)">${L('همه', 'All')}</button>
+          <button type="button" class="wa-btn xs" onclick="waUcBulkProds(false)">${L('هیچ‌کدام', 'None')}</button>
+        </div>
+      </div>
+      <div class="wa-field"><input class="wa-inp" placeholder="${L('جستجوی محصول...', 'Search products...')}" value="${esc(WA._uc.q || '')}" oninput="WA._uc.q=this.value;renderUserCategories(false)"></div>
+      ${filtProds.length ? filtProds.map(p => {
+        const rule = cfg.product_rules[String(p.id)];
+        const on = rule ? !!rule.enabled : (cfg.allow_all_products !== false);
+        const hasP = rule && rule.price_irr !== undefined && rule.price_irr !== null && rule.price_irr !== '';
+        const autoP = disc > 0 ? Math.max(0, Math.floor((p.price_irr * (100 - disc)) / 100)) : p.price_irr;
+        return `
+          <div class="wa-item-card" style="padding:10px 12px;margin-bottom:8px;${on ? '' : 'opacity:.55;'}">
+            <div class="wa-between" style="margin-bottom:6px;">
+              <div>
+                <strong style="font-size:.82rem;">${esc(p.name)}</strong>
+                <div style="font-size:.69rem;color:var(--muted);" class="mono">${L('پایه:', 'Base:')} ${fmt(p.price_irr)} T ${p.category_name ? '· ' + esc(p.category_name) : ''}</div>
+              </div>
+              <label class="wa-switch"><input type="checkbox" ${on ? 'checked' : ''} onchange="waUcSetProd(${p.id},'enabled',this.checked);renderUserCategories(false)"><span class="wa-switch-sl"></span></label>
+            </div>
+            <div class="wa-grid2" style="gap:6px;">
+              <input type="number" min="0" class="wa-inp mono" style="padding:7px 9px;font-size:.78rem;" value="${hasP ? rule.price_irr : ''}" placeholder="${L('قیمت اختصاصی: ', 'Custom: ') + fmt(autoP)}" oninput="waUcSetProd(${p.id},'price_irr',this.value)">
+              <input type="text" class="wa-inp mono" style="padding:7px 9px;font-size:.78rem;" value="${esc((rule && rule.price_usd) || '')}" placeholder="USD (${esc(p.price_usd || '0')})" oninput="waUcSetProd(${p.id},'price_usd',this.value)">
+            </div>
+          </div>`;
+      }).join('') : `<div class="wa-empty">${L('محصولی ثبت نشده است', 'No products yet')}</div>`}
+      <button type="button" class="wa-btn pri" style="width:100%;margin-top:8px;" onclick="waSaveUserCategory()">${waIcon('check', 15)}<span>${L('ذخیره تنظیمات این دسته', 'Save Category Settings')}</span></button>
+    </div>
+
+    <div class="wa-card">
+      <div style="font-size:.82rem;font-weight:900;color:var(--accent);margin-bottom:8px;">${L('کاربران این دسته', 'Users in this Category')} (${inTierUsers.length})</div>
+      <div class="wa-row" style="margin-bottom:10px;">
+        <input id="wa-uc-uid" type="number" class="wa-inp mono" style="flex:1;" placeholder="${L('آیدی عددی تلگرام کاربر', 'Telegram User ID')}">
+        <button type="button" class="wa-btn pri sm" onclick="waUcAddUser()">${L('+ افزودن', '+ Assign')}</button>
+      </div>
+      ${inTierUsers.length ? inTierUsers.slice(0, 30).map(u => `
+        <div class="wa-ov-row">
+          <div>
+            <b>${esc(u.full_name || ('User ' + u.id))}</b>
+            <div class="mono" style="font-size:.69rem;color:var(--muted);">${u.id} · ${u.category_source === 'explicit' ? L('دستی', 'Manual') : L('خودکار', 'Auto')}</div>
+          </div>
+          <select class="wa-sel" style="width:auto;padding:5px 8px;font-size:.73rem;" onchange="waUcMoveUser(${u.id}, this.value)">
+            <option value="" ${!u.user_category?'selected':''}>${L('خودکار', 'Auto')}</option>
+            <option value="normal" ${u.user_category==='normal'?'selected':''}>${L('کاربر عادی', 'Normal')}</option>
+            <option value="seller" ${u.user_category==='seller'?'selected':''}>${L('فروشنده', 'Seller')}</option>
+            <option value="admin" ${u.user_category==='admin'?'selected':''}>${L('ادمین', 'Admin')}</option>
+          </select>
+        </div>`).join('') : `<div class="wa-empty" style="padding:12px;">${L('کاربری در این دسته نیست', 'No users in this tier')}</div>`}
+    </div>
+  `;
+}
+
+function waUcSetProd(pid, field, val) {
+  const cfg = waUcCfg(WA._uc.activeTier || 'normal');
+  const k = String(pid);
+  if (!cfg.product_rules[k]) cfg.product_rules[k] = { enabled: cfg.allow_all_products !== false };
+  if (field === 'enabled') cfg.product_rules[k].enabled = !!val;
+  else if (field === 'price_irr') {
+    if (String(val || '').trim() === '') delete cfg.product_rules[k].price_irr;
+    else cfg.product_rules[k].price_irr = Math.max(0, Number(val || 0));
+  } else if (field === 'price_usd') {
+    if (String(val || '').trim() === '') delete cfg.product_rules[k].price_usd;
+    else cfg.product_rules[k].price_usd = String(val).trim();
+  }
+}
+function waUcBulkProds(on) {
+  const cfg = waUcCfg(WA._uc.activeTier || 'normal');
+  cfg.allow_all_products = !!on;
+  (WA._uc.products || []).forEach(p => { waUcSetProd(p.id, 'enabled', !!on); });
+  renderUserCategories(false);
+}
+async function waSaveUserCategory() {
+  const tier = WA._uc.activeTier || 'normal';
+  const r = await api('/api/user-categories/' + tier, 'POST', waUcCfg(tier));
+  toast(r.ok ? (r.message || L('ذخیره شد', 'Saved')) : (r.error || L('خطا', 'Error')), r.ok ? 'ok' : 'err');
+  if (r.ok) renderUserCategories(true);
+}
+async function waUcAddUser() {
+  const uid = Number($('wa-uc-uid')?.value || 0);
+  if (uid <= 0) return toast(L('آیدی تلگرام معتبر وارد کنید', 'Enter valid Telegram ID'), 'err');
+  const r = await api('/api/users/' + uid + '/category', 'POST', { user_category: WA._uc.activeTier || 'normal' });
+  toast(r.ok ? (r.message || L('انجام شد', 'Done')) : (r.error || L('خطا', 'Error')), r.ok ? 'ok' : 'err');
+  if (r.ok) renderUserCategories(true);
+}
+async function waUcMoveUser(uid, cat) {
+  const r = await api('/api/users/' + uid + '/category', 'POST', { user_category: cat });
+  toast(r.ok ? (r.message || L('بروزرسانی شد', 'Updated')) : (r.error || L('خطا', 'Error')), r.ok ? 'ok' : 'err');
+  if (r.ok) renderUserCategories(true);
+}
 
 async function renderGroupsPresets() {
   const [rg, rp] = await Promise.all([api('/api/groups'), api('/api/presets')]);
@@ -4190,9 +4460,86 @@ function waBtnRename(i, val) {
   refreshKBPreview();
 }
 
-function buildTgPreviewHTML(list, st) {
+const WA_LITE_DEFAULTS = [
+  { action: 'shop', label: 'خرید سرویس', color: 'primary', full_width: true },
+  { action: 'lookup', label: 'استعلام سرویس', color: 'cyan', full_width: true },
+  { action: 'orders', label: 'سرویس‌های من', color: '', full_width: false },
+  { action: 'wallet', label: 'کیف پول', color: '', full_width: false },
+  { action: 'topup_card', label: 'افزایش با کارت‌به‌کارت', color: 'success', full_width: false },
+  { action: 'custom_plan', label: 'ساخت سرویس دلخواه', color: 'primary', full_width: false },
+  { action: 'trial', label: 'اکانت تست رایگان', color: 'amber', full_width: false },
+  { action: 'quick_app', label: 'افزودن سریع به برنامه', color: 'cyan', full_width: false },
+  { action: 'profile', label: 'اطلاعات کاربری', color: '', full_width: false },
+  { action: 'support', label: 'پشتیبانی', color: '', full_width: false },
+  { action: 'help', label: 'راهنما و آموزش', color: '', full_width: false },
+  { action: 'rules', label: 'قوانین', color: '', full_width: false },
+  { action: 'coupons', label: 'کد تخفیف', color: '', full_width: false },
+  { action: 'gift_redeem', label: 'کارت هدیه', color: '', full_width: false },
+  { action: 'referral', label: 'زیرمجموعه‌گیری', color: '', full_width: false },
+  { action: 'invite', label: 'دعوت از دیگران', color: 'purple', full_width: false },
+  { action: 'wheel', label: 'گردونه شانس', color: '', full_width: false },
+  { action: 'agent', label: 'نمایندگان', color: '', full_width: false },
+  { action: 'status', label: 'وضعیت سرورها', color: '', full_width: false }
+];
+
+function waLiteActionAllowed(action, liteFeats) {
+  const act = String(action || '').toLowerCase().trim();
+  if (!act) return false;
+  if (act === 'hide_kb') return true;
+  if (Array.isArray(liteFeats) && liteFeats.length > 0) {
+    return liteFeats.some(f => String(f || '').toLowerCase().trim() === act);
+  }
+  return act === 'shop' || act === 'lookup';
+}
+
+function waBtnVisibleInLite(b, liteFeats) {
+  if (!b) return false;
+  const act = String(b.action || '').toLowerCase().trim();
+  if (b.admin_only || act === 'admin') return false;
+  if (act === 'submenu') {
+    return Array.isArray(b.children) && b.children.some(c => c && c.enabled && !c.admin_only && c.action !== 'admin' && c.action !== 'submenu' && waLiteActionAllowed(c.action, liteFeats));
+  }
+  return waLiteActionAllowed(act, liteFeats);
+}
+
+function waAddAutoLiteBtn(action) {
+  const ld = WA_LITE_DEFAULTS.find(x => x.action === action);
+  if (!ld || !WA.data || !WA.data.settings) return;
+  if (!Array.isArray(WA.data.settings.menu_buttons)) WA.data.settings.menu_buttons = [];
+  WA.data.settings.menu_buttons.push({
+    id: 'btn_' + action + '_' + Date.now(),
+    label: ld.label,
+    icon: '',
+    custom_emoji_id: '',
+    show_icon: false,
+    color: ld.color || '',
+    action: ld.action,
+    payload: '',
+    full_width: !!ld.full_width,
+    admin_only: false,
+    enabled: true
+  });
+  renderButtons();
+  toast(L('دکمه به لیست اضافه شد تا بتوانید ویرایش کنید (ذخیره را بزنید)', 'Added button for customization (remember to Save)'), 'ok');
+}
+
+function waBuildLiteQuickPreview(feats, menuBtns, st) {
+  const fakeSt = Object.assign({}, st || {}, { lite_mode: true, lite_features: (feats && feats.length) ? feats : ['shop', 'lookup'] });
+  const prevScope = WA.btnScope;
+  const prevPar = WA.btnParentIdx;
+  WA.btnScope = 'client';
+  WA.btnParentIdx = -1;
+  const html = buildTgPreviewHTML(Array.isArray(menuBtns) ? menuBtns : [], fakeSt, true);
+  WA.btnScope = prevScope;
+  WA.btnParentIdx = prevPar;
+  return html;
+}
+
+function buildTgPreviewHTML(list, st, readOnly = false) {
   const isSub = WA.btnParentIdx >= 0;
   const parent = isSub ? getRootBtnList()[WA.btnParentIdx] : null;
+  const isLiteClient = WA.btnScope === 'client' && !!st.lite_mode;
+  const liteFeats = (Array.isArray(st.lite_features) && st.lite_features.length) ? st.lite_features : ['shop', 'lookup'];
   const cols = (st.menu_layout === 'grid3' || st.menu_layout === 'hero3') ? 3 : 2;
   const hero = !isSub && (st.menu_layout === 'hero2' || st.menu_layout === 'hero3');
   const colored = st.colored_buttons !== false;
@@ -4200,15 +4547,33 @@ function buildTgPreviewHTML(list, st) {
   let cur = [];
   let visIdx = 0;
   const flush = () => { if (cur.length) { rows.push(cur); cur = []; } };
+  const presentActs = {};
+  let hasLangBtn = false;
+
   (list || []).forEach((b, realIdx) => {
-    if (!b || !b.enabled) return;
+    if (!b) return;
+    const act = String(b.action || '').toLowerCase().trim();
+    if (act) presentActs[act] = true;
+    if (!b.enabled) return;
+    if (isLiteClient) {
+      if (isSub) {
+        if (b.admin_only || act === 'admin' || !waLiteActionAllowed(act, liteFeats)) return;
+      } else if (!waBtnVisibleInLite(b, liteFeats)) {
+        return;
+      }
+    }
+    if (act === 'lang') hasLangBtn = true;
     const lbl = (b.show_icon && b.icon ? (b.icon + ' ') : '') + (b.label || b.action || '—');
     const nat = colored ? waResolveTgNativeStyle(b.color) : '';
     const cCls = nat ? ('c-' + nat) : '';
-    const subCnt = (b.action === 'submenu' && Array.isArray(b.children)) ? b.children.filter(c => c && c.enabled).length : 0;
+    const subCnt = (b.action === 'submenu' && Array.isArray(b.children))
+      ? b.children.filter(c => c && c.enabled && (!isLiteClient || (!c.admin_only && c.action !== 'admin' && waLiteActionAllowed(c.action, liteFeats)))).length
+      : 0;
     const subBadge = b.action === 'submenu' ? `<span class="wa-sub-tag">▸ ${subCnt}</span>` : '';
     const emoBadge = (b.custom_emoji_id || '').trim() ? `<span style="font-size:.68rem;" title="Custom Emoji">💎</span>` : '';
-    const cell = `<button type="button" class="wa-tg-btn is-interactive ${cCls}" data-bidx="${realIdx}" onmousedown="waBtnPointerDown(event,${realIdx})" ontouchstart="waBtnPointerDown(event,${realIdx})" onclick="if(!WA_DND.moved){${b.action==='submenu' && !isSub ? `openSubmenuEditor(${realIdx})` : `openBtnEditorModal(${realIdx})`}}">${emoBadge}<span>${esc(lbl)}</span>${subBadge}</button>`;
+    const cell = readOnly
+      ? `<div class="wa-tg-btn ${cCls}">${emoBadge}<span>${esc(lbl)}</span>${subBadge}</div>`
+      : `<button type="button" class="wa-tg-btn is-interactive ${cCls}" data-bidx="${realIdx}" onmousedown="waBtnPointerDown(event,${realIdx})" ontouchstart="waBtnPointerDown(event,${realIdx})" onclick="if(!WA_DND.moved){${b.action==='submenu' && !isSub ? `openSubmenuEditor(${realIdx})` : `openBtnEditorModal(${realIdx})`}}">${emoBadge}<span>${esc(lbl)}</span>${subBadge}</button>`;
     if (b.full_width || (hero && visIdx === 0)) {
       flush(); rows.push([cell]); visIdx++; return;
     }
@@ -4216,19 +4581,46 @@ function buildTgPreviewHTML(list, st) {
     cur.push(cell);
     if (cur.length >= cols) flush();
   });
+
+  // Mirror Go's buildMainMenu auto-injected Lite defaults
+  if (isLiteClient && !isSub) {
+    WA_LITE_DEFAULTS.forEach(ld => {
+      if (waLiteActionAllowed(ld.action, liteFeats) && !presentActs[ld.action]) {
+        const nat = colored ? waResolveTgNativeStyle(ld.color) : '';
+        const cCls = nat ? ('c-' + nat) : '';
+        const cell = readOnly
+          ? `<div class="wa-tg-btn ${cCls}"><span>${esc(ld.label)}</span> <span style="opacity:.7;font-size:.65rem;">⚡</span></div>`
+          : `<button type="button" class="wa-tg-btn is-interactive ${cCls}" onclick="waAddAutoLiteBtn('${escJS(ld.action)}')" title="${L('دکمه خودکار حالت لایت — کلیک برای سفارشی‌سازی', 'Auto Lite button — click to customize')}"><span>${esc(ld.label)}</span> <span style="opacity:.7;font-size:.65rem;">⚡</span></button>`;
+        if (ld.full_width || (hero && visIdx === 0)) {
+          flush(); rows.push([cell]); visIdx++;
+        } else {
+          visIdx++;
+          cur.push(cell);
+          if (cur.length >= cols) flush();
+        }
+        presentActs[ld.action] = true;
+      }
+    });
+  }
   flush();
+
+  if (!isSub && WA.btnScope === 'client' && st.show_lang && !hasLangBtn && (!isLiteClient || waLiteActionAllowed('lang', liteFeats))) {
+    rows.push([`<div class="wa-tg-btn" style="opacity:.85;pointer-events:none;">🌐 تغییر زبان / Language</div>`]);
+    visIdx++;
+  }
   if (isSub) {
     rows.push([`<div class="wa-tg-btn" style="opacity:.75;pointer-events:none;">${L('‹ بازگشت به منوی اصلی', '‹ Back to Main Menu')}</div>`]);
   }
-  const activeCnt = (list || []).filter(b => b && b.enabled).length;
   const titleTxt = isSub
     ? `${L('پیش‌نمایش زیرمنو:', 'Submenu preview:')} ${esc((parent && parent.label) || L('زیرمنو', 'Submenu'))}`
-    : (WA.btnScope === 'admin' ? L('پیش‌نمایش زنده منوی ادمین در تلگرام', 'Live Admin Menu Preview') : L('پیش‌نمایش زنده منوی مشتری در تلگرام', 'Live Client Menu Preview'));
+    : (WA.btnScope === 'admin'
+        ? L('پیش‌نمایش زنده منوی ادمین در تلگرام', 'Live Admin Menu Preview')
+        : (isLiteClient ? L('پیش‌نمایش واقعی منوی بات لایت در تلگرام', 'Live Lite Bot Menu Preview') : L('پیش‌نمایش زنده منوی مشتری در تلگرام', 'Live Client Menu Preview')));
   return `
     <div class="wa-tg-prev">
       <div class="wa-between" style="margin-bottom:8px;">
-        <span style="font-size:.73rem;font-weight:800;color:var(--accent);">${isSub ? L('زیرمنوی واقعی داخل تلگرام', 'Live Telegram Submenu') : L('نگه داشتن و کشیدن: جابجایی', 'Hold & drag to reorder')}</span>
-        <span class="wa-pill sky mono">${activeCnt}/${(list||[]).length} ${L('روشن', 'ON')}</span>
+        <span style="font-size:.73rem;font-weight:800;color:${isLiteClient ? 'var(--yellow)' : 'var(--accent)'};">${isLiteClient ? L('⚡ حالت بات لایت فعال است', '⚡ Lite Mode Active') : (isSub ? L('زیرمنوی واقعی داخل تلگرام', 'Live Telegram Submenu') : L('نگه داشتن و کشیدن: جابجایی', 'Hold & drag to reorder'))}</span>
+        <span class="wa-pill ${isLiteClient ? 'warn' : 'sky'} mono">${visIdx} ${L('نمایش در تلگرام', 'in TG')}</span>
       </div>
       <div class="wa-tg-bubble"><b>${esc(st.brand_name || 'MBot')}</b> — ${titleTxt}</div>
       <div class="wa-tg-kb">${rows.length ? rows.map(r => `<div class="wa-tg-row">${r.join('')}</div>`).join('') : `<div class="wa-empty" style="padding:12px;">${L('هیچ دکمه روشنی نیست', 'No active buttons')}</div>`}</div>
@@ -4396,8 +4788,10 @@ function renderButtons() {
       ${list.length ? list.map((b, i) => {
         const isFolder = b.action === 'submenu';
         const subLen = Array.isArray(b.children) ? b.children.length : 0;
+        const liteFeats = (Array.isArray(st.lite_features) && st.lite_features.length) ? st.lite_features : ['shop', 'lookup'];
+        const hiddenByLite = WA.btnScope === 'client' && !!st.lite_mode && b.enabled && (isSub ? !waLiteActionAllowed(b.action, liteFeats) : !waBtnVisibleInLite(b, liteFeats));
         return `
-          <div class="wa-bm-row ${b.enabled ? '' : 'is-off'}">
+          <div class="wa-bm-row ${b.enabled && !hiddenByLite ? '' : 'is-off'}">
             <div class="wa-bm-top">
               <label class="wa-switch">
                 <input type="checkbox" ${b.enabled ? 'checked' : ''} onchange="waBtnToggle(${i}, this.checked)">
@@ -4408,6 +4802,7 @@ function renderButtons() {
             <div class="wa-bm-bot">
               <div class="wa-row" style="gap:5px;">
                 <span class="wa-pill ${isFolder ? 'pur' : 'sky'}" style="max-width:160px;overflow:hidden;text-overflow:ellipsis;">${isFolder ? `${L('زیرمنو', 'Submenu')} (${subLen})` : esc(waActionLabel(b.action))}</span>
+                ${hiddenByLite ? `<span class="wa-pill warn">${L('مخفی در لایت', 'Hidden in Lite')}</span>` : ''}
                 ${(b.custom_emoji_id || '').trim() ? '<span class="wa-pill ok mono" title="Telegram Custom Emoji ID">💎</span>' : ''}
                 ${!isSub && isFolder ? `<button type="button" class="wa-btn xs pri" onclick="openSubmenuEditor(${i})">${L('باز کردن زیرمنو ›', 'Open Submenu ›')}</button>` : ''}
               </div>
@@ -5061,6 +5456,7 @@ function openBotModal(id = 0) {
         <div class="wa-grid2">
           ${arr.map(([k, lbl]) => `<label class="wa-check-row" style="padding:6px 8px;font-size:.73rem;margin-bottom:4px;"><span>${lbl}</span><input type="checkbox" class="mb-lfeat" value="${k}" ${feats.includes(k) ? 'checked' : ''} onchange="waBotModalLiteBadge()"></label>`).join('')}
         </div>`).join('')}
+      <div id="mb-lite-prev" style="margin-top:8px;">${waBuildLiteQuickPreview(feats, [], { brand_name: b.brand_name || b.name || 'MBot', colored_buttons: true, menu_layout: 'hero2' })}</div>
     </div>
     <label class="wa-check-row"><span>${L('فعال', 'Enabled')}</span><input type="checkbox" id="mb-en" ${b.enabled !== false ? 'checked' : ''}></label>
     <button type="button" class="wa-btn pri" style="width:100%;" onclick="saveBot(${id})">${L('ذخیره ربات', 'Save Bot')}</button>
@@ -5071,6 +5467,7 @@ function waSetBotModalMode(isLite) {
   $('mb-mode-full')?.classList.toggle('pri', !isLite);
   $('mb-mode-lite')?.classList.toggle('pri', !!isLite);
   $('mb-lite-box')?.classList.toggle('hidden', !isLite);
+  if (isLite) waBotModalLiteBadge();
 }
 function waBotModalLitePreset(mode) {
   const baseKeys = ['shop', 'lookup'];
@@ -5078,10 +5475,18 @@ function waBotModalLitePreset(mode) {
   waBotModalLiteBadge();
 }
 function waBotModalLiteBadge() {
-  const b = $('mb-lite-badge'); if (!b) return;
-  const hasLang = [...document.querySelectorAll('.mb-lfeat:checked')].some(el => el.value === 'lang');
-  b.className = 'wa-pill ' + (hasLang ? 'sky' : 'ok');
-  b.textContent = hasLang ? L('زبان: دوزبانه', 'Lang: Bilingual') : L('زبان: فقط فارسی', 'Lang: FA only');
+  const b = $('mb-lite-badge');
+  const feats = [...document.querySelectorAll('.mb-lfeat:checked')].map(el => el.value);
+  const hasLang = feats.includes('lang');
+  if (b) {
+    b.className = 'wa-pill ' + (hasLang ? 'sky' : 'ok');
+    b.textContent = hasLang ? L('زبان: دوزبانه', 'Lang: Bilingual') : L('زبان: فقط فارسی', 'Lang: FA only');
+  }
+  const pv = $('mb-lite-prev');
+  if (pv) {
+    const bName = ($('mb-brand')?.value || $('mb-name')?.value || 'MBot').trim();
+    pv.innerHTML = waBuildLiteQuickPreview(feats.length ? feats : ['shop', 'lookup'], [], { brand_name: bName, colored_buttons: true, menu_layout: 'hero2' });
+  }
 }
 async function saveBot(id) {
   const isLite = !!WA._mbLite;
@@ -5317,10 +5722,22 @@ function waLitePreset(mode) {
   waLiteUpdateBadge();
 }
 function waLiteUpdateBadge() {
-  const b = $('s-lite-lang-badge'); if (!b) return;
-  const hasLang = [...document.querySelectorAll('.s-lfeat:checked')].some(el => el.value === 'lang');
-  b.className = 'wa-pill ' + (hasLang ? 'sky' : 'ok');
-  b.textContent = hasLang ? L('زبان: دوزبانه فعال', 'Lang: Bilingual active') : L('زبان: فقط فارسی (پایه لایت)', 'Lang: FA only (Lite base)');
+  const b = $('s-lite-lang-badge');
+  const feats = [...document.querySelectorAll('.s-lfeat:checked')].map(el => el.value);
+  const hasLang = feats.includes('lang');
+  if (b) {
+    b.className = 'wa-pill ' + (hasLang ? 'sky' : 'ok');
+    b.textContent = hasLang ? L('زبان: دوزبانه فعال', 'Lang: Bilingual active') : L('زبان: فقط فارسی (پایه لایت)', 'Lang: FA only (Lite base)');
+  }
+  const pv = $('s-lite-live-preview');
+  if (pv) {
+    const isLite = !!$('s-lmode')?.checked;
+    pv.classList.toggle('hidden', !isLite);
+    if (isLite) {
+      const st = (WA.data && WA.data.settings) || {};
+      pv.innerHTML = waBuildLiteQuickPreview(feats.length ? feats : ['shop', 'lookup'], st.menu_buttons || [], st);
+    }
+  }
 }
 
 function renderSettings() {
@@ -5433,7 +5850,7 @@ function renderSettings() {
             [L('رشد، پشتیبانی و دروازه‌ها', 'Growth, Support & Gates'), [['support', L('پشتیبانی و تیکت', 'Support & Tickets')], ['help', L('راهنما و آموزش', 'Help & Tutorials')], ['rules', L('قوانین و تایید قوانین', 'Rules & Acceptance')], ['force_join', L('عضویت اجباری کانال', 'Force Join Channel')], ['coupons', L('کد تخفیف', 'Coupons')], ['gift_redeem', L('کارت هدیه', 'Gift Cards')], ['referral', L('زیرمجموعه‌گیری', 'Referral')], ['invite', L('بنر دعوت', 'Invite Banner')], ['wheel', L('گردونه شانس', 'Lucky Wheel')], ['agent', L('نمایندگان', 'Agents')], ['status', L('وضعیت زنده سرورها', 'Server Status')], ['welcome', L('دکمه خوش‌آمدگویی', 'Welcome Button')], ['lang', L('انتخاب زبان (خاموش = فقط فارسی)', 'Language Picker (Off = FA only)')]]]
           ];
           return `
-            <label class="wa-check-row"><span>${L('فعال‌سازی حالت بات لایت (سبک) برای کل این ربات', 'Enable Lite Bot Mode for this bot')}</span><input type="checkbox" id="s-lmode" ${st.lite_mode ? 'checked' : ''}></label>
+            <label class="wa-check-row"><span>${L('فعال‌سازی حالت بات لایت (سبک) برای کل این ربات', 'Enable Lite Bot Mode for this bot')}</span><input type="checkbox" id="s-lmode" ${st.lite_mode ? 'checked' : ''} onchange="waLiteUpdateBadge()"></label>
             <div class="wa-between" style="margin:8px 0 10px;">
               <span class="wa-pill ${hasLang ? 'sky' : 'ok'}" id="s-lite-lang-badge">${hasLang ? L('زبان: دوزبانه فعال', 'Lang: Bilingual active') : L('زبان: فقط فارسی (پایه لایت)', 'Lang: FA only (Lite base)')}</span>
               <div class="wa-row" style="gap:5px;">
@@ -5441,6 +5858,7 @@ function renderSettings() {
                 <button type="button" class="wa-btn xs" onclick="waLitePreset('all')">${L('روشن کردن همه', 'Enable All')}</button>
               </div>
             </div>
+            <div id="s-lite-live-preview" class="${st.lite_mode ? '' : 'hidden'}" style="margin-bottom:10px;">${st.lite_mode ? waBuildLiteQuickPreview(activeList, st.menu_buttons || [], st) : ''}</div>
             ${groups.map(([gt, arr]) => `
               <div style="font-size:.75rem;font-weight:800;color:var(--accent);margin:10px 0 6px;">${gt}</div>
               <div class="wa-grid2">

@@ -113,7 +113,7 @@ func (s *Store) exportBotBackupJSON(botID int64, pretty bool) ([]byte, error) {
 
 	// All users (including lucky wheel state)
 	pkg.Users = []User{}
-	uRows, uerr := s.db.Query(`SELECT u.id, u.bot_id, u.username, u.full_name, u.balance_irr, u.blocked, COALESCE(u.lite_mode,0), u.lang, COALESCE(u.lang_chosen,0), u.group_id, COALESCE(g.name,''), COALESCE(u.rules_accepted,0), COALESCE(u.trial_used,0), COALESCE(u.referred_by,0), COALESCE(u.referral_earnings_irr,0), COALESCE(u.last_wheel_at,0), COALESCE(u.wheel_spins_used,0), u.created_at, u.last_seen_at
+	uRows, uerr := s.db.Query(`SELECT u.id, u.bot_id, u.username, u.full_name, u.balance_irr, u.blocked, COALESCE(u.lite_mode,0), u.lang, COALESCE(u.lang_chosen,0), u.group_id, COALESCE(g.name,''), COALESCE(u.user_category,''), COALESCE(u.rules_accepted,0), COALESCE(u.trial_used,0), COALESCE(u.referred_by,0), COALESCE(u.referral_earnings_irr,0), COALESCE(u.last_wheel_at,0), COALESCE(u.wheel_spins_used,0), u.created_at, u.last_seen_at
 		FROM users u LEFT JOIN user_groups g ON g.id = u.group_id AND g.bot_id = u.bot_id WHERE u.bot_id = ? ORDER BY u.uid ASC`, botID)
 	if uerr != nil {
 		return nil, fmt.Errorf("export users: %w", uerr)
@@ -121,7 +121,7 @@ func (s *Store) exportBotBackupJSON(botID int64, pretty bool) ([]byte, error) {
 	for uRows.Next() {
 		var u User
 		var blk, lm, lc, ra int
-		if err := uRows.Scan(&u.ID, &u.BotID, &u.Username, &u.FullName, &u.BalanceIRR, &blk, &lm, &u.Lang, &lc, &u.GroupID, &u.GroupName, &ra, &u.TrialUsed, &u.ReferredBy, &u.ReferralEarningsIRR, &u.LastWheelAt, &u.WheelSpinsUsed, &u.CreatedAt, &u.LastSeenAt); err != nil {
+		if err := uRows.Scan(&u.ID, &u.BotID, &u.Username, &u.FullName, &u.BalanceIRR, &blk, &lm, &u.Lang, &lc, &u.GroupID, &u.GroupName, &u.UserCategory, &ra, &u.TrialUsed, &u.ReferredBy, &u.ReferralEarningsIRR, &u.LastWheelAt, &u.WheelSpinsUsed, &u.CreatedAt, &u.LastSeenAt); err != nil {
 			uRows.Close()
 			return nil, fmt.Errorf("scan user: %w", err)
 		}
@@ -601,6 +601,46 @@ func (s *Store) RestoreBotBackupJSONWithRole(botID int64, raw []byte, isSuper bo
 		}
 	}
 
+	// Remap product & category IDs inside Settings.UserCategories if present
+	if len(st.UserCategories) > 0 {
+		changed := false
+		for tier, cfg := range st.UserCategories {
+			if len(cfg.ProductRules) > 0 {
+				nextRules := make(map[string]UserCategoryProductRule, len(cfg.ProductRules))
+				for k, rule := range cfg.ProductRules {
+					if oldID, perr := strconv.ParseInt(strings.TrimSpace(k), 10, 64); perr == nil && oldID > 0 {
+						if newID := prodMap[oldID]; newID > 0 {
+							nextRules[strconv.FormatInt(newID, 10)] = rule
+							changed = true
+						}
+					}
+				}
+				cfg.ProductRules = nextRules
+			}
+			if len(cfg.AllowedCategoryIDs) > 0 {
+				nextCats := make([]int64, 0, len(cfg.AllowedCategoryIDs))
+				for _, oldCID := range cfg.AllowedCategoryIDs {
+					if newCID := catMap[oldCID]; newCID > 0 {
+						nextCats = append(nextCats, newCID)
+						changed = true
+					}
+				}
+				cfg.AllowedCategoryIDs = nextCats
+			}
+			st.UserCategories[tier] = cfg
+		}
+		if changed {
+			if b2, merr := json.Marshal(st); merr == nil {
+				if enc2 := s.Encrypt(string(b2)); enc2 != "" {
+					_, _ = tx.Exec("UPDATE bots SET settings_enc=? WHERE id=?", enc2, botID)
+					if botID == 1 {
+						_ = setRawTx("app_settings_json", enc2)
+					}
+				}
+			}
+		}
+	}
+
 	// 7. Admin Bot Operators (before Orders, Activities & BindTokens so adminOpMap is ready!)
 	for _, op := range pkg.AdminOps {
 		code := strings.TrimSpace(op.ActivationCode)
@@ -644,11 +684,11 @@ func (s *Store) RestoreBotBackupJSONWithRole(botID int64, raw []byte, isSuper bo
 		}
 	}
 
-	// 8. Users (preserving last_wheel_at & wheel_spins_used)
+	// 8. Users (preserving last_wheel_at, wheel_spins_used & user_category)
 	for _, u := range pkg.Users {
-		if _, err := tx.Exec(`INSERT OR REPLACE INTO users(bot_id, id, username, full_name, balance_irr, blocked, lite_mode, lang, lang_chosen, group_id, rules_accepted, trial_used, referred_by, referral_earnings_irr, last_wheel_at, wheel_spins_used, created_at, last_seen_at)
-			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			botID, u.ID, u.Username, u.FullName, u.BalanceIRR, b2i(u.Blocked), b2i(u.LiteMode), u.Lang, b2i(u.LangChosen), grpMap[u.GroupID],
+		if _, err := tx.Exec(`INSERT OR REPLACE INTO users(bot_id, id, username, full_name, balance_irr, blocked, lite_mode, lang, lang_chosen, group_id, user_category, rules_accepted, trial_used, referred_by, referral_earnings_irr, last_wheel_at, wheel_spins_used, created_at, last_seen_at)
+			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			botID, u.ID, u.Username, u.FullName, u.BalanceIRR, b2i(u.Blocked), b2i(u.LiteMode), u.Lang, b2i(u.LangChosen), grpMap[u.GroupID], NormalizeUserCategory(u.UserCategory),
 			b2i(u.RulesAccepted), u.TrialUsed, u.ReferredBy, u.ReferralEarningsIRR, u.LastWheelAt, u.WheelSpinsUsed, u.CreatedAt, u.LastSeenAt); err != nil {
 			return nil, fmt.Errorf("restore user %d failed: %w", u.ID, err)
 		}
@@ -802,14 +842,38 @@ func (s *Store) RestoreBotBackupJSONWithRole(botID int64, raw []byte, isSuper bo
 		counts["admin_activities"]++
 	}
 
-	// 16. Agents
+	// 16. Agents (remapping profile server_id, product_rules & allowed_category_ids)
 	for _, ag := range pkg.Agents {
 		if strings.TrimSpace(ag.Code) == "" || strings.TrimSpace(ag.Name) == "" {
 			continue
 		}
-		if _, err := tx.Exec(`INSERT OR REPLACE INTO agents(bot_id, name, code, telegram_id, mode, discount_percent, commission_percent, can_report, can_invite, enabled, created_at)
-			VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
-			botID, ag.Name, strings.ToUpper(strings.TrimSpace(ag.Code)), ag.TelegramID, ag.Mode, ag.DiscountPercent, ag.CommissionPercent, b2i(ag.CanReport), b2i(ag.CanInvite), b2i(ag.Enabled), ag.CreatedAt); err != nil {
+		prof := ag.Profile
+		if prof.ServerID > 0 {
+			prof.ServerID = srvMap[prof.ServerID]
+		}
+		if len(prof.ProductRules) > 0 {
+			nr := make(map[string]UserCategoryProductRule, len(prof.ProductRules))
+			for k, rule := range prof.ProductRules {
+				if oid, perr := strconv.ParseInt(strings.TrimSpace(k), 10, 64); perr == nil && oid > 0 {
+					if nid := prodMap[oid]; nid > 0 {
+						nr[strconv.FormatInt(nid, 10)] = rule
+					}
+				}
+			}
+			prof.ProductRules = nr
+		}
+		if len(prof.AllowedCategoryIDs) > 0 {
+			nc := make([]int64, 0, len(prof.AllowedCategoryIDs))
+			for _, oldCID := range prof.AllowedCategoryIDs {
+				if newCID := catMap[oldCID]; newCID > 0 {
+					nc = append(nc, newCID)
+				}
+			}
+			prof.AllowedCategoryIDs = nc
+		}
+		if _, err := tx.Exec(`INSERT OR REPLACE INTO agents(bot_id, name, code, telegram_id, mode, discount_percent, commission_percent, can_report, can_invite, enabled, profile_json, created_at)
+			VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
+			botID, ag.Name, strings.ToUpper(strings.TrimSpace(ag.Code)), ag.TelegramID, ag.Mode, ag.DiscountPercent, ag.CommissionPercent, b2i(ag.CanReport), b2i(ag.CanInvite), b2i(ag.Enabled), marshalAgentProfile(prof), ag.CreatedAt); err != nil {
 			return nil, fmt.Errorf("restore agent %q failed: %w", ag.Name, err)
 		}
 		counts["agents"]++
