@@ -145,6 +145,8 @@ type User struct {
 	ReferredBy          int64  `json:"referred_by"`
 	ReferralCount       int    `json:"referral_count,omitempty"`
 	ReferralEarningsIRR int64  `json:"referral_earnings_irr"`
+	LastWheelAt         int64  `json:"last_wheel_at,omitempty"`
+	WheelSpinsUsed      int    `json:"wheel_spins_used,omitempty"`
 	OrderCount          int    `json:"order_count,omitempty"`
 	CreatedAt           int64  `json:"created_at"`
 	LastSeenAt          int64  `json:"last_seen_at"`
@@ -208,6 +210,21 @@ type Coupon struct {
 	UsedCount int    `json:"used_count"`
 	ExpiresAt int64  `json:"expires_at"`
 	Enabled   bool   `json:"enabled"`
+	CreatedAt int64  `json:"created_at"`
+}
+
+type CouponUse struct {
+	ID        int64 `json:"id"`
+	CouponID  int64 `json:"coupon_id"`
+	UserID    int64 `json:"user_id"`
+	OrderID   int64 `json:"order_id"`
+	CreatedAt int64 `json:"created_at"`
+}
+
+type SMSWebhookDedup struct {
+	DedupKey  string `json:"dedup_key"`
+	BotID     int64  `json:"bot_id"`
+	PaymentID int64  `json:"payment_id"`
 	CreatedAt int64  `json:"created_at"`
 }
 

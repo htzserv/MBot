@@ -104,6 +104,10 @@ func main() {
 	}
 
 	apiSrv := api.NewServer(store, botMgr, fulfiller, webFS, *port, useTLS, triggerShutdown)
+	apiSrv.SetBeforeRestore(func() {
+		sched.Stop()
+		botMgr.StopAll()
+	})
 	httpSrv := &http.Server{
 		Addr:              ":" + *port,
 		Handler:           apiSrv.Routes(),

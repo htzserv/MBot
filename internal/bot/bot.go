@@ -1,7 +1,6 @@
 package bot
 
 import (
-	"archive/zip"
 	"bytes"
 	"crypto/hmac"
 	"crypto/rand"
@@ -546,9 +545,21 @@ func (b *Bot) SendDatabaseBackup(reason string) error {
 	if strings.TrimSpace(st.BotToken) == "" {
 		return fmt.Errorf("bot token is empty")
 	}
-	zipBytes, sum, err := b.store.BuildFullBackupZip(version.Current, version.Commit)
+	zipBytes, sum, err := b.store.BuildFullBackupZipOpts(version.Current, version.Commit, true)
 	if err != nil {
 		return err
+	}
+	compactFallback := false
+	// Telegram Bot API hard upload ceiling is 50 MB; drop redundant per-bot JSON exports if needed
+	// while keeping the complete WAL-safe mbot.db, .secret.key, SSL certs, assets & MLV2 state intact.
+	if len(zipBytes) > 48<<20 {
+		if cBytes, cSum, cErr := b.store.BuildFullBackupZipOpts(version.Current, version.Commit, false); cErr == nil && len(cBytes) > 0 {
+			zipBytes, sum = cBytes, cSum
+			compactFallback = true
+		}
+	}
+	if len(zipBytes) > 49<<20 {
+		return fmt.Errorf("حجم فایل بکاپ (%.1f MB) از سقف ۵۰ مگابایت تلگرام بیشتر است؛ لطفاً از پنل وب یا دستور mbot backup دانلود کنید", float64(len(zipBytes))/(1<<20))
 	}
 
 	type bakTarget struct {
@@ -581,16 +592,20 @@ func (b *Bot) SendDatabaseBackup(reason string) error {
 	if sum.HasSecretKey {
 		keyLbl = "✓ .secret.key"
 	}
+	compactNote := ""
+	if compactFallback {
+		compactNote = "\n<i>ℹ️ حالت فشرده تلگرام: برای رعایت سقف ۵۰MB، خروجی JSON تکراری حذف شد اما دیتابیس کامل mbot.db، کلید، SSL و تمام فایل‌ها کامل هستند.</i>"
+	}
 	capText := fmt.Sprintf(
 		"<b>🖥 MBot v%s — بکاپ کامل پنل و سیستم (%s)</b>\n"+
 			"────────────────────\n"+
 			"▪ کلید رمزنگاری: <b>%s</b> | SSL: <b>%s</b>\n"+
 			"▪ ربات‌ها: <b>%d</b> | سرورها/پنل‌ها: <b>%d</b> | آموزش‌ها: <b>%d</b>\n"+
 			"▪ کاربران: <b>%d</b> | سفارش‌ها: <b>%d</b> | فایل‌ها: <b>%d</b>\n"+
-			"<i>شامل mbot.db، کلید، گواهی SSL/certs، توکن‌ها، یوزر/پس پنل‌ها و خروجی JSON. محرمانه نگهداری کنید.</i>",
+			"<i>شامل mbot.db، کلید، گواهی SSL/certs، توکن‌ها، یوزر/پس پنل‌ها و تصاویر. محرمانه نگهداری کنید.</i>%s",
 		version.Current, esc(reason), keyLbl, esc(sslLbl),
 		sum.BotsCount, sum.ServersCount, sum.TutorialsCount,
-		sum.UsersCount, sum.OrdersCount, len(sum.Files),
+		sum.UsersCount, sum.OrdersCount, len(sum.Files), compactNote,
 	)
 
 	var lastErr error
@@ -608,33 +623,20 @@ func (b *Bot) SendDatabaseBackup(reason string) error {
 	return nil
 }
 
-// SendBotJSONBackup sends an isolated JSON backup (zipped) of ONLY this bot (with decrypted tokens,
-// panel URLs, usernames, passwords, API tokens, tutorials & bot assets) to its Telegram backup topic/chat.
+// SendBotJSONBackup sends a complete per-bot ZIP archive (decrypted JSON + welcome banner & QR bg)
+// to this bot's Telegram backup topic/chat.
 func (b *Bot) SendBotJSONBackup(reason string) error {
 	st := b.settings()
 	if strings.TrimSpace(st.BotToken) == "" {
 		return fmt.Errorf("توکن این ربات تنظیم نشده است")
 	}
-	jsonBytes, err := b.store.ExportBotBackupJSON(b.botID)
+	zipBytes, err := b.store.BuildBotBackupZip(b.botID)
 	if err != nil {
 		return err
 	}
-	var buf bytes.Buffer
-	zw := zip.NewWriter(&buf)
-	if fw, err := zw.Create(fmt.Sprintf("mbot-bot%d-backup.json", b.botID)); err == nil {
-		_, _ = fw.Write(jsonBytes)
+	if len(zipBytes) > 49<<20 {
+		return fmt.Errorf("حجم بکاپ اختصاصی ربات (%.1f MB) از سقف ۵۰ مگابایت تلگرام بیشتر است", float64(len(zipBytes))/(1<<20))
 	}
-	for _, nm := range []string{
-		fmt.Sprintf("welcome_banner_%d.img", b.botID),
-		fmt.Sprintf("qr_bg_%d.img", b.botID),
-	} {
-		if ab, aerr := os.ReadFile(filepath.Join(b.store.DataDir(), nm)); aerr == nil && len(ab) > 0 {
-			if fw, cerr := zw.Create("assets/" + nm); cerr == nil {
-				_, _ = fw.Write(ab)
-			}
-		}
-	}
-	_ = zw.Close()
 
 	type jbakTarget struct {
 		chatID   int64
@@ -656,13 +658,13 @@ func (b *Bot) SendBotJSONBackup(reason string) error {
 	}
 	fname := fmt.Sprintf("mbot-bot%d-backup-%s.zip", b.botID, time.Now().Format("20060102-1504"))
 	ds := b.store.GetDashboardStats(b.botID)
-	capText := fmt.Sprintf("<b>🤖 MBot v%s — بکاپ اختصاصی ربات #%d (%s)</b>\n────────────────────\n▪ کاربران: <b>%d</b> | سفارش فعال: <b>%d</b> | سرورها: <b>%d</b>\n<i>شامل تنظیمات، توکن‌ها، پنل‌ها/یوزرپس‌ها، آموزش‌ها و تصاویر همین ربات.</i>",
+	capText := fmt.Sprintf("<b>🤖 MBot v%s — بکاپ اختصاصی ربات #%d (%s)</b>\n────────────────────\n▪ کاربران: <b>%d</b> | سفارش فعال: <b>%d</b> | سرورها: <b>%d</b>\n<i>شامل تنظیمات، توکن‌ها، پنل‌ها/یوزرپس‌ها، آموزش‌ها، گزارش ادمین‌ها و تصاویر همین ربات.</i>",
 		version.Current, b.botID, esc(reason), ds.UsersTotal, ds.OrdersActive, ds.ServersTotal)
 
 	var lastErr error
 	sent := 0
 	for _, tgt := range targets {
-		if err := b.sendDocumentTo(st.BotToken, tgt.chatID, tgt.threadID, fname, buf.Bytes(), capText); err != nil {
+		if err := b.sendDocumentTo(st.BotToken, tgt.chatID, tgt.threadID, fname, zipBytes, capText); err != nil {
 			lastErr = err
 		} else {
 			sent++

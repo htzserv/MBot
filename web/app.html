@@ -5770,9 +5770,9 @@ function renderBackup() {
   $('view-backup').innerHTML = `
     <div class="wa-sec-bar"><div class="wa-sec-title">${waIcon('download', 18)}<span>${L('بکاپ و بازیابی', 'Backup & Restore')}</span></div></div>
     <div class="wa-card">
-      <div style="font-weight:800;margin-bottom:8px;">${L('بکاپ اختصاصی ربات فعال (JSON)', 'Active Bot Backup (JSON)')}</div>
+      <div style="font-weight:800;margin-bottom:8px;">${L('بکاپ اختصاصی ربات فعال (ZIP + تصاویر)', 'Active Bot Backup (ZIP + Assets)')}</div>
       <div class="wa-row" style="margin-bottom:10px;">
-        <button type="button" class="wa-btn pri" style="flex:1;" onclick="apiDownload('/api/backup/bot','mbot-bot-backup.json')">${waIcon('download', 14)}<span>${L('دانلود JSON', 'Download JSON')}</span></button>
+        <button type="button" class="wa-btn pri" style="flex:1;" onclick="apiDownload('/api/backup/bot','mbot-bot-backup.zip')">${waIcon('download', 14)}<span>${L('دانلود ZIP', 'Download ZIP')}</span></button>
         <button type="button" class="wa-btn ok" style="flex:1;" onclick="waSendBakTG('/api/backup/bot/telegram')">${waIcon('send', 14)}<span>${L('ارسال به تلگرام', 'Send to Telegram')}</span></button>
       </div>
       <div class="wa-field"><label>${L('بازیابی بکاپ ربات (.json یا .zip)', 'Restore Bot Backup (.json or .zip)')}</label><input type="file" id="bk-bot-file" class="wa-inp"></div>

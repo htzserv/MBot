@@ -38,12 +38,17 @@ type Server struct {
 	onRestart  func()
 	mlv2       *mlicense.MLV2Client
 
-	rlMu        sync.Mutex
-	rl          map[string][]time.Time
-	rlLastPrune time.Time
-	setupMu     sync.Mutex
-	sslMu       sync.Mutex
-	restoreMu   sync.Mutex
+	rlMu          sync.Mutex
+	rl            map[string][]time.Time
+	rlLastPrune   time.Time
+	setupMu       sync.Mutex
+	sslMu         sync.Mutex
+	restoreMu     sync.Mutex
+	beforeRestore func()
+}
+
+func (s *Server) SetBeforeRestore(fn func()) {
+	s.beforeRestore = fn
 }
 
 func NewServer(store *db.Store, botMgr *bot.Manager, fulfiller *fulfill.Service, webFS embed.FS, listenPort string, useTLS bool, onRestart func()) *Server {
@@ -68,6 +73,8 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /open", s.handleQuickAppRedirect)
 	mux.HandleFunc("GET /api/meta", s.handleMeta)
 	mux.HandleFunc("POST /api/setup", s.handleSetup)
+	mux.HandleFunc("POST /api/setup/inspect-backup", s.handleSetupInspectBackup)
+	mux.HandleFunc("POST /api/setup/restore", s.handleSetupRestore)
 	mux.HandleFunc("POST /api/login", s.handleLogin)
 	mux.HandleFunc("POST /api/logout", s.auth(s.handleLogout))
 	mux.HandleFunc("POST /api/auth/forgot/init", s.handleForgotInit)
@@ -234,6 +241,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/backup/bot/telegram", s.authBotAdmin(s.handleSendBotBackupTelegram))
 	mux.HandleFunc("GET /api/backup/db", s.authSuper(s.handleDownloadBackup))
 	mux.HandleFunc("GET /api/backup/full.zip", s.authSuper(s.handleDownloadFullBackupZip))
+	mux.HandleFunc("POST /api/backup/full/inspect", s.authSuper(s.handleInspectFullBackup))
 	mux.HandleFunc("POST /api/backup/full/restore", s.authSuper(s.handleRestoreFullBackup))
 	mux.HandleFunc("POST /api/backup/telegram", s.authSuper(s.handleSendBackupTelegram))
 

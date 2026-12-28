@@ -4023,9 +4023,9 @@ function renderBackup() {
   $('view-backup').innerHTML = `
     <div class="wa-sec-bar"><div class="wa-sec-title">${waIcon('download', 18)}<span>بکاپ و بازیابی</span></div></div>
     <div class="wa-card">
-      <div style="font-weight:800;margin-bottom:8px;">بکاپ اختصاصی ربات فعال (JSON)</div>
+      <div style="font-weight:800;margin-bottom:8px;">بکاپ اختصاصی ربات فعال (ZIP + تصاویر)</div>
       <div class="wa-row" style="margin-bottom:10px;">
-        <button type="button" class="wa-btn pri" style="flex:1;" onclick="apiDownload('/api/backup/bot','mbot-bot-backup.json')">${waIcon('download', 14)}<span>دانلود JSON</span></button>
+        <button type="button" class="wa-btn pri" style="flex:1;" onclick="apiDownload('/api/backup/bot','mbot-bot-backup.zip')">${waIcon('download', 14)}<span>دانلود ZIP</span></button>
         <button type="button" class="wa-btn ok" style="flex:1;" onclick="waSendBakTG('/api/backup/bot/telegram')">${waIcon('send', 14)}<span>ارسال به تلگرام</span></button>
       </div>
       <div class="wa-field"><label>بازیابی بکاپ ربات (.json یا .zip)</label><input type="file" id="bk-bot-file" class="wa-inp"></div>

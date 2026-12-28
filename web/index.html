@@ -1012,6 +1012,13 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
         </div>
         <div style="margin-top:14px;" id="setup-next-wrap" class="hidden">
           <button type="button" class="btn pri" style="width:100%;" onclick="goSetupStep(2)">مرحله بعد: تنظیم ربات و ادمین‌ها</button>
+          <div style="margin-top:12px;padding:11px;border-radius:12px;border:1px dashed var(--bd);background:rgba(148,163,184,0.06);">
+            <div style="font-size:12px;font-weight:700;margin-bottom:6px;">📦 انتقال از سرور قبلی؟ (بازیابی مستقیم بکاپ کامل .zip)</div>
+            <div style="font-size:11px;color:var(--mut);margin-bottom:8px;">فایل <code>mbot-master-full-*.zip</code> را انتخاب کنید تا کل دیتابیس، ربات‌ها، سرورها، SSL و تنظیمات مستقیم بازیابی شود.</div>
+            <input type="file" id="su-restore-file" accept=".zip,.db" class="hidden" onchange="handleSetupRestoreFile(this)">
+            <button type="button" class="btn sm" style="width:100%;" id="btn-su-restore" onclick="$('su-restore-file').click()">انتخاب و بازیابی فایل بکاپ کامل (.zip)</button>
+            <div id="su-restore-msg" style="font-size:11.5px;margin-top:6px;color:var(--mut);"></div>
+          </div>
         </div>
       </div>
 
@@ -8359,10 +8366,66 @@ window.addEventListener('resize', () => {
 
 /* ── v0.7.2.8 Per-Bot & Full System Backup / Restore Helpers ── */
 function downloadBotBackup() {
-  apiDownload('/api/backup/bot?bot_id=' + ACTIVE_BOT_ID, 'mbot-bot-' + ACTIVE_BOT_ID + '-backup.json');
+  apiDownload('/api/backup/bot?bot_id=' + ACTIVE_BOT_ID, 'mbot-bot-' + ACTIVE_BOT_ID + '-backup.zip');
 }
 function downloadFullBackupZip() {
   apiDownload('/api/backup/full.zip', 'mbot-full-backup.zip');
+}
+function redirectAfterFullRestore(r) {
+  const proto = r && r.restored_https ? 'https:' : 'http:';
+  const port = (r && r.restored_port) ? String(r.restored_port).trim() : location.port;
+  const host = (r && r.restored_domain && location.hostname === r.restored_domain) ? r.restored_domain : location.hostname;
+  const stdPort = (proto === 'https:' && port === '443') || (proto === 'http:' && port === '80') || !port;
+  const targetOrigin = proto + '//' + host + (stdPort ? '' : (':' + port));
+  if (targetOrigin !== location.origin) {
+    setTimeout(() => { location.href = targetOrigin + '/'; }, 2600);
+    return;
+  }
+  waitForRestartAndReload();
+}
+async function handleSetupRestoreFile(inp) {
+  if (!inp.files || !inp.files[0]) return;
+  const f = inp.files[0];
+  const msgEl = $('su-restore-msg');
+  const btn = $('btn-su-restore');
+  if (btn) btn.disabled = true;
+  if (msgEl) msgEl.textContent = 'در حال بررسی سلامت فایل بکاپ...';
+  try {
+    const fdInspect = new FormData();
+    fdInspect.append('file', f);
+    const ir = await api('/api/setup/inspect-backup', 'POST', fdInspect);
+    if (!ir.ok) {
+      if (msgEl) msgEl.textContent = '✕ ' + (ir.error || 'فایل بکاپ نامعتبر است');
+      toast(ir.error || 'فایل بکاپ نامعتبر است', 'bad');
+      return;
+    }
+    const s = ir.summary || {};
+    if (!s.key_matches_db) {
+      const m = 'فایل بکاپ فاقد کلید رمزنگاری (.secret.key) معتبر است؛ لطفاً فایل بکاپ کامل (.zip) را انتخاب کنید.';
+      if (msgEl) msgEl.textContent = '✕ ' + m;
+      toast(m, 'bad');
+      return;
+    }
+    const confirmText = `فایل بکاپ معتبر است:\n• ربات‌ها: ${s.bots_count || 0} | سرورها: ${s.servers_count || 0}\n• کاربران: ${s.users_count || 0} | سفارش‌ها: ${s.orders_count || 0}\n• پورت: ${s.listen_port || 'فعلی'} | SSL: ${s.has_ssl ? 'دارد' : 'ندارد'}\n\nآیا بازیابی کامل و ریستارت سرویس انجام شود؟`;
+    if (!confirm(confirmText)) {
+      if (msgEl) msgEl.textContent = '';
+      return;
+    }
+    if (msgEl) msgEl.textContent = 'در حال بازیابی کامل سیستم و راه‌اندازی مجدد...';
+    const fd = new FormData();
+    fd.append('file', f);
+    const r = await api('/api/setup/restore', 'POST', fd);
+    toast(r.message || r.error || 'Done', r.ok ? 'ok' : 'bad');
+    if (r.ok) {
+      if (msgEl) msgEl.textContent = '✓ ' + (r.message || 'بازیابی انجام شد، در حال اتصال مجدد...');
+      redirectAfterFullRestore(r);
+    } else if (msgEl) {
+      msgEl.textContent = '✕ ' + (r.error || 'بازیابی ناموفق بود');
+    }
+  } finally {
+    inp.value = '';
+    if (btn) btn.disabled = false;
+  }
 }
 async function sendBotBackupToTG() {
   const btn = $('btn-bak-bot-tg');
@@ -8402,7 +8465,7 @@ async function restoreFullBackupFile(inp) {
   inp.value = '';
   toast(r.message || r.error || 'Done', r.ok ? 'ok' : 'bad');
   if (r.ok) {
-    waitForRestartAndReload();
+    redirectAfterFullRestore(r);
   }
 }
 

@@ -55,6 +55,13 @@ func Dispatch(args []string, dataDir string) bool {
 	case "backup":
 		RunBackup(dataDir)
 		return true
+	case "restore":
+		bakPath := ""
+		if len(args) > 1 {
+			bakPath = strings.TrimSpace(args[1])
+		}
+		RunRestore(dataDir, bakPath, bufio.NewReader(os.Stdin))
+		return true
 	case "logs":
 		RunLogs()
 		return true
@@ -95,7 +102,8 @@ func PrintHelp() {
 	fmt.Println("  mbot update               Check & install latest GitHub release (SHA-256 + ELF)")
 	fmt.Println("  mbot reset-password       Reset SuperAdmin username & password")
 	fmt.Println("  mbot install [port]       Install or reconfigure systemd service")
-	fmt.Println("  mbot backup               Create instant SQLite backup in /root/")
+	fmt.Println("  mbot backup               Create complete WAL-safe full backup ZIP in /root/")
+	fmt.Println("  mbot restore [file.zip]   Restore a full backup ZIP (DB + key + SSL + assets + port)")
 	fmt.Println("  mbot logs                 Show recent systemd service logs")
 	fmt.Println("  mbot restart|stop|start   Control mbot.service")
 	fmt.Println("  mbot uninstall            Completely remove MBot, service & all data")
@@ -330,6 +338,62 @@ func RunBackup(dataDir string) {
 		sum.BotsCount, sum.ServersCount, sum.UsersCount, sum.OrdersCount, sum.TutorialsCount, cReset)
 }
 
+func RunRestore(dataDir, bakPath string, r *bufio.Reader) {
+	if strings.TrimSpace(bakPath) == "" {
+		bakPath = promptLine(r, cWhite+"Path to full backup (.zip): "+cReset)
+	}
+	bakPath = strings.Trim(strings.TrimSpace(bakPath), `"'`)
+	if bakPath == "" {
+		fmt.Printf("%s[ERR] Backup file path is required.%s\n", cRed, cReset)
+		return
+	}
+	raw, err := os.ReadFile(bakPath)
+	if err != nil {
+		fmt.Printf("%s[ERR] Cannot read %s: %v%s\n", cRed, bakPath, err, cReset)
+		return
+	}
+	ins, err := db.InspectFullBackupBytes(raw, filepath.Join(dataDir, ".secret.key"))
+	if err != nil {
+		fmt.Printf("%s[ERR] Invalid backup: %v%s\n", cRed, err, cReset)
+		return
+	}
+	fmt.Printf("\n%s%s═══ Backup Preview ═══%s\n", cBold, cCyan, cReset)
+	fmt.Printf("  Version : %s | Port: %s | SSL: %v (%s)\n", ins.Version, ins.ListenPort, ins.HasSSL, ins.SSLDomain)
+	fmt.Printf("  Key OK  : %v (embedded=%v) | Assets: %d | Certs: %d | LE: %d\n", ins.KeyMatchesDB, ins.HasSecretKey, ins.AssetFiles, ins.CertFiles, ins.LetsEncryptFiles)
+	fmt.Printf("  Data    : %d admin(s), %d bot(s), %d server(s), %d user(s), %d order(s), %d tutorial(s)\n\n",
+		ins.AdminsCount, ins.BotsCount, ins.ServersCount, ins.UsersCount, ins.OrdersCount, ins.TutorialsCount)
+	if !ins.KeyMatchesDB {
+		fmt.Printf("%s[ERR] Encryption key mismatch — cannot decrypt database. Use the full .zip archive containing .secret.key.%s\n", cRed, cReset)
+		return
+	}
+	confirm := promptLine(r, fmt.Sprintf("%s%sStop mbot.service and restore this backup into %s? [y/N]: %s", cBold, cYellow, dataDir, cReset))
+	if !strings.EqualFold(strings.TrimSpace(confirm), "y") && !strings.EqualFold(strings.TrimSpace(confirm), "yes") {
+		fmt.Printf("%sRestore cancelled.%s\n", cYellow, cReset)
+		return
+	}
+	res, err := db.ApplyFullBackupToDir(dataDir, raw, func() error {
+		fmt.Printf("%sStopping mbot.service...%s\n", cWhite, cReset)
+		_ = exec.Command("systemctl", "stop", "mbot.service").Run()
+		if curDB := filepath.Join(dataDir, "mbot.db"); func() bool { _, e := os.Stat(curDB); return e == nil }() {
+			if st, serr := db.Open(dataDir); serr == nil {
+				if snap, rerr := st.ReadConsistentDBBytes(); rerr == nil && len(snap) > 0 {
+					_ = os.WriteFile(filepath.Join(dataDir, fmt.Sprintf("mbot-pre-restore-%d.db.bak", time.Now().Unix())), snap, 0600)
+				}
+				_ = st.Close()
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		fmt.Printf("%s[ERR] Restore failed: %v%s\n", cRed, err, cReset)
+		_ = exec.Command("systemctl", "start", "mbot.service").Run()
+		return
+	}
+	fmt.Printf("%s[OK] Restored: %s%s\n", cGreen, strings.Join(res.RestoredParts, " + "), cReset)
+	runSystemctl("start")
+	fmt.Printf("%s[OK] Dashboard URL: %s%s\n", cGreen, detectDashboardURL(dataDir, detectServerIP()), cReset)
+}
+
 func RunUninstall(dataDir string, r *bufio.Reader) bool {
 	fmt.Printf("\n%s%s[WARNING] Complete MBot Uninstall%s\n", cBold, cRed, cReset)
 	fmt.Printf("%sThis will permanently stop and delete:%s\n", cWhite, cReset)
@@ -475,14 +539,15 @@ func RunInteractiveMenu(dataDir string) {
 		fmt.Printf("%s  4) Reset Admin Username & Password%s\n", cWhite, cReset)
 		fmt.Printf("%s  5) Quick Settings%s\n", cWhite, cReset)
 		fmt.Printf("%s  6) View Service Logs%s\n", cWhite, cReset)
-		fmt.Printf("%s  7) Backup Database Now%s\n", cWhite, cReset)
-		fmt.Printf("%s  8) Restart Service%s\n", cWhite, cReset)
-		fmt.Printf("%s  9) Stop Service%s\n", cWhite, cReset)
-		fmt.Printf("%s 10) Start Service%s\n", cWhite, cReset)
-		fmt.Printf("%s 11) Uninstall MBot (Remove Everything)%s\n", cRed, cReset)
+		fmt.Printf("%s  7) Backup Database Now (.zip)%s\n", cWhite, cReset)
+		fmt.Printf("%s  8) Restore Full Backup (.zip)%s\n", cYellow, cReset)
+		fmt.Printf("%s  9) Restart Service%s\n", cWhite, cReset)
+		fmt.Printf("%s 10) Stop Service%s\n", cWhite, cReset)
+		fmt.Printf("%s 11) Start Service%s\n", cWhite, cReset)
+		fmt.Printf("%s 12) Uninstall MBot (Remove Everything)%s\n", cRed, cReset)
 		fmt.Printf("%s  0) Exit%s\n\n", cWhite, cReset)
 
-		choice := promptLine(r, fmt.Sprintf("%s%sSelect [0-11]: %s", cBold, cWhite, cReset))
+		choice := promptLine(r, fmt.Sprintf("%s%sSelect [0-12]: %s", cBold, cWhite, cReset))
 		switch choice {
 		case "1":
 			PrintStatusReport(dataDir)
@@ -503,12 +568,14 @@ func RunInteractiveMenu(dataDir string) {
 		case "7":
 			RunBackup(dataDir)
 		case "8":
-			runSystemctl("restart")
+			RunRestore(dataDir, "", r)
 		case "9":
-			runSystemctl("stop")
+			runSystemctl("restart")
 		case "10":
-			runSystemctl("start")
+			runSystemctl("stop")
 		case "11":
+			runSystemctl("start")
+		case "12":
 			if RunUninstall(dataDir, r) {
 				return
 			}
