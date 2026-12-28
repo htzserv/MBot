@@ -187,7 +187,7 @@ func TestBotBackupV3FullFidelityAndRemapping(t *testing.T) {
 		t.Fatalf("SaveBotSettings: %v", err)
 	}
 	_ = st1.SetSettingRaw("order_seq_1", "420")
-	_ = st1.SetSettingRaw("detected_ops_groups_1", `[{"chat_id":-100123,"title":"Ops"}]`)
+	_ = st1.SetSettingRaw("detected_ops_groups_bot_1", `[{"chat_id":-100123,"title":"Ops"}]`)
 	_ = os.WriteFile(filepath.Join(dir1, "welcome_banner.img"), []byte("LEGACY-BANNER"), 0640)
 
 	catID, err := st1.AddCategory(&Category{BotID: 1, Name: "VIP", Enabled: true})
@@ -236,7 +236,7 @@ func TestBotBackupV3FullFidelityAndRemapping(t *testing.T) {
 	if _, err := st1.db.Exec(`INSERT INTO coupon_uses(coupon_id,user_id,order_id,created_at) VALUES(?,?,?,1700000000)`, cpnID, 555001, ordID); err != nil {
 		t.Fatalf("insert coupon_uses: %v", err)
 	}
-	if _, err := st1.db.Exec(`INSERT INTO admin_activities(bot_id,admin_id,action,client_email,server_id,traffic_gb,duration_days,amount_irr,detail,created_at) VALUES(1,?,'create','alice_1',?,30,30,150000,'ok',1700000100)`, opID, srvID); err != nil {
+	if _, err := st1.db.Exec(`INSERT INTO admin_activities(bot_id,admin_id,admin_tg_id,admin_name,action,target_email,server_id,server_name,volume_gb,days,cost_irr,note,created_at) VALUES(1,?,777001,'ResellerA','create_user','alice_1',?,'NL-1',30,30,150000,'ok',1700000100)`, opID, srvID); err != nil {
 		t.Fatalf("insert admin_activities: %v", err)
 	}
 	if _, err := st1.db.Exec(`INSERT INTO gift_cards(bot_id,code,amount_irr,target_category_id,target_product_id,created_at) VALUES(1,'GIFT-V3-1',50000,?,?,1700000200)`, catID, prodID); err != nil {
@@ -267,7 +267,7 @@ func TestBotBackupV3FullFidelityAndRemapping(t *testing.T) {
 		rc, _ := zf.Open()
 		b, _ := io.ReadAll(rc)
 		rc.Close()
-		if zf.Name == "bot-1.json" {
+		if zf.Name == "mbot-bot1-backup.json" {
 			botJSON = b
 		}
 		if zf.Name == "assets/welcome_banner_1.img" && string(b) == "LEGACY-BANNER" {
@@ -300,7 +300,7 @@ func TestBotBackupV3FullFidelityAndRemapping(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RestoreBotBackupJSON: %v", err)
 	}
-	if counts["coupon_uses"] != 1 || counts["admin_activities"] != 1 || counts["bind_tokens"] != 1 || counts["sms_dedup"] != 1 || counts["audit_logs"] < 1 {
+	if counts["coupon_uses"] != 1 || counts["admin_activities"] < 2 || counts["bind_tokens"] != 1 || counts["sms_dedup"] != 1 || counts["audit_logs"] < 1 {
 		t.Fatalf("unexpected v3 restore counts: %+v", counts)
 	}
 
@@ -320,8 +320,8 @@ func TestBotBackupV3FullFidelityAndRemapping(t *testing.T) {
 	if st2.GetSettingRaw("order_seq_1") != "420" {
 		t.Fatalf("order_seq_1 not restored: %q", st2.GetSettingRaw("order_seq_1"))
 	}
-	if st2.GetSettingRaw("detected_ops_groups_1") == "" {
-		t.Fatalf("detected_ops_groups_1 not restored")
+	if st2.GetSettingRaw("detected_ops_groups_bot_1") == "" {
+		t.Fatalf("detected_ops_groups_bot_1 not restored")
 	}
 
 	var lastWheel int64
@@ -395,7 +395,9 @@ func TestFullBackupApplyAndSecurityGuards(t *testing.T) {
 	certPEM, keyPEM := makeTestPEM(t)
 	_ = os.WriteFile(filepath.Join(dir1, "tls.crt"), certPEM, 0600)
 	_ = os.WriteFile(filepath.Join(dir1, "tls.key"), keyPEM, 0600)
-	_ = os.WriteFile(filepath.Join(dir1, "welcome_banner_1.img"), []byte("BANNER-1"), 0640)
+	// Minimal PNG signature so http.DetectContentType recognizes image/png
+	pngStub := []byte{0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 'I', 'H', 'D', 'R'}
+	_ = os.WriteFile(filepath.Join(dir1, "welcome_banner_1.img"), pngStub, 0640)
 	_ = os.WriteFile(filepath.Join(dir1, ".hwid"), []byte("hwid-1"), 0600)
 
 	zipBytes, sum, err := st1.BuildFullBackupZip("0.8.0", "testsha")
@@ -405,7 +407,10 @@ func TestFullBackupApplyAndSecurityGuards(t *testing.T) {
 	if sum.SHA256DB == "" || sum.SHA256Key == "" || sum.ListenPort != "8443" {
 		t.Fatalf("unexpected manifest metadata: %+v", sum)
 	}
-	rawDB1, _ := os.ReadFile(filepath.Join(dir1, "mbot.db"))
+	rawDB1, err := st1.ReadConsistentDBBytes()
+	if err != nil {
+		t.Fatalf("ReadConsistentDBBytes: %v", err)
+	}
 	st1.Close()
 
 	// 1. Apply onto a fresh directory with a DIFFERENT key and stale assets
