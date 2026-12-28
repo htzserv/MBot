@@ -4672,29 +4672,42 @@ func (b *Bot) showProductDetail(token string, u *db.User, msgID, pid int64, st d
 	if canBuy {
 		colOn := db.BoolVal(st.ColoredButtons, true)
 		liteUser := b.isLiteFor(u, st)
-		allowWallet := !liteUser || liteActionAllowed("wallet", st)
+		allowWalletTopup := !liteUser || liteActionAllowed("wallet", st)
+		hasBuyBtn := false
 		if finalIRR == 0 {
+			hasBuyBtn = true
 			kb = append(kb, []map[string]string{btnSE(st, "pay_wallet", "✓ دریافت رایگان (آنی)", fmt.Sprintf("mb:buy:wallet:%d", p.ID), "success", colOn)})
-		} else if allowWallet && u.BalanceIRR >= finalIRR {
+		} else if u.BalanceIRR >= finalIRR {
+			// Always allow paying from existing wallet balance when user has sufficient funds (even in Lite Mode).
+			hasBuyBtn = true
 			kb = append(kb, []map[string]string{btnSE(st, "pay_wallet", "✓ خرید و پرداخت از کیف پول (آنی)", fmt.Sprintf("mb:buy:wallet:%d", p.ID), "success", colOn)})
-		} else if allowWallet {
+		} else if allowWalletTopup {
 			diff := finalIRR - u.BalanceIRR
+			hasBuyBtn = true
 			kb = append(kb, []map[string]string{btnSE(st, "pay_wallet", fmt.Sprintf("◈ شارژ کیف پول و خرید (کسری: %d ت)", diff), "mb:wallet", "success", colOn)})
 		}
 		hasGateway := false
 		if finalIRR > 0 && st.CardEnabled && strings.TrimSpace(st.CardNumber) != "" && (st.SMSAutoApprove || db.BoolVal(st.CardSupportApprove, true)) {
 			hasGateway = true
+			hasBuyBtn = true
 			kb = append(kb, []map[string]string{btnSE(st, "pay_card", "▪ خرید با کارت‌به‌کارت", fmt.Sprintf("mb:buy:card:%d", p.ID), "primary", colOn)})
 		}
 		if finalIRR > 0 && st.CryptoEnabled && (strings.TrimSpace(st.NOWPaymentsAPIKey) != "" || (st.ManualCryptoEnabled && strings.TrimSpace(st.ManualCryptoWallet) != "")) {
 			hasGateway = true
+			hasBuyBtn = true
 			kb = append(kb, []map[string]string{btnE(st, "pay_crypto", "◈ خرید با درگاه ارزی (Crypto / USDT)", fmt.Sprintf("mb:buy:crypto:%d", p.ID))})
 		}
 		if finalIRR > 0 && st.StarsEnabled && st.StarsPriceIRR > 0 {
 			hasGateway = true
+			hasBuyBtn = true
 			kb = append(kb, []map[string]string{btnE(st, "pay_stars", fmt.Sprintf("⭐ خرید با استارز تلگرام (%d ⭐)", starsFor(finalIRR, st.StarsPriceIRR)), fmt.Sprintf("mb:buy:stars:%d", p.ID))})
 		}
-		if finalIRR > 0 && !hasGateway && u.BalanceIRR < finalIRR && (!liteUser || liteActionAllowed("support", st)) {
+		if finalIRR > 0 && !hasBuyBtn {
+			txt += "\n\n<i>▪ موجودی کیف پول شما کافی نیست و درگاه پرداختی فعال نشده است. برای شارژ یا خرید با پشتیبانی در ارتباط باشید.</i>"
+			if !liteUser || liteActionAllowed("support", st) {
+				kb = append(kb, []map[string]string{btnSE(st, "pay_support", "≡ هماهنگی خرید با پشتیبانی", "mb:support", "primary", colOn)})
+			}
+		} else if finalIRR > 0 && !hasGateway && u.BalanceIRR < finalIRR && (!liteUser || liteActionAllowed("support", st)) {
 			txt += "\n\n<i>▪ برای شارژ کیف پول یا هماهنگی پرداخت، با پشتیبانی در ارتباط باشید.</i>"
 			kb = append(kb, []map[string]string{btnSE(st, "pay_support", "≡ هماهنگی خرید با پشتیبانی", "mb:support", "primary", colOn)})
 		}
